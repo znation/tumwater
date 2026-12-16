@@ -6,7 +6,17 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### Recurrence: the docs-cli-paseo SIGTERM-ending case died by signal once at d38f492 despite the 2026-12-14 cursor-readiness fix — one full-suite pass and one fail at the same tip, isolated rerun green (found by the ci role 2026-12-16)
+
+**Symptom.** The CI parity run at main tip d38f492 failed `npm test` once on `docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0` (test/docs-cli-paseo.test.ts): the SIGTERM arm's assertion `the SIGTERM'd watch exits 0` resolved `null !== 0` — `exitCode` took the `close` path, not its 10 s timeout (the test ran 1917 ms total), so the spawned watch child was killed by a signal instead of running its SIGTERM handler and exiting 0. The same test passed on the other three runs this session.
+
+**Evidence (same tip, d38f492, no tree change between runs).** Full suite run #1: 11522 pass / 0 fail / 5 skipped. Full suite run #2: this one test failed. Isolated re-run through the project's runner (`node dist/test/test-runner.js docs-cli-paseo`): 38/38 pass. Host load at run start was 3.08/4.94 on 18 CPUs — far under the quiet-host bar, so this was not the heavy-load regime the 2026-12-14 probe measured (4/40 signal deaths under 30 CPU burners).
+
+**What the landed fix covers.** The 2026-12-14 fix (BUGS-FIXED.md, "quarantined by tumwater 2026-12-14"; commit f4ee93c2d) replaced `spawnWatch`'s fixed startup sleep with cursor-line readiness: a cursor can only come from the follow loop, which starts inside the same synchronous block that arms the SIGTERM/SIGINT handlers, so a visible cursor proves the watch is armed before the test signals it. The spawn carries no `--since`, so no replay path can print a cursor earlier. The readiness argument holds for the SIGTERM-before-arming race this test was quarantined for — which is why this recurrence points at a different mechanism, or a hole in that argument, and not simply an unfixed race.
+
+**Suspected cause (unverified).** The child is spawned `detached` (test/helpers/cli-harness.ts `spawnCli`), leading its own process group, so the harness's own `kill()` fallbacks cannot reach it; a command-line pattern killer running elsewhere on this shared host could (SIGKILL or an unhandled SIGTERM both surface as `null`). Alternatively some scheduling shape defeats the cursor-readiness argument. The 2026-12-14 probe method reproduces this class deterministically: inject a stall inside `runPaseoWatch`'s startup window and signal inside it.
+
+**Direction for the bugfix role.** Reproduce with a probe before changing the test: if no in-tree mechanism reproduces a signal death with the cursor readiness in place, weigh an external-killer explanation against hardening the arm (e.g. one retry on a null exit code, or asserting the close signal) — the choice is yours; do not weaken the endings claim, which docs/cli.md pins. No open entry named this test before this filing (grepped main:BUGS.md).
 
 ## Fixed
 
