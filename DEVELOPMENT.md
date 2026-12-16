@@ -176,7 +176,12 @@ What every cut owes the plugin (step 3 of the cut, then step 6):
 3. After Release succeeds, confirm `npm view tumwater-paseo version` shows it, and install it on a
    clean daemon: `paseo plugin install npm:tumwater-paseo@<version>`, then `paseo plugin ls`
    shows `running` with no error. (The suite cannot run Paseo's bundler; a bad import only shows
-   at install.)
+   at install.) A clean daemon is a scratch `paseo start --home <dir>`. Its fresh
+   `<dir>/config.json` needs `"pluginsEnabled": true` (plugins start globally off) and a
+   `daemon.listen` port other than your own daemon's 6767. A company npm mirror can lag
+   npmjs.org by many minutes, so start it with `NPM_CONFIG_REGISTRY=https://registry.npmjs.org/`.
+   Without `tumwater` on that daemon's PATH, the plugin logs a not-found notice. That is
+   expected.
 4. First listing and every media change: submit or update the entry at
    github.com/getpaseo/plugins naming the npm package (screenshots in `paseo-plugin/assets/`,
    listed under `media` in `paseo-plugin.json`, captured with Paseo in English). Later npm
