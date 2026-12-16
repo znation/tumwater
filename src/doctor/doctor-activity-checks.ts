@@ -299,10 +299,12 @@ export function checkMainDiffRules(root: string): CheckOutcome {
 }
 
 /** The exact prefix the post-merge review code logs when it drops a review at
- * POST_REVIEW_FAILURE_LIMIT. Three sites write it, across two modules: the settle module
+ * POST_REVIEW_FAILURE_LIMIT. Three drops write it, across two modules: the settle module
  * (src/review/post-merge-review-settle.ts) after failed review runs, and the merge drain's
- * reviewer-fix landing (src/merge/merge-drain.ts settleReviewFixOutcome) after withheld fix runs
- * and after failed fix merges. Each logs its own tail — "it stays on main unreviewed" after
+ * reviewer-fix landing (src/merge/merge-drain.ts countFixFailure, called from
+ * settleReviewFixOutcome) after withheld fix runs and after failed fix merges — both drops ride
+ * the one countFixFailure warn, told apart by the `why` tail it is handed. Each drop logs its
+ * own tail — "it stays on main unreviewed" after
  * failed runs or withheld fix runs (the commit never got a review) and "the fix stays unreviewed"
  * after failed fix merges (the fix ref is deleted, main unmoved) — so this check matches the
  * shared "dropping the post-merge review of" prefix all three share, not any tail. The drop is

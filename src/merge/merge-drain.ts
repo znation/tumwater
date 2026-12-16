@@ -712,6 +712,40 @@ async function fixReviewClaims(root: string, merged: string, reviewed: string): 
   };
 }
 
+/** Queue a landed fix for its own review: the fix commit's own claims (fixReviewClaims) over a
+ * new entry naming the reviewed commit as its `repairs`. */
+async function queueFixReview(root: string, mergedCommit: string, entry: PostReview): Promise<void> {
+  const claims = await fixReviewClaims(root, mergedCommit, entry.commit);
+  addPostReview(root, { commit: mergedCommit, role: entry.role, ...claims, repairs: entry.commit });
+}
+
+/** Count one failed or withheld fix run against the entry's failure cap. At
+ * POST_REVIEW_FAILURE_LIMIT the review is dropped: warn with `why` naming the count (the shared
+ * "dropping the post-merge review of" prefix the doctor's dropped-review row matches), delete the
+ * pin ref — it may already be gone, and gone is not an error — file the dropped review under
+ * `detail`, and settle the entry null. Returns the counted failures and whether the cap dropped
+ * the review, so the caller returns without settling a second time. */
+async function countFixFailure(
+  root: string,
+  entry: PostReview,
+  ref: string,
+  current: PostReview,
+  detail: string,
+  why: string,
+): Promise<{ failures: number; dropped: boolean }> {
+  const failures = (current.failures ?? 0) + 1;
+  if (failures < POST_REVIEW_FAILURE_LIMIT) return { failures, dropped: false };
+  warnEventBestEffort(
+    root,
+    entry.role,
+    `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} ${why}`,
+  );
+  await deleteReviewFixRef(root, ref);
+  await fileDroppedReview(root, current, detail, current.finding);
+  settlePostReview(root, entry.commit, null);
+  return { failures, dropped: true };
+}
+
 /** The reviewer-fix pin's task settle (plans/review-as-run.md part 3), one arm per the merge's
  * reached result — the entry's arms, not the merge queue's:
  * - `changed`: the fix is on main (merge-core deleted the pin ref). Settle the entry `fixed`
@@ -748,8 +782,7 @@ async function settleReviewFixOutcome(
     // its own review — it is a commit on main like any other — and an unlanded pin is dropped
     // unmerged.
     if (result === "changed" && mergedCommit !== undefined) {
-      const claims = await fixReviewClaims(root, mergedCommit, entry.commit);
-      addPostReview(root, { commit: mergedCommit, role: entry.role, ...claims, repairs: entry.commit });
+      await queueFixReview(root, mergedCommit, entry);
     } else {
       await deleteReviewFixRef(root, ref);
     }
@@ -757,8 +790,7 @@ async function settleReviewFixOutcome(
   }
   if (result === "changed" && mergedCommit !== undefined) {
     settlePostReview(root, entry.commit, { ...current, fixed: mergedCommit });
-    const claims = await fixReviewClaims(root, mergedCommit, entry.commit);
-    addPostReview(root, { commit: mergedCommit, role: entry.role, ...claims, repairs: entry.commit });
+    await queueFixReview(root, mergedCommit, entry);
     return;
   }
   // An unverified merged-tree check made no verdict about the tree: keep everything, uncounted.
@@ -769,14 +801,15 @@ async function settleReviewFixOutcome(
     // A plain failed merge: the entry keeps its recorded fix and the ref keeps the commit — the
     // next poll re-merges it — with one counted failure as the brake (the retired fix
     // landing's failed-merge settle's).
-    const failures = (current.failures ?? 0) + 1;
-    if (failures >= POST_REVIEW_FAILURE_LIMIT) {
-      warnEventBestEffort(root, entry.role, `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} failed fix merges; the fix stays unreviewed`);
-      await deleteReviewFixRef(root, ref); // the merge gave up on the fix; the ref must not pin it forever
-      await fileDroppedReview(root, current, `fix did not merge: ${result}`, current.finding);
-      settlePostReview(root, entry.commit, null);
-      return;
-    }
+    const { failures, dropped } = await countFixFailure(
+      root,
+      entry,
+      ref,
+      current,
+      `fix did not merge: ${result}`,
+      "failed fix merges; the fix stays unreviewed",
+    );
+    if (dropped) return;
     warnEventBestEffort(root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} could not merge (${result}); the pin stays for the next poll`);
     settlePostReview(root, entry.commit, { ...current, failures, lastFailure: `fix did not merge: ${result}`, resume: undefined });
     return;
@@ -791,14 +824,15 @@ async function settleReviewFixOutcome(
       : gateRejected
         ? `fix withheld by the gate: ${firstReason(reasons)}`
         : `fix pre-check withheld the repair on the merged tree: ${firstReason(reasons)}`;
-  const failures = (current.failures ?? 0) + 1;
-  if (failures >= POST_REVIEW_FAILURE_LIMIT) {
-    warnEventBestEffort(root, entry.role, `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} withheld fix runs; it stays on main unreviewed`);
-    await deleteReviewFixRef(root, ref); // a gate rejection already deleted it; gone is not an error
-    await fileDroppedReview(root, current, detail, current.finding);
-    settlePostReview(root, entry.commit, null);
-    return;
-  }
+  const { failures, dropped } = await countFixFailure(
+    root,
+    entry,
+    ref,
+    current,
+    detail,
+    "withheld fix runs; it stays on main unreviewed",
+  );
+  if (dropped) return;
   warnEventBestEffort(root, entry.role, `the post-merge review of ${shortSha(entry.commit)} keeps its finding after a withheld fix; the next poll reviews it again`);
   // The pin goes with the withholding: a withheld or aborted fix is final for the ref (the gate's
   // rejection already deleted it through merge-core's discard; the merged-tree check holds the
