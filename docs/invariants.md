@@ -980,7 +980,10 @@ root — from a role whose base is neither `director` nor `steward` is rejected 
 md-only diffs included — and flagged at staging for one fix-up turn, with the PRINCIPLES.md
 rule's own wording. A LESSONS.md change from a director or steward is refused too when the file
 does not parse as a lessons store — the all-roles lessons come before the first `## <role>`
-heading, each heading appears at most once, a blank line may precede a heading and nowhere else,
+heading, each heading appears at most once, each heading is a base role id — an instance-shaped
+heading (`## feature-2`, `## bugfix-10`) is refused, because instances share their base's
+section and the prompt reader's lookup never yields an instance id — a blank line may precede a
+heading and nowhere else,
 ids are unique across the file and increase within a section, the next-id marker is past the
 file's highest id, and a lesson may end with a ` [from <store> L<n>, …]` provenance tag that does
 not count toward the caps — or when a section stands over the caps (12 lessons, 300 bytes per
@@ -1002,7 +1005,9 @@ block too", "a missing or empty LESSONS.md renders no team-lessons block", "a LE
 does not parse renders no block and warns once per process", "a feature-2 run's team-lessons block
 carries the all-roles lessons and the feature section, never plan's, and no provenance tags", "the
 director prompt carries the director section under its For-the-director line", and "a LESSONS.md
-whose only section is another role's gives a feature run no team-lessons block".
+whose only section is another role's gives a feature run no team-lessons block";
+`test/role-lessons.test.ts` — "parseTeamLessonsFile refuses an instance-shaped section heading —
+instances share their base's section".
 
 ## Tumwater owns every commit
 

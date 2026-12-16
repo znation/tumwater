@@ -15,6 +15,7 @@ import { withStateLock } from "../concurrency/lock.js";
 import { errCode } from "../errno.js";
 import { errorMessage, gotSuffix } from "../text/text.js";
 import { didYouMean, suggestClosest } from "../text/suggest.js";
+import { INSTANCE_ID_SOURCE } from "./runner-ids.js";
 
 /** The cap on a role's note, in UTF-8 bytes. Small enough to cost little on every turn, large
  * enough for the codebase facts a role wants to keep. */
@@ -262,10 +263,18 @@ interface TeamLessonsFile {
 }
 
 /** A section heading's shape: `## <role id>`, the id in the custom-role shape (a lowercase
- * letter or digit, then at most 31 more of [a-z0-9_-]). The gate checks only the id's shape —
- * a section for a role the team does not run never rides into a prompt, so the heading needs
- * no membership check here. */
+ * letter or digit, then at most 31 more of [a-z0-9_-]). The gate checks the id's shape and
+ * that it is not an instance id — a section for a role the team does not run never rides into
+ * a prompt, so the heading needs no membership check beyond that; an instance-shaped heading
+ * (`## feature-2`) names no base role and could never be looked up, so it is refused rather
+ * than blessed. */
 const TEAM_SECTION_RE = /^## ([a-z0-9][a-z0-9_-]{0,31})$/;
+
+/** The instance-id shape (runner-ids.ts's one source, built here from the source string as
+ * gui-client-labels.ts does): `feature-2`, `bugfix-10`, … — an id the prompt reader's lookup
+ * (`baseRoleOf(role)`, which folds exactly these to the base) never yields, so a section under
+ * one could never ride into a prompt. */
+const INSTANCE_ID_RE = new RegExp(INSTANCE_ID_SOURCE);
 
 /** The optional provenance tag at a lesson's end: ` [from <store> L<n>, …]`, naming the store
  * file basenames and lesson ids a promotion came from. It does not count toward the per-lesson
@@ -278,11 +287,12 @@ const PROVENANCE_TAG_RE = / \[from ((?:[a-z0-9][a-z0-9_-]{0,31} L\d+)(?:, [a-z0-
  * with no headings — parses exactly as before: every lesson is an all-roles lesson. Headings
  * and provenance tags are LESSONS.md-only; the role store's own parser (parseRoleLessons) stays
  * as it is. A malformed file throws — a next-id marker that is not the first line, a heading
- * that is not `## <role id>`, a heading that appears twice, a blank line anywhere but before a
- * heading, a lesson line that is not the stored form, an id reused across the file, an id out
- * of order within its section, or a next-id marker not past the file's highest id — so a
- * hand-corrupted file is surfaced rather than silently dropped. Pure, so the parse is testable
- * without a file. */
+ * that is not `## <role id>`, a heading that is an instance id (`## feature-2` — instances
+ * share their base's section, so no lookup ever yields one), a heading that appears twice, a
+ * blank line anywhere but before a heading, a lesson line that is not the stored form, an id
+ * reused across the file, an id out of order within its section, or a next-id marker not past
+ * the file's highest id — so a hand-corrupted file is surfaced rather than silently dropped.
+ * Pure, so the parse is testable without a file. */
 export function parseTeamLessonsFile(text: string): TeamLessonsFile {
   const lines = text.split("\n");
   // One trailing newline leaves one empty tail line; drop exactly it (the role store's rule).
@@ -333,6 +343,11 @@ export function parseTeamLessonsFile(text: string): TeamLessonsFile {
         );
       }
       const role = m[1]!;
+      if (INSTANCE_ID_RE.test(role)) {
+        throw new Error(
+          `a section heading must be a base role id — "## ${role}" is an instance id, and instances share their base's section (got ${line.slice(0, 40)})`,
+        );
+      }
       if (seenRoles.has(role)) {
         throw new Error(`the section heading "## ${role}" appears more than once — each heading appears at most once`);
       }

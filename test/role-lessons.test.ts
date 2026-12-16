@@ -613,3 +613,16 @@ test("validateLessonsFile refuses a section rendered over 2 KB naming the sectio
     /LESSONS.md's feature section is \d+ bytes — at most 2048 bytes/,
   );
 });
+
+test("parseTeamLessonsFile refuses an instance-shaped section heading — instances share their base's section", () => {
+  // `## feature-2` / `## bugfix-10` are instance ids, not base role ids: the prompt reader
+  // looks up a run's baseRoleOf(role), which folds feature-N/bugfix-N to the base, so a
+  // section under an instance id can never ride into any prompt. The gate refuses it rather
+  // than blessing a section whose lessons would silently never reach a run.
+  const feature = "<!-- next: L3 -->\n\n## feature-2\n- L1 (2026-12-16): a\n";
+  assert.throws(() => parseTeamLessonsFile(feature), /base role id/);
+  const bugfix = "<!-- next: L3 -->\n\n## bugfix-10\n- L1 (2026-12-16): a\n";
+  assert.throws(() => parseTeamLessonsFile(bugfix), /base role id/);
+  // The gate path refuses through the same parse: the refusal names the base-role-id rule.
+  assert.match(validateLessonsFile("LESSONS.md", feature)!, /base role id/);
+});

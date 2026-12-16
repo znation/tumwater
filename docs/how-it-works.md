@@ -738,7 +738,8 @@ Every run and the director's prompt also carry the team's lessons: LESSONS.md at
 the tracked twin of a role's lessons store — so the lessons the team holds have history, review,
 and a revert path, beside PRINCIPLES.md. It holds the all-roles lessons first, then one
 `## <role>` section per base role for the lessons only that role needs — instances share their
-base's section, and a section for a role the team does not run never rides into a prompt. A
+base's section (a heading shaped like an instance id, `## feature-2`, is refused — it names no
+base role), and a section for a role the team does not run never rides into a prompt. A
 promoted lesson may end with a ` [from <store> L<n>, …]` provenance tag naming the store lessons
 it came from; the tag does not count toward the caps and is removed when the lesson renders into
 a prompt. The caps apply per section, the all-roles lessons included: at most 12 lessons of at
