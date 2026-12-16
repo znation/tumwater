@@ -33,6 +33,73 @@ considered and set aside on purpose, and every state change is dated so stalenes
 - No existing test is edited and no src behavior changes: the gui-endpoints, gui-client-team, backlog-commit and docs-cli-steer-backlog-drawer suites pass untouched alongside the new file.
 - If the seam reveals drift on arrival, the drifting side is fixed in the same change and the commit body names the side fixed.
 
+### Join the dashboard's budget badge editor saveBudget POST to the very handleBudget the live server routes to: a new test drives the operatorScope rig's saveBudget with the cap input's value, deep-equals each recorded ask { path: "/api/budget", body: { maxDailyCostUsd } }, feeds each recorded body through fakeReq(JSON.stringify(body)) into handleBudget over captureJson over an initialized temp repo, asserts the cap write the client's ask produced lands on disk — readJson(configPath(root)) carrying the posted number, the repeat's served document carrying unchanged: true with the config file's bytes unmoved — and the served 200 documents deep-equal { ok: true, maxDailyCostUsd: 25 } and, for the same cap served again, { ok: true, maxDailyCostUsd: 25, unchanged: true } — then answers the served documents back into the rig's postJson and asserts the painted flashes read the served documents' own fields — "Daily cap set to $25" off the changed document, "Daily cap is already $25 — nothing saved" off the same document spread unchanged true, "Daily cap removed" off the served zero-cap document and "Daily cap is already removed — nothing saved" off it spread unchanged true — so a one-sided shape change reddens this file instead of silently degrading the badge editor's save path (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's budget-editor POST surface: the landed config-write entry (test/gui-client-settings-config-write-payload.test.ts) joined the Settings view's config-set/config-unset POST pair, the in-flight composer entry's build joined the composer's /api/prompt and /api/prompt-role POSTs (merged as e09af1818), the in-flight backlog-file entry (test/gui-client-backlog-file-payload.test.ts) and the in-flight brief entry (test/gui-client-settings-brief-write-payload.test.ts) join the Backlog card's New form and Brief card POSTs — both of those name "the budget and role-cap editors" a future candidate this entry takes — but the sidebar's spend-badge cap editor, the dashboard's door to the daily cost cap, has no such join; the pins each cover a different half and no test joins them: the client side is pinned in test/gui-client.test.ts — "the cap editor refuses text the browser rejected instead of silently removing the cap" deep-equals the recorded asks against { path: "/api/budget", body: { maxDailyCostUsd: 0 } } and { maxDailyCostUsd: 25 } and pins the capFieldValue rejection flashes, and "the cap editor says when the cap it saved is the one already set" cycles a hand-built { ok: true, unchanged: true } reply through the unchanged wording — never feeds a recorded ask into the handler — while the served side is pinned self-referentially in test/gui-operator.test.ts's "POST /api/budget persists a valid cap and rejects invalid bodies without touching the file", which posts hand-built bodies ({ maxDailyCostUsd: 25 }, 12.34, 0, the 1e24 guard) through the live server and deep-equals the served documents against its own seeds — plus test/config-budget.test.ts's pin of the shared setDailyBudgetUsd setter and test/gui-endpoints.test.ts's /api/budget 1e24 guard — so renaming `maxDailyCostUsd` in handleBudget's body read (src/gui/gui-config-commands.ts) and updating the gui-operator pin the way a one-sided change would leaves the editor posting { maxDailyCostUsd } into a handler reading undefined, answering 400 "maxDailyCostUsd required" on every save with the cap never changing — with both suites green; renaming the "/api/budget" path string in saveBudget's postAction leaves the recorded ask and the route table (src/gui/gui-routes.ts) disagreeing; renaming `unchanged` in unchangedFlag's spread and updating the gui-operator pin degrades the flashes — the repeat paints "Daily cap set to $25" over an unchanged cap instead of the "already — nothing saved" wording; renaming `maxDailyCostUsd` in handleBudget's sendJson reddens the served-document assertion — each with every suite green; a PLANS-DONE grep for "budget" finds no payload-seam entry — the hits are the config-write and composer entries naming the budget and role-cap editors future candidates, the config-budget setter pin and the budget-key validation entries, none a POST join; handleBudget's 400 guards (a missing maxDailyCostUsd, checkDailyBudgetUsd refusals), its 413 oversize arm, its 500 write-failure arm, capFieldValue's badInput/plain-decimal/MAX_SAFE_INTEGER rejection flashes and postAction's flashError catch stay pinned in isolation (test/gui-operator.test.ts, test/gui-client.test.ts) and out of scope; independent of the in-flight backlog-file entry (whose build creates test/gui-client-backlog-file-payload.test.ts) and of the in-flight brief entry (whose build creates test/gui-client-settings-brief-write-payload.test.ts) — this entry creates test/gui-client-budget-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main 6e8c9297 — saveBudget/capFieldValue/parseBudgetField/openBudgetEditor in src/ui/gui/gui-client-operator.ts's budget-edit region (GUI_CLIENT_OPERATOR_JS): capFieldValue's badInput guard returning undefined, postAction("/api/budget", { maxDailyCostUsd: value }, (d) => d && d.unchanged ? "Daily cap is already " + (value > 0 ? fmtCap(value) : "removed") + " — nothing saved" : value > 0 ? "Daily cap set to " + fmtCap(value) : "Daily cap removed"); postAction in src/ui/gui/gui-client.ts's post-action region — postJson then showFlash(typeof okMsg === "function" ? okMsg(d) : okMsg), closeMenus, refresh — and fmtCap in its format region; handleBudget's readPostBody('{"maxDailyCostUsd": 25}') → body.maxDailyCostUsd undefined 400 "maxDailyCostUsd required" → checkDailyBudgetUsd → setDailyBudgetUsd → sendJson 200 { ok: true, maxDailyCostUsd, ...unchangedFlag(result) } (src/gui/gui-config-commands.ts, re-exported from src/gui/gui-endpoint-commands.ts, routed as "POST /api/budget" in src/gui/gui-routes.ts); readPostBody (src/gui/gui-endpoint-common.ts); setDailyBudgetUsd's writeConfigMutation and its cfg.maxDailyCostUsd === value unchanged-no-write arm (src/config/config-write-whole.ts); checkDailyBudgetUsd (src/config/config-keys.ts); defaultConfig's maxDailyCostUsd 50 the temp repo starts at (src/config/config.ts); the operatorScope rig — clientScope over the ["format", "err-message", "post-action", "click-delegate", "shared-operator", "budget-edit", "pause-control", "stop-control"] chain with its document/$/paintPanel/lastPaint/icon/postJson/showFlash/closeMenus/refresh/openMenu/lastStatus injection set (test/gui-client.test.ts), clientScope/clientRegion/byId/iconStub (test/helpers/gui-client-scope.ts); makeRepo/initProject and readJson/configPath (test/fixtures/repo-fixtures.ts, src/paths.ts, test/helpers/json-read.ts); fakeReq/captureJson (test/fakes/fake-res.ts); and the recorded-ask→handler→answer-back pattern of the landed config-write entry))
+
+**Goal.** The sidebar's spend badge is the operator's door to the daily cost cap: saveBudget
+posts the cap input's parsed number to POST /api/budget, and the served 200's presence or
+absence of `unchanged` builds the flash ("Daily cap set to $25", "Daily cap removed", and the
+"already … — nothing saved" pair). The client side is pinned against a hand-built reply
+(test/gui-client.test.ts), the served side against hand-built bodies over a live server
+(test/gui-operator.test.ts), but no test feeds the body saveBudget actually posts into
+handleBudget — a field renamed on either side leaves every suite green while the cap editor
+400s on every save or the flashes lie about an unchanged cap.
+
+**Approach.**
+- Rig: the operatorScope rig test/gui-client.test.ts builds — clientScope over the
+  ["format", "err-message", "post-action", "click-delegate", "shared-operator", "budget-edit",
+  "pause-control", "stop-control"] chain (so the real postAction runs over the injected
+  postJson) — narrowed to the parseBudgetField/capFieldValue/saveBudget names, with the same
+  injection set: a document stand-in, $ via byId over an els map, paintPanel/lastPaint,
+  iconStub, closeMenus/refresh recorders, openMenu null, lastStatus null, and a postJson that
+  records { path, body } and answers from a served-document the test sets per arm.
+- Drive: els.budgetinput = { value: "25", validity: { badInput: false } }; await
+  scope.saveBudget() — the capFieldValue guard passes and postAction records the ask.
+- Serve: feed the recorded body through fakeReq(JSON.stringify(body)) into handleBudget
+  (imported from src/gui/gui-endpoint-commands.js) over captureJson over a makeRepo +
+  initProject root (its defaultConfig carries maxDailyCostUsd 50, so 25 is a change) —
+  assert the served 200 document and the on-disk write.
+- Repeat: the same ask again over a fresh repo — the served document carries unchanged: true
+  and the config file's bytes are unmoved.
+- Clear arm: els.budgetinput value "" — capFieldValue reads it as no cap, the ask carries
+  { maxDailyCostUsd: 0 }, the served document and on-disk 0 follow, and the repeat says so.
+- Answer-back: set the rig's served document to each served 200 (and its unchanged-true
+  spread) and drive saveBudget again — the showFlash recorder reads the wording the okMsg
+  callback builds from the served document's own fields.
+- Drift checks during the build, each confirmed and restored: rename `maxDailyCostUsd` in
+  handleBudget's body read and update the gui-operator pin the way a one-sided change would —
+  the recorded-ask and served-document assertions must redden; rename the "/api/budget" path
+  string in saveBudget's postAction — the recorded-path assertion must redden; rename
+  `unchanged` in unchangedFlag's spread and update the gui-operator pin — the unchanged-arm
+  flash assertion must redden.
+
+**Files touched.** test/gui-client-budget-payload.test.ts (new) — the only file; no src change
+and no existing test edited.
+
+**Acceptance criteria.**
+- The recorded asks deep-equal exactly { path: "/api/budget", body: { maxDailyCostUsd: 25 } },
+  the same ask repeated, { path: "/api/budget", body: { maxDailyCostUsd: 0 } } off the cleared
+  field, and { path: "/api/budget", body: { maxDailyCostUsd: 12.34 } } off a fractional value —
+  the numbers the cap input's parsed value carries.
+- Feeding each recorded body through fakeReq into handleBudget over captureJson serves 200
+  { ok: true, maxDailyCostUsd: 25 } and { ok: true, maxDailyCostUsd: 12.34 } with no `unchanged`
+  key, and 200 { ok: true, maxDailyCostUsd: 0 } for the clear; readJson(configPath(root))
+  carries the posted number in each case.
+- The same cap served a second time answers 200 { ok: true, maxDailyCostUsd: 25, unchanged:
+  true } and leaves the config file's bytes identical.
+- The showFlash recorder reads "Daily cap set to $25", "Daily cap set to $12.34", "Daily cap
+  removed", "Daily cap is already $25 — nothing saved" and "Daily cap is already removed —
+  nothing saved" off the served documents and their unchanged-true spreads — each flash built
+  from the served document's own fields, not a hand-built reply.
+- Renaming `maxDailyCostUsd` in handleBudget's body read or sendJson, the "/api/budget" path
+  string in saveBudget's postAction, or `unchanged` in unchangedFlag's spread — updating the
+  existing pins the way a one-sided change would — reddens this file.
+- The existing pins stay green: test/gui-client.test.ts's cap-editor literals, test/
+  gui-operator.test.ts's POST /api/budget pin and test/config-budget.test.ts's setter pin are
+  untouched — the change's diff is the one new test file plus this PLANS.md entry.
+- tsc clean and the project's declared check passes.
+- If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
+  commit body names the side fixed.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
