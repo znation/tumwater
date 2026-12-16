@@ -21,8 +21,12 @@ import { resolveBacklogInsertConflicts, resolveInsertOnlyText } from "../src/mer
 import { falseFixReason } from "../src/verdict/fix-claim.js";
 import { backlogStructureReason, strandedPlanEntries } from "../src/backlog/backlog-structure.js";
 import { checkLiveFinished } from "../src/doctor/doctor-backlog-plans.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { makeRepo, seedCommit, sh, initializedRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { oneLine } from "./helpers/oracles.js";
 import { errnoError, failRenameSyncOn, patchFsMethod } from "./helpers/fs-faults.js";
 
 // The backlog archive (plans/backlog-archive.md): finished entries move from the live files'
@@ -501,6 +505,125 @@ test("tumwater archive --dry-run on a dirty finished file fails with nothing wou
   assert.equal(fs.existsSync(path.join(root, "PLANS-DONE.md")), false, "a skipped preview writes nothing");
   assert.equal(fs.existsSync(path.join(root, "BUGS-FIXED.md")), false);
   assert.equal(sh(root, "git", "rev-parse", "HEAD").trim(), headBefore);
+});
+
+// The archive --json section (the keys-only family's archive topic): the four payload arms —
+// the dry-run forms (moves held, nothing to move) and the real forms (archived, nothing to
+// move) — measured through the cli() child runs the file's archive tests already use, and the
+// help topic's single brace list deepEqualed against each arm's measured payload keys in
+// insertion order, the family's drift check. The measurement is a child run, not the
+// operator-acks section's in-process capture: these arms' await windows span git subprocess
+// spawns, and node --test's frames flush into a global stdout stub across an await, so the
+// captured stream carried frame bytes where the payload belonged (a JSON.parse of it failed on
+// them); the child's stdout is exactly the command's own output. The fixture carries one
+// finished plan entry the archive lacks (it moves) and one already-archived duplicate (it
+// drops), so a moved row shows file, archive, titles and dropped at once on both the dry-run
+// and the real form. No src behavior changes: cmdArchive, previewArchiveOnMain and
+// archiveFinishedOnMain are untouched, and docs/cli.md's archive prose stays keyless — its pin
+// test never reads the help text.
+
+/** The archive --json fixture: an initialized repo on the base branch whose PLANS.md ## Done
+ * holds one finished plan entry the archive lacks and one it already holds verbatim, BUGS.md's
+ * finished section empty, everything committed — the bulk archive's one moved row then carries
+ * titles and dropped at once. */
+async function archiveJsonFixture(): Promise<string> {
+  const root = await initializedRepo();
+  ignoreInRepo(root, ".tumwater/");
+  const moving = "### D1 (planned 2026-10-02, done 2026-10-03)\n\nOne.\n";
+  const duplicate = "### D2 (planned 2026-10-04, done 2026-10-05)\n\nTwo.\n";
+  fs.writeFileSync(path.join(root, "PLANS.md"), plans(`${moving}\n${duplicate}`));
+  fs.writeFileSync(path.join(root, "BUGS.md"), "# Bugs\n\n## Open\n\n_None yet._\n\n## Fixed\n\n_None yet._\n");
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), `${archiveTemplate(PLANS)}\n${duplicate}`);
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "commit", "-m", "seed a finished entry and an archived duplicate");
+  return root;
+}
+
+/** One archive --json arm's parsed payload: the top-level keys and the moved rows' shape. */
+interface ArchiveJsonPayload {
+  dryRun?: boolean;
+  archived: boolean;
+  commit: string | null;
+  moved: { file: string; archive: string; titles: string[]; dropped: string[] }[];
+}
+
+test("the archive --json arms print the four-key payload on every reachable form", async () => {
+  const root = await archiveJsonFixture();
+  const headBefore = sh(root, "git", "rev-parse", "HEAD").trim();
+  const plansBefore = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+
+  // The dry-run with moves held: dryRun true, nothing archived, a null commit, and the real
+  // move rows — file, archive, titles and dropped — with the tree left untouched.
+  const preview = await cli(root, "archive", "--dry-run", "--json");
+  assert.equal(preview.code, 0, preview.stderr);
+  const previewData = JSON.parse(preview.stdout) as ArchiveJsonPayload;
+  assert.deepEqual(previewData, {
+    dryRun: true,
+    archived: false,
+    commit: null,
+    moved: [
+      {
+        file: "PLANS.md",
+        archive: "PLANS-DONE.md",
+        titles: ["D1 (planned 2026-10-02, done 2026-10-03)"],
+        dropped: ["D2 (planned 2026-10-04, done 2026-10-05)"],
+      },
+    ],
+  });
+  for (const row of previewData.moved) assert.deepEqual(Object.keys(row), ["file", "archive", "titles", "dropped"]);
+  assert.equal(sh(root, "git", "rev-parse", "HEAD").trim(), headBefore, "the dry run makes no commit");
+  assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), plansBefore, "the dry run writes nothing");
+
+  // The real archived form: archived true, the full sha of the commit it just made, and the
+  // rows the preview named, each carrying the four row fields.
+  const real = await cli(root, "archive", "--json");
+  assert.equal(real.code, 0, real.stderr);
+  const realData = JSON.parse(real.stdout) as ArchiveJsonPayload;
+  assert.equal(realData.archived, true);
+  assert.equal(realData.commit, sh(root, "git", "rev-parse", "HEAD").trim());
+  assert.match(realData.commit ?? "", /^[0-9a-f]{40}$/, "commit is the full sha");
+  assert.deepEqual(realData.moved, previewData.moved);
+  for (const row of realData.moved) assert.deepEqual(Object.keys(row), ["file", "archive", "titles", "dropped"]);
+
+  // The real nothing-to-move form: the second archive finds the live sections empty.
+  const again = await cli(root, "archive", "--json");
+  assert.equal(again.code, 0, again.stderr);
+  assert.deepEqual(JSON.parse(again.stdout), { archived: false, commit: null, moved: [] });
+
+  // The dry-run nothing-to-move form: the same empty payload with the dryRun slot.
+  const emptyPreview = await cli(root, "archive", "--dry-run", "--json");
+  assert.equal(emptyPreview.code, 0, emptyPreview.stderr);
+  assert.deepEqual(JSON.parse(emptyPreview.stdout), { dryRun: true, archived: false, commit: null, moved: [] });
+});
+
+test("the archive topic's single help brace list deepEquales the four arms' payload keys", async () => {
+  const lists = [...oneLine(helpTopic("archive")!).matchAll(/\{([^{}]*)\}/g)].map((match) => parseHelpBraceList(match[1]!));
+  assert.ok(lists.length === 1, `help archive carries ${lists.length} brace lists, expected exactly one`);
+  const list = lists[0]!;
+  const root = await archiveJsonFixture();
+
+  // Each arm measured through its own cli() child run, in the order the forms reach a script:
+  // the dry-run forms against the list as written, the real arms against it minus the
+  // conditional dryRun slot.
+  const measured = async (...args: string[]): Promise<string[]> => {
+    const run = await cli(root, "archive", ...args);
+    assert.equal(run.code, 0, run.stderr);
+    return Object.keys(JSON.parse(run.stdout));
+  };
+  const arms: [string, string[], boolean][] = [
+    ["the dry-run moves-held arm", await measured("--dry-run", "--json"), true],
+    ["the real archived arm", await measured("--json"), false],
+    ["the real nothing-to-move arm", await measured("--json"), false],
+    ["the dry-run nothing-to-move arm", await measured("--dry-run", "--json"), true],
+  ];
+  for (const [arm, keys, dryRunForm] of arms) {
+    assertFieldListDrift(
+      "help archive's --json field list",
+      `${arm}'s payload keys`,
+      dryRunForm ? list.keys : list.keys.filter((key) => !list.conditional.includes(key)),
+      keys,
+    );
+  }
 });
 
 test("a change committed before the archive rebases onto it: its new entry stays, the history it sat above does not return", async () => {

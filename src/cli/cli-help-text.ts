@@ -607,7 +607,13 @@ Usage:
                                    --dry-run lists the entries it would move and drop, writing
                                    nothing and making no commit (--json with it prints the same
                                    moved rows with dryRun: true and commit: null);
-                                   --json prints what moved and the commit as data
+                                   --json prints { dryRun (dryRun only on the --dry-run
+                                   form), archived, commit, moved }: commit is the full sha
+                                   when a real archive committed, null on the dry-run and
+                                   nothing-to-move forms; each moved row carries file (the
+                                   live file), archive (the archive file), titles (the
+                                   headings that moved) and dropped (the entries dropped
+                                   because the archive already held them)
   tumwater bug "<symptom>" [--json]
                                    File a bug into BUGS.md ## Open as you (stamped
                                    with today's date) and wake the bugfix role; --json prints
