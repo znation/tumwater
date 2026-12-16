@@ -471,7 +471,7 @@ function orderForAdmission(
  * The claim-reading `queuedMergeClaimKeys` is a separate reader and is deliberately NOT part of
  * this change: it sources instance-role claims from the pin's Claim trailer (its pin loop) and
  * the legacy queue file, and converting it to readMergePins would drop the `claim` field it
- * exists to serve. Its legacy queue-file loop is trimmed by part 6/6 (the deletion). */
+ * exists to serve. Its legacy queue-file loop stays, reading only what an older build left. */
 async function directorPinOwedRun(
   ctx: SchedulingPassCtx,
 ): Promise<{ owedRun: boolean; drainingSha: string | null }> {

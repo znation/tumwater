@@ -381,8 +381,7 @@ export async function setAsideWithdrawnWork(
   // Queue-file read, deliberately not a pin read: `!queued` here gates the keep-pin backup below,
   // so a pin read (which is `pin !== null`) would collapse the condition to a dead `pin !== null
   // && pin === null` and never back up an unmerged pin. No production queue-file writer exists
-  // since part 1c, so this serves only legacy queue files; it goes with the queue module in
-  // part 5/5.
+  // since part 1c, so this serves only legacy queue files.
   const queued = queuedMerges(ctx.root).some((e) => e.role === ctx.role);
   if (pin !== null && !queued && !(await isMergedInto(ctx.root, pin, ctx.mainBranch))) {
     await keep(pin);

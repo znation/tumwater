@@ -15,8 +15,8 @@ import type { MergeClaim } from "./merge-withdrawn.js";
  * `.tumwater/merge-queue/` — the shape a changed run of an older build left when it committed,
  * pinned its sha by `refs/tumwater/landing/<role>` and enqueued an entry. Current builds write
  * no queue file: the pin is the waiting state and the merge drain reads only the live merge
- * pins, so a queue file an older build left starts no merge (parts 1b/3 onward subtract the
- * queue — readers move to the pin and the module goes with part 3/3). Timestamped filenames
+ * pins, so a queue file an older build left starts no merge (parts 1b/3 onward moved the
+ * readers to the pin; the module remains as the legacy files' reader). Timestamped filenames
  * order the queue across processes. Same reasons the director's inbox is a directory of files
  * (inbox.ts). The entry's shape (MergeEntry) lives here beside the queue's reader/writer —
  * moved out of the types.ts grab-bag. */
