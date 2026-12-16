@@ -25,6 +25,7 @@ import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 import { expectFail, expectFailAsync, expectOk } from "./helpers/exit-capture.js";
+import { oneLine } from "./helpers/oracles.js";
 import { makeRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { withPi } from "./fakes/fake-pi.js";
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
@@ -74,11 +75,12 @@ function startBlock(): string {
  * whitespace run collapsed to one space, so a claim that wraps across comment lines reads as
  * one flowing sentence whatever the comment's indentation. */
 function blockText(): string {
-  return startBlock()
-    .split("\n")
-    .map((line) => line.replace(/^\s*#\s?/, ""))
-    .join(" ")
-    .replace(/\s+/g, " ");
+  return oneLine(
+    startBlock()
+      .split("\n")
+      .map((line) => line.replace(/^\s*#\s?/, ""))
+      .join(" "),
+  );
 }
 
 /** A source file's text, for the wiring claims no exported seam carries. */

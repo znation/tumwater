@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 import { cliDocRowText } from "./helpers/doc-claims.js";
+import { oneLine } from "./helpers/oracles.js";
 import { waitFor } from "./helpers/wait.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { HELP } from "../src/cli/cli-help-text.js";
@@ -70,7 +71,7 @@ function helpAcpStanza(): string {
   assert.notEqual(start, -1, "the help text no longer carries a `tumwater acp` usage line");
   const end = HELP.indexOf("tumwater paseo", start);
   assert.notEqual(end, -1, "the help's acp stanza never ends before `tumwater paseo`");
-  return HELP.slice(start, end).replace(/\s+/g, " ");
+  return oneLine(HELP.slice(start, end));
 }
 
 /** The complete lines written to the chunks so far (a response is written in one write call,

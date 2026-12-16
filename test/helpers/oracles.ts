@@ -7,8 +7,9 @@
 /** Collapse all whitespace runs to single spaces: prompts are hard-wrapped and formatting
  * runs reflow them, so assertions match content with whitespace collapsed — a phrase wrapped
  * across lines must not break a contract check (the first merge of these tests did exactly
- * that: four red unit tests on main). The prompt tests and the docs/help prose-pin tests share
- * it as their whitespace normalizer. */
+ * that: four red unit tests on main). The prompt tests and the docs prose-pin family — the
+ * docs-cli, docs-how-it-works, help and feature-doctor pins, and the doc-claims/backends-doc
+ * read helpers — share it as their whitespace normalizer. */
 export function oneLine(s: string): string {
   return s.replace(/\s+/g, " ");
 }

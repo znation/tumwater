@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { oneLine } from "./oracles.js";
 import { repoRoot } from "./repo-root.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
@@ -31,7 +32,7 @@ export function backendsSection(doc: string, headingPrefix: string): string {
   const start = lines.findIndex((l) => l.startsWith(headingPrefix));
   assert.ok(start >= 0, `docs/backends.md must contain a section heading ${JSON.stringify(headingPrefix)}`);
   const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
-  return lines.slice(start, end === -1 ? lines.length : end).join(" ").replace(/\s+/g, " ");
+  return oneLine(lines.slice(start, end === -1 ? lines.length : end).join(" "));
 }
 
 /** The inline code spans (backtick fragments) of a docs/backends.md paragraph, in order. */

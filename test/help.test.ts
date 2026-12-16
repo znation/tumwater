@@ -242,8 +242,7 @@ function stubInitResult(): InitResult {
 // docs/cli.md named it).
 test("init help enumerates exactly the fields initJson's ack object carries", () => {
   const topic = helpTopic("init")!;
-  const flat = topic.replace(/\s+/g, " ");
-  const match = /one acknowledgement object — (.+?) — in place of the prose report/.exec(flat);
+  const match = /one acknowledgement object — (.+?) — in place of the prose report/.exec(oneLine(topic));
   assert.ok(
     match,
     "the init topic no longer describes `one acknowledgement object — … — in place of the prose report`",

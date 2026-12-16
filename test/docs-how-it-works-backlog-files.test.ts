@@ -57,6 +57,7 @@ import { PLAN_DEFECT_MARKER, PLAN_DEFECT_NOTE, RETIRED_NOTE } from "../src/roles
 import { ROLES } from "../src/roles/role-catalog.js";
 import { makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { quotedClaim } from "./helpers/doc-claims.js";
+import { oneLine } from "./helpers/oracles.js";
 import { fileUnder } from "./helpers/repo-root.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
@@ -71,7 +72,7 @@ const section = /^### The backlog files\n([\s\S]*?)(?=^## )/m.exec(raw)?.[1] ?? 
 test("the `### The backlog files` section exists in docs/how-it-works.md", () => {
   assert.notEqual(section, "", "docs/how-it-works.md: the `### The backlog files` section is gone — the heading moved");
 });
-const text = section.replace(/\s+/g, " ");
+const text = oneLine(section);
 
 /** Find one quoted claim in the section prose; the failure names the phrase so a moved sentence
  * fails pointing at itself. */
@@ -79,12 +80,8 @@ function quoted(label: string, re: RegExp): RegExpMatchArray {
   return quotedClaim(text, label, re);
 }
 
-/** Whitespace-collapsed text: the charters and the shared scope rule are template literals that
- * wrap their sentences across lines, so a phrase check must not depend on the wrap points. */
-const flat = (s: string): string => s.replace(/\s+/g, " ");
-
 /** A role's charter (its `find` text), whitespace-collapsed for phrase checks. */
-const charter = (id: string): string => flat(ROLES.find((r) => r.id === id)!.find);
+const charter = (id: string): string => oneLine(ROLES.find((r) => r.id === id)!.find);
 
 /** A PLANS.md fixture whose ## Done holds `done` (an entry block list joined by blank lines). */
 const plansDoc = (done: string): string =>
@@ -500,7 +497,7 @@ test("the section's plan-defect close is the feature charter's hand-back, not a 
   assert.equal(PLAN_DEFECT_MARKER, "plan defect", "the plan-defect marker drifted");
   // The shared role-prompt rules carry the hand-back and the Refused reservation; the common
   // rules' template is private, so the claim is pinned on the source that emits every prompt.
-  const promptSrc = flat(fileUnder(REPO, "src/prompt/prompt.ts"));
+  const promptSrc = oneLine(fileUnder(REPO, "src/prompt/prompt.ts"));
   assert.ok(promptSrc.includes("is a plan defect, not a refusal: hand it back to the plan role"),
     "the shared prompt rules no longer route a nothing-to-build plan back as a plan defect");
   assert.ok(promptSrc.includes("is reserved for a product or design decision that is the user's to make"),

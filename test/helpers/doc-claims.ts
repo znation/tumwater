@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import { oneLine } from "./oracles.js";
 import { repoRoot } from "./repo-root.js";
 
 /** A doc file's text with every whitespace run collapsed to a single space, so prose claims
@@ -11,7 +12,7 @@ import { repoRoot } from "./repo-root.js";
  * Readers: test/docs-config-prose.test.ts, test/docs-how-it-works-scheduling.test.ts,
  * test/paseo-plugin-overview.test.ts. */
 export function collapsedDocText(file: string): string {
-  return fs.readFileSync(file, "utf8").replace(/\s+/g, " ");
+  return oneLine(fs.readFileSync(file, "utf8"));
 }
 
 /** The first match of `pattern` in `text`, failing by name when the claim is gone, so a moved
@@ -79,7 +80,7 @@ export function cliDocRowText(rowLabel: string): string {
     .split("\n")
     .find((line) => line.startsWith(`| ${rowLabel} |`));
   assert.ok(row !== undefined, `${file} has no table row opening with \`| ${rowLabel} |\``);
-  return row.replace(/\s+/g, " ");
+  return oneLine(row);
 }
 
 /** The docs/config.md key-table row's text for one key, e.g. the
@@ -96,7 +97,7 @@ export function configDocRowText(key: string): string {
     .split("\n")
     .find((line) => line.startsWith(`| \`${key}\` `));
   assert.ok(row !== undefined, `${file} has no key-table row for \`${key}\``);
-  return row.replace(/\s+/g, " ");
+  return oneLine(row);
 }
 
 /** The docs/cli.md "Audit" row's text — the one row the audit doc-pin family pins its claims
@@ -152,5 +153,5 @@ export function sectionText(file: string, heading: string): string {
   assert.ok(start >= 0, `${file} has no \`## ${heading}\` heading`);
   const next = doc.indexOf("\n## ", start + 5);
   const end = next >= 0 ? next : doc.length;
-  return doc.slice(start, end).replace(/\s+/g, " ");
+  return oneLine(doc.slice(start, end));
 }

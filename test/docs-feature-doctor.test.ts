@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
+import { oneLine } from "./helpers/oracles.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { runDoctor } from "../src/doctor/doctor.js";
 import { checkBuildCheck } from "../src/doctor/doctor-project-checks.js";
@@ -31,12 +32,6 @@ import {
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC_TEXT = fs.readFileSync(path.join(ROOT, "docs/feature-doctor.md"), "utf8");
-
-/** Collapse every whitespace run to one space, so a claim wrapped across lines matches one
- * regex regardless of how the markdown wraps it. */
-function collapsed(text: string): string {
-  return text.replace(/\s+/g, " ");
-}
 
 /** The text of the doc's `## <name>` section: from its heading to the next top-level heading. */
 function docSection(name: string): string {
@@ -128,7 +123,7 @@ test("every backticked check name in docs/feature-doctor.md's Check families sec
     const named = backtickedTokens(bullet).filter((t) => !NON_CHECK_NAME_TOKENS.has(t));
     assert.ok(
       named.length > 0,
-      `the Check families bullet "${collapsed(bullet).slice(0, 60)}…" names no check name — the section's shape has changed`,
+      `the Check families bullet "${oneLine(bullet).slice(0, 60)}…" names no check name — the section's shape has changed`,
     );
   }
   const names = backtickedTokens(section).filter((t) => !NON_CHECK_NAME_TOKENS.has(t));
@@ -158,7 +153,7 @@ test("docs/feature-doctor.md's `codex …` placeholder stands for codex checks t
 
 test("docs/feature-doctor.md's Summary DoctorReport shape claim matches the DoctorReport interface's fields", () => {
   const claim = /`DoctorReport` \(src\/doctor\/doctor-checks\.ts: `\{ ([^}]+) \}`\)/.exec(
-    collapsed(docSection("Summary")),
+    oneLine(docSection("Summary")),
   );
   assert.ok(
     claim !== null,
@@ -181,7 +176,7 @@ test("docs/feature-doctor.md's Summary DoctorReport shape claim matches the Doct
 
 test("docs/feature-doctor.md's Summary claim that runDoctor composes the DoctorReport shape matches runDoctor's return", () => {
   assert.ok(
-    collapsed(docSection("Summary")).includes("`runDoctor` (src/doctor/doctor.ts)"),
+    oneLine(docSection("Summary")).includes("`runDoctor` (src/doctor/doctor.ts)"),
     "docs/feature-doctor.md's Summary no longer names runDoctor in src/doctor/doctor.ts",
   );
   assert.equal(
@@ -199,7 +194,7 @@ test("docs/feature-doctor.md's Summary claim that runDoctor composes the DoctorR
 });
 
 test("docs/feature-doctor.md's Check families closing paragraph names the outcome constructors and shape the code exports", () => {
-  const section = collapsed(checkFamiliesSection());
+  const section = oneLine(checkFamiliesSection());
   const claim =
     /Each row carries a `name` and a `CheckOutcome` \(ok\/warn\/fail \+ detail\), built with the `okOutcome`\/`warnOutcome`\/`failOutcome`\/`noConfigOutcome` constructors in src\/doctor\/doctor-outcome\.ts\./.exec(
       section,
@@ -234,7 +229,7 @@ test("docs/feature-doctor.md's Check families closing paragraph names the outcom
 
 test("docs/feature-doctor.md's Check families intro names the doctorSteps table runDoctor composes", () => {
   assert.ok(
-    collapsed(checkFamiliesSection()).includes(
+    oneLine(checkFamiliesSection()).includes(
       "The ordered `doctorSteps` table (src/doctor/doctor.ts) groups into families",
     ),
     "docs/feature-doctor.md's Check families intro no longer names the ordered doctorSteps table in src/doctor/doctor.ts",
