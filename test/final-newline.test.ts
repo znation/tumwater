@@ -58,7 +58,11 @@ test(POLICY_TITLE, () => {
   }
   // The offender lines themselves (policy-offenders.ts) print before the assertion fails, so
   // the check's complete output carries the list as well as this diff (BUGS.md 2026-11-08).
-  reportPolicyOffenders(POLICY_TITLE, offenders);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    offenders,
+    "end the file with a newline as its last byte — check with: tail -c 1 <file> | od -c",
+  );
   assert.deepEqual(offenders, []);
 });
 

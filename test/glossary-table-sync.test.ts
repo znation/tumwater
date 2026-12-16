@@ -124,7 +124,12 @@ test(POLICY_TITLE, () => {
   const design = sectionTableRows(fileUnder(root, "plans/terminology.md"), "Glossary");
   const shipped = sectionTableRows(fileUnder(root, "docs/glossary.md"), "Terms");
   const hits = glossaryTableDrift(DESIGN_NAME, design, SHIPPED_NAME, shipped);
-  reportPolicyOffenders(POLICY_TITLE, hits);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    hits,
+    "sync the two tables: plans/terminology.md's Glossary and docs/glossary.md's Terms must " +
+      "hold the same terms in the same order with matching meaning and older-names cells",
+  );
   assert.deepEqual(
     hits,
     [],

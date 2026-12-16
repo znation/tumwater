@@ -78,7 +78,11 @@ test(POLICY_TITLE, () => {
   }
   // The offender lines themselves (policy-offenders.ts) print before the assertion fails, so
   // the check's complete output carries the list as well as this diff (BUGS.md 2026-11-08).
-  reportPolicyOffenders(POLICY_TITLE, offenders);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    offenders,
+    "name each reader file in the module doc comment of test/helpers/help-brace-lists.ts",
+  );
   assert.deepEqual(
     offenders,
     [],

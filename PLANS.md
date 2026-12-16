@@ -9,36 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Shared lessons, part 1/4: every policy scan prints how to fix its offenders, not only the rule it enforces (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" step 2; touches src/build/policy-offenders.ts test/policy-offenders.test.ts test/comment-width.test.ts test/vocabulary.test.ts test/retired-names.test.ts test/final-newline.test.ts test/exports.test.ts test/design-doc-headers.test.ts test/live-archive-duplicates.test.ts test/invariants-doc.test.ts test/glossary-table-sync.test.ts test/help-brace-list-readers.test.ts test/stray-placeholders.test.ts test/repo-fixtures.test.ts)
-
-**Goal.** A run that trips a policy scan learns the fix from the failure itself. Today the scans
-print the rule's title and the offender, and the remedies live in role lessons instead: the
-comment-width rule in 6 roles' stores, the vocabulary marker in 4, retired-names and
-final-newline in 2 each, each learned by failing a run.
-
-**Approach.**
-- `reportPolicyOffenders(testTitle, offenders, fix)` takes a one-line remedy and, when there is
-  at least one offender, prints `fix: <remedy>` once, before the offender lines. The line has no
-  `tumwater-policy-offender` prefix, so `parsePolicyOffenders` is unchanged.
-- Give every caller its remedy, written as an instruction. Start from what the lessons learned:
-  - comment-width: the limit is 100 code points of the trimmed comment text, not bytes (an em
-    dash is one), a trailing `//` on a code line is exempt, a `String.raw` region counts; reflow
-    the comment, and never open a `/*` block inside another block.
-  - vocabulary: use the plain term from plans/terminology.md, or keep a machine-name literal
-    with a trailing `// vocabulary-ok: <reason>` on the flagged token's own line.
-  - retired-names: identifiers and file names in src/ and test/ are scanned, locals included;
-    rename to the current word.
-  - final-newline: end the file with a `\n` (check with `tail -c 1 <file> | od -c`).
-  - Every other scan: one line naming what to change.
-- Make `fix` a required parameter, so a new scan cannot ship without one.
-
-**Acceptance criteria.**
-- test/policy-offenders.test.ts shows one `fix:` line before the offender lines, none when there
-  are no offenders, and `parsePolicyOffenders` returning the same map as before.
-- A planted over-wide comment in a fixture makes the comment-width scan's output carry its
-  `fix:` line.
-- `grep -rn "reportPolicyOffenders(" test src` shows three arguments at every call site.
-
 ### Shared lessons, part 2/4: a tracked LESSONS.md rides into every run and director prompt as a `<team-lessons>` block, and only the steward and director may edit it (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/prompt/prompt.ts src/run/run-prompt.ts src/review/protected-edits.ts src/roles/role-notes-write.ts src/paths.ts docs/how-it-works.md docs/invariants.md test/run-prompt.test.ts test/protected-edits.test.ts)
 
 **Goal.** One home for a lesson every role needs, read by all of them, with history and review.

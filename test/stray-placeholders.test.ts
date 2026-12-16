@@ -117,7 +117,12 @@ test(POLICY_TITLE, () => {
   for (const file of PLACEHOLDER_FILES) {
     hits.push(...strayPlaceholderFindings(file, fileUnder(root, file)));
   }
-  reportPolicyOffenders(POLICY_TITLE, hits);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    hits,
+    "delete the _None yet._ line from the named section — it belongs only in a section that " +
+      "holds no entries",
+  );
   assert.deepEqual(
     hits,
     [],

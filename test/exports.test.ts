@@ -118,7 +118,13 @@ test(POLICY_TITLE, () => {
       assert.ok(false, `export with no user outside its own file: ${entry}`);
     });
   }
-  reportPolicyOffenders(POLICY_TITLE, unexpected);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    unexpected,
+    "drop the export keyword so the symbol stays module-private, or give it a user outside its " +
+      "own file — a test file or another src module that imports it; callers inside the " +
+      "declaring file do not count",
+  );
   assert.deepEqual(
     unexpected,
     [],

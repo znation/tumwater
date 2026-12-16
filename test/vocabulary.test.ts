@@ -188,7 +188,12 @@ test(POLICY_TITLE, () => {
       assert.ok(false, `non-plain term: ${finding}`);
     });
   }
-  reportPolicyOffenders(POLICY_TITLE, findings);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    findings,
+    "use the plain term from plans/terminology.md's Glossary table, or keep the machine-name " +
+      "literal with a trailing // vocabulary-ok: <reason> on the flagged token's own line",
+  );
   assert.deepEqual(findings, []);
 });
 

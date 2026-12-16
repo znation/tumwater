@@ -234,7 +234,13 @@ test(POLICY_TITLE, () => {
       assert.ok(false, `retired name: ${hit}`);
     });
   }
-  reportPolicyOffenders(POLICY_TITLE, hits);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    hits,
+    "rename the identifier or file name to the current word the offender names in parentheses; " +
+      "the scan reads identifiers and file names in src/ and test/, locals included, and never " +
+      "exempts a missed rename",
+  );
   assert.deepEqual(hits, [], `retired names (rename them; never exempt a missed rename):\n${hits.join("\n")}`);
 });
 

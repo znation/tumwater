@@ -68,7 +68,12 @@ test(TMPDIR_GUARD_TITLE, () => {
   }
   // And one machine-readable offender line each (policy-offenders.ts), so the check's complete
   // output carries the offender list beside this diff (BUGS.md 2026-11-08).
-  reportPolicyOffenders(TMPDIR_GUARD_TITLE, offenders);
+  reportPolicyOffenders(
+    TMPDIR_GUARD_TITLE,
+    offenders,
+    "create the temp dir through tmpdir() from test/fixtures/repo-fixtures.ts, never by calling " +
+      "mkdtempSync directly under the OS temp dir",
+  );
   assert.deepEqual(offenders, [],
     `temp dirs created outside the per-run root leak into the system temp dir; use tmpdir() from fixtures/repo-fixtures.ts in: ${offenders.join(", ")}`);
 });

@@ -408,7 +408,13 @@ test("this scan reports each offender on a machine-readable policy-offender line
 test(HONEST_TITLE, () => {
   const md = fs.readFileSync(DOC, "utf8");
   const problems = invariantProblems(md);
-  reportPolicyOffenders(HONEST_TITLE, problems);
+  reportPolicyOffenders(
+    HONEST_TITLE,
+    problems,
+    "fix docs/invariants.md: every entry needs a unique well-formed INV- id, one prefix per " +
+      "## section, the Guarantee/Binds/Pinned by fields, and a Pinned by citing an existing " +
+      "test/*.test.ts path whose source holds the cited title",
+  );
   assert.deepEqual(problems, []);
 });
 
@@ -447,6 +453,11 @@ test("an allowlisted file that no longer probes or binds is reported as stale", 
 // string — the two must not drift.
 test("this repo's gating test sources probe no live host and bind no real listener", () => {
   const problems = hermeticProblems(gatingTestSources());
-  reportPolicyOffenders("this repo's gating test sources probe no live host and bind no real listener", problems);
+  reportPolicyOffenders(
+    "this repo's gating test sources probe no live host and bind no real listener",
+    problems,
+    "remove the live-host probe or real listener from the gating-tier test, move it to an e2e " +
+      "test, or add the file to HERMETIC_ALLOWLIST with its reason",
+  );
   assert.deepEqual(problems, []);
 });

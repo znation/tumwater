@@ -11,7 +11,8 @@ import {
 // of BUGS.md 2026-11-08): one `tumwater-policy-offender\t<title>\t<offender>` line before its
 // assertion fails, which runBuildCheck folds into BuildCheckOutcome.failingOffenders so a later
 // attribution can tell a change's new offender from a base's or main's old one. This pins the
-// line format and the parse (title-keyed, deduplicated, output order; noise ignored).
+// line format and the parse (title-keyed, deduplicated, output order; noise ignored), plus the
+// one unprefixed `fix: <remedy>` line printed before the offender lines.
 
 test("policyOffenderLine prints the prefix, the exact title and the offender, tab-delimited", () => {
   const title = "every comment line in src/ and test/ fits in 100 columns and opens no block inside a block";
@@ -21,28 +22,29 @@ test("policyOffenderLine prints the prefix, the exact title and the offender, ta
   );
 });
 
-test("reportPolicyOffenders prints one line per offender, in order, under the scan's title", (t) => {
+test("reportPolicyOffenders prints the fix line once before the offender lines, in order", (t) => {
   const printed: string[] = [];
   t.mock.method(console, "log", (line: string) => {
     printed.push(line);
   });
-  reportPolicyOffenders("scan A", ["src/a.ts:1 (cols)", "src/b.ts:2 (cols)"]);
+  reportPolicyOffenders("scan A", ["src/a.ts:1 (cols)", "src/b.ts:2 (cols)"], "reflow the comment");
   assert.deepEqual(printed, [
+    "fix: reflow the comment",
     policyOffenderLine("scan A", "src/a.ts:1 (cols)"),
     policyOffenderLine("scan A", "src/b.ts:2 (cols)"),
   ]);
-  // The parse reads back exactly what the scans' report call printed.
+  // The fix line carries no prefix, so the parse reads back exactly the offender lists.
   assert.deepEqual(parsePolicyOffenders(printed.join("\n")), {
     "scan A": ["src/a.ts:1 (cols)", "src/b.ts:2 (cols)"],
   });
 });
 
-test("reportPolicyOffenders of an empty list prints nothing", (t) => {
+test("reportPolicyOffenders of an empty list prints nothing, not even the fix line", (t) => {
   const printed: string[] = [];
   t.mock.method(console, "log", (line: string) => {
     printed.push(line);
   });
-  reportPolicyOffenders("scan A", []);
+  reportPolicyOffenders("scan A", [], "reflow the comment");
   assert.deepEqual(printed, []);
 });
 
@@ -64,6 +66,7 @@ test("parsePolicyOffenders returns title-keyed lists in output order, deduplicat
 test("parsePolicyOffenders ignores prefix-free noise and malformed prefixed lines", () => {
   const output = [
     policyOffenderLine("title", "offender"),
+    "fix: reflow the comment", // the remedy line carries no prefix
     "tumwater-policy-offender no tab", // prefix without a tab follows it
     "plain text",
     "",

@@ -180,7 +180,12 @@ test(POLICY_TITLE, () => {
     ...liveArchiveDuplicateFindings(fileUnder(root, "PLANS.md"), fileUnder(root, "PLANS-DONE.md"), PLAN_PAIR),
     ...liveArchiveDuplicateFindings(fileUnder(root, "BUGS.md"), fileUnder(root, "BUGS-FIXED.md"), BUG_PAIR),
   ];
-  reportPolicyOffenders(POLICY_TITLE, hits);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    hits,
+    "the archive already holds this entry — remove the live copy (the archive is the record), " +
+      "or retitle the live entry if the work is genuinely new",
+  );
   assert.deepEqual(
     hits,
     [],

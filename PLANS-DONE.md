@@ -5,6 +5,50 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Shared lessons, part 1/4: every policy scan prints how to fix its offenders, not only the rule it enforces (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" step 2; touches src/build/policy-offenders.ts test/policy-offenders.test.ts test/comment-width.test.ts test/vocabulary.test.ts test/retired-names.test.ts test/final-newline.test.ts test/exports.test.ts test/design-doc-headers.test.ts test/live-archive-duplicates.test.ts test/invariants-doc.test.ts test/glossary-table-sync.test.ts test/help-brace-list-readers.test.ts test/stray-placeholders.test.ts test/repo-fixtures.test.ts test/archive-heading-duplicates.test.ts) — done 2026-12-15 by the feature role
+
+**Goal.** A run that trips a policy scan learns the fix from the failure itself. Today the scans
+print the rule's title and the offender, and the remedies live in role lessons instead: the
+comment-width rule in 6 roles' stores, the vocabulary marker in 4, retired-names and
+final-newline in 2 each, each learned by failing a run.
+
+**Approach.**
+- `reportPolicyOffenders(testTitle, offenders, fix)` takes a one-line remedy and, when there is
+  at least one offender, prints `fix: <remedy>` once, before the offender lines. The line has no
+  `tumwater-policy-offender` prefix, so `parsePolicyOffenders` is unchanged.
+- Give every caller its remedy, written as an instruction. Start from what the lessons learned:
+  - comment-width: the limit is 100 code points of the trimmed comment text, not bytes (an em
+    dash is one), a trailing `//` on a code line is exempt, a `String.raw` region counts; reflow
+    the comment, and never open a `/*` block inside another block.
+  - vocabulary: use the plain term from plans/terminology.md, or keep a machine-name literal
+    with a trailing `// vocabulary-ok: <reason>` on the flagged token's own line.
+  - retired-names: identifiers and file names in src/ and test/ are scanned, locals included;
+    rename to the current word.
+  - final-newline: end the file with a `\n` (check with `tail -c 1 <file> | od -c`).
+  - Every other scan: one line naming what to change.
+- Make `fix` a required parameter, so a new scan cannot ship without one.
+
+**Acceptance criteria.**
+- test/policy-offenders.test.ts shows one `fix:` line before the offender lines, none when there
+  are no offenders, and `parsePolicyOffenders` returning the same map as before.
+- A planted over-wide comment in a fixture makes the comment-width scan's output carry its
+  `fix:` line.
+- `grep -rn "reportPolicyOffenders(" test src` shows three arguments at every call site.
+
+**Build note (2026-12-15, feature role).** `reportPolicyOffenders` takes the remedy as a
+required third parameter and, when the offender list is non-empty, prints `fix: <remedy>`
+once before the offender lines; the line carries no `tumwater-policy-offender` prefix, so
+`parsePolicyOffenders` and `build-check.ts`'s fold see no change. All 16 call sites across
+the 14 test files carry their scan's one-line remedy (tsc enforces the arity);
+comment-width's remedy rides a FIX_REMEDY constant shared with its new planted-fixture test.
+Two corrections to the entry as planned: (1) test/archive-heading-duplicates.test.ts joins
+the Files-touched list — it merged after this entry was planned (6cddb8c1) and calls
+reportPolicyOffenders, so the required parameter reached it too; (2) the comment-width
+remedy says 100 code points of the whole comment line, indent included — the scan measures
+`[...line].length` on the raw line, not the trimmed text the entry's approach said.
+Verified end-to-end: a planted over-wide comment under src/ reddened the scan with its
+`fix:` line leading the offender lines; the file was removed afterwards.
+
 ### Feed the dashboard's real /api/report output into its Usage view's render regions: a new test seeds a fixture repo with an event log and dated backlog headings, serves the documents handleReport emits through captureJson in the team day form, the role-scoped day form and the trailing-window markdown form, runs the Usage view's fetch path and the report-summary, report-totals and report-chart regions over each served document through clientScope with the fetch stand-in returning it, and asserts the painted stat tiles, totals paragraphs, chart blocks and scope/window notes carry the documents' own values — so a field the page reads renamed or dropped on ReportData or ReportTotals reddens a test instead of silently degrading the Usage view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the in-flight dashboard history payload-to-render entry, which takes test/gui-client-history-payload.test.ts (new), and of the merged dashboard statusPayload entry, which took test/gui-client-payload.test.ts — this entry takes a different new test file joining handleReport's served documents into the Usage view, and edits no shared file; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/gui/gui-client-pending-table.ts and their tests — files this entry never touches; the server side is pinned twice but neither pin joins the served document to the browser: test/gui-report.test.ts's in-process /api/report fetch deepEquals the served JSON against collectReport's own output for the same root/days, and test/gui-endpoints.test.ts's "handleReport serves seeded usage as JSON" pins a hand-written structural slice (series date/tokensOut/commits/featuresDone/costByRole and the totals fields it types) — fields the Usage render reads that neither pin names (the promptTokensByRole/cacheReadTokensByRole/preEditPromptTokensByRole/failedRunsByRole series maps, heldByGateMs/heldByRoleCapMs/heldByProviderMs, notionalCostUsd, mergeRuns, from/to/coversFullWindow, role, and the since form's markdown fold) can be renamed or dropped with both pins green while fetchReport's render path degrades silently; the browser side runs on hand-built literals — test/gui-report.test.ts's sparse-window and scoped-render tests and test/gui-client-report.test.ts's region tests feed mkReport/hand-written report objects to fetchReport — and a PLANS-DONE grep of "handleReport" beside "render region" and "payload-to-render" finds no finished plan feeding a served report document into the Usage view's render regions; anchors verified at main 24eae27ab — handleReport's day form (sendJson of collectReport(root, windowDays(q), scope.roles)) and since form (sendJson of { markdown: renderSinceReportMarkdown(collectReportSince(…)) }) (src/gui/gui-report-endpoints.ts), ReportData and ReportTotals (src/report/report-types.ts), collectReport's return literal (src/report/report-data.ts), the Usage view's field reads — reportSummary's d.totals/d.days/d.series map loop, heldByGatesText/heldByRoleCapsText/heldByProviderHoldsText over d.totals.heldByGateMs/heldByRoleCapMs/heldByProviderMs, reportTileList/reportTotalsParagraphs/reportScopeNotes over d.role/d.from/d.to/d.coversFullWindow/d.markdown and the chart builders' series reads (src/ui/gui/gui-client-report.ts, src/ui/gui/gui-client-report-views.ts, src/ui/gui/gui-client-report-chart.ts), captureJson and fakeRes (test/fakes/fake-res.ts), the serveReport captureJson pattern and its seeded-usage seed (test/gui-endpoints.test.ts), the atNoon/dayKey oracles, the writeLogLines seed and the full region chain with its stand-ins the sparse-window test uses (test/gui-report.test.ts, test/helpers/oracles.ts, test/fixtures/log-fixtures.ts, test/fixtures/repo-fixtures.ts), reportFormatStubs/workSplit/identityMarkdown/errorPanelDiv/byId and clientScope/clientRegion (test/helpers/gui-client-scope.ts), and writeBacklogFile (test/fixtures/repo-fixtures.ts)) — done 2026-12-15 by the feature role
 
 **Goal.** Close the last unjoined GUI payload seam of the family: prove the Usage tab paints the

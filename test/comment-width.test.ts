@@ -61,6 +61,15 @@ function offendersInFile(root: string, file: string): string[] {
 
 const POLICY_TITLE = "every comment line in src/ and test/ fits in 100 columns and opens no block inside a block";
 
+/** The scan's one-line remedy: reportPolicyOffenders prints it as `fix: <remedy>` before the
+ * offender lines, so a run that trips the scan learns the fix from the failure itself. Shared
+ * with the report test below so the pinned `fix:` line cannot drift from what the scan prints. */
+const FIX_REMEDY =
+  "the limit is 100 code points of the whole comment line, indent included, not bytes (an em " +
+  "dash counts one); a trailing // on a code line is exempt, and a comment-looking line inside " +
+  "a template literal still counts — reflow the comment, and never open a /* block inside " +
+  "another block";
+
 test(POLICY_TITLE, () => {
   const root = repoRoot(TEST_DIR);
   const offenders: string[] = [];
@@ -78,7 +87,7 @@ test(POLICY_TITLE, () => {
   }
   // The offender lines themselves (policy-offenders.ts) print before the assertion fails, so
   // the check's complete output carries the list as well as this diff (BUGS.md 2026-11-08).
-  reportPolicyOffenders(POLICY_TITLE, offenders);
+  reportPolicyOffenders(POLICY_TITLE, offenders, FIX_REMEDY);
   assert.deepEqual(offenders, []);
 });
 
@@ -112,6 +121,23 @@ test("this scan reports each offender on a machine-readable policy-offender line
   const line = policyOffenderLine(POLICY_TITLE, "src/a.ts:10 (cols)");
   assert.ok(line.startsWith(`tumwater-policy-offender\t${POLICY_TITLE}\t`), `contracted line: ${line}`);
   assert.ok(line.endsWith("src/a.ts:10 (cols)"), `contracted line: ${line}`);
+});
+
+test("a planted over-wide comment makes the scan's report carry its fix line first", (t) => {
+  // The fixture's offender, computed exactly as the scan computes it, reported through the same
+  // call: the `fix:` line leads, then one machine-readable line per offender.
+  const printed: string[] = [];
+  t.mock.method(console, "log", (line: string) => {
+    printed.push(line);
+  });
+  const sample = ["// " + "y".repeat(99) + " and a bit more to cross 101 columns"].join("\n");
+  const offenders = commentOffenders(sample).map(({ number, kind }) => `fixture.ts:${number} (${kind})`);
+  assert.deepEqual(offenders, ["fixture.ts:1 (cols)"]);
+  reportPolicyOffenders(POLICY_TITLE, offenders, FIX_REMEDY);
+  assert.deepEqual(printed, [
+    `fix: ${FIX_REMEDY}`,
+    policyOffenderLine(POLICY_TITLE, "fixture.ts:1 (cols)"),
+  ]);
 });
 
 test("commentOffenders flags a block opened inside a block as nested", () => {

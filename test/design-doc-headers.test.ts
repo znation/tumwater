@@ -129,7 +129,12 @@ test(POLICY_TITLE, () => {
     const md = fs.readFileSync(path.join(dir, name), "utf8");
     hits.push(...staleHeaderFindings(`plans/${name}`, md, doneMd));
   }
-  reportPolicyOffenders(POLICY_TITLE, hits);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    hits,
+    "the named doc's series has archived parts in PLANS-DONE.md while its header block still " +
+      "claims · not started — update the header block to the status the archive records",
+  );
   assert.deepEqual(hits, [], `stale design-doc status clauses (update the header's clause):\n${hits.join("\n")}`);
 });
 

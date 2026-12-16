@@ -114,7 +114,12 @@ test(POLICY_TITLE, () => {
   for (const spec of FINISHED_ARCHIVES) {
     hits.push(...duplicateHeadingFindings(fileUnder(root, spec.archive), spec.archive, spec.section));
   }
-  reportPolicyOffenders(POLICY_TITLE, hits);
+  reportPolicyOffenders(
+    POLICY_TITLE,
+    hits,
+    "delete one copy or retitle the repeat so each ### heading key appears once in the " +
+      "archive's section",
+  );
   assert.deepEqual(
     hits,
     [],
