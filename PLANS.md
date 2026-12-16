@@ -9,46 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Tracked lessons, part 1/2: LESSONS.md gains one section per role beside the all-roles lessons, and a run's `<team-lessons>` block carries the all-roles lessons plus its own role's section, provenance tags removed (planned 2026-12-16 by the operator at the user's direction; design in plans/tracked-lessons.md "The decision" and "Shared design"; touches src/roles/role-notes-write.ts src/run/run-prompt.ts src/prompt/prompt.ts docs/how-it-works.md docs/invariants.md test/role-lessons.test.ts test/run-prompt.test.ts test/protected-edits.test.ts)
-
-**Goal.** LESSONS.md can hold a lesson that only one role needs, so every lesson that lasts can
-live in git and pass review. Today a role's lessons exist only in gitignored state: 124 of 193
-are older than 3 days, unreviewed, without history, and lost with `.tumwater/`.
-
-**Approach.**
-- Extend the LESSONS.md parser and `validateLessonsFile` (src/roles/role-notes-write.ts) to the
-  sectioned format in the design: lessons before the first `## ` heading are the all-roles
-  lessons; `## <base role id>` opens a section; each heading appears at most once; a blank line
-  may precede a heading and nowhere else; one next-id marker for the file, ids unique file-wide
-  and increasing within a section. The role store's own parser stays as it is: headings and tags
-  are LESSONS.md-only.
-- Apply the caps per section, the all-roles lessons included: 12 lessons, 300 bytes per lesson,
-  2 KB rendered. Each refusal names the section (`LESSONS.md's feature section holds 13 lessons
-  …`). The gate (src/review/protected-edits.ts) already calls `validateLessonsFile`, so it needs
-  no change of its own.
-- Parse the optional provenance tag ` [from <store> L<n>, …]` at a lesson's end. It does not
-  count toward the 300-byte cap or the rendered section's 2 KB. Export the parsed tags for part
-  2's digest.
-- `readTeamLessons` (src/run/run-prompt.ts) renders the all-roles lessons, then the run's
-  base-role section (`baseRoleOf`) under a `For the <base> role:` line, with tags removed; the
-  director gets the all-roles lessons and `## director`. Truncate per section with the existing
-  visible marker. Omit the block when both halves are empty.
-- Reword `teamLessonsBlock`'s lead (src/prompt/prompt.ts): LESSONS.md holds the team's settled
-  lessons, the steward promotes them from each role's own store, and no other role edits it.
-- Update docs/how-it-works.md's LESSONS.md paragraph and INV-G7's guarantee in
-  docs/invariants.md for sections and per-section caps.
-
-**Acceptance criteria.**
-- A file with no headings parses as today: every lesson is an all-roles lesson.
-- role-lessons tests: a sectioned file round-trips; a duplicate heading, a repeated id across
-  sections, a blank line inside a section, and a 13-lesson section are each refused with the
-  section named; a 290-byte lesson with a 40-byte tag passes the per-lesson cap.
-- run-prompt tests: a `feature-2` run's block carries the all-roles lessons and `## feature`,
-  never `## plan`, and no `[from` text; a director run carries `## director`; a file whose only
-  section is `## plan` gives a feature run no block.
-- protected-edits: a steward LESSONS.md edit with an over-cap section is refused naming the
-  section.
-
 ### Tracked lessons, part 2/2: the steward promotes every lasting lesson into LESSONS.md with a provenance tag, and retires a store copy only once its promotion is on main (planned 2026-12-16 by the operator at the user's direction; design in plans/tracked-lessons.md "The decision" and "Shared design"; requires Tracked lessons part 1/2 landed; touches src/run/run-prompt.ts src/roles/role-catalog.ts docs/how-it-works.md test/run-prompt.test.ts test/prompt-steward.test.ts)
 
 **Goal.** Every lesson that outlasts the 3-day guard reaches git through a reviewed steward

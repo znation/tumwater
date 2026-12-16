@@ -17,13 +17,16 @@ import {
   ROLE_LESSONS_MAX_COUNT,
   addRoleLesson,
   parseRoleLessons,
+  parseTeamLessonsFile,
   readRoleLessons,
   replaceRoleLesson,
   renderRoleLessons,
+  renderTeamLessonsFile,
   roleLessonLine,
   roleLessonListLine,
   roleLessonsText,
   retireRoleLesson,
+  validateLessonsFile,
   validateRoleLesson,
   writeRoleLessons,
   clearRoleLessons,
@@ -488,4 +491,125 @@ test("replace and retire name a near-miss lesson id with a did-you-mean hint", (
   // zzz is far from both stored ids, so there is no hint — the plain refusal stands.
   assert.throws(() => retireRoleLesson(file, "zzz"), /no lesson zzz to retire — tumwater-notes lesson list shows the stored ids$/);
   assert.throws(() => replaceRoleLesson(file, "L1-", "x", "2026-11-12"), /did you mean `L1`/);
+});
+
+// The tracked LESSONS.md (plans/tracked-lessons.md "Shared design"): the sectioned format the
+// shared store holds — the all-roles lessons before the first `## <role>` heading, then one
+// section per base role — with provenance tags split out of the lesson text. The role store's
+// own parser stays flat: headings and tags are LESSONS.md-only.
+
+const SECTIONED = [
+  "<!-- next: L9 -->",
+  "- L1 (2026-12-16): a lesson every role needs",
+  "- L5 (2026-12-17): another all-roles lesson [from feature-2 L31, bugfix L12]",
+  "",
+  "## feature",
+  "- L4 (2026-12-17): a lesson only feature runs need [from feature-3 L18]",
+  "",
+  "## plan",
+  "- L8 (2026-12-18): a lesson only plan runs need [from plan L40]",
+  "",
+].join("\n");
+
+test("parseTeamLessonsFile of a headingless file is the flat store: every lesson is an all-roles lesson", () => {
+  const text = "<!-- next: L3 -->\n- L1 (2026-12-14): first\n- L2 (2026-12-15): second\n";
+  assert.deepEqual(parseTeamLessonsFile(text), {
+    nextId: 3,
+    allRoles: [
+      { id: "L1", date: "2026-12-14", text: "first", provenance: [] },
+      { id: "L2", date: "2026-12-15", text: "second", provenance: [] },
+    ],
+    sections: [],
+  });
+});
+
+test("parseTeamLessonsFile reads a sectioned file: all-roles lessons, then each role's section, tags split out", () => {
+  const store = parseTeamLessonsFile(SECTIONED);
+  assert.equal(store.nextId, 9);
+  assert.deepEqual(store.allRoles, [
+    { id: "L1", date: "2026-12-16", text: "a lesson every role needs", provenance: [] },
+    {
+      id: "L5",
+      date: "2026-12-17",
+      text: "another all-roles lesson",
+      provenance: [
+        { store: "feature-2", id: "L31" },
+        { store: "bugfix", id: "L12" },
+      ],
+    },
+  ]);
+  assert.deepEqual(store.sections, [
+    {
+      role: "feature",
+      lessons: [{ id: "L4", date: "2026-12-17", text: "a lesson only feature runs need", provenance: [{ store: "feature-3", id: "L18" }] }],
+    },
+    {
+      role: "plan",
+      lessons: [{ id: "L8", date: "2026-12-18", text: "a lesson only plan runs need", provenance: [{ store: "plan", id: "L40" }] }],
+    },
+  ]);
+});
+
+test("renderTeamLessonsFile is the inverse of parseTeamLessonsFile (sectioned round trip)", () => {
+  // The design's example file round-trips byte for byte: the marker, the all-roles lessons, then
+  // each section under its heading preceded by a blank line, tags re-attached where they were.
+  assert.equal(renderTeamLessonsFile(parseTeamLessonsFile(SECTIONED)), SECTIONED);
+  assert.deepEqual(parseTeamLessonsFile(renderTeamLessonsFile(parseTeamLessonsFile(SECTIONED))), parseTeamLessonsFile(SECTIONED));
+});
+
+test("parseTeamLessonsFile refuses a duplicate section heading", () => {
+  const text = "<!-- next: L4 -->\n\n## feature\n- L1 (2026-12-16): a\n\n## feature\n- L2 (2026-12-16): b\n";
+  assert.throws(() => parseTeamLessonsFile(text), /appears more than once/);
+});
+
+test("parseTeamLessonsFile refuses an id reused across sections", () => {
+  const text = "<!-- next: L3 -->\n- L1 (2026-12-16): a\n\n## feature\n- L1 (2026-12-16): b\n";
+  assert.throws(() => parseTeamLessonsFile(text), /reused across the file/);
+});
+
+test("parseTeamLessonsFile refuses a blank line inside a section", () => {
+  // A blank line may precede a heading and nowhere else: the one inside the feature section fails.
+  const text = "<!-- next: L3 -->\n\n## feature\n- L1 (2026-12-16): a\n\n- L2 (2026-12-16): b\n";
+  assert.throws(() => parseTeamLessonsFile(text), /blank line may precede/);
+});
+
+test("parseTeamLessonsFile refuses a next-id marker not past the file's highest id", () => {
+  const text = "<!-- next: L4 -->\n\n## feature\n- L1 (2026-12-16): a\n\n## plan\n- L8 (2026-12-16): b\n";
+  assert.throws(() => parseTeamLessonsFile(text), /not past its highest id \(L8\)/);
+});
+
+test("validateLessonsFile accepts a sectioned file under every per-section cap", () => {
+  assert.equal(validateLessonsFile("LESSONS.md", SECTIONED), null);
+});
+
+test("validateLessonsFile refuses an over-cap section naming the section", () => {
+  const thirteen = Array.from({ length: 13 }, (_, i) => `- L${i + 1} (2026-12-16): lesson ${i + 1}`).join("\n");
+  assert.match(
+    validateLessonsFile("LESSONS.md", `<!-- next: L14 -->\n\n## feature\n${thirteen}\n`)!,
+    /LESSONS.md's feature section holds 13 lessons — at most 12 lessons/,
+  );
+  // The all-roles lessons are a section too, named in the refusal.
+  assert.match(
+    validateLessonsFile("LESSONS.md", `<!-- next: L14 -->\n${thirteen}\n`)!,
+    /LESSONS.md's all-roles section holds 13 lessons/,
+  );
+});
+
+test("validateLessonsFile's per-lesson cap measures the lesson text without the provenance tag", () => {
+  // A tag of exactly 40 bytes on a 290-byte lesson: the line is 330 bytes, but the cap measures
+  // the lesson's own text — 290 — and passes (the tag does not count toward it).
+  const tag = ` [from feature-2 L${"9".repeat(21)}]`;
+  assert.equal(Buffer.byteLength(tag, "utf8"), 40, "the fixture's tag is 40 bytes");
+  const text = `<!-- next: L2 -->\n\n## feature\n- L1 (2026-12-16): ${"x".repeat(290)}${tag}\n`;
+  assert.equal(validateLessonsFile("LESSONS.md", text), null);
+});
+
+test("validateLessonsFile refuses a section rendered over 2 KB naming the section", () => {
+  // Twelve lessons of 170 bytes each: every per-lesson cap holds, but the rendered section's
+  // lines pass the 2 KB section cap.
+  const lessons = Array.from({ length: 12 }, (_, i) => `- L${i + 1} (2026-12-16): ${"x".repeat(170)}`).join("\n");
+  assert.match(
+    validateLessonsFile("LESSONS.md", `<!-- next: L13 -->\n\n## feature\n${lessons}\n`)!,
+    /LESSONS.md's feature section is \d+ bytes — at most 2048 bytes/,
+  );
 });

@@ -728,18 +728,26 @@ plans to edit that the block lists. An assigned run's entry names the files it w
 those lead the file list. The block is left out on a first run, when main has not moved since the
 anchor, or when git cannot read the range — its absence never fails a run.
 
-Every run and the director's prompt also carry the team's shared lessons: LESSONS.md at the repo
-root, the tracked twin of a role's lessons store — the same format and the same caps (at most 12
-lessons of at most 300 bytes each, 2 KB whole file), read by the same parser — so the lessons the
-whole team holds have history, review, and a revert path, beside PRINCIPLES.md. It renders as a
-`<team-lessons>` block with a lead saying the steward and director roles keep the file — just
-before the role's `<role-lessons>` block in a run prompt, and right after the principles block in
-the director's prompt, which carries no role-lessons section; a missing or empty file renders no
-block, and a file that does not parse renders no block and warns once per process. Only the
-director and steward roles may edit it —
-the merge gate refuses a change from any other role with the PRINCIPLES.md wording, and refuses a
-LESSONS.md that does not parse or stands over a cap, naming the cap it hit — so a malformed
-shared store never merges and never reaches a prompt. `tumwater init` does not create the file.
+Every run and the director's prompt also carry the team's lessons: LESSONS.md at the repo root,
+the tracked twin of a role's lessons store — so the lessons the team holds have history, review,
+and a revert path, beside PRINCIPLES.md. It holds the all-roles lessons first, then one
+`## <role>` section per base role for the lessons only that role needs — instances share their
+base's section, and a section for a role the team does not run never rides into a prompt. A
+promoted lesson may end with a ` [from <store> L<n>, …]` provenance tag naming the store lessons
+it came from; the tag does not count toward the caps and is removed when the lesson renders into
+a prompt. The caps apply per section, the all-roles lessons included: at most 12 lessons of at
+most 300 bytes each, 2 KB rendered per section — the file has no total cap, since a prompt reads
+at most two sections. A run sees the all-roles lessons plus its own base role's section under a
+`For the <base> role:` line, tags removed, as a `<team-lessons>` block with a lead saying
+LESSONS.md holds the team's settled lessons, which the steward promotes from each role's own
+store — just before the role's `<role-lessons>` block in a run prompt, and right after the
+principles block in the director's prompt, which carries no role-lessons section; a missing or
+empty file, or one whose readable halves both hold no lesson, renders no block, and a file that
+does not parse renders no block and warns once per process. Only the director and steward roles
+may edit it — the merge gate refuses a change from any other role with the PRINCIPLES.md wording,
+and refuses a LESSONS.md that does not parse or whose section stands over a cap, naming the
+section and the cap it hit — so a malformed shared store never merges and never reaches a prompt.
+`tumwater init` does not create the file.
 
 ## Configuration
 

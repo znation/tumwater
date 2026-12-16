@@ -338,6 +338,85 @@ test("a LESSONS.md that does not parse renders no block and warns once per proce
   assert.equal(warnings(), 1, "and only once per process for the same file");
 });
 
+// The sectioned LESSONS.md (plans/tracked-lessons.md "Shared design", part 1/2): a run's block
+// carries the all-roles lessons plus its own base role's section under a `For the <base> role:`
+// line, provenance tags removed; a section for another base role never rides in.
+const SECTIONED_TEAM_LESSONS = [
+  "<!-- next: L9 -->",
+  "- L1 (2026-12-16): a lesson every role needs [from bugfix L12]",
+  "",
+  "## feature",
+  "- L4 (2026-12-17): a lesson only feature runs need [from feature-3 L18]",
+  "",
+  "## plan",
+  "- L8 (2026-12-18): a lesson only plan runs need [from plan L40]",
+  "",
+].join("\n");
+
+test("a feature-2 run's team-lessons block carries the all-roles lessons and the feature section, never plan's, and no provenance tags", () => {
+  const dir = root();
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), SECTIONED_TEAM_LESSONS);
+  const result = promptFor(dir, "feature-2");
+  assert.ok(result);
+  assert.match(
+    result.prompt,
+    /<team-lessons>\n- L1 \(2026-12-16\): a lesson every role needs\n\nFor the feature role:\n- L4 \(2026-12-17\): a lesson only feature runs need\n<\/team-lessons>/,
+  );
+  const block = /<team-lessons>[\s\S]*?<\/team-lessons>/.exec(result.prompt)![0];
+  assert.ok(!block.includes("a lesson only plan runs need"), "another base role's section never rides in");
+  assert.ok(!block.includes("[from"), "provenance tags are removed from the block");
+});
+
+test("the director prompt carries the director section under its For-the-director line", () => {
+  const dir = root();
+  enqueuePrompt(dir, "prefer no third-party deps");
+  fs.writeFileSync(
+    path.join(dir, "LESSONS.md"),
+    [
+      "<!-- next: L9 -->",
+      "- L1 (2026-12-16): a lesson every role needs",
+      "",
+      "## director",
+      "- L2 (2026-12-17): a lesson only director runs need",
+      "",
+      "## feature",
+      "- L4 (2026-12-17): a lesson only feature runs need",
+      "",
+    ].join("\n"),
+  );
+  const result = promptFor(dir, DIRECTOR_ROLE);
+  assert.ok(result);
+  assert.match(
+    result.prompt,
+    /<team-lessons>\n- L1 \(2026-12-16\): a lesson every role needs\n\nFor the director role:\n- L2 \(2026-12-17\): a lesson only director runs need\n<\/team-lessons>/,
+  );
+  const block = /<team-lessons>[\s\S]*?<\/team-lessons>/.exec(result.prompt)![0];
+  assert.ok(!block.includes("a lesson only feature runs need"), "another base role's section never rides in");
+});
+
+test("a LESSONS.md whose only section is another role's gives a feature run no team-lessons block", () => {
+  const dir = root();
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), "<!-- next: L2 -->\n\n## plan\n- L1 (2026-12-16): a lesson only plan runs need\n");
+  const result = promptFor(dir, "feature");
+  assert.ok(result);
+  assert.ok(!result.prompt.includes("<team-lessons>"), "no readable half means no block");
+});
+
+test("an over-cap LESSONS.md is cut per half, so the run's own section survives the all-roles cut", () => {
+  const dir = root();
+  const many = Array.from({ length: 12 }, (_, i) => `- L${i + 1} (2026-12-16): ${"y".repeat(200)}${i}`).join("\n");
+  fs.writeFileSync(
+    path.join(dir, "LESSONS.md"),
+    `<!-- next: L14 -->\n${many}\n\n## feature\n- L13 (2026-12-16): the feature section survives\n`,
+  );
+  const result = promptFor(dir, "feature");
+  assert.ok(result);
+  // The all-roles half past 2 KB is cut with the visible marker — and the cut lands in that
+  // half alone: the run's own short section rides after it, a whole-text cut would have lost it.
+  assert.match(result.prompt, /<team-lessons>[\s\S]*truncated at 2048 chars[\s\S]*<\/team-lessons>/);
+  assert.ok(result.prompt.includes("the feature section survives"), "the run's own section rides after the cut half");
+});
+
 // The steward's lessons digest (plans/shared-lessons.md "Shared design", part 4/4): one line —
 // stores at their cap out of all stores, lessons held, the last lesson_groomed date — and never
 // the stores themselves, which the steward reads with `tumwater-notes lessons --all`.

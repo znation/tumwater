@@ -86,6 +86,24 @@ test("a steward LESSONS.md edit is refused when the file does not parse or is ov
   assert.equal(await reason(base, { "LESSONS.md": LESSONS_GOOD_EDIT }, "steward"), undefined);
 });
 
+test("a steward LESSONS.md edit with an over-cap section is refused naming the section", async () => {
+  const base = { "LESSONS.md": LESSONS_BASE };
+  // Thirteen lessons under `## feature` — one past the per-section count cap; the all-roles
+  // lesson above stands under the cap, so the refusal names the over-cap section alone.
+  const featureFull =
+    `<!-- next: L16 -->\n- L1 (2026-12-15): comment lines cap at 100 code points\n\n## feature\n` +
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((n) => `- L${n} (2026-12-15): lesson ${n}`).join("\n") +
+    "\n";
+  assert.match(
+    (await reason(base, { "LESSONS.md": featureFull }, "steward"))!,
+    /LESSONS.md's feature section holds 13 lessons — at most 12 lessons/,
+  );
+  // A sectioned file under every per-section cap passes the same gate.
+  const sectioned =
+    "<!-- next: L3 -->\n- L1 (2026-12-15): comment lines cap at 100 code points\n\n## feature\n- L2 (2026-12-16): run tsc unpiped\n";
+  assert.equal(await reason(base, { "LESSONS.md": sectioned }, "steward"), undefined);
+});
+
 test("a change touching neither file returns undefined", async () => {
   assert.equal(await reason({ "a.md": "x\n" }, { "a.md": "y\n" }), undefined);
 });

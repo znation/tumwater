@@ -630,15 +630,17 @@ function runEvidenceBlocks(input: RunPromptInput): string[] {
   return parts;
 }
 
-/** The team's shared lessons as shown to it: the tracked LESSONS.md at the repo root, the
- * team-wide twin of the role's own <role-lessons> block (plans/shared-lessons.md "Shared
- * design"). Rides only when the file holds lessons; only the steward and director roles edit
- * the file, so the lead says the steward keeps it and points a run with an amendment at its
- * reply instead of the file. */
+/** The team's lessons as shown to it: the tracked LESSONS.md at the repo root, the team-wide
+ * twin of the role's own <role-lessons> block (plans/tracked-lessons.md "Shared design"). Rides
+ * only when the file holds a lesson the run reads — the all-roles lessons and the run's own
+ * base-role section; the block's lead says LESSONS.md holds the team's settled lessons, which
+ * the steward promotes from each role's own store and no other role edits, so a run with an
+ * amendment points at its reply instead of the file. */
 function teamLessonsBlock(lessons: string): string {
-  return `Lessons the whole team holds — the tracked LESSONS.md at the repo root, kept by the
-steward and director roles; no other role may edit it, so record an amendment or an objection in
-your reply instead of editing the file. Check one before acting on it:
+  return `Lessons the team holds — the tracked LESSONS.md at the repo root: the team's settled
+lessons, which the steward promotes from each role's own store and no other role may edit, so
+record an amendment or an objection in your reply instead of editing the file. Check one before
+acting on it:
 <team-lessons>\n${lessons.trim()}\n</team-lessons>`;
 }
 

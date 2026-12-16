@@ -37,7 +37,7 @@ import {
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
   ROLE_NOTES_MAX_BYTES,
-  parseRoleLessonsText,
+  parseTeamLessonsFile,
   readRoleLessons,
   roleLessonUsage,
   roleLessonsText,
@@ -385,23 +385,27 @@ function collectPendingPlansBlock(root: string, base: string): string | undefine
  * each other. */
 const teamLessonsWarned = new Set<string>();
 
-/** The team's shared lessons (LESSONS.md at the repo root, paths.ts's teamLessonsPath) as
- * lesson lines for the <team-lessons> block, or undefined when the file is missing, holds no
- * lesson, or does not parse. A parse failure warns once per process and renders no block, so a
- * malformed shared store never fails a run and never rides into a prompt; the merge gate
- * refuses the malformed file before it reaches main (INV-G7), so this degradation only meets
- * a hand-edited worktree. A file that parses is at most the store's 2 KB on main (the gate
- * checks the same caps), but a hand-edited over-cap file is cut with the visible truncation
- * marker, exactly as the role's own lessons are (readPromptNotes). A symlink reads as absent
- * (readRegularTextOrNull never follows a symlink out of the worktree, INV-G3's lstat policy):
- * an untracked link cannot pull an outside file into every run's prompt. */
+/** The team's lessons (LESSONS.md at the repo root, paths.ts's teamLessonsPath) as lesson lines
+ * for the <team-lessons> block, or undefined when the file is missing, holds no lesson this run
+ * reads, or does not parse. The block carries the all-roles lessons, then the run's base-role
+ * section under a `For the <base> role:` line (plans/tracked-lessons.md "Shared design"):
+ * `feature-2` reads `## feature`, the director reads `## director`, and a section for a role the
+ * team does not run never rides into a prompt. Provenance tags are dropped — the parser splits
+ * them out of the lesson text, so the lines carry only the lesson. A parse failure warns once
+ * per process and renders no block, so a malformed shared store never fails a run and never
+ * rides into a prompt; the merge gate refuses the malformed file before it reaches main (INV-G7),
+ * so this degradation only meets a hand-edited worktree. A hand-edited over-cap file is cut per
+ * half with the visible truncation marker — each half at the store's 2 KB bound — so one over-cap
+ * half cannot starve the other — exactly as the role's own lessons are (readPromptNotes). A
+ * symlink reads as absent (readRegularTextOrNull never follows a symlink out of the worktree,
+ * INV-G3's lstat policy): an untracked link cannot pull an outside file into every run's prompt. */
 function readTeamLessons(root: string, role: string): string | undefined {
   const file = teamLessonsPath(root);
   const text = readRegularTextOrNull(file);
   if (text === null) return undefined;
-  let lessons;
+  let store;
   try {
-    lessons = parseRoleLessonsText(text).lessons;
+    store = parseTeamLessonsFile(text);
   } catch (err) {
     if (!teamLessonsWarned.has(file)) {
       teamLessonsWarned.add(file);
@@ -409,8 +413,20 @@ function readTeamLessons(root: string, role: string): string | undefined {
     }
     return undefined;
   }
-  if (lessons.length === 0) return undefined;
-  return truncateWithNote(roleLessonsText(lessons), ROLE_LESSONS_MAX_BYTES, "LESSONS.md");
+  const base = baseRoleOf(role);
+  const own = store.sections.find((s) => s.role === base)?.lessons ?? [];
+  if (store.allRoles.length === 0 && own.length === 0) return undefined;
+  // Each half is bounded on its own: the two halves render as one block, so a hand-edited
+  // over-cap file is cut per section with the visible marker rather than losing the run's own
+  // section to the cut.
+  const halves: string[] = [];
+  if (store.allRoles.length > 0) {
+    halves.push(truncateWithNote(roleLessonsText(store.allRoles), ROLE_LESSONS_MAX_BYTES, "LESSONS.md"));
+  }
+  if (own.length > 0) {
+    halves.push(`For the ${base} role:\n${truncateWithNote(roleLessonsText(own), ROLE_LESSONS_MAX_BYTES, `LESSONS.md's ${base} section`)}`);
+  }
+  return halves.join("\n\n");
 }
 /** Read the role's own notes, its lessons, their saved day, and the live backlog state of
  * whatever the notes or lessons name (notes-backlog.ts), returning all in one place. The

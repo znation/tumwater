@@ -979,21 +979,30 @@ without the re-check, passes at 1 with it).
 root — from a role whose base is neither `director` nor `steward` is rejected before review —
 md-only diffs included — and flagged at staging for one fix-up turn, with the PRINCIPLES.md
 rule's own wording. A LESSONS.md change from a director or steward is refused too when the file
-does not parse as a lessons store or stands over the store caps (12 lessons, 300 bytes per
-lesson, 2 KB whole file), the refusal naming the cap it hit — so a malformed or over-cap shared
-store never merges and never rides into a run or director prompt. The prompt reader degrades the
-same way on a hand-edited worktree file: no `<team-lessons>` block, and a warning once per
-process.
+does not parse as a lessons store — the all-roles lessons come before the first `## <role>`
+heading, each heading appears at most once, a blank line may precede a heading and nowhere else,
+ids are unique across the file and increase within a section, the next-id marker is past the
+file's highest id, and a lesson may end with a ` [from <store> L<n>, …]` provenance tag that does
+not count toward the caps — or when a section stands over the caps (12 lessons, 300 bytes per
+lesson, 2 KB rendered per section), the refusal naming the section and the cap it hit — so a
+malformed or over-cap shared store never merges and never rides into a run or director prompt.
+The prompt reader degrades the same way on a hand-edited worktree file: no `<team-lessons>` block,
+and a warning once per process.
 
-**Binds.** `src/review/protected-edits.ts`, `src/roles/role-notes-write.ts` (`validateLessonsFile`),
-`src/run/run-prompt.ts` (`readTeamLessons`), `src/paths.ts` (`teamLessonsPath`).
+**Binds.** `src/review/protected-edits.ts`, `src/roles/role-notes-write.ts` (`validateLessonsFile`,
+`parseTeamLessonsFile`), `src/run/run-prompt.ts` (`readTeamLessons`), `src/paths.ts`
+(`teamLessonsPath`).
 
 **Pinned by.** `test/protected-edits.test.ts` — "LESSONS.md is editable only by the director and
-steward" and "a steward LESSONS.md edit is refused when the file does not parse or is over a cap";
+steward", "a steward LESSONS.md edit is refused when the file does not parse or is over a cap",
+and "a steward LESSONS.md edit with an over-cap section is refused naming the section";
 `test/run-prompt.test.ts` — "a LESSONS.md at the repo root rides into the run prompt as a
 team-lessons block before the role-lessons block", "the director prompt carries the team-lessons
-block too", "a missing or empty LESSONS.md renders no team-lessons block", and "a LESSONS.md that
-does not parse renders no block and warns once per process".
+block too", "a missing or empty LESSONS.md renders no team-lessons block", "a LESSONS.md that
+does not parse renders no block and warns once per process", "a feature-2 run's team-lessons block
+carries the all-roles lessons and the feature section, never plan's, and no provenance tags", "the
+director prompt carries the director section under its For-the-director line", and "a LESSONS.md
+whose only section is another role's gives a feature run no team-lessons block".
 
 ## Tumwater owns every commit
 
