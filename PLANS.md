@@ -9,7 +9,66 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-_None yet._
+### Feed the Settings view's served GET documents into its render regions: a new test seeds a temp repo's tumwater.json with three non-default values (maxDailyCostUsd 12.5 against its default 50, maxConcurrent 2 against its default 6, quietHours "23:00-07:00" against its default off) and leaves every other curated key unset, serves GET /api/config and GET /api/config-diff through handleConfig and handleConfigDiff over captureJson, paints both through the view's real fetch path — fetchSettings and fetchConfigDiff through the settings-view region with the getJson stand-in dispatching on path to the served documents and a per-card $ stub — and asserts the panel's rows carry the served values at their field slots (the seeded three at theirs, the default-null keys' fields empty, the two instance rows at the resolved DEFAULT_INSTANCES rather than an empty box) and the Changed-from-defaults card lists exactly the served entries — each key in its code span and its JSON value in its mono span, in the document's order — so a one-sided shape change reddens this file instead of silently degrading the Settings panel (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's config surface: the six landed seam entries — statusPayload (test/gui-client-payload.test.ts), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (drawer) — each joined a served document into its view's render regions, and the Settings view's two config GETs have no such join; the two halves are each pinned in isolation and no test joins them: test/gui-endpoints.test.ts pins the served shapes — "handleConfig returns exactly the curated keys, resolved values with null for unset" documenting maxDailyCostUsd's default 50, maxConcurrent's default 6 and the unset instance keys' DEFAULT_INSTANCES resolution, and "handleConfigDiff lists only the non-default settings, in order, as key and value" — while test/gui-client-settings.test.ts pins renderSettings/renderConfigDiff/fetchSettings/fetchConfigDiff against hand-built literals, so renaming `entries` in handleConfigDiff's sendJson and updating the endpoint pin the way a one-sided change would leaves the card painting "Every setting is at its built-in default." for every repo with both suites green; a PLANS-DONE grep for "settings-payload" and for payload-to-render entries feeding a config document finds none; two seam remainders stay separate candidates, out of scope here: the view's cards half (src/ui/gui/gui-client-settings-cards.ts against the other Settings GETs — handleDoctor, handleBrief, handlePrinciples and handleRetireList in src/gui/gui-admin-endpoints.ts beside the issues and salvage reads) and the Team view's stats region, which joins /api/report?days=1 through the hand-built TODAY literal in test/gui-client-payload.test.ts's statsScope rather than the served document (src/ui/gui/gui-client-team.ts's refreshToday); independent of the waiting brief keys-only entry, which takes src/cli/cli-help-text.ts and test/cli-brief-command.test.ts — this entry creates test/gui-client-settings-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main aab1a0e1 — handleConfig's EDITABLE_CONFIG_KEYS loop and settingsValue's instance-key resolution through configuredInstances, handleConfigDiff's nonDefaultConfigEntries fold into { entries: [{ key, value }] } and loadSettingsConfig's 500 arm (src/gui/gui-admin-endpoints.ts, re-exported from src/gui/gui-endpoints.ts, routed as GET /api/config and GET /api/config-diff in src/gui/gui-routes.ts), EDITABLE_CONFIG_KEYS's thirteen keys (src/config/config-editable-keys.ts), renderSettings's d[key] reads with settingsFieldValue's null→empty and object→compact-JSON arms and its id='set-<key>' field slots, renderConfigDiff's d.entries reads with its 200-character cut and the "Every setting is at its built-in default." empty state, fetchSettings/fetchConfigDiff's getJson("/api/config")/getJson("/api/config-diff") and their $("settingscard")/$("configdiffcard") paints (src/ui/gui/gui-client-settings.ts), the settingsScope region chain ["panel-build", "err-message", "settings-view", "settings-cards", "format"] with its name list and the per-card els pattern (test/gui-client-settings.test.ts), captureJson (test/fakes/fake-res.ts), writeJsonFile/configPath/tmpdir (src/files/json-files.ts, src/paths.ts, test/fixtures/repo-fixtures.ts), DEFAULT_INSTANCES (src/roles/runner-ids.ts), and the serve-then-paint pattern whose assertions read the seed's own values (test/gui-client-failures-payload.test.ts))
+
+**Goal.** The dashboard's Settings view is the payload-to-render family's last unserved config
+surface: the curated config panel (GET /api/config) and the Changed-from-defaults card
+(GET /api/config-diff) are each pinned in isolation — the endpoint test pins the served shapes,
+the render test pins the renderers against hand-built literals — and no test feeds a served
+document into the render path, so a one-sided shape change degrades the painted panel with both
+suites green. The seam entry gives the join its drift check.
+
+**Approach.**
+- New test test/gui-client-settings-payload.test.ts (the family's `<view>-payload` naming).
+- Seed: tmpdir() plus writeJsonFile(configPath(root), { maxDailyCostUsd: 12.5, maxConcurrent: 2,
+  quietHours: "23:00-07:00" }) — the three values differ from the built-in defaults the endpoint
+  test documents (50, 6, off), every other curated key stays unset, so the served diff is exactly
+  the three seeded keys. No initProject: loadConfigSafe reads the file against built-in defaults,
+  the same shape test/gui-endpoints.test.ts's handleConfigDiff seeds use.
+- Serve: captureJson((res) => handleConfig(res, root)) for the Record and
+  captureJson((res) => handleConfigDiff(res, root)) for the { entries } document.
+- Paint: the settingsScope chain test/gui-client-settings.test.ts builds — clientScope over the
+  regions ["panel-build", "err-message", "settings-view", "settings-cards", "format"] with the
+  same name list — injecting a getJson that dispatches on path to the two served documents and
+  records the paths it was asked for, and a $ stub keyed by id over settings-view/settingscard/
+  configdiffcard (the file's fetchSettings render test's els pattern) so each card's painted
+  innerHTML is readable after the fetch runs.
+- Assert — the panel: after fetchSettings(), the settingscard HTML carries
+  id='set-maxDailyCostUsd' value='12.5', id='set-maxConcurrent' value='2' and
+  id='set-quietHours' value='23:00-07:00' at their field slots; the keys the endpoint test
+  documents as default-null when unset (provider, fallback, notify, worktreeSlots, check) render
+  empty fields; both instance rows render the served DEFAULT_INSTANCES imported from
+  src/roles/runner-ids.ts, not an empty box. Assert — the card: after fetchConfigDiff(), the
+  configdiffcard HTML lists exactly the served entries — each entry's key in its <code> and
+  JSON.stringify(value) in its mono span, in the document's order — and not the "Every setting is
+  at its built-in default." empty state; the recorded getJson paths are /api/config and
+  /api/config-diff. Every painted value traces to the seed's own inputs; the served document's
+  entries are the join the card must follow, and the served values are the seed's, never read
+  back to compute an expectation.
+- Name the plausible bug: a render-side read that misses the served shape — renderConfigDiff
+  reading a renamed field, or a row reading a wrapped value — paints the empty state or empty
+  fields where the assertions expect the seeded values, and a $ stub handing every card the same
+  element would let a wrong-card paint pass; the per-id stubs keep the two cards' assertions
+  independent.
+
+**Files touched.** test/gui-client-settings-payload.test.ts (new). No src change: the handlers,
+the render module and the existing pins are untouched, and the two existing suites stay green
+untouched.
+
+**Acceptance criteria.**
+
+- The new test passes: the served GET /api/config painted through fetchSettings shows the seeded
+  12.5 / 2 / "23:00-07:00" at their row fields, the default-null keys' fields empty and both
+  instance rows at DEFAULT_INSTANCES; the served GET /api/config-diff painted through
+  fetchConfigDiff lists exactly the three seeded keys with their JSON values in the served order,
+  with no empty-state line.
+- The drift the entry exists for reddens it: temporarily rename `entries` in handleConfigDiff's
+  sendJson (updating test/gui-endpoints.test.ts's pin the same way, the one-sided-change shape
+  this entry guards) and see the card assertions redden on the empty state; likewise rename a
+  field the panel rows read and see the row assertions redden — both observed during the build,
+  then restored, recorded in the run's claims.
+- tsc clean and the project's declared check passes; the change's diff is the one new test file
+  plus this PLANS.md entry.
 
 ## Objections
 
