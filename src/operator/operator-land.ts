@@ -1,7 +1,7 @@
 import path from "node:path";
 import { mergeLockDir, MERGE_LOCK_WAIT_MS, worktreesDir } from "../paths.js";
 import { withLock } from "../concurrency/lock.js";
-import { checkoutBaseBranch } from "../git/base-branch.js";
+import { baseBranchName } from "../git/base-branch.js";
 import { gitLines, headOf, isDirty, isMergedInto, resolveCommitSha } from "../git/git.js";
 import { committerIdentArgs, git, gitTry, runGit } from "../git/git-run.js";
 import { shortSha } from "../text/format.js";
@@ -120,7 +120,7 @@ async function steerRange(root: string, ref: string): Promise<SteerRange | Steer
   const resolved = await resolveRef(root, ref);
   if ("error" in resolved) return { ok: false, error: resolved.error };
   const refSha = resolved.full;
-  const mainBranch = await checkoutBaseBranch(root);
+  const mainBranch = await baseBranchName(root);
   const mainSha = await headOf(root, mainBranch);
 
   if (await isMergedInto(root, refSha, mainBranch))

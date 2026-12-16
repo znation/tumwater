@@ -20,7 +20,7 @@ import { checkFailureReasons } from "../build/build-check-report.js";
 import { runScopedBuildCheck } from "../build/build-check-scoped.js";
 import { loadConfigSafe } from "../config/config.js";
 import { branchHead } from "../git/git.js";
-import { checkoutBaseBranch } from "../git/base-branch.js";
+import { baseBranchName } from "../git/base-branch.js";
 import { TUMWATER_SOURCE } from "../events/events.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { commitOnlyArgs, git, gitTry } from "../git/git-run.js";
@@ -177,7 +177,7 @@ export async function closeQuietBugWaitsOnMain(
         if (bugsMd === null || closed === null) return { status: "nothing" };
         // The record is judged at the tip it would land on, over a clone, before a byte of it is
         // written here — so a close the project's check refuses never reaches main at all.
-        const base = await checkoutBaseBranch(root);
+        const base = await baseBranchName(root);
         const key = `${root}\u0000${base}\u0000${(await branchHead(root, base)) ?? ""}`;
         const remembered = withheldCloses.get(key);
         if (remembered !== undefined) return { status: "skipped", reason: remembered };

@@ -7,6 +7,9 @@
 import { loadConfigSafe } from "../config/config.js";
 import { currentBranch, targetBranch } from "./git.js";
 
-export async function checkoutBaseBranch(root: string): Promise<string> {
+/** The name of the branch this root's work lands on, resolved from the config and the primary
+ * checkout's current branch. A pure read: no working tree is switched to it — callers take the
+ * name to judge or report against the base branch. */
+export async function baseBranchName(root: string): Promise<string> {
   return targetBranch(loadConfigSafe(root).config?.baseBranch, await currentBranch(root));
 }
