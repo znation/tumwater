@@ -264,3 +264,28 @@ export function exitCode(child: ChildProcess, ms = 15_000): Promise<number | nul
     });
   });
 }
+
+/** The full close outcome: the exit code (null when the child died by a signal), the signal that
+ * killed it, and whether the wait ran out. exitCode's null is ambiguous — a signal death and a
+ * timeout read the same — while a caller that can respawn decides differently for each: a stray
+ * signal death (a pattern killer elsewhere on a shared host) never exercised the behavior under
+ * test, a hang is a real failure. An already-settled child resolves at once. */
+export interface ExitOutcome {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  timedOut: boolean;
+}
+
+export function exitOutcome(child: ChildProcess, ms = 15_000): Promise<ExitOutcome> {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve({ code: child.exitCode, signal: child.signalCode, timedOut: false });
+      return;
+    }
+    const t = setTimeout(() => resolve({ code: null, signal: null, timedOut: true }), ms);
+    child.once("close", (code, signal) => {
+      clearTimeout(t);
+      resolve({ code, signal, timedOut: false });
+    });
+  });
+}

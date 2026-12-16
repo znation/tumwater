@@ -25,11 +25,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { execFileSync } from "node:child_process";
+import { execFileSync, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 import { cliDocRowText } from "./helpers/doc-claims.js";
-import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
+import { cli, spawnCli, exitCode, exitOutcome, type ExitOutcome } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo, makeRepo, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { writeEvents, writeLogLines, writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { kindMarker, userLine, assistantBlocks } from "./fixtures/pi-events.js";
@@ -178,6 +178,42 @@ async function spawnWatch(root: string): Promise<ReturnType<typeof spawnCli>> {
     clearInterval(append);
   }
   return spawned;
+}
+
+/** The SIGTERM ending, hardened against the stray signal death of the BUGS.md 2026-12-16
+ * recurrence: a watch that died by a signal never ran its handler, so the ending under test was
+ * never exercised — the close path reports a null exit code, not the documented 0. On this
+ * shared host a pattern killer elsewhere can SIGKILL the detached child (an external SIGTERM
+ * would still exit 0 through the armed handler, so the killer must be an untrappable kill).
+ * Retry once with a fresh watch; a second signal death, a hang, or a nonzero exit fails at once,
+ * naming its cause. `strayKill`, when given, is an extra pre-step after readiness that stands in
+ * for the external killer — the regression test injects the stray kill with it and awaits the
+ * child's close, so the arm's own SIGTERM below is then a no-op on the dead child. */
+async function sigtermEnding(
+  root: string,
+  strayKill?: (child: ChildProcess) => Promise<void>,
+): Promise<number> {
+  for (let attempt = 1; ; attempt++) {
+    const spawned = await spawnWatch(root);
+    let outcome: ExitOutcome;
+    try {
+      if (strayKill !== undefined) await strayKill(spawned.child);
+      spawned.child.kill("SIGTERM");
+      outcome = await exitOutcome(spawned.child, 10_000);
+    } finally {
+      spawned.kill();
+    }
+    if (outcome.timedOut) {
+      assert.fail(`the SIGTERM'd watch did not exit within 10 s (attempt ${attempt})`);
+    }
+    if (outcome.code === 0) return outcome.code;
+    if (outcome.signal !== null && attempt === 1) continue; // a stray signal death — retry once
+    assert.fail(
+      `the SIGTERM'd watch exited by ${outcome.signal ?? `code ${outcome.code}`}, not 0 ` +
+        `(attempt ${attempt})` +
+        (outcome.signal !== null ? " — a signal death means the handler never ran" : ""),
+    );
+  }
 }
 
 /** A git checkout the search walks, holding `plans` planned entries whose headings all carry
@@ -1197,14 +1233,29 @@ test("docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a S
   // The SIGTERM ending: the ending releases stdin's handle (the BUGS.md 2026-12-13 fix), so
   // the process exits 0 at once — the exit precedes any stdin close and any later append,
   // which is why this case waits on the exit itself, not the old close-stdin-then-exit shape.
+  // The 2026-12-16 recurrence's retry lives in sigtermEnding: a stray signal death re-rolls
+  // once instead of failing the endings claim on a child the product never saw signal.
   const signaledRoot = await initializedRepo();
-  const signaled = await spawnWatch(signaledRoot);
-  try {
-    signaled.child.kill("SIGTERM");
-    assert.equal(await exitCode(signaled.child, 10_000), 0, "the SIGTERM'd watch exits 0");
-  } finally {
-    signaled.kill();
-  }
+  assert.equal(await sigtermEnding(signaledRoot), 0, "the SIGTERM'd watch exits 0");
+});
+
+test("docs-cli-paseo: the SIGTERM ending retries a stray signal death once (the 2026-12-16 recurrence)", async () => {
+  // The recurrence: one full-suite run's SIGTERM arm resolved null via the close path — the
+  // watch child died by a signal before the test's own SIGTERM could land (a pattern killer
+  // elsewhere on the shared host is the known cause; an external SIGTERM would still exit 0
+  // through the armed handler). This test injects the stray kill deterministically — SIGKILL
+  // the first child and await its close, so the arm's own SIGTERM is a no-op on the dead
+  // child — and pins that the retry still verifies the ending. Without the retry the injected
+  // kill fails the arm; with it the second watch exits 0.
+  const root = await initializedRepo();
+  let strayed = false;
+  const code = await sigtermEnding(root, async (child) => {
+    if (strayed) return;
+    strayed = true;
+    child.kill("SIGKILL");
+    await exitOutcome(child, 10_000); // the stray kill lands before the arm's own signal
+  });
+  assert.equal(code, 0, "the retried SIGTERM'd watch exits 0");
 });
 
 test("docs-cli-paseo: the row's removal ending: the checkout's `tumwater.json` going away ends the watch with exit 0", async () => {
