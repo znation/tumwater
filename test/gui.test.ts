@@ -758,6 +758,21 @@ test("apiError renders the operator-facing message for every error-body shape", 
   // An empty or whitespace body on a 2xx names the endpoint and status with no dangling snippet.
   respond = () => ({ ok: true, status: 200, text: async () => "   " });
   await assert.rejects(getJson("/api/status"), /\/api\/status returned a body that is not JSON \(HTTP 200\)$/);
+  // A body past the 200-character snippet bound: the message keeps the body's first 200
+  // characters exactly as JSON.stringify renders them — slice-then-stringify, so the quotes
+  // wrap the raw cut — and drops the overflow, so a proxy's flood cannot reach the alert.
+  // The 50 b's after the 200 a's are the overflow: exact message equality pins the cut at
+  // 200 (a 201st character or a removed slice would surface them here).
+  respond = () => ({ ok: true, status: 200, text: async () => "a".repeat(200) + "b".repeat(50) });
+  let refused: Error | undefined;
+  try {
+    await getJson("/api/status");
+  } catch (err) {
+    refused = err as Error;
+  }
+  assert.ok(refused instanceof Error);
+  assert.equal(refused.message,
+    '/api/status returned a body that is not JSON (HTTP 200): "' + "a".repeat(200) + '"');
 });
 
 test("the dashboard's periodic fetches ride a bounded wait — pollSignal bounds the poll", async () => {
