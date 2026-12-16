@@ -9,64 +9,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Pin docs/cli.md's "Groom the team's lessons" row's machine-checkable claims — the steward's `tumwater-notes lessons --all` team view, the `lesson retire --role <store> <id>` and `lesson replace --role <store> <id>` cross-role edits, the steward-only rule, the 3-day groom guard, the `lesson_groomed` event and the per-store lock — to the code that emits them, in a new test/docs-cli-lessons.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-16 by the plan role; standalone — no sibling series; the one "Watch, check, steer, control, audit" table row with no parity pin — every sibling row is read by a test/docs-cli-*.test.ts (the three Paseo rows by test/docs-cli-paseo.test.ts, the pending-change row by test/docs-cli-diff.test.ts, the steer rows by test/docs-cli-steer-git.test.ts and its siblings), a PLANS-DONE grep for "Groom the team's lessons" and "docs-cli-lessons" finds 0, and a grep of test/, src/, scripts/ and docs/invariants.md for "Groom the team" finds no reader, so the row can drift from the code the way no other row can; safe against the Shared lessons series, whose in-flight part 2/4 takes the LESSONS.md prompt block and whose part 4/4 takes the steward prompt digest and role-catalog — neither names docs/cli.md, src/notes-cli.ts or a docs-cli test — and independent of the Review as a run series and of the waiting drawer entry, which takes test/gui-client-drawer-payload.test.ts; this entry creates one new test file and edits no src module, docs file or existing test file unless a measurement finds the row drifted; anchors verified at main 6f11275b — the row itself (docs/cli.md), cliDocRowText (test/helpers/doc-claims.ts), cmdLessonsAll/groomTarget/stewardRule/groomGuard/logGroomed/lessonsStorePath/eventsRoot/GROOM_GUARD_DAYS/STEWARD_NOTES_BASENAME (src/notes-cli.ts), lessonsLockPath/readRoleLessons/retireRoleLesson/replaceRoleLesson/roleLessonListLine/roleLessonUsage/lessonsUsagePhrase (src/roles/role-notes-write.ts) over withStateLock (src/concurrency/lock.ts), the lesson_groomed event's store/id/action/by fields and its deliberate omission from NOTIFY_EVENT_TYPES (src/events/events.ts), readEvents (src/events/event-read.ts), and the child-process run harness with a temp TUMWATER_NOTES_PATH that test/notes-cli.test.ts uses)
+_None yet._
 
-**Goal.** The docs/cli.md "Groom the team's lessons" row is the steward's contract for the
-`tumwater-notes` grooming forms, and it is the one row of the "Watch, check, steer, control, audit"
-table no test pins — the row arrived with Shared lessons part 3/4 and every sibling row already has a
-docs-cli parity pin, so this row's claims can drift from the code the way none of the others can.
-
-**Approach.** One new test file, test/docs-cli-lessons.test.ts — test-only, no src, docs or
-existing-test edit unless a measurement finds the row drifted (the code being the contract). It reads
-the row with `cliDocRowText("Groom the team's lessons")` and measures each machine-checkable claim by
-running the compiled `tumwater-notes` bin as a child process with a temp `TUMWATER_NOTES_PATH` (the
-run harness test/notes-cli.test.ts uses), against a seeded project whose notes live at
-`<root>/.tumwater/state/notes/` so `eventsRoot` resolves and the `lesson_groomed` event lands in the
-project's event log: (1) `lessons --all` as the steward prints every store in the lessons/
-subdirectory in name order, each under its `<store>: lessons store: <usage>` line
-(`roleLessonUsage`/`lessonsUsagePhrase`) with its lesson lines (`roleLessonListLine`, terminal
-controls stripped); a missing lessons/ directory prints nothing and exits 0; a symlinked or
-non-regular `.md` is not a store (INV-G3); a malformed store refuses the whole view. (2)
-`lesson retire --role <store> <id>` and `lesson replace --role <store> <id>` as the steward edit
-another role's store — the lesson leaves or changes in that store's file. (3) The steward-only rule:
-a caller whose notes basename is not `steward.md` is refused by all three forms, the refusal naming
-the rule and the caller's store name (`stewardRule`). (4) The 3-day guard: a lesson dated within
-`GROOM_GUARD_DAYS` is not groomed, the refusal naming its date and the day it becomes editable
-(`groomGuard`/`dayKeyAfter`); an older lesson is groomed. (5) Each successful cross-role edit logs a
-`lesson_groomed` event carrying store, id, action (`"retired"`/`"replaced"`) and by, read back from
-the project's event log with `readEvents` (the event is deliberately outside NOTIFY_EVENT_TYPES). (6)
-The per-store lock: every lessons write, the role's own included, takes the `<lessons dir>/
-<basename>.lock` lock (`lessonsLockPath` over `withStateLock`) — the lock directory is released when
-the write returns, so this claim is confirmed against the write path rather than asserted as a
-post-write artifact. Correct any claim the measurement finds drifted in the row's text only.
-
-**Files touched.** test/docs-cli-lessons.test.ts (new). No src module, docs file or existing test
-file edited unless a measurement finds the row drifted, in which case docs/cli.md's row text is the
-only amendment. test/notes-cli.test.ts and test/events.test.ts already pin the CLI behavior and the
-event classification; this file pins the doc row's side of the same contract, as the other docs-cli
-pins do.
-
-**Acceptance criteria.**
-- Given a lessons/ directory holding `clean.md` and `feature.md` stores (each with lessons),
-  `tumwater-notes lessons --all` run as the steward prints the clean store's `<store>: lessons store: …`
-  line and its lesson lines before the feature store's, in name order, each lesson line the store's own.
-- Given no lessons/ directory, `lessons --all` as the steward prints nothing and exits 0; given a
-  symlinked `.md` in the directory, it is not listed.
-- Given the steward and a feature store holding L1, `lesson retire --role feature L1` removes L1 from
-  the feature store and prints `L1 retired` (exit 0); `lesson replace --role feature L1` with new stdin
-  text replaces L1's text, keeping id L1 (exit 0).
-- Given a caller whose notes file basename is not `steward.md`, each of the three forms refuses
-  (exit 1) and stderr names the steward rule and the caller's store name.
-- Given the steward and a feature lesson dated today, `lesson retire --role feature <id>` refuses
-  (exit 1) naming the lesson's date and the day it becomes editable (date + 3 days); a lesson dated
-  older than the guard is groomed.
-- After a successful cross-role retire and replace, the project's event log carries a
-  `lesson_groomed` event for each, naming the groomed store, the lesson id, the action
-  (`"retired"`/`"replaced"`) and the caller's store name.
-- Drift check: temporarily altering a value the row's text names (the guard's day count, the steward
-  basename, the event's field names) in the code reddens this file's assertion; restoring it greens
-  the file. The change is test-only: tsc clean, the new file passes with the repo's declared check,
-  and no src module, docs file or existing test file is edited.
 
 ## Objections
 
