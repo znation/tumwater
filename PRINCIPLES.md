@@ -27,9 +27,9 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 581 src / ~147,700 lines; 848 test / ~268,900 lines.
-- **Module-size ceiling**: 32 src files exceed 600 lines, 12 exceed 700, 5 exceed 800; the
-  largest is src/cli/cli-help-text.ts at 1146. Hold it by extracting named helpers, not by
+- **Code size**: 581 src / ~148,950 lines; 859 test / ~273,200 lines.
+- **Module-size ceiling**: 36 src files exceed 600 lines, 14 exceed 700, 6 exceed 800; the
+  largest is src/cli/cli-help-text.ts at 1230. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
@@ -41,12 +41,15 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-15 by the steward role from main's tip 4a38856f (code size,
+_Last measured 2026-12-16 by the steward role from main's tip 122005548 (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). 243 commits since a171a6aec: src grew 578→581 files,
-~147,100→~147,700 lines (new: base-branch.ts, ctx-cwd.ts, post-merge-review-settle.ts), while
-test grew 827→848 files (~264,300→~268,900 lines) — a doc-pin and plugin-schema wave, adding the
-final-newline, live-archive-duplicates, stray-placeholders and design-doc-headers tests and seven
-paseo-plugin tests plus helpers; >600 (32) and >800 (5) held while >700 rose 11→12 as
-runner-run.ts grew 627→787 and cli-help-text.ts 1122→1146 (main-baseline.ts 707→708), and split
-count (289) and dependencies (0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
+paseo-plugin/package.json). 87 commits since 4a38856f: src held at 581 files
+(~147,700→~148,950 lines; added merge-readded-archives.ts and self-check-reverts.ts,
+deleted merge-post-review-drain.ts and merge-post-review-fix.ts), while test grew
+848→859 files (~268,900→~273,200 lines) — the dashboard payload-to-render and
+review-as-run wave, adding the four gui-client payload seam tests plus the
+archive-heading-duplicates, help-brace-list-readers, merge-readded-archives,
+self-check-reverts and backlog-write-checks tests and two fixture helpers; >600 rose
+32→36, >700 12→14 (merge-drain.ts 809 and orchestrator-poll.ts 711 crossed) and
+>800 5→6 as cli-help-text.ts grew 1146→1230, and split count (289) and dependencies
+(0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
