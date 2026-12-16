@@ -5,6 +5,76 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Feed the Team view's three report-driven tiles the /api/report?days=1 document handleReport serves: a new test seeds a temp repo's event log with today's runs — one changed feature run_end carrying tokens, costUsd, promptTokens, cacheReadTokens, preEditPromptTokens and notionalCostUsd, one errored bugfix run_end, one merged commit and one merge_failed — plus a Done and a Fixed heading dated today, serves GET /api/report?days=1 through handleReport over captureJson, paints the stats region over the served document through the statsScope chain (regions ["format", "view-model", "stats"] exposing renderStats with the today/paintPanel/icon stand-ins test/gui-client-payload.test.ts's statsScope already uses) and a minimal status payload, and asserts the three report-driven tiles carry the served figures at their slots — Merged today at the served commits with the served featuresDone/bugsFixed counts, work/maintenance split and merge-failure suffix, Runs today at the served runs with the served output tokens, prompt-share parenthetical and both cost figures, Failed today at the served failed count with its percent-of-runs sub — so a one-sided shape change reddens this file instead of silently degrading the Team view (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's stats-surface remainder: the six landed seam entries — statusPayload (test/gui-client-payload.test.ts), /api/report (Usage, test/gui-client-report-payload.test.ts), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (drawer) — each joined a served document into its view's render regions, the waiting settings-config entry joins the two config GETs, and the Team view's stats region — the only other consumer of a served document — still reads its second endpoint through a hand-built literal: renderStats (src/ui/gui/gui-client-team.ts's stats region) reads today.totals.*, set by refreshToday's getJson("/api/report?days=1"), and the tiles' report-side figures are pinned only through the TODAY literal test/gui-client-payload.test.ts's statsScope injects — the landed statusPayload entry joined the payload's own figures (roles, backlog counts) and the Usage entry joined the same served document into the Usage view, but no test joins the served days=1 document into the stats tiles, so renaming a totals field the tiles read (say failedRuns) in collectReport's totals fold or handleReport's sendJson and updating the pins that name it leaves "Merged today", "Runs today" and "Failed today" painting "—"/"counting…" with every suite green; a PLANS-DONE grep for entries feeding a report document into the Team stats tiles finds only those two — the statusPayload entry's tiles-equal-the-payload-figures claim and the Usage entry's view — neither joins the served document here; independent of the unmerged settings-config entry, whose branch creates test/gui-client-settings-payload.test.ts and edits no existing file — this entry creates test/gui-client-team-stats-payload.test.ts and edits no existing file, no file overlap, and no src behavior changes in either; anchors verified at main a8c8bdfb — refreshToday's getJson("/api/report?days=1") and renderStats's today.totals reads (failedRuns, mergeFailed, commits, featuresDone, bugsFixed, runs, tokensOut, promptTokens, cacheReadTokens, preEditPromptTokens, costUsd, notionalCostUsd) inside the stats region's markers, and the workSplit/agree/plural/fmtTokens/fmtUsd reads they lean on (src/ui/gui/gui-client-team.ts; workSplit and friends in src/ui/gui/gui-client.ts's format region), handleReport's sendJson(collectReport(root, windowDays(q), scope.roles)) day-document arm (src/gui/gui-report-endpoints.ts, routed as GET /api/report in src/gui/gui-routes.ts), collectReport's totals fold and its conditional mergeFailed/notionalCostUsd arms (src/report/report-data.ts, merged from the per-day folds in src/report/report-fold.ts, merge_failed the event that feeds it per src/events/event-format-merge.ts), statsScope's region chain, TODAY literal and its hand-built-literal test (test/gui-client-payload.test.ts), the seedRepo/serveReport pattern — today's event lines, dated Done/Fixed headings, captureJson over the handler, a getJson stand-in for the region's fetch — and its derive-from-seed assertions (test/gui-client-report-payload.test.ts), captureJson (test/fakes/fake-res.ts), writeLogLines/eventsLogPath (test/fixtures/log-fixtures.ts), makeRepo/initProject/writeBacklogFile (test/fixtures/repo-fixtures.ts), dayKey/todayTs/atLocalTs (test/helpers/oracles.ts)) — done 2026-12-16 by the feature role
+
+**Goal.** The Team view's "Merged today", "Runs today" and "Failed today" tiles read the
+/api/report?days=1 totals, but no test joins the document handleReport actually serves into
+their render: the tiles' only report-side pin runs on a hand-built TODAY literal, so a
+one-sided rename of a totals field degrades the dashboard with every suite green. The join
+gives the served document a render-side contract beside the Usage view's, the family's
+sixth-plus-one.
+
+**Approach.**
+- Seed a temp repo (makeRepo/initProject) whose today event log carries, per the sibling
+  Usage seam's seedRepo pattern: one feature run_end (result changed) with tokens, costUsd,
+  promptTokens, cacheReadTokens, preEditPromptTokens and notionalCostUsd, one bugfix run_end
+  (result error), one merged commit event, one merge_failed event, and PLANS.md/BUGS.md
+  Done/Fixed headings dated today. Every expected figure derives from the seed's own lines
+  and headings — the commits count, the runs and tokens sums, the failed count, the
+  featuresDone/bugsFixed counts, the merge-failure count — never from what the handler
+  printed.
+- Serve GET /api/report?days=1 through handleReport(new URLSearchParams("days=1"), res, root)
+  over captureJson, asserting 200 and a totals object carrying those seeded counts (the
+  sibling's serveReport pattern).
+- Paint the stats region over the served document: clientScope over the regions
+  ["format", "view-model", "stats"] exposing renderStats with the today/paintPanel/icon
+  stand-ins statsScope uses — the served document as today — and a minimal status payload (a
+  small roles list with phase labels, running true, plans/bugs/questions counts), then assert
+  the painted panel: Merged today's value carries the served commits with agree() wording and
+  its sub the served featuresDone/bugsFixed counts, the work/maintenance split and the
+  "1 merge failure" suffix; Runs today's value the served runs and its sub the served output
+  tokens, the cached/pre-edit share parenthetical and the cost and estimated-figures;
+  Failed today's value the served failed count and its sub the percent of served runs.
+- Drift check in the family's shape: temporarily rename one totals field the tiles read
+  (e.g. failedRuns) in collectReport's totals and update the pins that name it the way a
+  one-sided change would, observe this file redden — the tiles falling back to
+  "—"/"counting…" — while test/gui-client-payload.test.ts's hand-built-literal pin stays
+  green (it injects its own literal and never reads collectReport), then restore; record both
+  observations in the run's claims.
+
+**Files touched.** test/gui-client-team-stats-payload.test.ts (new). No src file and no
+existing test file is edited, and no src behavior changes.
+
+**Acceptance criteria.**
+
+- GET /api/report?days=1 served through handleReport over the seeded repo answers 200 with a
+  totals object carrying the seeded counts: the merged event's commit, the run_end lines'
+  runs and token sums, the errored run's failed count, the merge_failed event's count, and the
+  dated headings' featuresDone/bugsFixed.
+- The stats panel painted over that served document carries the figures at their tile slots —
+  Merged today, Runs today and Failed today's values and subs each read the served totals,
+  every expected value derived from the seed's own inputs.
+- A totals field the tiles read renamed or dropped in the served document reddens this file —
+  observed during the build via a temporary failedRuns rename (the tiles fall back to
+  "—"/"counting…"), with test/gui-client-payload.test.ts's hand-built-literal pin green
+  through the same rename — then restored.
+- tsc clean and the project's declared check passes; the change's diff is the one new test
+  file.
+
+**Build note (2026-12-16).** The new file's three tests: the served days=1 document carries the
+seed's own counts; the stats panel painted over it through the statsScope chain carries the
+three tiles' figures at their value+sub slots; the third pins the "—"/"counting…" fallback
+arm itself. Drift check ran at handleReport's day-document arm (the entry's sanctioned
+second site — the collectReport fold site would also redden the day-path pins in
+report-data.test.ts, report.test.ts and docs-cli-audit-report-models.test.ts, which name
+failedRuns): a temporary failedRuns rename reddened this file while gui-client-payload's
+hand-built-literal pin and gui-endpoints' handleReport pin (which does not name failedRuns)
+stayed green through the same rename. The tile's fallback there is its zero arm (renderStats
+coerces a missing failedRuns via Number(t.failedRuns) || 0), not the "—"/"counting…" arms the
+entry's parenthetical names — those belong to a missing totals object, so a second temporary
+variant dropping totals outright painted "—"/"counting…" and reddened this file's figure
+assertions. Both variants reverted; src carries no change.
+
 ### Extend the keys-only field-list check to the `tumwater brief` command's two `--json` payload forms: amend the brief stanzas' --json clauses so the read form's top-level keys sit in one annotation-aware brace list `{ file, prompt, chars, maxChars }` and the edit form — its synopsis carrying `[--json]` with no clause naming the form it prints — sit in a second `{ file, changed, committed, branch }` (the --edit stanza prints the same form, so its prose names it without a third list, and helpTopic("brief") carries exactly two), then deepEqual each parsed list against the measured payloads' keys in insertion order — the read form through `brief --json`, the changed edit form through `brief --file <fresh text> --json`, and the unchanged repeat through a second `brief --file` run over the same text (changed false, committed false, branch null at their slots) — with no conditional slot (branch is present and null when nothing committed), measured through the same cli() child runs the existing tests use (planned 2026-12-16 by the plan role; standalone — no sibling series; the keys-only family's steer-surface remainder: its landed entries each took their own command or topic, a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to brief, and the payloads' only pins are the command's own two full deepEqual tests (read form in "brief --file replaces the prompt, commits on main, and a repeat is a no-op", edit form in "brief --file --json names the successful edit with changed and committed") — no test ties the help text to them, and the help text is half-silent: the read stanza names its four keys in prose ("--json carries chars/maxChars alongside file and prompt") while the --file and --edit stanzas carry `[--json]` with no clause naming the keys the edit form emits, so `tumwater help brief` never documents the edit ack; the config entry (done 2026-12-15) is the precedent for landing help-topic lists when another surface already pins the acks — its gap note named "no test pins the config stanza's ack prose", and this entry's gap is the edit form's undocumented --json keys; no landed count assertion widens: a grep of test/ and src/ finds no helpTopic("brief") reference and the three brief stanzas carry zero brace spans today, so the topic's two new lists are its first and this entry's new test owns the count assertion; test/help.test.ts names brief only in its ALL_COMMANDS list; independent of the unmerged docs-cli-lessons entry, which creates test/docs-cli-lessons.test.ts and edits docs/cli.md only on drift — no file overlap with this entry's two files, and the brief stanzas sit apart from the report, revert, land and config topics the family's landed lists amended; anchors verified at main 15dbffe1 — cmdBrief's three sayJson arms (src/cli/cli-brief-command.ts — the read form's `{ file, prompt, chars, maxChars }`, the unchanged-edit's `{ file, changed: false, committed: false, branch: null }`, and the outcome's `{ file, changed, committed, branch }`), editBriefText's ok outcome `{ file, changed, committed, branch: string | null }` (src/brief/brief-edit.ts), BRIEF_TEXT_MAX_CHARS = 4096 (src/brief/brief.ts), the three brief stanzas — read, --file, --edit — and their keyless --json clauses (src/cli/cli-help-text.ts), helpTopic joining the stanzas by exact command match (src/cli/cli-help.ts), topicBraceLists and parseHelpBraceList (test/helpers/help-brace-lists.ts), assertFieldListDrift (test/helpers/field-list-drift.ts), oneLine (test/helpers/oracles.ts), and the cli()/initializedRepo/promptFile fixtures the new check's measurements run on (test/cli-brief-command.test.ts)) — done 2026-12-16 by the feature role
 
 **Goal.** `tumwater brief`'s two `--json` payloads are the steer surface whose help text is
