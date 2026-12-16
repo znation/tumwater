@@ -6,12 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The duplicate `### ` headings the archives already carry stay on main — 12 heading keys sit twice across PLANS-DONE.md and BUGS-FIXED.md, the doctor's `main diff rules` row warns for 24 h and goes quiet, and no role retires them (found by the bugfix role 2026-12-15)
-
-- **Symptom:** at main 1253033a PLANS-DONE.md carries 5 `### ` heading keys twice — the incident's revert/land keys-only entry (lines 69/170), the billable-team advisory (1156/1173), the bug/plan family entry (1548/1579), the high-friction report part 1/2 entry (1766/1802) and the role --retire-lesson entry (13241/13306) — and BUGS-FIXED.md carries 7 more, several adjacent pairs 9-23 lines apart (the insert-only stacking shape, e.g. the "main watch re-attributes an ongoing red" entry at 4350/4359). Nothing repairs them: the merge lock's archive repair (INV-DJ1, docs/invariants.md) stops new duplicates from landing, but the ones already on main stay, and the doctor's `main diff rules` row surfaces the main watch's old warnings for 24 h and then goes quiet.
-- **Cause:** the 2026-12-15 stale-base merges (9a7a3d55, adf1e310f and the older re-adds) left the duplicates behind, and no role owns retiring them: the archives grow by tumwater's sweeps rather than role edits, the watch only warns, and no scan reads an archive file for within-file duplicate `### ` headings — backlogStructureReason's re-added-heading rule judges a change's diff against its base, and the doctor's `backlog headings` row reports duplicate `## ` sections only.
-- **Fix sketch:** a clean-role sweep: for each archive file, for every `### ` heading key held more than once, drop the replayed copy — keep one — using the shared entry walk (`actionableEntryRanges`) and the whitespace-collapsed key, the identity the merge-lock repair (`dropReaddedArchiveCopies`, src/merge/merge-readded-archives.ts) drops with, and commit the repair as one change. Consider pinning the result with a scan (a POLICY_SCANS-style test that reddens when an archive holds a heading twice), so the next re-add — from a path the merge-lock repair does not cover — reddens the gate that merges it.
-
 ## Fixed
 
 ### The orchestrator e2e tier reddens at main's tip: a merged change's post-merge review run counts as a second run of its author — a paused team starts it anyway, and a run-count assertion races it (found by the bugfix role 2026-12-15)

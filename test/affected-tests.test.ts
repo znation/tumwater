@@ -145,6 +145,7 @@ test("the real tree's registered policy scans survive a budget that fits only on
   const root = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
   const graph = buildDepGraph(path.join(root, "dist"), root);
   const scans = [
+    "test/archive-heading-duplicates.test.ts",
     "test/comment-width.test.ts",
     "test/design-doc-headers.test.ts",
     "test/exports.test.ts",

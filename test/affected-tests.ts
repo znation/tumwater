@@ -440,6 +440,7 @@ const SCANNER_DISTANCE = 2;
  * offender merged and left main red (BUGS.md 2026-11-19). The set's registration is pinned on the
  * real tree in test/affected-tests.test.ts. */
 const POLICY_SCANS = new Set([
+  "test/archive-heading-duplicates.test.ts",
   "test/comment-width.test.ts",
   "test/design-doc-headers.test.ts",
   "test/exports.test.ts",
