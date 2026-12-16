@@ -48,7 +48,7 @@ import { initProject } from "../src/init/init.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import type { HelpBraceList } from "./helpers/help-brace-lists.js";
 
 /** Producer-side tests for the operator-intent protocol (src/operator/operator-intent.ts, with the
@@ -1221,13 +1221,7 @@ test("cmdStop --json with no live harness fails and prints no JSON", async () =>
  * `conditional`), loud on a count other than `expected` — a stanza rewording that breaks
  * the extraction fails here, never passing silently. */
 function operatorHelpLists(topic: string, expected: number): HelpBraceList[] {
-  const lists = [...oneLine(helpTopic(topic)!).matchAll(/\{([^{}]*)\}/g)]
-    .map((match) => parseHelpBraceList(match[1]!));
-  assert.ok(
-    lists.length === expected,
-    `help ${topic} carries ${lists.length} brace lists, expected ${expected}`,
-  );
-  return lists;
+  return topicBraceLists(oneLine(helpTopic(topic)!), expected, `help ${topic}`);
 }
 
 /** The {role, status} row list: pause's and resume's roles-scope acks describe one row per

@@ -8,7 +8,7 @@ import { initProject } from "../src/init/init.js";
 import { commitIn, headSha, makeRepo, seedCommit, sh } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { helpTopic } from "../src/cli/cli-help.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { oneLine } from "./helpers/oracles.js";
 import { runNotFoundMessage } from "../src/history/run-detail.js";
@@ -158,13 +158,9 @@ test("revert --json prints the new head as data", async () => {
 test("revert help's two --json brace lists deepEqual the measured payloads' keys", async () => {
   const topic = helpTopic("revert");
   assert.ok(topic, "the revert help topic is missing");
-  const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 2,
-    `the revert topic carries ${lists.length} brace lists, expected exactly two`,
-  );
-  const previewList = parseHelpBraceList(lists[0]![1]!);
-  const ackList = parseHelpBraceList(lists[1]![1]!);
+  const lists = topicBraceLists(oneLine(topic), 2, "the revert topic");
+  const previewList = lists[0]!;
+  const ackList = lists[1]!;
   // No conditional slots: every form carries every key it lists unconditionally.
   assert.deepEqual(previewList.conditional, []);
   assert.deepEqual(ackList.conditional, []);

@@ -8,7 +8,7 @@ import { atLocalTs as at, dayKey, HOUR, ago, todayTs, oneLine } from "./helpers/
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { makeRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { cli, runCli } from "./helpers/cli-harness.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // The `tumwater report` CLI entry point and its --json payloads (see report.test.ts for the
@@ -106,12 +106,8 @@ test("report --json's help brace list deepEquales both payload forms' keys", asy
   // totals clause's (pinned by the test after that) — so the topic's matches are
   // exactly three; a rewording that breaks the extraction fails loudly here.
   const topic = oneLine(helpTopic("report")!);
-  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 3,
-    `help report carries ${lists.length} brace lists, expected exactly three`,
-  );
-  const list = parseHelpBraceList(lists[0]![1]!);
+  const lists = topicBraceLists(topic, 3, "help report");
+  const list = lists[0]!;
   assert.deepEqual(list.conditional, ["role"]);
   const teamKeys = list.keys.filter((key) => !list.conditional.includes(key));
 
@@ -162,12 +158,8 @@ test("report --failures --json's help brace list deepEquales every digest form's
   // next test) — and the digest's is the second, its stanza following the report stanza
   // in HELP; a rewording that breaks the extraction fails loudly here.
   const topic = oneLine(helpTopic("report")!);
-  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 3,
-    `help report carries ${lists.length} brace lists, expected exactly three`,
-  );
-  const list = parseHelpBraceList(lists[1]![1]!);
+  const lists = topicBraceLists(topic, 3, "help report");
+  const list = lists[1]!;
   assert.deepEqual(list.conditional, [
     "sinceMs",
     "fromIso",
@@ -261,12 +253,8 @@ test("report --since --json's help brace list deepEquales each payload form's ke
   // clause's — and the totals' is the third, its stanza following the --failures
   // stanzas in HELP; a rewording that breaks the extraction fails loudly here.
   const topic = oneLine(helpTopic("report")!);
-  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 3,
-    `help report carries ${lists.length} brace lists, expected three (the --json, --failures and --since clauses)`,
-  );
-  const list = parseHelpBraceList(lists[2]![1]!);
+  const lists = topicBraceLists(topic, 3, "help report");
+  const list = lists[2]!;
   assert.deepEqual(list.conditional, [
     "untilMs",
     "toIso",

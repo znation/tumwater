@@ -9,7 +9,7 @@ import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import type { HelpBraceList } from "./helpers/help-brace-lists.js";
 
 // cmdConfig is the `tumwater config` command's CLI shell around loadConfigSafe and
@@ -806,13 +806,7 @@ test("config edit with no --file and no editor fails with the no-editor hint", a
 function configHelpLists(): HelpBraceList[] {
   const topic = helpTopic("config");
   assert.ok(topic !== null, "the config help topic is missing");
-  const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)]
-    .map((match) => parseHelpBraceList(match[1]!));
-  assert.ok(
-    lists.length === 3,
-    `help config carries ${lists.length} brace lists, expected 3`,
-  );
-  return lists;
+  return topicBraceLists(oneLine(topic), 3, "help config");
 }
 
 /** The config check's drift message, naming the ack whose list moved. */

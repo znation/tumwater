@@ -25,7 +25,7 @@ import { helpTopic } from "../src/cli/cli-help.js";
 import { makeRepo, seedCommit, sh, initializedRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import { oneLine } from "./helpers/oracles.js";
 import { errnoError, failRenameSyncOn, patchFsMethod } from "./helpers/fs-faults.js";
 
@@ -597,9 +597,7 @@ test("the archive --json arms print the four-key payload on every reachable form
 });
 
 test("the archive topic's single help brace list deepEquales the four arms' payload keys", async () => {
-  const lists = [...oneLine(helpTopic("archive")!).matchAll(/\{([^{}]*)\}/g)].map((match) => parseHelpBraceList(match[1]!));
-  assert.ok(lists.length === 1, `help archive carries ${lists.length} brace lists, expected exactly one`);
-  const list = lists[0]!;
+  const list = topicBraceLists(oneLine(helpTopic("archive")!), 1, "help archive")[0]!;
   const root = await archiveJsonFixture();
 
   // Each arm measured through its own cli() child run, in the order the forms reach a script:

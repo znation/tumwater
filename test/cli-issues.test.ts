@@ -9,7 +9,7 @@ import { cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import type { HelpBraceList } from "./helpers/help-brace-lists.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { writeScript } from "./fakes/fake-commands.js";
@@ -320,11 +320,7 @@ test("issues lists a mirror whose gh probe was not ok and names that state", asy
  * `conditional`), loud on a count other than two — a stanza rewording that breaks the
  * extraction fails here, never passing silently. */
 function issuesHelpFieldLists(topic: string): [HelpBraceList, HelpBraceList] {
-  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)].map((match) => parseHelpBraceList(match[1]!));
-  assert.ok(
-    lists.length === 2,
-    `the issues topic carries ${lists.length} brace lists, expected exactly two`,
-  );
+  const lists = topicBraceLists(topic, 2, "the issues topic");
   return [lists[0]!, lists[1]!];
 }
 

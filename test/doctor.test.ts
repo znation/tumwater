@@ -13,7 +13,7 @@ import { gitOnlyBinDir, makeRepo, tmpdir, writeMalformedJson, writeConfig } from
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { pathPrepend } from "./fakes/fake-commands.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import { cli, cliWithEnv, CLI_COMPLETION_TIMEOUT_MS } from "./helpers/cli-harness.js";
 import { diskHermeticRepo, fakeBins, hermeticHostBins, noProcesses, readyRepo } from "./fixtures/doctor-fixtures.js";
 import { BYTES_PER_GB } from "../src/gates/disk-gates.js";
@@ -716,11 +716,7 @@ test("doctor help's two --json brace lists deepEqual the measured payloads' keys
   // added without the stanza amendment reddens this test, the drift message naming the list.
   const topic = helpTopic("doctor");
   assert.ok(topic, "the doctor help topic is missing");
-  const lists = [...topic!.matchAll(/\{([^{}]*)\}/g)].map((match) => parseHelpBraceList(match[1]!));
-  assert.ok(
-    lists.length === 2,
-    `the doctor topic carries ${lists.length} brace lists, expected exactly two`,
-  );
+  const lists = topicBraceLists(topic!, 2, "the doctor topic");
   const [reportList, listChecksList] = [lists[0]!, lists[1]!];
 
   // The hermetic PATH the --json render test above carries: the orphan scan reads the fake

@@ -11,7 +11,7 @@ import { initProject } from "../src/init/init.js";
 import { headSha, makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { helpTopic } from "../src/cli/cli-help.js";
-import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { oneLine } from "./helpers/oracles.js";
 
@@ -115,13 +115,9 @@ test("land --json names the before and after heads, and says the checked-out bra
 test("land help's two --json brace lists deepEqual the measured payloads' keys", async () => {
   const topic = helpTopic("land");
   assert.ok(topic, "the land help topic is missing");
-  const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 2,
-    `the land topic carries ${lists.length} brace lists, expected exactly two`,
-  );
-  const previewList = parseHelpBraceList(lists[0]![1]!);
-  const ackList = parseHelpBraceList(lists[1]![1]!);
+  const lists = topicBraceLists(oneLine(topic), 2, "the land topic");
+  const previewList = lists[0]!;
+  const ackList = lists[1]!;
   // No conditional slots: every form carries every key it lists unconditionally.
   assert.deepEqual(previewList.conditional, []);
   assert.deepEqual(ackList.conditional, []);
