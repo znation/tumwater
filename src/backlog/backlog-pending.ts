@@ -9,7 +9,7 @@
 
 import path from "node:path";
 import { gitTry } from "../git/git-run.js";
-import { commonGitDir, gitLines, refShaFromFiles } from "../git/git.js";
+import { commonGitDir, gitLines, parseRefShas, refShaFromFiles } from "../git/git.js";
 import { statOrNull } from "../files/files.js";
 import { plural } from "../text/phrases.js";
 import type { BacklogEntry } from "./backlog-md.js";
@@ -198,10 +198,7 @@ async function readPendingRefs(
   // gitTry answers a failed spawn with null, not a throw: treat it as the failed refresh it is,
   // so the snapshot survives and the missing fingerprint makes the next poll retry.
   if (out === null) return null;
-  return gitLines(out).map((line) => {
-    const [ref, sha] = line.split(" ") as [string, string];
-    return { ref, sha };
-  });
+  return parseRefShas(out);
 }
 
 /** The deduplicated refs, keyed by role and sha: a pin and a branch of one role on one sha

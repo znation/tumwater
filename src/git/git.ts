@@ -274,12 +274,20 @@ export async function setRef(root: string, ref: string, sha: string): Promise<bo
   return (await gitTry(root, "update-ref", ref, sha)) !== null;
 }
 
-/** Every ref under `prefix` with the sha it names (git for-each-ref). Empty when none match. */
-export async function refsUnder(root: string, prefix: string): Promise<{ ref: string; sha: string }[]> {
-  return gitLines(await gitTry(root, "for-each-ref", "--format=%(refname) %(objectname)", prefix)).map((line) => {
+/** The ref/sha pairs of `git for-each-ref --format=%(refname) %(objectname)` output, one pair
+ * per non-empty line, in the output's order. The single home of that format's parse: refsUnder's
+ * read and backlog-pending.ts's readPendingRefs (which keeps its own injectable runner and the
+ * extra --no-merged/second-prefix flags) both feed it. */
+export function parseRefShas(out: string | null): { ref: string; sha: string }[] {
+  return gitLines(out).map((line) => {
     const [ref, sha] = line.split(" ") as [string, string];
     return { ref, sha };
   });
+}
+
+/** Every ref under `prefix` with the sha it names (git for-each-ref). Empty when none match. */
+export async function refsUnder(root: string, prefix: string): Promise<{ ref: string; sha: string }[]> {
+  return parseRefShas(await gitTry(root, "for-each-ref", "--format=%(refname) %(objectname)", prefix));
 }
 
 /** Whether `sha` names a commit present in the repository. */
