@@ -7,7 +7,8 @@ import { oneLine } from "./oracles.js";
  * help order behind one loud count guard; its readers are test/cli-issues.test.ts,
  * test/cli-config-commands.test.ts, test/cli-operator-commands.test.ts, test/doctor.test.ts,
  * test/report-cli.test.ts, test/cli-operators-revert.test.ts, test/cli-land-command.test.ts,
- * test/backlog-archive.test.ts, and the start lookup below, whose doc names its readers.
+ * test/backlog-archive.test.ts, test/cli-brief-command.test.ts, and the start lookup below,
+ * whose doc names its readers.
  * parseHelpBraceList, this module's own single-list parser, is called by topicBraceLists and
  * the start lookup. A topic whose stanza format differs keeps its own extraction — the help
  * wording it pins is that topic's contract: logs', notify's, retire's, reviews', diff's,
@@ -47,7 +48,8 @@ function parseHelpBraceList(content: string): HelpBraceList {
  * returned lists per clause. Readers: test/cli-config-commands.test.ts,
  * test/cli-issues.test.ts, test/cli-operator-commands.test.ts, test/doctor.test.ts,
  * test/cli-land-command.test.ts, test/cli-operators-revert.test.ts,
- * test/backlog-archive.test.ts, test/report-cli.test.ts, and the start lookup below. */
+ * test/backlog-archive.test.ts, test/report-cli.test.ts, test/cli-brief-command.test.ts,
+ * and the start lookup below. */
 export function topicBraceLists(topicText: string, expected: number, label: string): HelpBraceList[] {
   const lists = [...topicText.matchAll(/\{([^{}]*)\}/g)].map((match) => parseHelpBraceList(match[1]!));
   assert.ok(

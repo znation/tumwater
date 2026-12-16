@@ -9,52 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Extend the keys-only field-list check to the `tumwater brief` command's two `--json` payload forms: amend the brief stanzas' --json clauses so the read form's top-level keys sit in one annotation-aware brace list `{ file, prompt, chars, maxChars }` and the edit form — its synopsis carrying `[--json]` with no clause naming the form it prints — sit in a second `{ file, changed, committed, branch }` (the --edit stanza prints the same form, so its prose names it without a third list, and helpTopic("brief") carries exactly two), then deepEqual each parsed list against the measured payloads' keys in insertion order — the read form through `brief --json`, the changed edit form through `brief --file <fresh text> --json`, and the unchanged repeat through a second `brief --file` run over the same text (changed false, committed false, branch null at their slots) — with no conditional slot (branch is present and null when nothing committed), measured through the same cli() child runs the existing tests use (planned 2026-12-16 by the plan role; standalone — no sibling series; the keys-only family's steer-surface remainder: its landed entries each took their own command or topic, a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to brief, and the payloads' only pins are the command's own two full deepEqual tests (read form in "brief --file replaces the prompt, commits on main, and a repeat is a no-op", edit form in "brief --file --json names the successful edit with changed and committed") — no test ties the help text to them, and the help text is half-silent: the read stanza names its four keys in prose ("--json carries chars/maxChars alongside file and prompt") while the --file and --edit stanzas carry `[--json]` with no clause naming the keys the edit form emits, so `tumwater help brief` never documents the edit ack; the config entry (done 2026-12-15) is the precedent for landing help-topic lists when another surface already pins the acks — its gap note named "no test pins the config stanza's ack prose", and this entry's gap is the edit form's undocumented --json keys; no landed count assertion widens: a grep of test/ and src/ finds no helpTopic("brief") reference and the three brief stanzas carry zero brace spans today, so the topic's two new lists are its first and this entry's new test owns the count assertion; test/help.test.ts names brief only in its ALL_COMMANDS list; independent of the unmerged docs-cli-lessons entry, which creates test/docs-cli-lessons.test.ts and edits docs/cli.md only on drift — no file overlap with this entry's two files, and the brief stanzas sit apart from the report, revert, land and config topics the family's landed lists amended; anchors verified at main 15dbffe1 — cmdBrief's three sayJson arms (src/cli/cli-brief-command.ts — the read form's `{ file, prompt, chars, maxChars }`, the unchanged-edit's `{ file, changed: false, committed: false, branch: null }`, and the outcome's `{ file, changed, committed, branch }`), editBriefText's ok outcome `{ file, changed, committed, branch: string | null }` (src/brief/brief-edit.ts), BRIEF_TEXT_MAX_CHARS = 4096 (src/brief/brief.ts), the three brief stanzas — read, --file, --edit — and their keyless --json clauses (src/cli/cli-help-text.ts), helpTopic joining the stanzas by exact command match (src/cli/cli-help.ts), topicBraceLists and parseHelpBraceList (test/helpers/help-brace-lists.ts), assertFieldListDrift (test/helpers/field-list-drift.ts), oneLine (test/helpers/oracles.ts), and the cli()/initializedRepo/promptFile fixtures the new check's measurements run on (test/cli-brief-command.test.ts))
-
-**Goal.** `tumwater brief`'s two `--json` payloads are the steer surface whose help text is
-half-silent: the read stanza names its four keys in prose, but the `--file` and `--edit` stanzas
-carry `[--json]` with no clause naming the edit form's keys — `tumwater help brief` never
-documents the edit ack — and no test ties the help text to the payloads. The keys-only family's
-drift check gives the edit form its documented contract and pins both forms against the emitters.
-
-**Approach.**
-- In src/cli/cli-help-text.ts's brief stanzas: the read stanza's --json clause carries its four
-  keys as the brace list `{ file, prompt, chars, maxChars }` (folding in its "chars/maxChars
-  alongside file and prompt" prose), and the --file stanza gains a --json clause carrying the edit
-  form `{ file, changed, committed, branch }` — the form both `--file` and `--edit` emit; the
-  --edit stanza's prose names the same form ("prints the same acknowledgement as --file") without
-  a second list, so helpTopic("brief") carries exactly two.
-- No conditional slots: both forms carry every key they list unconditionally — the unchanged edit
-  prints `branch: null`, the key present.
-- New drift check in test/cli-brief-command.test.ts: extract the topic's lists with topicBraceLists
-  (expected two — the topic's first lists, the new test owns the count), over oneLine(helpTopic("brief")!),
-  and deepEqual each list against the measured payloads' keys in insertion order through
-  assertFieldListDrift: the read list against `brief --json`, the edit list against a changed
-  `brief --file <fresh text> --json` run and the fixture's unchanged repeat run (the test's existing
-  no-op pattern — same file, second run).
-- Verify the check catches a rename the way the failures seam test does: temporarily rename one
-  sayJson top-level key in cmdBrief (e.g. `chars`), see the drift check redden through its drift
-  message, and restore — recorded in the run's claims.
-
-**Files touched.** src/cli/cli-help-text.ts (the three brief stanzas' --json clauses),
-test/cli-brief-command.test.ts (the new drift check). No src behavior change: cli-brief-command.ts's
-emitters, brief.ts and brief-edit.ts are untouched, and the two existing full-payload deepEqual pins
-stay green untouched.
-
-**Acceptance criteria.**
-
-- `tumwater help brief` carries exactly two brace lists: the read stanza's
-  `{ file, prompt, chars, maxChars }` and the --file stanza's `{ file, changed, committed, branch }`;
-  the --edit stanza names the same form without a third list.
-- The new check passes: `brief --json`'s measured top-level keys deepEqual the read list in
-  insertion order; a changed `brief --file <fresh text> --json` run's and its unchanged repeat's
-  measured keys deepEqual the edit list, the repeat's `changed`/`committed` false and `branch` null
-  at their slots.
-- A top-level key renamed, added or dropped in cmdBrief's sayJson arms without a stanza amendment
-  reddens the check through assertFieldListDrift's drift message — observed during the build via a
-  temporary rename, then restored.
-- tsc clean and the project's declared check passes; the change's diff is the two files above.
-
 _None yet._
 
 ## Objections

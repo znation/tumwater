@@ -6,6 +6,10 @@ import { BRIEF_TEXT_MAX_CHARS, PROMPT_END, PROMPT_START } from "../src/brief/bri
 import { assertClean, initializedRepo, makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { editorStub } from "./helpers/editor-stub.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { topicBraceLists } from "./helpers/help-brace-lists.js";
 
 // INV-B5: `tumwater brief --file` commits the brief file on main.
 
@@ -45,6 +49,61 @@ test("brief --file --json names the successful edit with changed and committed",
   const again = await cli(repo, "brief", "--file", promptFile("Fresh prompt.\n"), "--json");
   assert.equal(again.code, 0);
   assert.deepEqual(JSON.parse(again.stdout), { file: "README.md", changed: false, committed: false, branch: null });
+});
+
+// The brief command's two --json payloads are the steer surface the help text was
+// half-silent about: the read stanza named its four keys in prose, while the --file and
+// --edit stanzas carried [--json] with no clause naming the edit form's keys, so nothing
+// on the help side tied any payload to the emitters. The amended stanzas now carry the
+// topic's two brace lists — the read form's and the edit acknowledgement both --file and
+// --edit print — and this check parses them out of oneLine(helpTopic("brief")!) with the
+// keys-only family's annotation-aware extraction, loud on a count other than two (the
+// topic's first lists — this check owns the count), and deepEquals each list against the
+// measured payloads' keys in the emitters' insertion order through the same cli() child
+// runs the section's payload tests use: the read form through `brief --json`, the edit
+// list against a changed `brief --file` run and the unchanged repeat over the same text.
+// No conditional slots — the unchanged repeat prints branch null, the key present.
+
+test("the brief topic's two help field lists deepEqual the payloads cmdBrief's --json arms emit", async () => {
+  const topic = helpTopic("brief");
+  assert.ok(topic !== null, "the brief help topic is missing");
+  const lists = topicBraceLists(oneLine(topic), 2, "help brief");
+  const repo = await initializedRepo();
+  // The read form: brief --json's top-level keys against the read stanza's list, in the
+  // emitter's insertion order.
+  const read = await cli(repo, "brief", "--json");
+  assert.equal(read.code, 0);
+  assertFieldListDrift(
+    "help brief's read --json form",
+    "the read payload's keys",
+    lists[0]!.keys,
+    Object.keys(JSON.parse(read.stdout)),
+  );
+  // The edit form: a changed brief --file run against the --file stanza's list, and the
+  // unchanged repeat over the same text — the repeat's changed/committed false and branch
+  // null ride at their slots (branch present and null when nothing committed; no
+  // conditional slot).
+  const file = promptFile("Drift-check prompt.\n");
+  const changed = await cli(repo, "brief", "--file", file, "--json");
+  assert.equal(changed.code, 0);
+  assertFieldListDrift(
+    "help brief's --file --json acknowledgement",
+    "the changed edit payload's keys",
+    lists[1]!.keys,
+    Object.keys(JSON.parse(changed.stdout)),
+  );
+  const repeat = await cli(repo, "brief", "--file", file, "--json");
+  assert.equal(repeat.code, 0);
+  const repeatPayload = JSON.parse(repeat.stdout) as Record<string, unknown>;
+  assert.equal(repeatPayload.changed, false);
+  assert.equal(repeatPayload.committed, false);
+  assert.equal(repeatPayload.branch, null);
+  assertFieldListDrift(
+    "help brief's --file --json acknowledgement",
+    "the unchanged repeat payload's keys",
+    lists[1]!.keys,
+    Object.keys(repeatPayload),
+  );
 });
 
 test("brief --file on a head off the base branch rolls the edit back and reports it uncommitted", async () => {

@@ -819,14 +819,16 @@ Usage:
                                    only the text above the marker line is recorded
   tumwater brief [--json]          Show the project's brief and the file that holds it; the
                                    read form prints a "brief: N of 4096 chars" usage line and
-                                   --json carries chars/maxChars alongside file and prompt
+                                   --json carries { file, prompt, chars, maxChars }
   tumwater brief --file <path> [--json]
                                    Replace the brief with the file's text (- for
                                    stdin), refused when empty, over the length cap, or
                                    containing a tumwater:prompt marker; commits that one
-                                   file on main; no wake
+                                   file on main; no wake; --json prints the edit
+                                   acknowledgement { file, changed, committed, branch }
   tumwater brief --edit [--json]   Open the brief in $VISUAL/$EDITOR and save it as
-                                   --file would; an unchanged buffer writes nothing
+                                   --file would; prints the same acknowledgement as
+                                   --file; an unchanged buffer writes nothing
   tumwater principles [--json]     Show PRINCIPLES.md and its "principles: N of 4000 chars"
                                    usage line against the prompt cap; the file is printed
                                    whole (never truncated) and --json carries chars/maxChars
