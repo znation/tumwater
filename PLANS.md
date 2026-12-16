@@ -84,6 +84,94 @@ no existing test edited.
   one new test file plus this PLANS.md entry.
 - tsc clean and the project's declared check passes.
 
+### Join the sidebar's scheduled-stop control's postStopSchedule POST to the very handleStopSchedule the live server routes to: a new test drives the operatorScope rig's stop-control surface through the captured click listener — the menu-choice arm (a synthetic target whose closest("[data-stopin]") answers the two-hour choice) recording { path: "/api/stop-schedule", body: { inSeconds: 7200 } } and the Cancel-badge arm (a lastStatus carrying scheduledStopAt, target closest("#stopbadge")) recording { path: "/api/stop-schedule", body: { cancel: true } } — feeds each recorded body through fakeReq(JSON.stringify(body)) into handleStopSchedule over captureJson over a temp repo root seeded with the live-orchestrator info the seedTeam pattern writes (orchestratorStatePath carrying pid: process.pid), asserts the scheduling the client's ask produced lands on disk — readJson(scheduledStopPath(root)) deep-equal { at, until } with at inside the call's before/after window and until inside before+7_200_000/after+7_200_000 — and the served 200 documents deep-equal { ok: true, message: "stop scheduled in 2h — the team finishes current work, then stops; `tumwater stop --cancel` drops it" } for the schedule, { ok: true, message: "scheduled stop cancelled" } for the cancel with the marker file removed and { ok: true, message: "no stop scheduled" } for the cancel over no marker — then answers the served documents back into the rig's postJson and asserts the painted flashes read the served messages verbatim — the scheduled wording, "scheduled stop cancelled" and "no stop scheduled" — so a one-sided shape change reddens this file instead of silently degrading the stop-later path (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's stop-schedule POST surface: the landed config-write, composer, brief and backlog-file joins feed their clients' recorded asks into the handlers the browser posts to, the in-flight budget entry (feature-2, test/gui-client-budget-payload.test.ts) and the pending pause entry (plan 952bebe, test/gui-client-pause-payload.test.ts) join the budget badge and the pause control POSTs — but the sidebar's "Stop the team later" control, the dashboard's door to the graceful team stop, has no such join; the pins each cover a different half and no test joins them: the client side is pinned in test/gui-client.test.ts — "the stop control is empty when stopped, a menu opener when running, and Cancel when scheduled" deep-equals only stopControlHtml's output against hand-built status literals, never recording an ask or driving the click listener — while the served side is pinned self-referentially in test/gui-endpoints.test.ts's "handleStopSchedule schedules a stop on a live team and cancel drops it", which posts hand-built bodies through serveStopSchedule and deep-equals the served documents against its own seeds — so renaming `inSeconds` in the menu-choice ask build (postStopSchedule({ inSeconds: Number(choice.dataset.stopin) })) or in wakeInSecondsMs's body read posts a body the handler answers 400 "inSeconds or cancel is required" on every menu choice — the scheduled stop never set — with both suites green; renaming `cancel` in the client's { cancel: true } or in handleStopSchedule's body.cancel read 400s the Cancel badge and the scheduled stop stands past its deadline with the team never stopping; renaming the "/api/stop-schedule" path string in postStopSchedule leaves the recorded ask and the route table (src/gui/gui-routes.ts) disagreeing; renaming `message` in sendRequestResult's 200 sendJson degrades every flash to the fallback "Stop schedule updated" — the gui-endpoints pin deep-equals the served documents against their own seeds and moves with the rename; renaming `scheduledStopAt` in the click handler's lastStatus read makes the Cancel badge open the menu instead of cancelling — the gui-client pin passes its own literal into stopControlHtml and moves with a paint rename; a PLANS-DONE grep for "stop-schedule-payload", "postStopSchedule" and stop-control seam finds no POST join — the hits are the handleStopSchedule build entry, the stop-schedule parity entries and the route-table regex pin in test/docs-cli-control-actions.test.ts, none a seam join; handleStopSchedule's 400 arms (missing, invalid, over-cap or combined inSeconds/cancel), its 409 stopped-team arm, openStopMenu's popover markup and STOP_CHOICES labels, postAction's flashError catch and the per-row wake/abort controls stay pinned in isolation (test/gui-endpoints.test.ts, test/docs-cli-control-actions.test.ts) and out of scope; independent of the in-flight budget entry (whose build creates test/gui-client-budget-payload.test.ts) and of the pending pause entry (whose build creates test/gui-client-pause-payload.test.ts) — this entry creates test/gui-client-stop-schedule-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main 361a6024 — STOP_CHOICES [[3600, "In 1 hour"], [7200, "In 2 hours"], [14400, "In 4 hours"], [28800, "In 8 hours"]], stopControlHtml/renderStopControl/openStopMenu/postStopSchedule and the onClick handler (t.closest("#stopbadge") branching on lastStatus.scheduledStopAt to postStopSchedule({ cancel: true }) or openStopMenu, t.closest("[data-stopin]") posting { inSeconds: Number(choice.dataset.stopin) }) in src/ui/gui/gui-client-operator.ts's stop-control region; postAction (postJson then showFlash(typeof okMsg === "function" ? okMsg(d) : okMsg), closeMenus, refresh) and onClick (document.addEventListener("click", …) with its Element instanceof guard) in src/ui/gui/gui-client.ts; serverMessage (d && typeof d.message === "string" ? d.message : null) in the same file; handleStopSchedule's readPostBody → body.cancel === true branch (inSeconds-combined 400 "cancel and inSeconds cannot be combined"; cancelScheduledStopMessage) → wakeInSecondsMs's positive-finite-and-capped rule (400 "inSeconds or cancel is required" when undefined) → requestScheduledStop's orchestratorAlive guard → sendRequestResult 200 { ok: true, message } / 409 { error } (src/gui/gui-operator-commands.ts, re-exported from src/gui/gui-endpoint-commands.ts, routed as "POST /api/stop-schedule" in src/gui/gui-routes.ts); requestScheduledStop's scheduleStop(root, Date.now() + inMs) and its "stop scheduled in <durationLabel> — the team finishes current work, then stops; `tumwater stop --cancel` drops it" message, cancelScheduledStopMessage's "scheduled stop cancelled"/"no stop scheduled" and RequestResult (src/operator/operator-intent.ts); scheduleStop's writeJsonAtomic marker { at, until }, cancelScheduledStop's removeIfPresent and scheduledStopAt's readMarkerBody+dateStamp read (src/team/team-state.ts); scheduledStopPath = tumwaterDir(root)/stop-at.json (src/paths.ts); durationLabel(7_200_000) = "2h" (src/text/duration.ts); seedTeam's writeFileDeep(orchestratorStatePath(root), { pid: process.pid }) live-team seed and serveStopSchedule pattern (test/gui-endpoints.test.ts); the operatorScope rig — clientScope over the ["format", "err-message", "post-action", "click-delegate", "shared-operator", "budget-edit", "pause-control", "stop-control"] chain with its document/$/paintPanel/lastPaint/icon/postJson/showFlash/closeMenus/refresh/openMenu/lastStatus injection set (test/gui-client.test.ts), clientScope/byId/iconStub (test/helpers/gui-client-scope.ts); the click-listener capture over the document stand-in and the ElementStub synthetic-target pattern of the landed backlog-file entry (test/gui-client-backlog-file-payload.test.ts); makeRepo/tmpdir (test/fixtures/repo-fixtures.ts), readJson (test/helpers/json-read.ts), writeFileDeep (test/helpers/write-file-deep.ts), fakeReq/captureJson (test/fakes/fake-res.ts), and the recorded-ask→handler→answer-back pattern of the landed config-write entry))
+
+**Goal.** The sidebar's "Stop the team later" control is the operator's door to the graceful team
+stop: a menu choice posts { inSeconds } to POST /api/stop-schedule, the Cancel badge posts
+{ cancel: true }, and the served 200's message flashes verbatim (serverMessage(d) ?? "Stop
+schedule updated"). The client side is pinned only as stopControlHtml's output against
+hand-built literals (test/gui-client.test.ts), the served side against hand-built bodies over the
+handler (test/gui-endpoints.test.ts), but no test feeds the body postStopSchedule actually posts
+into handleStopSchedule — a field renamed on either side leaves every suite green while the menu
+choice 400s on every schedule, the Cancel badge never drops the marker, or the flashes lie about
+what was scheduled.
+
+**Approach.**
+- Rig: the operatorScope rig test/gui-client.test.ts builds — clientScope over the same
+  eight-region chain (so the real postAction runs over the injected postJson) — narrowed to the
+  stop-control surface (stopControlHtml, renderStopControl, openStopMenu, postStopSchedule), with
+  the same injection set plus: a document stand-in whose addEventListener captures the click
+  listeners, an openPopover stand-in recording its calls and answering { querySelector: () =>
+  null }, and a postJson that records { path, body } and answers from a served document the test
+  sets per arm. The ElementStub + synthetic-target pattern of the landed backlog-file entry
+  drives the captured listeners; the synthetic target's closest answers only the stop-control
+  selectors ("#stopbadge", "[data-stopin]"), so the other regions' delegated handlers no-op on
+  null.
+- Schedule arm (first — the cancel arm drops its marker): lastStatus { running: true } with no
+  scheduledStopAt; fire the captured listener with a target whose closest("[data-stopin]")
+  answers a stand-in carrying dataset.stopin = "7200" — the recorded ask deep-equals { path:
+  "/api/stop-schedule", body: { inSeconds: 7200 } }; feed the body through
+  fakeReq(JSON.stringify(body)) into handleStopSchedule over captureJson over a tmpdir root
+  seeded with orchestratorStatePath carrying pid: process.pid (the seedTeam pattern —
+  requestScheduledStop's orchestratorAlive guard needs the live team) — assert the marker
+  (readJson(scheduledStopPath(root)) deep-equal { at, until }, each inside the call's
+  before/after windows) and the served document.
+- Cancel arm: lastStatus { running: true, scheduledStopAt: <the served until> }; fire the
+  listener with a target whose closest("#stopbadge") answers a stand-in — the recorded ask
+  deep-equals { cancel: true }; the handler drops the marker (scheduledStopAt undefined, the
+  marker file gone) and serves { ok: true, message: "scheduled stop cancelled" }; fire once more
+  over no marker — { ok: true, message: "no stop scheduled" }.
+- Menu-opener arm: the #stopbadge click over a lastStatus with no scheduledStopAt opens the menu
+  (the openPopover stand-in called with "stopwrap") and records no ask — the badge branches on
+  the same field the paint reads.
+- Painted states: stopControlHtml({ running: true }) paints the "Stop the team later" opener,
+  stopControlHtml({ running: true, scheduledStopAt }) the "Cancel scheduled stop" badge, and
+  stopControlHtml({ running: false }) and null the empty string — the states the cancel
+  branch's lastStatus read keys on.
+- Answer-back: set the rig's served document to each served 200 and drive the same asks — the
+  showFlash recorder reads the served message verbatim (serverMessage(d) = d.message), never the
+  "Stop schedule updated" fallback.
+- Drift checks during the build, each confirmed and restored: rename `inSeconds` in the
+  menu-choice ask build or in wakeInSecondsMs's body read and update the gui-endpoints pin the
+  way a one-sided change would — the recorded-ask and served-document assertions must redden;
+  rename `cancel` in the client's ask or in handleStopSchedule's body.cancel read — the
+  cancel-arm assertions must redden; rename the "/api/stop-schedule" path string in
+  postStopSchedule — the recorded-path assertion must redden; rename `message` in
+  sendRequestResult's 200 sendJson — the answer-back flash assertions must redden.
+
+**Files touched.** test/gui-client-stop-schedule-payload.test.ts (new) — the only file; no src
+change and no existing test edited.
+
+**Acceptance criteria.**
+- The recorded asks deep-equal exactly { path: "/api/stop-schedule", body: { inSeconds: 7200 } }
+  from the menu-choice click and { path: "/api/stop-schedule", body: { cancel: true } } from the
+  Cancel-badge click; the #stopbadge click over a lastStatus with no scheduledStopAt records no
+  ask and calls the openPopover stand-in with "stopwrap".
+- Feeding the recorded schedule body through fakeReq into handleStopSchedule over captureJson
+  over a live-orchestrator-seeded root serves 200 { ok: true, message: "stop scheduled in 2h —
+  the team finishes current work, then stops; `tumwater stop --cancel` drops it" }, and
+  readJson(scheduledStopPath(root)) deep-equals { at, until } with `at` inside the call's
+  before/after window and `until` inside before+7_200_000/after+7_200_000; scheduledStopAt(root)
+  agrees with the served window.
+- The recorded cancel body serves 200 { ok: true, message: "scheduled stop cancelled" } with the
+  marker file removed (scheduledStopAt(root) undefined), and the cancel over no marker serves
+  { ok: true, message: "no stop scheduled" }.
+- The showFlash recorder reads the served messages verbatim — the scheduled wording, "scheduled
+  stop cancelled", "no stop scheduled" — off the served documents, never the fallback wording.
+- stopControlHtml paints "Stop the team later" off { running: true }, "Cancel scheduled stop"
+  off { running: true, scheduledStopAt }, and "" off { running: false } and null.
+- Renaming `inSeconds` in the menu-choice ask build or wakeInSecondsMs's read, `cancel` in the
+  client's ask or handleStopSchedule's body.cancel read, the "/api/stop-schedule" path string in
+  postStopSchedule, or `message` in sendRequestResult's 200 document — updating the existing
+  pins the way a one-sided change would — reddens this file.
+- The existing pins stay green: test/gui-client.test.ts's stop-control literal pin,
+  test/gui-endpoints.test.ts's handleStopSchedule tests and test/docs-cli-control-actions.test.ts's
+  route-table regex are untouched — the change's diff is the one new test file plus this
+  PLANS.md entry.
+- tsc clean and the project's declared check passes.
+- If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
+  commit body names the side fixed.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
