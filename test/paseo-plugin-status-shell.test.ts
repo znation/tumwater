@@ -5,7 +5,9 @@
  * status-rows.ts. No test reaches the composition: the status-rows test drives
  * `fetchStatusRowsWith` with an injected runner and an injected `{ cwd }` row check, the
  * status-schema test runs the schema over rows alone, and the shell's two callers inject
- * past it — index.server.ts never runs in tests, and usage.ts's test injects a fake
+ * past it — the server-entry test runs index.server.ts but never invokes its status RPC
+ * handler (its handshake fails on a shim that refuses `paseo status`, which runs
+ * `runTumwaterPaseo` directly), and usage.ts's test injects a fake
  * `env.fetchRows`. A shell that wired the wrong runner, dropped or reordered the cwds, or
  * checked rows against a permissive reading would pass all of them. This file loads the
  * shell through the plugin-source helper with a fake SDK whose `execCommand` records the
