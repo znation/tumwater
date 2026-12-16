@@ -690,6 +690,21 @@ signal; a clean exit logs nothing and the page is not retried.
 **Pinned by.** `test/event-notify.test.ts` — the `notifyExitWarning` test and "a notify hook that exits
 nonzero logs one warning naming the paged type".
 
+### INV-E4: the supervisor's abort escalates a SIGTERM-trapping child to SIGKILL after the grace
+
+**Guarantee.** When the supervisor is asked to stop (a plain `kill`'s SIGTERM), it SIGTERMs the
+supervised child generation and SIGKILLs it after `KILL_GRACE_MS` while the child is still alive —
+a child whose graceful stop never settles cannot hold the supervisor's wait, the terminal, and the
+team lease forever. A child that exits on SIGTERM (the normal case) gets no second signal, and the
+grace timer is unref'd and cleared on exit, so a prompt ending leaves nothing armed.
+
+**Binds.** `src/process/supervisor.ts` (`spawnSupervised`'s abort wiring, `spawnStartChild`,
+`spawnGuiChild`) and `src/process/process.ts` (`KILL_GRACE_MS`).
+
+**Pinned by.** `test/supervisor.test.ts` — "a child that traps SIGTERM is SIGKILLed after the
+grace, so the supervisor's wait stays bounded" and "aborting the signal terminates a live child
+with SIGTERM" (the well-behaved child's SIGTERM exit is unchanged).
+
 ## Hermetic, deterministic gating tests
 
 The gating tier (`npm test`'s `*.test.ts` files, which run on every merge) reads the host's

@@ -2,7 +2,7 @@ import { spawn, type StdioOptions } from "node:child_process";
 import { TUMWATER_SOURCE } from "../events/events.js";
 import type { HarnessEventInput } from "../events/events.js";
 import { RESTART_EXIT_CODE } from "../redeploy/redeploy-policy.js";
-import { childEnv, runOnAbort } from "./process.js";
+import { childEnv, KILL_GRACE_MS, runOnAbort } from "./process.js";
 import { liveNodeBin } from "./node-bin.js";
 import { parsePositiveInt } from "../text/text.js";
 
@@ -13,8 +13,8 @@ import { parsePositiveInt } from "../text/text.js";
  * code — so a self-hosting team picks up its own changes without anyone at the keyboard. Any
  * other exit ends the supervisor with the child's code — and when nobody asked for it, the team
  * is down with nobody at the keyboard either, so that exit is recorded first (onTeamDown). Ctrl+C
- * reaches both processes from the terminal (same foreground group), so the supervisor forwards only
- * SIGTERM, which a plain `kill` delivers to it alone. */
+ * reaches both processes from the terminal (same foreground group), so the supervisor forwards a
+ * plain `kill`'s SIGTERM, escalating to SIGKILL after `KILL_GRACE_MS` when the child traps it. */
 
 /** Marks the child: `tumwater start` with this set runs the orchestrator instead of supervising. */
 export const SUPERVISED_ENV = "TUMWATER_SUPERVISED";
@@ -71,9 +71,10 @@ interface ParentDeathWatchOptions {
   poll?: ParentWatchPoll;
 }
 
-/** Parent-death watch for the supervised generation. The supervisor forwards only SIGTERM —
- * SIGKILL (the OOM killer, `kill -9`) cannot be trapped or forwarded, and an uncaught supervisor
- * crash forwards nothing either — so a supervisor that dies outright leaves the generation
+/** Parent-death watch for the supervised generation. The supervisor forwards SIGTERM and escalates
+ * to SIGKILL after a grace — but SIGKILL aimed at the supervisor itself (the OOM killer,
+ * `kill -9`) cannot be trapped or answered, and an uncaught supervisor crash forwards nothing
+ * either — so a supervisor that dies outright leaves the generation
  * reparented (on macOS to launchd) and running the team unattended, with nothing left to sweep
  * it. The watch polls the parent pid on an interval: once it changes, the supervisor is gone
  * without having stopped the team, and `onGone` runs the same graceful stop a forwarded SIGTERM
@@ -280,12 +281,15 @@ export function teamDownEvent(down: TeamDown, diagnosis: string | null): Harness
  * SUPERVISOR_PID_ENV naming this supervisor so the child's own parent-death watch fires even if
  * this process is killed before the child reads its first ppid. `env` carries extra marks, e.g.
  * RUN_WINDOW_START_ENV for a `--for` window. `stdio` defaults to `"inherit"` (the child's
- * event stream is what a plain `run` operator sees). */
+ * event stream is what a plain `run` operator sees). `killGraceMs` is the SIGTERM→SIGKILL
+ * escalation window of the abort wiring, a test seam like runBuildCheck's — production keeps the
+ * default. */
 export function spawnStartChild(
   signal: AbortSignal,
   extraArgs: string[] = [],
   env: NodeJS.ProcessEnv = {},
   stdio: StdioOptions = "inherit",
+  killGraceMs: number = KILL_GRACE_MS,
 ): Promise<ChildExit> {
   // Spawn `run`, never `start`: the supervisor runs the build it started on, but each child
   // loads dist/src/cli.js, which a redeploy replaces with main's newest build. Every build from
@@ -301,6 +305,7 @@ export function spawnStartChild(
       ...env,
     },
     stdio,
+    killGraceMs,
   );
 }
 
@@ -312,21 +317,24 @@ export function spawnStartChild(
  * RESTART_EXIT_CODE for a fresh generation on a redeploy and exits on its own if this supervisor
  * dies outright (SIGKILL, a crash), freeing the dashboard port. Deliberately not SUPERVISED_ENV:
  * the child must run `gui`, not supervise a team. Resolves like spawnStartChild — a failed spawn
- * is `{ code: 1, signal: null }` — so an EMFILE/ENOMEM here cannot throw an unhandled 'error'. */
+ * is `{ code: 1, signal: null }` — so an EMFILE/ENOMEM here cannot throw an unhandled 'error'.
+ * `killGraceMs` is spawnStartChild's escalation-window test seam; production keeps the default. */
 export function spawnGuiChild(
   signal: AbortSignal,
   env: NodeJS.ProcessEnv = {},
   stdio: StdioOptions = "inherit",
   extraArgs: string[] = [],
+  killGraceMs: number = KILL_GRACE_MS,
 ): Promise<ChildExit> {
-  return spawnSupervised(["gui", ...extraArgs], signal, env, stdio);
+  return spawnSupervised(["gui", ...extraArgs], signal, env, stdio, killGraceMs);
 }
 
 /** Spawn one supervised child (`commandArgs` after the cli.js script path) and resolve on its
  * exit, with the abort signal wiring and spawn-failure handling shared by spawnStartChild and
- * spawnGuiChild: the signal's abort sends SIGTERM, and a spawn that never starts resolves as a
- * failed exit instead of emitting an unhandled 'error'. */
-function spawnSupervised(commandArgs: string[], signal: AbortSignal, env: NodeJS.ProcessEnv, stdio: StdioOptions = "inherit"): Promise<ChildExit> {
+ * spawnGuiChild: the signal's abort SIGTERMs the child and SIGKILLs it after `killGraceMs` when
+ * it survives the SIGTERM, and a spawn that never starts resolves as a failed exit instead of
+ * emitting an unhandled 'error'. */
+function spawnSupervised(commandArgs: string[], signal: AbortSignal, env: NodeJS.ProcessEnv, stdio: StdioOptions = "inherit", killGraceMs: number = KILL_GRACE_MS): Promise<ChildExit> {
   return new Promise((resolve) => {
     const script = process.argv[1];
     if (!script) {
@@ -339,14 +347,32 @@ function spawnSupervised(commandArgs: string[], signal: AbortSignal, env: NodeJS
     });
     // runOnAbort closes the register/abort race: an already-fired signal kills the child
     // now, so the dashboard never starts after a stop.
-    const onAbort = () => child.kill("SIGTERM");
+    let killTimer: NodeJS.Timeout | undefined;
+    const onAbort = () => {
+      // SIGTERM first — the child's own graceful stop. A child that traps it (a drain that
+      // never settles, a synchronous block outliving the signal) must not stall the
+      // supervisor's wait forever: the supervisor would hold the terminal, never release the
+      // team lease, and refuse every later `tumwater start`. So a child the SIGTERM reached is
+      // SIGKILLed after the grace — the same escalation every other harness kill path grants
+      // (terminateChild, sweepRunMarker, armGroupDeadline). kill() returns false once the
+      // child is gone, so the timer never signals a dead pid; it is unref'd and cleared on
+      // exit, so a prompt exit leaves no stray timer.
+      if (child.kill("SIGTERM")) {
+        killTimer = setTimeout(() => {
+          child.kill("SIGKILL");
+        }, killGraceMs);
+        killTimer.unref();
+      }
+    };
     runOnAbort(signal, onAbort);
     child.on("error", () => {
       signal.removeEventListener("abort", onAbort);
+      if (killTimer !== undefined) clearTimeout(killTimer);
       resolve({ code: 1, signal: null });
     });
     child.on("exit", (code, sig) => {
       signal.removeEventListener("abort", onAbort);
+      if (killTimer !== undefined) clearTimeout(killTimer);
       resolve({ code, signal: sig });
     });
   });

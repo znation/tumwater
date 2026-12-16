@@ -146,7 +146,8 @@ export async function withTeamLease(
 
 /** The supervisor half of `tumwater start` (src/process/supervisor.ts): spawn the orchestrator as a
  * child generation and respawn it whenever it exits RESTART_EXIT_CODE after redeploying itself.
- * Ctrl+C reaches the child directly from the terminal, so only SIGTERM is forwarded; the
+ * Ctrl+C reaches the child directly from the terminal, so a plain `kill`'s SIGTERM is the only
+ * signal forwarded (escalating to SIGKILL after the grace if the child traps it); the
  * supervisor's own exit code is whatever the last generation's was. A team that goes down without
  * the operator asking leaves a `supervisor_exit` event behind (BUGS.md 2026-09-23): the dead
  * generation's stderr reached only this terminal, which nobody may be watching. */

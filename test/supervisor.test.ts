@@ -404,6 +404,41 @@ test("aborting the signal terminates a live child with SIGTERM", async () => {
   }
 });
 
+test("a child that traps SIGTERM is SIGKILLed after the grace, so the supervisor's wait stays bounded", async () => {
+  const dir = tmpdir();
+  try {
+    // The shape a graceful stop that never settles leaves: the child ignores SIGTERM and
+    // lives. Without the escalation the supervisor's await never resolves — it holds the
+    // terminal and the team lease forever — so the abort wiring must SIGKILL the survivor.
+    // The child writes a ready file once its handler is registered, so the abort cannot race
+    // node's startup and land before the trap exists.
+    const ready = path.join(dir, "ready");
+    await withArgv1(
+      probeScript(
+        dir,
+        null,
+        `process.on("SIGTERM", () => {});\nsetTimeout(() => {}, 10_000);\nfs.writeFileSync(${JSON.stringify(ready)}, "1");\n`,
+      ),
+      async () => {
+        const controller = new AbortController();
+        // A short injected grace (the test seam): the escalation itself is under test, not
+        // the production 10 s.
+        const pending = spawnStartChild(controller.signal, [], {}, "inherit", 300);
+        const deadline = Date.now() + 10_000;
+        while (!fs.existsSync(ready) && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        assert.ok(fs.existsSync(ready), "the child never registered its SIGTERM trap");
+        controller.abort();
+        const exit = await within(pending, 10_000);
+        assert.deepEqual(exit, { code: null, signal: "SIGKILL" });
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The parent-death watch (the supervised generation's answer to a supervisor killed outright —
 // SIGKILL cannot be trapped or forwarded). The injected-ppid test pins the policy without
 // processes; the real-process test proves the shape the injection cannot: a SIGKILLed middle
