@@ -1,4 +1,4 @@
-import { truncate, joinParts } from "../text/text.js";
+import { truncate, joinParts, joinNamedAndMore } from "../text/text.js";
 import { compactTokens } from "../text/format.js";
 import { modelLabel } from "../agent/backend-traits.js";
 import { labeledLine } from "../verdict/reply-contract.js";
@@ -44,9 +44,7 @@ export function extractSummary(finalText: string): string | null {
  * known. */
 export function fallbackSummary(files: string[], role: string, runNumber: number): string {
   if (files.length === 0) return `${role} run ${runNumber}`;
-  const shown = files.slice(0, 3).join(", ");
-  const rest = files.length > 3 ? ` and ${files.length - 3} more` : "";
-  return truncate(`Update ${shown}${rest}`, COMMIT_SUMMARY_MAX);
+  return truncate(`Update ${joinNamedAndMore(files, 3, (f) => f)}`, COMMIT_SUMMARY_MAX);
 }
 
 /** Cap on each commit-body field. It only bounds a runaway reply: at 200 it cut almost half of

@@ -8,6 +8,7 @@ import { printCoverageTable } from "./coverage-table.js";
 import { buildDepGraph, fitBudget, selectAffected } from "./affected-tests.js";
 import { exitWithOwnerEnv } from "./fixtures/victim-fixture.js";
 import { findOnPath } from "../src/files/files.js";
+import { joinNamedAndMore } from "../src/text/text.js";
 import { systemProcessProbe, type ProcessRow } from "../src/process/process-table.js";
 import { readJsonFile, writeJsonAtomic } from "../src/files/json-files.js";
 import { finiteNumber } from "../src/files/json-object.js";
@@ -738,18 +739,18 @@ function affectedTestFiles(distDir: string, ref: string, budgetMs: number | unde
   const { run, left } = fitBudget(pick, costMs, budgetMs);
   const kept = keep(run);
   const near = left.filter((t) => (pick.distance.get(t) ?? Infinity) <= 1);
-  const named = near
-    .slice(0, LEFT_OUT_NAMED)
-    .map((t) => `${path.basename(t)} (~${Math.round(costMs(t) / 1000)}s)`)
-    .join(", ");
-  const more = near.length > LEFT_OUT_NAMED ? ` and ${near.length - LEFT_OUT_NAMED} more` : "";
+  const named = joinNamedAndMore(
+    near,
+    LEFT_OUT_NAMED,
+    (t) => `${path.basename(t)} (~${Math.round(costMs(t) / 1000)}s)`,
+  );
   const scope =
     pick.reason === undefined
       ? `${kept.files.length} of the ${pick.tests.length} test files that reach the ${count} changed file(s) since ${ref}`
       : `${pick.reason}, so every test file is a candidate: ${kept.files.length} of ${pick.tests.length}`;
   console.log(
     `affected tests: ${scope} fit the ${budgetMs / 1000}s budget, nearest first; main's full check runs the rest` +
-      (named === "" ? "" : `. Left out near the change: ${named}${more}`),
+      (named === "" ? "" : `. Left out near the change: ${named}`),
   );
   return kept;
 }

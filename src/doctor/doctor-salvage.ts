@@ -1,6 +1,7 @@
 import { collectSalvagePatches } from "../status/status-salvage.js";
 import { DAY_MS, formatAge, humanUntil, secondsUntil } from "../text/datetime.js";
 import { plural } from "../text/phrases.js";
+import { joinNamedAndMore } from "../text/text.js";
 import { okOutcome, warnOutcome, type CheckOutcome } from "./doctor-outcome.js";
 
 /** How many kept patches the `salvage patches` row names before appending "and N more", the
@@ -59,16 +60,9 @@ export function checkSalvagePatches(
   // Number each named file with its 1-based position in the whole oldest-first list, exactly
   // the position the `tumwater salvage` list prints, so the row's names are directly addressable
   // by the `--show <n>` / `--drop <n>` the remedy names.
-  const named = patches
-    .slice(0, SALVAGE_NAMED_CAP)
-    .map((p, i) => `${i + 1}. ${p.file}`)
-    .join(", ");
-  const more =
-    patches.length > SALVAGE_NAMED_CAP
-      ? ` and ${patches.length - SALVAGE_NAMED_CAP} more`
-      : "";
+  const named = joinNamedAndMore(patches, SALVAGE_NAMED_CAP, (p, i) => `${i + 1}. ${p.file}`);
   const clause = retentionClause(oldest.savedAt, retentionDays, now);
   return warnOutcome(
-    `${plural(patches.length, "salvaged workspace patch", "salvaged workspace patches")} kept for you (oldest ${formatAge(now - oldest.savedAt)}, ${oldest.file}): ${named}${more}${clause} — apply one with \`tumwater salvage --apply <n>\`, or read one with \`tumwater salvage --show <n>\` or delete one with \`tumwater salvage --drop <n>\``,
+    `${plural(patches.length, "salvaged workspace patch", "salvaged workspace patches")} kept for you (oldest ${formatAge(now - oldest.savedAt)}, ${oldest.file}): ${named}${clause} — apply one with \`tumwater salvage --apply <n>\`, or read one with \`tumwater salvage --show <n>\` or delete one with \`tumwater salvage --drop <n>\``,
   );
 }

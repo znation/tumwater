@@ -1,6 +1,7 @@
 import { readRoleLessonsOverCap, readRoleNotesOverCap } from "../status/status-role-notes.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "../roles/role-notes-write.js";
 import { agree, plural } from "../text/phrases.js";
+import { joinNamedAndMore } from "../text/text.js";
 import { okOutcome, warnOutcome, type CheckOutcome } from "./doctor-outcome.js";
 
 /** How many oversized notes the `role notes` row names before appending "and N more", the
@@ -34,23 +35,19 @@ export function checkRoleNotes(root: string): CheckOutcome {
   }
   const clauses: string[] = [];
   if (noteCount > 0) {
-    const first = over!.
-      slice(0, ROLE_NOTES_NAMED_CAP)
-      .map((o) => `${o.role} (${o.chars})`)
-      .join(", ");
-    const more = noteCount > ROLE_NOTES_NAMED_CAP ? ` and ${noteCount - ROLE_NOTES_NAMED_CAP} more` : "";
+    const first = joinNamedAndMore(over!, ROLE_NOTES_NAMED_CAP, (o) => `${o.role} (${o.chars})`);
     clauses.push(
-      `${plural(noteCount, "note", "notes")} across ${plural(noteCount, "role", "roles")} ${agree(noteCount, "exceeds", "exceed")} the ${ROLE_NOTES_MAX_BYTES}-character read bound: ${first}${more} — each role's prompt shows only the truncated head, so rewrite the note under the cap (tumwater role <id> --notes-file <path> or the tumwater-notes shim)`,
+      `${plural(noteCount, "note", "notes")} across ${plural(noteCount, "role", "roles")} ${agree(noteCount, "exceeds", "exceed")} the ${ROLE_NOTES_MAX_BYTES}-character read bound: ${first} — each role's prompt shows only the truncated head, so rewrite the note under the cap (tumwater role <id> --notes-file <path> or the tumwater-notes shim)`,
     );
   }
   if (overLessons.length > 0) {
-    const first = overLessons
-      .slice(0, ROLE_NOTES_NAMED_CAP)
-      .map((o) => `${o.role} (${o.lessons} lessons, ${o.bytes} bytes)`)
-      .join(", ");
-    const more = overLessons.length > ROLE_NOTES_NAMED_CAP ? ` and ${overLessons.length - ROLE_NOTES_NAMED_CAP} more` : "";
+    const first = joinNamedAndMore(
+      overLessons,
+      ROLE_NOTES_NAMED_CAP,
+      (o) => `${o.role} (${o.lessons} lessons, ${o.bytes} bytes)`,
+    );
     clauses.push(
-      `${plural(overLessons.length, "lessons file", "lessons files")} across ${plural(overLessons.length, "role", "roles")} ${agree(overLessons.length, "exceeds", "exceed")} the ${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte store caps: ${first}${more} — a role's own lesson add will now be refused until one is retired (tumwater role <id> --retire-lesson L<n>, or --clear-lessons to empty the store)`,
+      `${plural(overLessons.length, "lessons file", "lessons files")} across ${plural(overLessons.length, "role", "roles")} ${agree(overLessons.length, "exceeds", "exceed")} the ${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte store caps: ${first} — a role's own lesson add will now be refused until one is retired (tumwater role <id> --retire-lesson L<n>, or --clear-lessons to empty the store)`,
     );
   }
   return warnOutcome(clauses.join("; "));

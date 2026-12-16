@@ -211,6 +211,21 @@ export function joinWithMore(items: readonly string[], max: number, sep = ", "):
   return items.length > max ? `${shown}${sep}+${items.length - max} more` : shown;
 }
 
+/** Join the first `max` of `items` — each run through `render`, which also receives the item's
+ * index, so a numbered list can name positions — with ", ", then append ` and N more` when
+ * others were left out. The sibling of joinWithMore for the ` and N more` tail a doctor detail
+ * line or a commit subject fallback appends; joinWithMore's tail is `<sep>+N more`. Readers:
+ * src/doctor/doctor-salvage.ts, src/doctor/doctor-role-notes.ts (two clauses),
+ * src/run/commit-message.ts, test/test-runner.ts (the affected-tests diagnostic). */
+export function joinNamedAndMore<T>(
+  items: readonly T[],
+  max: number,
+  render: (item: T, index: number) => string,
+): string {
+  const shown = items.slice(0, max).map(render).join(", ");
+  return items.length > max ? `${shown} and ${items.length - max} more` : shown;
+}
+
 /** Join the non-empty entries of `parts` with `sep`, dropping empty strings and nullish or
  * falsy entries — the shape of a message assembled from optional fragments (a doctor verdict
  * line, a commit body, a provider/model token, an error note). Each call site previously
