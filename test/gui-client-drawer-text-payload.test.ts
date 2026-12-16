@@ -1,13 +1,9 @@
-import { sleep } from "./helpers/wait.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { handleTranscript, handlePromptShow } from "../src/gui/gui-endpoints.js";
-import { GUI_CLIENT_DRAWER_JS } from "../src/ui/gui/gui-client-drawer.js";
-import { GUI_CLIENT_DRAWER_CONFIG_JS } from "../src/ui/gui/gui-client-drawer-config.js";
-import { GUI_CLIENT_DRAWER_ENTRY_JS } from "../src/ui/gui/gui-client-drawer-entry.js";
-import { clientRegion, ESC_LINE, iconStub, noopClickClosest } from "./helpers/gui-client-scope.js";
+import { drawerEnv, drawerScope, flush, type DrawerEnv, type DrawerEnvOpts } from "./helpers/gui-drawer-scope.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
@@ -18,7 +14,7 @@ import { agentStart, userLine, assistantBlocks } from "./fixtures/pi-events.js";
 // The GUI payload-seam family's drawer-text member: the documents handleTranscript and
 // handlePromptShow serve run through the role drawer's two read-only text viewers — the Live
 // transcript panel and the queued-prompt drawer — over the drawerScope rig of
-// test/gui-client-drawer-payload.test.ts, with the getJson stand-in dispatching on the full
+// test/helpers/gui-drawer-scope.ts, with the getJson stand-in dispatching on the full
 // query to the served documents. test/gui.test.ts and test/gui-endpoints.test.ts pin the served
 // side; test/gui-client-drawer.test.ts pins the client against hand-built literals; this file
 // joins the halves, so a field renamed on either side reddens it instead of the live drawer
@@ -92,17 +88,6 @@ async function textRoot(): Promise<{ root: string; promptFileText: string }> {
   return { root, promptFileText };
 }
 
-interface FakeEl {
-  innerHTML: string;
-  textContent: string;
-  hidden: boolean;
-  scrollTop: number;
-  clientHeight: number;
-  scrollHeight: number;
-  listeners: Record<string, (ev?: unknown) => void>;
-  addEventListener(type: string, fn: (ev?: unknown) => void): void;
-}
-
 interface TextScope {
   openRole(role: string): void;
   openRoleId(): string | null;
@@ -116,106 +101,11 @@ interface TextScope {
   esc(s: unknown): string;
 }
 
-/** The drawerScope of test/gui-client-drawer-payload.test.ts: the script's esc(), the real
- * format, labels, view-model and pending-table regions, and the three drawer blobs in one
- * function scope, with `inject` bound as free variables and the named declarations handed back. */
-function drawerScope(names: string[], inject: Record<string, unknown>): TextScope {
-  const keys = Object.keys(inject);
-  const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), clientRegion("view-model"), clientRegion("pending-table"), GUI_CLIENT_DRAWER_JS, GUI_CLIENT_DRAWER_ENTRY_JS, GUI_CLIENT_DRAWER_CONFIG_JS,
-    `return { ${names.join(", ")} };`].join("\n");
-  const run = new Function(...keys, code) as (...args: unknown[]) => TextScope;
-  return run(...keys.map((k) => inject[k]));
-}
-
-/** Let the blob's fire-and-forget async loads settle. */
-const flush = async () => {
-  await sleep(0);
-  await sleep(0);
-};
-
-/** The DOM stand-ins, paint recorder, hash log, and fetch recorder — the drawerEnv of
- * test/gui-client-drawer-payload.test.ts, with getJson answering from `responses` (the served
- * documents, keyed by the exact URL the drawer fetches) and inert defaults for the rest. */
-function drawerEnv(opts: { status?: object | null; responses?: Record<string, unknown> } = {}) {
-  const els = new Map<string, FakeEl>();
-  const el = (id: string): FakeEl => {
-    let node = els.get(id);
-    if (!node) {
-      node = {
-        innerHTML: "", textContent: "", hidden: true, scrollTop: 0, clientHeight: 100, scrollHeight: 100,
-        listeners: {},
-        addEventListener(type, fn) { node!.listeners[type] = fn; },
-      };
-      els.set(id, node);
-    }
-    return node;
-  };
-  const painted: Array<[string, string]> = [];
-  const lastPaint: Record<string, string> = {};
-  const historyLog: string[] = [];
-  const jsonCalls: string[] = [];
-  const responses = opts.responses ?? {};
-  const location = { hash: "" };
-  const env: Record<string, unknown> = {
-    $: el,
-    lastPaint,
-    paintPanel: (id: string, html: string): boolean => {
-      if (lastPaint[id] === html) return false;
-      lastPaint[id] = html;
-      painted.push([id, html]);
-      el(id).innerHTML = html;
-      return true;
-    },
-    lastStatus: opts.status ?? null,
-    renderTeam: () => {},
-    location,
-    history: {
-      replaceState(_s: unknown, _t: string, hash: string) { historyLog.push(hash); location.hash = hash; },
-    },
-    activeView: "team",
-    pill: (info: { tone: string; label: string }) => `<pill ${info.tone}:${info.label}>`,
-    icon: iconStub,
-    abortConfirming: () => false,
-    disableConfirming: () => false,
-    confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-    editSlot: (repaint: () => void) => {
-      let draft: { role: string } | null = null;
-      return {
-        get: () => draft,
-        roleIs: (role: string) => Boolean(draft?.role === role),
-        start(fields: { role: string }) { draft = fields; repaint(); },
-        stop() { draft = null; repaint(); },
-        close() { draft = null; },
-      };
-    },
-    rolePauseMenuOpen: () => false,
-    ROLE_PAUSE_CHOICES: [[3600, "1h"]],
-    roleWakeMenuOpen: () => false,
-    ROLE_WAKE_CHOICES: [[1800, "30m"], [3600, "1h"]],
-    phaseDetail: () => "phase detail",
-    scheduledWakesFor: (l: { role: string; instanceOf?: string }, d: { scheduledWake?: { atMs: number; roles: string[] }; scheduledWakes?: Array<{ atMs: number; roles: string[] }> }) =>
-      (d.scheduledWakes ?? (d.scheduledWake ? [d.scheduledWake] : [])).filter(
-        (w) => w.atMs > Date.now() && (w.roles.includes(l.role) || (l.instanceOf && w.roles.includes(l.instanceOf))),
-      ),
-    clickClosest: noopClickClosest,
-    rowAction: () => {},
-    renderMarkdown: (md: string) => `<md>${md}</md>`,
-    errorPanel: (title: string) => `<err>${title}</err>`,
-    getJson: (url: string) => {
-      jsonCalls.push(url);
-      const d = responses[url];
-      return Promise.resolve(d ?? (url.includes("/api/transcript") ? { lines: [] } : url.includes("/api/history") ? { rows: [] } : {}));
-    },
-    pollSignal: () => null,
-  };
-  const paintedFor = (id: string): string => [...painted].reverse().find(([i]) => i === id)?.[1] ?? "";
-  return { env, painted, paintedFor, historyLog, jsonCalls, el };
-}
-
 /** A scope over the drawer with the given names, plus its env. */
-function openDrawer(names: string[], opts: Parameters<typeof drawerEnv>[0] = {}): { scope: TextScope } & ReturnType<typeof drawerEnv> {
+/** A scope over the drawer with the given names, plus its env. */
+function openDrawer(names: string[], opts: DrawerEnvOpts = {}): { scope: TextScope } & DrawerEnv {
   const env = drawerEnv(opts);
-  return { scope: drawerScope(names, env.env), ...env };
+  return { scope: drawerScope<TextScope>(names, env.env), ...env };
 }
 
 const SCOPE_NAMES = ["openRole", "openRoleId", "openPrompt", "refreshTranscript", "toggleTranscriptPrompts",

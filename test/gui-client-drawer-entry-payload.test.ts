@@ -1,11 +1,7 @@
-import { sleep } from "./helpers/wait.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleBacklog } from "../src/gui/gui-endpoints.js";
-import { GUI_CLIENT_DRAWER_JS } from "../src/ui/gui/gui-client-drawer.js";
-import { GUI_CLIENT_DRAWER_CONFIG_JS } from "../src/ui/gui/gui-client-drawer-config.js";
-import { GUI_CLIENT_DRAWER_ENTRY_JS } from "../src/ui/gui/gui-client-drawer-entry.js";
-import { clientRegion, ESC_LINE, iconStub, noopClickClosest } from "./helpers/gui-client-scope.js";
+import { drawerEnv, drawerScope, flush, type DrawerEnv, type DrawerEnvOpts } from "./helpers/gui-drawer-scope.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { makeRepo, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
@@ -63,17 +59,6 @@ async function seededRoot(): Promise<string> {
   return root;
 }
 
-interface FakeEl {
-  innerHTML: string;
-  textContent: string;
-  hidden: boolean;
-  scrollTop: number;
-  clientHeight: number;
-  scrollHeight: number;
-  listeners: Record<string, (ev?: unknown) => void>;
-  addEventListener(type: string, fn: (ev?: unknown) => void): void;
-}
-
 interface EntryScope {
   toggleEntry(file: string, index: number): void;
   openEntryKey(): string | null;
@@ -81,101 +66,11 @@ interface EntryScope {
   esc(s: unknown): string;
 }
 
-/** The drawerScope of test/gui-client-drawer-payload.test.ts: the script's esc(), the real
- * format, labels, view-model and pending-table regions, and the three drawer blobs in one
- * function scope, with `inject` bound as free variables and the named declarations handed
- * back. The view-model region's splitTitle is the real title classifier, so the head
- * assertions run the served title through the served split, not a copy of its result. */
-function drawerScope(names: string[], inject: Record<string, unknown>): EntryScope {
-  const keys = Object.keys(inject);
-  const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), clientRegion("view-model"), clientRegion("pending-table"), GUI_CLIENT_DRAWER_JS, GUI_CLIENT_DRAWER_ENTRY_JS, GUI_CLIENT_DRAWER_CONFIG_JS,
-    `return { ${names.join(", ")} };`].join("\n");
-  const run = new Function(...keys, code) as (...args: unknown[]) => EntryScope;
-  return run(...keys.map((k) => inject[k]));
-}
-
-/** Let the blob's fire-and-forget async loads settle. */
-const flush = async () => {
-  await sleep(0);
-  await sleep(0);
-};
-
-/** The DOM stand-ins, paint recorder, and fetch recorder — the drawerEnv of
- * test/gui-client-drawer-payload.test.ts, with getJson answering from `responses` (the served
- * documents, keyed by the exact URL the drawer fetches) and an inert {} for the rest: the entry
- * drawer's open path fetches nothing but its own entry document. */
-function drawerEnv(opts: { responses?: Record<string, unknown> } = {}) {
-  const els = new Map<string, FakeEl>();
-  const el = (id: string): FakeEl => {
-    let node = els.get(id);
-    if (!node) {
-      node = {
-        innerHTML: "", textContent: "", hidden: true, scrollTop: 0, clientHeight: 100, scrollHeight: 100,
-        listeners: {},
-        addEventListener(type, fn) { node!.listeners[type] = fn; },
-      };
-      els.set(id, node);
-    }
-    return node;
-  };
-  const painted: Array<[string, string]> = [];
-  const lastPaint: Record<string, string> = {};
-  const jsonCalls: string[] = [];
-  const responses = opts.responses ?? {};
-  const env: Record<string, unknown> = {
-    $: el,
-    lastPaint,
-    paintPanel: (id: string, html: string): boolean => {
-      if (lastPaint[id] === html) return false;
-      lastPaint[id] = html;
-      painted.push([id, html]);
-      el(id).innerHTML = html;
-      return true;
-    },
-    lastStatus: null,
-    renderTeam: () => {},
-    location: { hash: "" },
-    history: { replaceState() {} },
-    activeView: "team",
-    pill: (info: { tone: string; label: string }) => `<pill ${info.tone}:${info.label}>`,
-    icon: iconStub,
-    abortConfirming: () => false,
-    disableConfirming: () => false,
-    confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-    editSlot: (_repaint: () => void) => {
-      let draft: { role: string } | null = null;
-      return {
-        get: () => draft,
-        roleIs: (role: string) => Boolean(draft?.role === role),
-        start(fields: { role: string }) { draft = fields; },
-        stop() { draft = null; },
-        close() { draft = null; },
-      };
-    },
-    rolePauseMenuOpen: () => false,
-    ROLE_PAUSE_CHOICES: [[3600, "1h"]],
-    roleWakeMenuOpen: () => false,
-    ROLE_WAKE_CHOICES: [[1800, "30m"], [3600, "1h"]],
-    phaseDetail: () => "phase detail",
-    scheduledWakesFor: (_l: unknown, d: unknown) => (d as { scheduledWakes?: unknown[] }).scheduledWakes ?? [],
-    clickClosest: noopClickClosest,
-    rowAction: () => {},
-    renderMarkdown: (md: string) => `<md>${md}</md>`,
-    errorPanel: (title: string) => `<err>${title}</err>`,
-    getJson: (url: string) => {
-      jsonCalls.push(url);
-      return Promise.resolve(responses[url] ?? {});
-    },
-    pollSignal: () => null,
-  };
-  const paintedFor = (id: string): string => [...painted].reverse().find(([i]) => i === id)?.[1] ?? "";
-  return { env, painted, paintedFor, jsonCalls, el };
-}
-
 /** A scope over the drawer with the given names, plus its env. */
-function openDrawer(names: string[], opts: Parameters<typeof drawerEnv>[0] = {}): { scope: EntryScope } & ReturnType<typeof drawerEnv> {
+/** A scope over the drawer with the given names, plus its env. */
+function openDrawer(names: string[], opts: DrawerEnvOpts = {}): { scope: EntryScope } & DrawerEnv {
   const env = drawerEnv(opts);
-  return { scope: drawerScope(names, env.env), ...env };
+  return { scope: drawerScope<EntryScope>(names, env.env), ...env };
 }
 
 const SCOPE_NAMES = ["toggleEntry", "openEntryKey", "splitTitle", "esc"];
