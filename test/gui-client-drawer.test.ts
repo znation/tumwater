@@ -970,6 +970,34 @@ test("the role drawer renders the Configuration section from the role payload", 
   assert.match(role, /<dt>Find text<\/dt><dd title='look for redundant code'>look for redundant code<\/dd>/);
 });
 
+// The Configuration section's clamp (gui-client-drawer-config.ts): squash first — every whitespace
+// run to one space, trimmed — then measure the ONE-LINE text: over 80 chars renders the first
+// 80 plus "…", exactly 80 renders whole. The row's title tooltip always carries the verbatim
+// (unclamped, un-squashed) text. Both boundary sides: an 81-char single line ellipses at char 80;
+// a raw 83-char multi-line whose squash is exactly 80 does NOT (squash precedes the measure, and
+// the cut is strictly greater than 80).
+test("the Configuration Instructions row clamps at 80 squashed chars and keeps the verbatim text in the tooltip", async () => {
+  const over = "x".repeat(79) + "AB"; // 81 chars, one line
+  const raw = "a".repeat(40) + "\n\n" + "b".repeat(39) + "  "; // 83 raw chars, squashes to exactly 80
+  const responses: Record<string, unknown> = {
+    "/api/role?role=clean": { notes: null, nextPrompt: null, custom: false, instructions: over },
+    "/api/role?role=greeter": { notes: null, nextPrompt: null, custom: false, instructions: raw },
+  };
+  const t = openDrawer(["toggleRole"], { status: workingStatus(), responses });
+  t.scope.toggleRole("clean");
+  await flush();
+  const clean = t.paintedFor("drawerrole");
+  // Body is the first 80 chars + "…" (the 81st char is cut); the tooltip holds all 81.
+  assert.ok(clean.includes("<dt>Instructions override</dt><dd title='" + over + "'>" + "x".repeat(79) + "A…<button"), clean);
+  const t2 = openDrawer(["toggleRole"], { status: workingStatus(), responses });
+  t2.scope.toggleRole("greeter");
+  await flush();
+  const greeter = t2.paintedFor("drawerrole");
+  // Squash precedes the measure: the raw newlines and trailing spaces survive in the tooltip,
+  // the body is the 80-char squashed line with no ellipsis.
+  assert.ok(greeter.includes("<dt>Instructions override</dt><dd title='" + raw + "'>" + "a".repeat(40) + " " + "b".repeat(39) + "<button"), greeter);
+});
+
 // A custom role's Find text row names its task length against the prefill cap — the same
 // usage line the CLI prints — while a built-in role's row is unchanged.
 test("a custom role's Find text row names its task length against the cap", async () => {
