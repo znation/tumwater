@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Feed the dashboard's real /api/diff output into its Pending view's render regions: a new test seeds a fixture repo with worktrees whose roles carry unmerged commits and dirty files and two roles sharing a path, serves the documents handleDiff emits through captureJson in the team-roster form and the overlaps form, runs the Pending view's fetch path and the pendingbody and pendingoverlaps render regions over each served document through clientScope with the getJson stand-in returning it, and asserts the painted roster rows and overlaps panel carry the documents' own values — so a field the page reads renamed or dropped on the team or overlaps document reddens a test instead of silently degrading the Pending view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the merged dashboard statusPayload entry, which took test/gui-client-payload.test.ts, of the merged history entry, which took test/gui-client-history-payload.test.ts, of the merged failures entry, which took test/gui-client-failures-payload.test.ts, and of the in-flight report entry, which takes test/gui-client-report-payload.test.ts (new) — this entry takes a different new test file joining handleDiff's served documents into the Pending view, and edits no shared file; independent of the Shared lessons series, whose parts take the policy-scan modules, the director prompt and LESSONS.md, and of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/gui/gui-client-pending-table.ts and their tests — this entry edits no src file and no existing test file, so no hunk of it overlaps either series; the server side is pinned but no pin joins the served document to the browser: test/gui-endpoints.test.ts's serveDiff tests deepEquals the served team document against collectTeamChanges's own output for the same root and name only the ahead/commits[].sha/.subject/dirtyFiles slice of the roster, and deepEquals the ?overlaps=1 document against collectChangeOverlaps with its exact [{ path, roles }] rows — fields the Pending render reads that no server pin names (the roster's branch, state and mainBranch, and the overlaps document's state and mainBranch) can be renamed or dropped in change-data.ts's collectors with every server pin green while the Pending view paints undefined where the document carries a value; the browser side runs on hand-built literals — test/gui-client-pending.test.ts feeds hand-written team and overlap objects to pendingTableHtml and pendingOverlapsHtml — and a PLANS-DONE grep of "api/diff" beside "render region" and "payload-to-render" finds no finished plan feeding a served diff document into a render region; anchors verified at main face62c43 — handleDiff routing the no-param, ?overlaps and ?role forms onto handleDiffTeam/handleDiffOverlaps/handleDiffRole over change-data.ts's collectTeamChanges/collectChangeOverlaps/collectRoleChange (src/gui/gui-backlog-endpoints.ts), the team document's mainBranch and roles[].role/.branch/.state/.ahead/.commits/.dirtyFiles reads in pendingTableHtml/pendingStateHtml/pendingAheadHtml/pendingDirtyHtml and the overlaps document's overlaps[].path/.roles and state/mainBranch reads in pendingOverlapsHtml/pendingOverlapHolders/pendingOverlapDirs (src/ui/gui/gui-client-pending-table.ts), fetchPending's getJson("/api/diff") into renderPending's $("pendingbody").innerHTML = pendingTableHtml(pendingTeam) and fetchPendingOverlaps's getJson("/api/diff?overlaps=1") into paintPendingOverlaps's $("pendingoverlaps").innerHTML (src/ui/gui/gui-client-pending.ts, with lastStatus a boot-scope stand-in the chain injects — src/ui/gui/gui-client-boot.ts), captureJson and the serveDiff seed pattern with its ensureWorktree worktrees (test/gui-endpoints.test.ts), the new-Function chain evaluation with getJson/els stand-ins and the temporary-edit drift check the failures seam test uses (test/gui-client-failures-payload.test.ts), clientScope and the pending module's markers (test/gui-client-pending.test.ts, test/helpers/gui-client-scope.ts), and makeRepo/initProject/commitIn/ensureWorktree (test/fixtures/repo-fixtures.ts and the fixtures test/gui-endpoints.test.ts seeds with)) — done 2026-12-16 by the feature role
+
+**Goal.** The Pending view is the dashboard's unmerged-work surface, and its two load-time reads are each
+pinned but never joined. The server half — handleDiff (src/gui/gui-backlog-endpoints.ts) — serves the team
+roster (collectTeamChanges) and the overlaps document (collectChangeOverlaps), and test/gui-endpoints.test.ts
+pins both against the collectors' own output. The browser half — fetchPending into pendingTableHtml and
+fetchPendingOverlaps into pendingOverlapsHtml (src/ui/gui/gui-client-pending.ts,
+src/ui/gui/gui-client-pending-table.ts) — is tested only with hand-written literals
+(test/gui-client-pending.test.ts). A field the renders read renamed or dropped on the served document —
+`branch`, `state` or `mainBranch` on the roster, `state` or `mainBranch` on the overlaps document, none named
+by the server pins' slices — leaves every existing test green while the Pending tab paints undefined where the
+document carries a value, because boot's render try/catch only logs and keeps the last good frame. This is
+the GUI payload-seam family's next member: statusPayload, history and failures are joined, report is in flight.
+
+**Approach.** One new test file, test/gui-client-diff-payload.test.ts — test-only, no src, docs or
+shared-fixture edits. Seed two fixture repos with the server pins' own patterns: the team-roster pin's
+(makeRepo + initProject + commitIn, then ensureWorktree(root, "feature", "main") with a worktree commit and
+an uncommitted append, so the served roster carries a role with ahead ≥ 1, a commits row whose subject is the
+seeded one, and a dirtyFiles list naming the appended file) and the overlaps pin's three-worktree seed
+(feature/qa/bugfix appending to shared notes.txt and solo.md, so the served overlaps document carries two
+overlap rows). Serve each document through captureJson((res) => handleDiff(new URLSearchParams(query), res,
+root)) — the serveDiff pattern of test/gui-endpoints.test.ts. Evaluate the Pending view's chain the failures
+seam test does — new Function over the GUI_CLIENT_PENDING_JS blob and the pending-table markers' helpers,
+with the els stand-ins the module's cards address (pendingbody, pendingoverlaps, pendingqueue, pendingreviews,
+pendingrefresh), getJson returning the team document for "/api/diff" and the overlaps document for
+"/api/diff?overlaps=1", and the boot-scope stand-ins lastStatus, recall, errMessage and errorPanel — return
+fetchPending and await it per served document. Assert the painted $("pendingbody") carries the served
+roster's own values — each role's label, branch text, state wording, ahead count, commit subject, dirty count
+and file-list title — and $("pendingoverlaps") carries the served overlaps' own values: the Role picker's
+holders, the Folder picker's directories and each path row naming its served roles. Every assertion reads a
+seed constant, never a value read back from the served document. The per-role ?role&path document belongs to
+the drawer's surface (test/gui-client-drawer.test.ts) and stays out of this entry; a drawer seam, if wanted,
+is a sibling entry.
+
+**Files touched.** test/gui-client-diff-payload.test.ts (new). The existing gui-endpoints,
+gui-client-pending, gui-report and gui-client-report suites pass untouched alongside the new file; no shared
+file is edited.
+
+**Acceptance criteria.**
+- Given the seeded team fixture, the served team document through the view's fetch path paints a roster row
+  carrying the document's own values: the seeded role's branch name, the state wording its served state earns
+  ("pending" for the ready role carrying a commit and a dirty file), the ahead count and the commit subject
+  the collector measured, and the dirty count with the seeded file's name in the title.
+- Given the seeded overlaps fixture, the served overlaps document paints the Overlapping files card with the
+  Role picker offering exactly the served holders, the Folder picker offering the served directories, and one
+  row per served overlap path naming its served roles.
+- Drift check: temporarily renaming a field the renders read but no existing pin names (the roster's `state`
+  or `branch`, or the overlaps document's `mainBranch`) in change-data.ts's collectors reddens this file's
+  assertions while test/gui-endpoints.test.ts and test/gui-client-pending.test.ts stay green; restoring it
+  greens the file again.
+- The change is test-only: tsc clean, the new file passes with the repo's declared check, and no src module,
+  docs file or existing test file is edited.
+
 ### Shared lessons, part 3/4: the steward can read every role's lessons and retire or rewrite another role's lesson older than 3 days (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/notes-cli.ts src/roles/role-notes-write.ts src/events/events.ts src/events/event-notify.ts src/events/event-labels.ts src/events/event-format.ts src/failure/failure-state-change.ts docs/cli.md docs/how-it-works.md test/notes-cli.test.ts test/events.test.ts) — done 2026-12-16 by the feature role
 
 **Built 2026-12-16.** Four anchor corrections, each checked against the build:
