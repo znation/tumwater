@@ -293,10 +293,12 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     store("roles-grep", roleGrep);
     rerender();
   });
+  // card-actions:start
   $("resetall").addEventListener("click", () =>
     postAction("/api/reset-counters", {}, (d) => (serverMessage(d) ?? "counters reset")));
   $("wakeall").addEventListener("click", () =>
     postAction("/api/wake", {}, (d) => (serverMessage(d) ?? "every role woken")));
+  // card-actions:end
   // Insert the Abort all button into the Roles card header beside the card title/refresh
   // control (the same card head that holds Reset counters / Wake later / Wake all), and arm
   // its two-click confirm through the shared rowAction abort-all branch. One insert on load;
