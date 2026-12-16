@@ -5,6 +5,98 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Feed the dashboard's real /api/history output into its History view's render regions: a new test seeds a fixture history repo, serves the document handleHistory emits through captureJson, runs the History view's fetch path and the history-table and history-summary regions over it through clientScope with the fetch stand-in returning that served document, and asserts the painted table rows, summary rows and window note carry the document's own values — so a field the page reads renamed or dropped on RunRow or in the endpoint's summary fold reddens a test instead of silently degrading the History view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the in-flight dashboard payload-to-render entry, which takes test/gui-client-payload.test.ts (new) and joins statusPayload into the sidebar, alerts, stats, roles-table, backlog and activity regions — this entry takes a different new test file joining handleHistory's served document into the History view, and edits no shared file; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/status-payload.ts and src/ui/gui/gui-client-pending-table.ts — files this entry never touches; the server side is pinned in-process and the browser side with hand-built payloads, and no test joins them: test/gui-endpoints.test.ts drives handleHistory over fixture repos but its pins are structural — its rows type is Parameters<typeof summarizeRunRows>[0] and its summary assertions deepEqual the shared collector's own output — and test/cli-history.test.ts's --json pin deepEquals readRunRows' output against itself, so a renamed RunRow field reddens neither; test/gui-client-history.test.ts runs the view module on hand-built fetch payloads, and a PLANS-DONE grep for "render region", "payload contract" and "gui-client-history" finds no finished plan feeding a served history document into a render region; anchors verified at main 85b6de68 — handleHistory's count shape (rows + the additive summary/modelSummary fold) and window shape (rows, covered, note) with historySummaryFields (src/gui/gui-history-endpoints.ts), RunRow, summarizeRunRows, summarizeRunRowsByModel, historyClass, readRunRows and readRunRowsSince (src/history/history-data.ts), fetchHistory's field reads — d.rows, d.summary.roles, d.modelSummary.models, d.note — and historyTableHtml/summaryTableHtml's row-cell reads inside the history-table and history-summary region markers (src/ui/gui/gui-client-history.ts), captureJson and fakeReq (test/fakes/fake-res.ts), seededHistoryRepo and seedWindowedHistory (test/fixtures/history-fixtures.ts), writeEvents (test/fixtures/log-fixtures.ts), clientScope/clientRegion/iconStub and the view-module evaluation pattern test/gui-client-history.test.ts uses (test/helpers/gui-client-scope.ts), and SPARSE_WINDOW_NOTE (src/events/event-window.ts)) — done 2026-12-15 by the feature role
+
+**Goal.** The dashboard's History view is the browser's run-history observability surface, and its
+two halves are each tested but never joined. The server side — handleHistory
+(src/gui/gui-history-endpoints.ts) — serves RunRow objects read through readRunRows/readRunRowsSince
+plus the additive summary and modelSummary folds; test/gui-endpoints.test.ts pins the served
+document in-process, but its assertions are structural: the rows type is
+`Parameters<typeof summarizeRunRows>[0]` and the summary is deepEqual'd against the shared
+collector's own output, and test/cli-history.test.ts's `--json` pin deepEquals readRunRows' output
+against itself — a RunRow field renamed in src/history/history-data.ts keeps both green. The
+browser side — fetchHistory and the history-table and history-summary regions in
+src/ui/gui/gui-client-history.ts — is exercised by test/gui-client-history.test.ts through
+clientScope, always with hand-built payload literals. So a field the page reads — a row's `role`,
+`run`, `result`, `model`, `durationMs` or its usage figures, the summary's `roles` entries — renamed
+or dropped keeps every test green while the History view silently degrades: fetchHistory's guards
+turn a renamed field into a silent fallback (`d && Array.isArray(d.rows)` empties the table, `d.summary
+&& Array.isArray(d.summary.roles)` nulls the summary so the toggle falls back to the table), and the
+row cells read the fields by name, so the user sees an empty table, missing rows or dash cells and
+nothing in the suite reddens. This entry is the GUI analogue of the keys-only family's contract pins
+and the sibling of the queued dashboard payload-to-render entry: one seam, measured from both sides.
+
+**Approach.** One new test file, test/gui-client-history-payload.test.ts (node:test and
+node:assert/strict, offline, no real model).
+- **The seed.** seededHistoryRepo() from test/fixtures/history-fixtures.ts — the feature role's
+  paired run #7 with usage, the clean role's usage-less run #3, and the bugfix role's run #9 whose
+  run_start was never logged (its duration renders as an em dash) — for the count shape, and
+  seedWindowedHistory for the window shape, both through writeEvents (test/fixtures/log-fixtures.ts).
+- **The serve.** Build the served documents the way test/gui-endpoints.test.ts does: captureJson
+  from test/fakes/fake-res.ts around handleHistory (imported from src/gui/gui-endpoints.js) over
+  the seeded repo — "?n=50&summary=1" for the count-plus-summary shape, and a "?sinceMs=…" ask with
+  "&summary=1" over seedWindowedHistory for the window shape carrying covered and note.
+- **The run.** Evaluate GUI_CLIENT_HISTORY_JS through clientScope the way
+  test/gui-client-history.test.ts evaluates the view module — the ESC_LINE, CAPITALIZE_LINE and
+  TIMESPAN_LINE stand-ins, iconStub, clientRegion("history-table") and
+  clientRegion("history-summary") — with the fetch stand-in returning the served document for the
+  ask historyQuery builds, then drive fetchHistory and the Summary and Models modes.
+- **The assertions.** Observable outcomes read from the served document's own values: one painted
+  table row per served row naming that row's role label, "#run" number, model cell, duration cell
+  (the em dash for the start-missing row) and usage figures derived from that row's own tokens and
+  costUsd; the summary table's rows equal to the served summary.roles entries' own figures and the
+  models rows to the served modelSummary.models entries; the window shape's note carrying the
+  served covered/note. Every assertion reads a named field of the served document, so a rename or
+  drop in RunRow or in the endpoint's fold fails the test — the drift guard is field-derived
+  assertions, not a snapshot.
+- **Drift handling.** No src change is planned: the row-cell reads spot-checked at planning
+  (historyTableHtml's r.role/r.run/r.model/r.durationMs and the usage cells, summaryTableHtml's
+  summary.roles entries) match keys the served RunRow carries. If the implementer's first run
+  surfaces a real mismatch, the fix goes to the drifting side — the row field or the render region —
+  in the same change, and the commit body names the field and the side.
+
+**Files touched.** test/gui-client-history-payload.test.ts (new). No src, docs or fixture file
+changes expected; a seeding helper grows only if the existing fixture helpers do not cover a
+condition the test needs, and only under test/. No docs/invariants.md edit: the entry adds no
+product guarantee — it pins existing behavior harder — and the new file joins the gate's test
+discovery through dist/test like every test file, with no POLICY_SCANS membership (it is not a
+repo-wide scan).
+
+**Acceptance criteria.**
+- The new test runs green offline through the project's build and check: given the seeded fixture
+  repo, the document handleHistory serves renders through the History view's table, summary and
+  models paths without a thrown error, and the painted elements carry the served document's own
+  values — one table row per served row with that row's role, run, model, duration and usage
+  figures, summary and model rows equal to the served summary.roles and modelSummary.models
+  entries, and the window shape's note equal to the served note.
+- Renaming or dropping any field the view reads (say `durationMs` on RunRow in
+  src/history/history-data.ts, or `roles` in the endpoint's summary fold in
+  src/gui/gui-history-endpoints.ts) fails the new test — a cell or row reads undefined and its
+  assertion fails — where today no test reddens: the CLI --json pin deepEquals readRunRows' output
+  against itself, the endpoint pin's rows type is structural and its summary assertions deepEqual the
+  shared collector's own output, and the client pin's payloads are hand-built.
+- No existing test is edited and no src behavior changes: the gui-client-history, gui-endpoints,
+  history-data and cli-history suites pass untouched alongside the new file.
+- If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
+  commit body names the field and the side fixed.
+
+**Build note (2026-12-15, feature role).** Two corrections to match what was built. The
+count-shape seed grew the fixture helper, as this entry's Files-touched clause allowed:
+`writeEvents` overwrites the log (writeFileSync), so the approach's "seededHistoryRepo() plus a
+second writeEvents for the model-carrying run" would have replaced the fixture's log —
+test/fixtures/history-fixtures.ts now exports `seededHistoryRepoWithModelRun` (the fixture log
+plus feature run #8, whose run_start names `acme/m1`), with the fixture's four events extracted
+to a shared `SEEDED_LOG` const so the base seed's served rows are byte-identical. The view-module
+scope is a `new Function` blob in the pattern test/gui-client-history.test.ts's `historyFetchScope`
+uses — fetchHistory lives outside any marked region, so clientScope's region list cannot reach it
+— carrying the served script's real format/labels/view-model/err-message/panel-build/history-detail
+regions through clientRegion plus the whole GUI_CLIENT_HISTORY_JS, with stand-ins only for the
+page primitives those regions do not carry. No src change: the seam revealed no drift on arrival,
+and the drift guard is the served document's own values — every field the page reads (role, run,
+ts, time, result, model, detail, durationMs, usage) ties to the seed's inputs, and the summary
+fold's keys redden the summary/models/window tests when renamed (verified by a temporary fold-key
+rename, reverted).
+
 ### Feed the dashboard's real statusPayload output into its browser render regions: a new test seeds a fixture repo, builds the payload statusPayload emits, runs the sidebar, alerts, stats, roles-table, backlog and activity regions over it through clientScope with the fake-DOM stand-ins the gui-client-*.test.ts files already build, and asserts the painted elements carry the payload's own values — so a field the page reads renamed or dropped in src/ui/status-payload.ts reddens a test instead of silently degrading the dashboard (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's two src/ui touches are src/ui/status-payload.ts and src/ui/gui/gui-client-pending-table.ts, files this entry reads through but never edits, and the entry adds one new test file editing none — and of the queue siblings, the archive entry takes test/backlog-archive.test.ts and the archive stanza while the revert/land sibling merged as 6919893be during this entry's planning, so no waiting entry shares a file with this one; a PLANS-DONE grep for "render region", "payload contract" and "clientScope" finds no finished plan feeding the real payload into a render region — the keys-only family pins help stanzas to CLI --json payloads, the docs-pin family pins docs/cli.md rows to code, test/gui-client.test.ts pins the view-model's rule copies against hand-built payloads, and test/gui.test.ts pins the served /api/status document to the CLI's statusPayload output — none joins the payload to the page's render path; anchors verified at main 89495badf and unchanged at the rebuild base — statusPayload's signature (src/ui/status-payload.ts), the sidebar, alerts and stats regions and their field reads — renderSidebar's d.disk.holdGB, renderAlerts's d.build.stale and pageAlerts(d, offline), renderStats's figures — (src/ui/gui/gui-client-team.ts), the roles-table region's renderRoles (src/ui/gui/gui-client-roles.ts), the backlog region's renderBacklog (src/ui/gui/gui-client-backlog.ts), the activity region's renderFeed (src/ui/gui/gui-client-feed.ts), clientScope/clientRegion/sidebarScope and the iconStub stand-in (test/helpers/gui-client-scope.ts), the hand-built-payload pattern the sibling region tests use (test/gui-client-team.test.ts's renderStats seeds and test/gui-client-boot.test.ts's stubbed refresh with `{ roles: [] }`), the eventItems-only statusPayload read (test/gui-endpoints.test.ts), the served-document-identity pin (test/gui.test.ts), the fixture seeding a payload test uses — makeRepo, initProject, writeEvents, writeBacklogFile and freshRunnerState/saveRunnerState as test/status-payload.test.ts's fixtures use them (test/fixtures/repo-fixtures.ts, test/fixtures/log-fixtures.ts, src/runner/runner-state.ts) — and rolePhase's phase labels (src/ui/status-model.ts)) — done 2026-12-15 by the feature role
 
 **Goal.** The dashboard's two halves are each tested but never joined. The server side —
