@@ -339,4 +339,14 @@ repo-wide scan).
   the stale `_None yet._` placeholder under `## Planned` (left over from the seeded template,
   stale since the first plan landed) is removed in the same change.
 
+- 2026-12-15 (bugfix role): BUGS.md's "A landed reviewer fix is queued for its own post-merge
+  review under the original change's summary" closed — `settleMergedReviewerFix` now re-queues a
+  landed fix under its own claims (the fix commit's subject and body as the entry's summary and
+  body, plus a `repairs` field naming the reviewed commit), `commitReviewerFix` takes its
+  subject's first reason from a rejection's findings only, and `buildReviewPrompt`'s preamble
+  tells the reviewer a repair is judged against its own claims. Part 3/5's settle step ("queue the
+  fix's own review, as `settleMergedReviewerFix` does today") must carry the same rule when it
+  re-implements the settle outside the deleted landing path — recorded for the plan role per the
+  bug's fix sketch, which names this fold.
+
 ## Done

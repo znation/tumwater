@@ -167,7 +167,8 @@ interface PriorReviewPrompt {
 }
 
 /** The review prompt's ordered opening: the identity line and date, the high-friction warning,
- * and the author's summary, commit body and prior-review block when present. One array so the
+ * the repair line when the change is a reviewer's repair of an already-reviewed commit, and the
+ * author's summary, commit body and prior-review block when present. One array so the
  * preamble's block order is read from one place, not scattered `parts.push` calls. */
 function reviewPreambleParts(
   highFriction: boolean | undefined,
@@ -175,6 +176,7 @@ function reviewPreambleParts(
   commitBody: string | undefined,
   priorReview: PriorReviewPrompt | undefined,
   today: string | undefined,
+  repairOf: string | undefined,
 ): string[] {
   const parts = [
     `You are an adversarial code reviewer for tumwater, which runs a team of AI roles on this project. ${OLDER_NAMES_SENTENCE} A
@@ -189,6 +191,13 @@ checked it.`,
 assistant turns or wall-clock time than this project's thresholds. Difficulty is a signal that
 the work may not fit the system — apply extra scrutiny to whether the change should exist at all,
 not just whether it is correct.`,
+    );
+  if (repairOf)
+    parts.push(
+      `The change under review is a reviewer's repair of ${shortSha(repairOf)}, a commit already
+reviewed and on main. Judge it against its own claims alone: the summary and body below are the
+repair's own — the finding it answers and what it changed — and the original change's purpose,
+scope and summary belong to a larger diff this repair never touched.`,
     );
   if (summary) parts.push(`The author's summary of the change:\n${summary}`);
   if (commitBody)
@@ -372,7 +381,11 @@ ${TEST_RUNNER_RULE}
  * of a commit already on main: a finding the reviewer can repair is the work —
  * it makes the minimal fix in the worktree, leaves the edit, and ends with the verdict line plus a
  * `FIX:` line — so the instruction and the repair rule render only for that caller, and every other
- * (pre-merge) caller's prompt is byte-identical. */
+ * (pre-merge) caller's prompt is byte-identical. `repairOf` names the commit a post-merge change
+ * is the reviewer's repair of: the prompt says so before the claims and tells the reviewer to
+ * judge the repair against its own claims, never the original change's purpose or scope (BUGS.md
+ * 2026-12-15: a landed fix re-queued under the original summary was rejected for not doing what a
+ * summary it never made claimed). Omitted, the prompt is unchanged. */
 export function buildReviewPrompt(
   diff: string,
   summary?: string,
@@ -384,9 +397,10 @@ export function buildReviewPrompt(
   priorReview?: PriorReviewPrompt,
   knownMainFailures?: string[],
   postMerge?: boolean,
+  repairOf?: string,
 ): string {
   const parts = [
-    ...reviewPreambleParts(highFriction, summary, commitBody, priorReview, today),
+    ...reviewPreambleParts(highFriction, summary, commitBody, priorReview, today, repairOf),
     ...reviewEvidenceParts(knownMainFailures, principles, postMerge),
   ];
   const diffBlock = reviewDiffBlock(diff, baseRev);

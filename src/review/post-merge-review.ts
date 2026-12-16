@@ -55,6 +55,13 @@ export interface PostReview {
    * of rejecting (Forward never back 1a/6). The entry then names both shas: `commit` is the
    * reviewed commit C and `fixed` the one fix commit that merged on top of it. */
   fixed?: string;
+  /** The sha of the commit this entry's commit repairs — present only on the entry a landed
+   * reviewer fix re-queues for its own review (`settleMergedReviewerFix`), where `commit` is the
+   * fix and this names the reviewed commit the repair answers. The review prompt then tells the
+   * reviewer the change under review is that commit's repair, so it judges the repair against its
+   * own claims — the entry's summary and body, built from the fix commit's own subject and body —
+   * and not the original change's (BUGS.md 2026-12-15). */
+  repairs?: string;
   /** When the entry was first queued for review, epoch ms; absent on an entry an older file
    * wrote. `settlePostReview` already spreads `next`, so a failed re-settle and a rejection
    * keep the original stamp. */
@@ -165,7 +172,7 @@ const postReviewCache = new Map<string, StatKeyedValue<PostReview[]>>();
  * `PostReview` fields list them. */
 function parsePostReview(raw: unknown): PostReview | null {
   if (!isJsonObject(raw)) return null;
-  const { commit, role, summary, body, failures, lastFailure, rejected, enqueuedAt, fixed, notBeforeMs, consecutiveTransientFailures, resume, finding } = raw;
+  const { commit, role, summary, body, failures, lastFailure, rejected, enqueuedAt, fixed, repairs, notBeforeMs, consecutiveTransientFailures, resume, finding } = raw;
   if (typeof commit !== "string" || typeof role !== "string" || typeof summary !== "string") return null;
   if (rejected !== undefined && !Array.isArray(rejected)) return null;
   if (finding !== undefined && !Array.isArray(finding)) return null;
@@ -176,6 +183,7 @@ function parsePostReview(raw: unknown): PostReview | null {
   if (Array.isArray(rejected)) entry.rejected = rejected.filter((r): r is string => typeof r === "string");
   if (Array.isArray(finding)) entry.finding = finding.filter((r): r is string => typeof r === "string");
   if (typeof fixed === "string") entry.fixed = fixed;
+  if (typeof repairs === "string") entry.repairs = repairs;
   if (typeof enqueuedAt === "number" && Number.isFinite(enqueuedAt) && enqueuedAt >= 0) entry.enqueuedAt = enqueuedAt;
   if (typeof notBeforeMs === "number" && Number.isFinite(notBeforeMs) && notBeforeMs >= 0) entry.notBeforeMs = notBeforeMs;
   if (typeof consecutiveTransientFailures === "number" && Number.isInteger(consecutiveTransientFailures) && consecutiveTransientFailures >= 0) entry.consecutiveTransientFailures = consecutiveTransientFailures;
@@ -317,12 +325,15 @@ function clipFixReason(reason: string): string {
  * <first finding>` fix commit, made by the harness's own git call (never pi) — commitAll stages
  * and commits everything, so however the reviewer edited a path, the single commit captures it
  * on top of the reviewed commit C (the detached HEAD the worktree reset to); the caller advances
- * the review-fix ref to the returned sha. The harness stamps the fix's body with the `Revision:`
- * trailer one past the reviewed commit's round, so the next review of the fix reads its own round
- * from the same place a rejection's hand-back reads it (Forward never back 2/6) and the self-fix
- * chain counts toward the shared REVISION_BACKSTOP. Returns the new commit's full sha. */
-async function commitReviewerFix(wt: string, commit: string, reasons: string[], nextRound: number): Promise<string> {
-  const first = reasons[0] ? clipFixReason(reasons[0]) : "the reviewed change";
+ * the review-fix ref to the returned sha. The subject's first reason is a finding only when the
+ * verdict is a rejection: an approval's reasons are approval prose, so an approving reviewer's
+ * repair carries the neutral wording instead (BUGS.md 2026-12-15). The harness stamps the fix's
+ * body with the `Revision:` trailer one past the reviewed commit's round, so the next review of
+ * the fix reads its own round from the same place a rejection's hand-back reads it (Forward never
+ * back 2/6) and the self-fix chain counts toward the shared REVISION_BACKSTOP. Returns the new
+ * commit's full sha. */
+async function commitReviewerFix(wt: string, commit: string, reasons: string[], nextRound: number, verdict: "approve" | "reject"): Promise<string> {
+  const first = verdict === "reject" && reasons[0] ? clipFixReason(reasons[0]) : "the reviewed change";
   const subject = `tumwater(reviewer): Fix ${shortSha(commit)} — ${first}`;
   const body = reasons.map((r, i) => `${i + 1}. ${r}`).join("\n");
   const withRound = body ? `${body}\nRevision: ${nextRound}` : `Revision: ${nextRound}`;
@@ -392,7 +403,7 @@ async function applyReviewFix(
     });
     return { kind: "exhausted", reasons: verdict.reasons };
   }
-  const fix = await commitReviewerFix(diffWorktree, entry.commit, verdict.reasons, nextRound);
+  const fix = await commitReviewerFix(diffWorktree, entry.commit, verdict.reasons, nextRound, verdict.verdict);
   // Advance the review-fix ref from C to the new fix commit, so the repair is reachable and
   // the merge-post-review-fix landing (which checks the fix out by this sha) finds it.
   await setRef(root, fixRef, fix);
@@ -475,7 +486,7 @@ export async function reviewMergedCommit(
     const pi = await runGatePi({
       cwd: wt,
       kind: "gate",
-      prompt: buildReviewPrompt(diff, entry.summary, entry.body, readPrinciples(root), undefined, `${commit}^`, undefined, undefined, undefined, true),
+      prompt: buildReviewPrompt(diff, entry.summary, entry.body, readPrinciples(root), undefined, `${commit}^`, undefined, undefined, undefined, true, entry.repairs),
       config: reviewCfg,
       sessionDir: reviewRunSessionDir(root, role, `post-${shortSha(commit)}`),
       sessionName: `tumwater-review-${role}-post-${shortSha(commit)}`,

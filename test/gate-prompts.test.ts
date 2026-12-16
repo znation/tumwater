@@ -361,6 +361,34 @@ test("buildReviewPrompt's fix-forward clause and FIX: line reach only the post-m
   assert.equal([...post.matchAll(/VERDICT:/g)].length, 2, "the post-merge verdict contract is untouched");
 });
 
+test("buildReviewPrompt's repair clause names the repaired commit only when repairOf is given", () => {
+  // BUGS.md 2026-12-15: a landed reviewer fix was re-queued under the original change's summary,
+  // and its review rejected the small repair diff for not doing what claims it never made. The
+  // prompt must say the change under review is a repair of the named commit and judge it against
+  // its own claims — and every caller that omits `repairOf` keeps the unchanged prompt.
+  const bare = buildReviewPrompt("diff body");
+  const repair = oneLine(
+    buildReviewPrompt(
+      "diff body",
+      "summary-marker",
+      "body-marker",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      "abcdef1234567890abcdef1234567890abcdef12",
+    ),
+  );
+  assert.match(repair, /reviewer's repair of abcdef12/, "the clause names the repaired commit");
+  assert.match(repair, /Judge it against its own claims alone/, "the clause points the review at the repair's own claims");
+  assert.match(repair, /the summary and body below are the repair's own/, "the clause frames the claims below as the repair's");
+  assert.equal([...repair.matchAll(/VERDICT:/g)].length, 2, "the verdict contract is untouched");
+  assert.ok(!bare.includes("reviewer's repair of"), "no repair clause without a repaired commit");
+});
+
 // The pre-merge reviewer's resume prompt was deleted with the reviewer itself (part 4h/3),
 // so its case is gone; the VERDICT contract it shared is covered by buildReviewPrompt's cases.
 

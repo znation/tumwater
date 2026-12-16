@@ -1213,7 +1213,17 @@ test("the harness commits and lands a reviewer's edit as one fix", async () => {
   assert.ok(fixEntry, "the landed fix is re-queued as its own entry");
   assert.equal(fixEntry.rejected, undefined, "the re-queued fix is pending (not rejected)");
   assert.equal(fixEntry.fixed, undefined, "the re-queued fix is pending (not yet settled)");
-  assert.equal(fixEntry.summary, "add x", "the re-queued fix entry keeps the reviewed change's summary");
+  // The re-queued entry carries the fix's OWN claims — the fix commit's subject and body — not
+  // the reviewed change's summary, which describes a larger diff this repair does not contain
+  // (BUGS.md 2026-12-15), and names the commit its fix repairs.
+  assert.equal(
+    fixEntry.summary,
+    `tumwater(reviewer): Fix ${commit.slice(0, 8)} — breaks the contract`,
+    "the re-queued fix entry's summary is the fix's own subject, a repair of the reviewed sha",
+  );
+  assert.match(fixEntry.body ?? "", /1\. breaks the contract/, "the re-queued entry's body carries the finding the fix answers");
+  assert.match(fixEntry.body ?? "", /Revision: 1/, "the re-queued entry's body carries the fix commit's round trailer");
+  assert.equal(fixEntry.repairs, commit, "the re-queued entry names the commit its fix repairs");
   // The fix commit carries the reviewed commit's round + 1: no Revision trailer on the reviewed
   // commit (round 0), so the fix is round 1.
   assert.match(sh(root, "git", "log", "-1", "--format=%B", tip).trim(), /^Revision: 1$/m, "the fix carries the next revision round");
@@ -1234,9 +1244,12 @@ test("an approving review that repaired a finding still lands its repair as one 
   const tip = headSha(root);
   assert.equal(sh(root, "git", "rev-parse", `${tip}^`).trim(), commit, "the fix's parent is the reviewed commit");
   assert.equal(fs.readFileSync(path.join(root, "x.txt"), "utf8"), "fixed\n", "the repair landed on main");
+  // The subject names a finding: an approval's reasons are approval prose rather than findings,
+  // so an approving reviewer's repair carries the neutral wording and its reasons ride the body
+  // only (BUGS.md 2026-12-15: an approval line in the subject read as the repair's purpose).
   assert.equal(
     sh(root, "git", "log", "-1", "--format=%B", tip).trim(),
-    `tumwater(reviewer): Fix ${commit.slice(0, 8)} — x.txt held a stale value; I rewrote it\n\n` +
+    `tumwater(reviewer): Fix ${commit.slice(0, 8)} — the reviewed change\n\n` +
       "1. x.txt held a stale value; I rewrote it\n2. the rest matches the summary\nRevision: 1",
   );
   // The reviewed commit's own record is the approval the reviewer gave, not a rejection.
@@ -1248,6 +1261,44 @@ test("an approving review that repaired a finding still lands its repair as one 
   const settled = readPostReviews(root);
   assert.equal(settled.find((e) => e.commit === commit)?.fixed, tip, "the reviewed entry settles fixed");
   assert.ok(settled.some((e) => e.commit === tip && e.fixed === undefined), "the landed fix is queued for its own review");
+});
+
+test("a re-queued reviewer fix's own review is told it judges a repair, not the original change", async () => {
+  // The landing re-queues the fix under its own claims and names the commit it repairs (the test
+  // above pins the entry); this pins the review side: the entry's `repairs` reaches the prompt,
+  // which names the repaired commit and tells the reviewer to judge the repair against its own
+  // claims — while an entry without `repairs` keeps the ordinary post-merge prompt.
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, "repair.txt"), "repaired\n");
+  sh(root, "git", "add", "--", "repair.txt");
+  sh(root, "git", "commit", "-m", "tumwater(reviewer): Fix abc12345 — a repair");
+  const fixCommit = headSha(root);
+  const reviewed = sh(root, "git", "rev-parse", `${fixCommit}^`).trim();
+  const prompts: string[] = [];
+  const capturing = (async (opts: PiRunOptions) => {
+    prompts.push(opts.prompt);
+    return piRunResult({ verdictText: "VERDICT: approve\n1. fine" });
+  }) as Parameters<typeof reviewMergedCommit>[3];
+  await reviewMergedCommit(
+    root,
+    defaultConfig(),
+    { commit: fixCommit, role: "improve", summary: `tumwater(reviewer): Fix ${shortSha(reviewed)} — a repair`, repairs: reviewed },
+    capturing,
+    undefined,
+    postReviewWorktreePath(root),
+  );
+  await reviewMergedCommit(
+    root,
+    defaultConfig(),
+    { commit: fixCommit, role: "improve", summary: "add repair.txt" },
+    capturing,
+    undefined,
+    postReviewWorktreePath(root),
+  );
+  assert.match(prompts[0] ?? "", /reviewer's repair of [0-9a-f]{8}/, "the repair entry's prompt tells the reviewer it judges a repair");
+  assert.ok((prompts[0] ?? "").includes(shortSha(reviewed)), "the prompt names the repaired commit");
+  assert.match(prompts[0] ?? "", /Judge it against its own claims alone/, "the prompt points the review at the repair's own claims");
+  assert.ok(!(prompts[1] ?? "").includes("reviewer's repair of"), "an entry without `repairs` keeps the ordinary post-merge prompt");
 });
 
 test("a reviewer's fix that fails its pre-check is withheld from main (BUGS.md 2026-11-04)", async () => {

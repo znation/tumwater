@@ -5,6 +5,7 @@
 import { withRunPermit } from "../concurrency/run-permit.js";
 import { subscribeEvents, warnEventBestEffort, logEventBestEffort } from "../events/events.js";
 import { deleteRef, headOf, setRef, subjectOfCommit } from "../git/git.js";
+import { gitTryOrEmpty } from "../git/git-run.js";
 import { ensureDetachedWorktree } from "../git/worktree.js";
 import { useWorktree } from "../git/worktree-use.js";
 import { postReviewWorktreePath, reviewFixRef, reviewRunSessionDir } from "../paths.js";
@@ -429,11 +430,31 @@ async function recheckFixResolution(
  * landed sha, and re-queue it as a post-review entry. The fix is on main, so the ref has done its
  * job; a landed fix is a new post-review entry (Forward never back 2/6) — re-queue it so the next
  * iteration reviews it like any unreviewed commit, counting its round toward the same
- * REVISION_BACKSTOP — the round lives on the fix commit's `Revision:` trailer. */
+ * REVISION_BACKSTOP — the round lives on the fix commit's `Revision:` trailer. The re-queued entry
+ * carries the fix's OWN claims — the fix commit's subject and body — and names the commit the fix
+ * repairs, so its review judges the repair against the findings that produced it and never the
+ * original change's summary, which describes a larger diff the repair does not contain (BUGS.md
+ * 2026-12-15). */
 async function settleMergedReviewerFix(ctx: MergePipelineContext, entry: PostReview, merged: string): Promise<void> {
   await deleteRef(ctx.root, reviewFixRef(entry.commit)); // the fix is on main; the ref has done its job
   settlePostReview(ctx.root, entry.commit, { ...entry, fixed: merged }); // the entry names the landed fix
-  addPostReview(ctx.root, { commit: merged, role: entry.role, summary: entry.summary });
+  const claims = await fixReviewClaims(ctx.root, merged, entry.commit);
+  addPostReview(ctx.root, { commit: merged, role: entry.role, ...claims, repairs: entry.commit });
+}
+
+/** The claims a landed reviewer fix's re-queued review entry carries: the fix commit's own
+ * subject as the summary and the rest of its message (the numbered findings and the `Revision:`
+ * trailer) as the body, so the fix's own review reads the findings the repair answers instead of
+ * the original change's summary. When the message cannot be read, the summary names the repair. */
+async function fixReviewClaims(root: string, merged: string, reviewed: string): Promise<{ summary: string; body?: string }> {
+  const message = await gitTryOrEmpty(root, "log", "-1", "--format=%B", merged);
+  const lineBreak = message.indexOf("\n");
+  const subject = (lineBreak === -1 ? message : message.slice(0, lineBreak)).trim();
+  const body = (lineBreak === -1 ? "" : message.slice(lineBreak + 1)).trim();
+  return {
+    summary: subject !== "" ? subject : `tumwater(reviewer): Fix ${shortSha(reviewed)} — reviewer repair`,
+    ...(body !== "" ? { body } : {}),
+  };
 }
 
 /** Settle a review whose reviewer's fix was withheld by its own pre-check: the entry stays open,
