@@ -76,7 +76,7 @@ import { DAY_MS } from "../src/text/datetime.js";
 import { checkFeedbackFiling } from "../src/doctor/doctor-model-checks.js";
 import { checkRoleNotes } from "../src/doctor/doctor-role-notes.js";
 import { checkSalvagePatches } from "../src/doctor/doctor-salvage.js";
-import { ROLE_NOTES_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
+import { ROLE_NOTES_MAX_BYTES, ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
 import { githubIssuesPath, roleNotesPath, roleLessonsPath, salvageDir, salvagePendingDir } from "../src/paths.js";
 import { countUpstreamClosed, githubIssuesSummary, githubUpstreamClosedSentence, readGithubIssues } from "../src/github/github-issues-state.js";
 import { buildGithubScanAlerts } from "../src/ui/team-alert-status.js";
@@ -842,6 +842,50 @@ test("checkRoleNotes warns on a lessons file grown past its store caps, and the 
   assert.doesNotMatch(warn.detail, /feature/, "the healthy role is not named");
 });
 
+test("checkRoleNotes names the three heaviest oversized notes then appends 'and N more'", () => {
+  const root = makeRepo();
+  const notesDir = path.dirname(roleNotesPath(root, "clean"));
+  fs.mkdirSync(notesDir, { recursive: true });
+  // Four roles past the read bound, so the row's cap-3 named list and its tail are exercised:
+  // the walk sorts descending by chars, so feature (5000) leads and bugfix (4100) is the tail.
+  fs.writeFileSync(roleNotesPath(root, "feature"), "x".repeat(5000));
+  fs.writeFileSync(roleNotesPath(root, "planner"), "x".repeat(4500));
+  fs.writeFileSync(roleNotesPath(root, "qa"), "x".repeat(4200));
+  fs.writeFileSync(roleNotesPath(root, "bugfix"), "x".repeat(4100));
+  const out = checkRoleNotes(root);
+  assert.equal(out.level, "warn");
+  assert.equal(
+    out.detail,
+    `4 notes across 4 roles exceed the ${ROLE_NOTES_MAX_BYTES}-character read bound: feature (5000), planner (4500), qa (4200) and 1 more — each role's prompt shows only the truncated head, so rewrite the note under the cap (tumwater role <id> --notes-file <path> or the tumwater-notes shim)`,
+  );
+});
+
+test("checkRoleNotes names the three heaviest over-cap lessons files then appends 'and N more'", () => {
+  const root = makeRepo();
+  const lessonsDir = path.dirname(roleLessonsPath(root, "feature"));
+  fs.mkdirSync(lessonsDir, { recursive: true });
+  // Four lessons files past the 12-lesson cap, each a different byte size so the descending-
+  // by-bytes order is deterministic: feature's store is the heaviest, bugfix's the lightest.
+  const store = (role: string, fill: string): string => {
+    const text =
+      Array.from({ length: ROLE_LESSONS_MAX_COUNT + 1 }, (_, i) => `- L${i + 1} (2026-11-12): ${fill}`).join("\n") + "\n";
+    fs.writeFileSync(roleLessonsPath(root, role), text);
+    return text;
+  };
+  const texts: Record<string, string> = {
+    feature: store("feature", "aaaaaaaa"),
+    planner: store("planner", "bbbbbbb"),
+    qa: store("qa", "cccccc"),
+    bugfix: store("bugfix", "ddddd"),
+  };
+  const out = checkRoleNotes(root);
+  assert.equal(out.level, "warn");
+  assert.equal(
+    out.detail,
+    `4 lessons files across 4 roles exceed the ${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte store caps: feature (13 lessons, ${Buffer.byteLength(texts.feature!)} bytes), planner (13 lessons, ${Buffer.byteLength(texts.planner!)} bytes), qa (13 lessons, ${Buffer.byteLength(texts.qa!)} bytes) and 1 more — a role's own lesson add will now be refused until one is retired (tumwater role <id> --retire-lesson L<n>, or --clear-lessons to empty the store)`,
+  );
+});
+
 test("checkSalvagePatches ok with no direct patch, warn naming count and age for one, and pending-only ok", () => {
   const now = Date.now();
   // Missing salvage dir: ok, naming nothing kept.
@@ -891,6 +935,27 @@ test("checkSalvagePatches ok with no direct patch, warn naming count and age for
   assert.match(twoOut.detail, /2 salvaged workspace patches kept for you/);
   assert.match(twoOut.detail, /oldest 2h/);
   assert.match(twoOut.detail, /1\. a\.patch, 2\. b\.patch/);
+});
+
+test("checkSalvagePatches names the three oldest patches under their whole-list numbers then appends 'and N more'", () => {
+  const now = Date.now();
+  const root = makeRepo();
+  fs.mkdirSync(salvageDir(root), { recursive: true });
+  // Four kept patches, oldest first: a (4h), b (3h), c (2h), d (1h). The row names the three
+  // oldest under their whole-list 1-based positions — the numbers the `tumwater salvage` list
+  // prints and `--show <n>` / `--drop <n>` address — and tails the count of the rest.
+  for (const [file, hoursAgo] of [["a.patch", 4], ["b.patch", 3], ["c.patch", 2], ["d.patch", 1]] as const) {
+    const full = path.join(salvageDir(root), file);
+    fs.writeFileSync(full, "patch body");
+    fs.utimesSync(full, new Date(now - hoursAgo * 3_600_000), new Date(now - hoursAgo * 3_600_000));
+  }
+  const out = checkSalvagePatches(root, 7, now);
+  assert.equal(out.level, "warn");
+  assert.match(
+    out.detail,
+    /4 salvaged workspace patches kept for you \(oldest 4h, a\.patch\): 1\. a\.patch, 2\. b\.patch, 3\. c\.patch and 1 more; session retention prunes a patch older than 7d/,
+  );
+  assert.doesNotMatch(out.detail, /d\.patch/, "the newest patch is past the cap and unnamed");
 });
 
 // The row names the window it prunes on, not just that a deadline exists (the follow-up the
