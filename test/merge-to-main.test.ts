@@ -693,7 +693,7 @@ test("a change whose whole content was the pasted archive copy merges as an empt
   fs.writeFileSync(path.join(root, "PLANS-DONE.md"), archiveText([archiveEntry(OLD_TITLE, "The old thing.")]));
   commitIn(root, "seed the archive");
   const wt = await ensureWorktree(root, "improve", "main");
-  advanceMain(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count.")]));
+  const mainBefore = advanceMain(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count.")]));
   // The branch's only content is the pasted copy — no other file, no other line.
   fs.writeFileSync(
     path.join(wt, "PLANS-DONE.md"),
@@ -714,5 +714,14 @@ test("a change whose whole content was the pasted archive copy merges as an empt
   assert.ok(!doc.includes("The replayed copy of the widget count."), "the pasted copy is gone");
   assert.ok(doc.includes("The main copy of the widget count."), "main's own copy survives");
   assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the empty amended head");
+  // The amended commit's parent is main's pre-merge tip (the in-lock rebase rebased onto it and
+  // the amend keeps the parent), so an empty diff between the two is the empty amended commit
+  // itself — the content assertions above stay green on a residue-diffing amend, but that amend
+  // would not be the empty commit this test's --allow-empty arm exists for.
+  assert.equal(
+    sh(root, "git", "diff", mainBefore, headSha(wt)),
+    "",
+    "the amended commit is empty — the rebased tree is byte-identical to main's tip",
+  );
   assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
 });
