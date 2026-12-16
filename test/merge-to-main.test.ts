@@ -579,3 +579,107 @@ test("a repairable false-fix md-only change still merges when the events feed is
   assert.equal(result, "changed", "the repairable false-fix change merges despite the broken feed");
   assert.notEqual(mainSha(root), mainBefore, "the change reached main");
 });
+
+// The in-lock archive repair (BUGS.md 2026-12-15): a stale-based change replays an archive
+// heading main already holds; the merge lock drops the replayed copy before the fast-forward.
+
+/** The archive fixtures' shared shape: the file's heading and `## Done`, then the entries. */
+function archiveText(entries: readonly string[]): string {
+  return `# PLANS-DONE\n\n## Done\n\n${entries.join("")}`;
+}
+
+/** One finished archive entry: a done-dated heading and a Goal body. */
+function archiveEntry(title: string, body: string): string {
+  return `### ${title} — done 2026-12-15 by the feature role\n\n**Goal.** ${body}\n\n`;
+}
+
+const WIDGET_TITLE =
+  "Widget counter: count the widget clicks (planned 2026-12-15 by the plan role)";
+const OLD_TITLE = "Old entry: the old thing (planned 2026-12-14 by the plan role)";
+
+test("a stale-based change that re-adds an archive heading main holds merges with the replayed copy dropped", async () => {
+  // The bug's shape: the branch's base holds the archive with one entry, main archives the same
+  // heading meanwhile at a different spot, and the branch's commit pastes the heading back at the
+  // top — its own diff adds the heading once over its base, so every diff rule judging it against
+  // that base passes, and the rebase applies the pasted block as its own hunk with no conflict.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), archiveText([archiveEntry(OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the archive");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count.")]));
+  fs.writeFileSync(
+    path.join(wt, "PLANS-DONE.md"),
+    archiveText([archiveEntry(WIDGET_TITLE, "The replayed copy of the widget count."), archiveEntry(OLD_TITLE, "The old thing.")]),
+  );
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "stale-based work");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "stale-based work");
+
+  assert.equal(result, "changed", "the change merges — the repair rewrites the tree, it never blocks");
+  const doc = fs.readFileSync(path.join(root, "PLANS-DONE.md"), "utf8");
+  assert.equal(
+    doc.split(`### ${WIDGET_TITLE}`).length - 1,
+    1,
+    "main's archive holds the heading once — the replayed copy was dropped, not merged through",
+  );
+  assert.ok(doc.includes("The main copy of the widget count."), "main's own copy of the entry survives");
+  assert.ok(!doc.includes("The replayed copy of the widget count."), "the pasted copy is gone");
+  assert.equal(fs.readFileSync(path.join(root, "hello.txt"), "utf8"), "hi\n", "the change's own work still lands");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the amended head");
+  assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
+});
+
+test("a change that adds a new archive heading main never held merges with every entry intact", async () => {
+  // The had-before rule's other face: a heading main never held is new work, never a re-add, so
+  // the repair drops nothing and the new entry lands beside main's.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), archiveText([archiveEntry(OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the archive");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count.")]));
+  fs.writeFileSync(
+    path.join(wt, "PLANS-DONE.md"),
+    archiveText([archiveEntry("New entry: the new thing (planned 2026-12-15 by the plan role)", "The new thing."), archiveEntry(OLD_TITLE, "The old thing.")]),
+  );
+  commitIn(wt, "new archive work");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "new archive work");
+
+  assert.equal(result, "changed");
+  const doc = fs.readFileSync(path.join(root, "PLANS-DONE.md"), "utf8");
+  assert.ok(doc.includes("The new thing."), "the change's new archive entry lands");
+  assert.ok(doc.includes("The main copy of the widget count."), "main's entry stays");
+  assert.ok(doc.includes("The old thing."), "the shared entry stays");
+  assert.equal(doc.split(`### ${OLD_TITLE}`).length - 1, 1, "the shared heading is not duplicated");
+});
+
+test("an insert-only conflict that stacks a pasted archive heading onto main's side merges with the duplicate dropped", async () => {
+  // The incident's other birth shape: the branch and main both insert at the top of the
+  // archive's ## Done, so the rebase stops on an insert-only conflict and the deterministic
+  // pass stacks the change's side over main's — the pasted heading lands beside the copy main
+  // already holds. The in-lock repair runs on the resolved tree and drops it there too.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), archiveText([archiveEntry(OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the archive");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(root, "PLANS-DONE.md", archiveText([archiveEntry("Newest: the newest thing (planned 2026-12-15 by the plan role)", "The newest thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count."), archiveEntry(OLD_TITLE, "The old thing.")]));
+  fs.writeFileSync(
+    path.join(wt, "PLANS-DONE.md"),
+    archiveText([archiveEntry(WIDGET_TITLE, "The replayed copy of the widget count."), archiveEntry(OLD_TITLE, "The old thing.")]),
+  );
+  commitIn(wt, "stale-based paste");
+  const { ctx, calls } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "stale-based paste");
+
+  assert.equal(result, "changed");
+  assert.equal(calls.length, 0, "the insert-only conflict settles without a model run");
+  const doc = fs.readFileSync(path.join(root, "PLANS-DONE.md"), "utf8");
+  assert.equal(doc.split(`### ${WIDGET_TITLE}`).length - 1, 1, "the stacked duplicate was dropped");
+  assert.ok(!doc.includes("The replayed copy of the widget count."), "the pasted copy is gone");
+  assert.ok(doc.includes("The main copy of the widget count."), "main's own copy survives");
+  assert.ok(doc.includes("The newest thing."), "main's newer entry survives");
+});

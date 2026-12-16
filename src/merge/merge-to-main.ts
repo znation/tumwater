@@ -15,6 +15,7 @@ import {
   rebaseOntoMainLeaveConflicts,
 } from "./merge-git.js";
 import { resolveBacklogInsertConflicts } from "./merge-backlog-conflicts.js";
+import { dropReaddedArchiveCopies } from "./merge-readded-archives.js";
 import { abortSync } from "../git/worktree.js";
 import { detectBuildCheck } from "../build/build-check-detect.js";
 import { withLock } from "../concurrency/lock.js";
@@ -149,6 +150,14 @@ async function tryMerge(
     // resolution already sits on main's tip), so it is gated by recheckResolved instead.
     const preRebaseHead = await headOf(wt, "HEAD");
     if (!(await rebaseOntoMain(wt, ctx.mainBranch))) return "merge_conflict";
+    // The in-lock archive repair (BUGS.md 2026-12-15): the rebase above is the rewrite that can
+    // replay a pasted archive heading main's tip already holds — git applies the block as its own
+    // hunk with no conflict, and every diff rule judged the change against the base it was
+    // authored on, so the duplicate would land with the main watch's warning as the only
+    // response. Drop those copies from the tree and amend the head before it is read, so the
+    // fast-forward below lands a clean archive; a repair that cannot complete restores the tree
+    // and the merge proceeds as before. Under the lock, so main's tip cannot move mid-check.
+    await dropReaddedArchiveCopies(wt, await headOf(ctx.root, ctx.mainBranch));
     // The worktree's POST-REBASE HEAD: a pinned bare sha does not move when git
     // rebase rewrites it — ff'ing main to the original pin would fail as merge_blocked whenever
     // main moved between commit and merge, which under concurrency is the common case (review

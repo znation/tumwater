@@ -6967,3 +6967,40 @@ rebase onto a moved main composes (BUGS.md 2026-11-23)", "a reviewer's fix rebas
 moved still lands when the landing tree is green (BUGS.md 2026-11-23)", "a reviewer's fix that fails
 its pre-check is withheld from main (BUGS.md 2026-11-04)", and "a fix that lands on a main which
 moved under the review records the actually-merged sha".
+
+## The merge lock lands a clean archive: a change cannot replay a heading main already holds
+
+A role's tree can hold an archive entry main has already archived — a base left behind that
+synced files from main's tip, or an insert-only conflict whose deterministic pass stacked the
+change's pasted entry over main's side. The change's own diff adds the heading once over its
+base, so every diff rule judging it against that base passes, and git replays the pasted block
+as its own hunk: the duplicate lands on main and the main watch's warning was the only response
+(BUGS.md 2026-12-15). `mergeToMain` repairs the tree in the lock instead.
+
+### INV-DJ1: the tree that fast-forwards onto main holds no archive heading the change re-adds past main's tip
+
+**Guarantee.** Under the merge lock, between `rebaseOntoMain` and the fast-forward,
+`dropReaddedArchiveCopies` compares each finished archive's rebased text against main's tip
+text: for every `### ` heading the tree holds more copies of than main's tip does — restricted
+to headings main already holds at least once, so a new entry is never dropped (the had-before
+rule `readdedHeadings` applies) — the entry blocks the landing diff's added lines overlap are
+removed from the file, at most the surplus per heading, in file order, and the head is amended
+to carry the clean tree. Main's own copies are never touched, and the amend carries
+`--allow-empty`, so a change whose whole content was the pasted copy fast-forwards as an empty
+commit instead of stranding the branch on an unmerged commit. A repair that cannot complete —
+git could not produce the diff, the amend failed — restores the tree and lets the merge proceed
+as before: the duplicate may land, which the main watch reports, but a failed repair never
+blocks a mergeable change. The check runs on every merge, the conflict path's second attempt
+included, so a deterministic insert-only resolution that stacked a pasted entry onto main's
+side is repaired before main moves too.
+
+**Binds.** `src/merge/merge-readded-archives.ts` (`dropReaddedArchiveCopies`,
+`addedLineRanges`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`rebaseOntoMain` and the fast-forward).
+
+**Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that re-adds an archive
+heading main holds merges with the replayed copy dropped", "an insert-only conflict that stacks
+a pasted archive heading onto main's side merges with the duplicate dropped", and "a change that
+adds a new archive heading main never held merges with every entry intact";
+`test/merge-readded-archives.test.ts` — "addedLineRanges numbers each run of added lines by its
+new-file lines, split on context".
