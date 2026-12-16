@@ -129,7 +129,11 @@ function storeNameError(store: string): string | null {
 /** The 3-day guard of a cross-role edit (plans/shared-lessons.md "Shared design"): a lesson
  * dated within the last GROOM_GUARD_DAYS days is not retired or replaced by another role, so
  * the steward cannot undo what a role has just learned. The refusal names the lesson's date
- * and the day it becomes editable. Pure, so the boundary is testable without a clock. */
+ * and the day it becomes editable. Pure, so the boundary is testable without a clock. The
+ * `--role` paths run it twice: here as a fail-fast refusal on their unlocked pre-read, and
+ * again inside the store's lock at write time (RoleLessonGuard) — the owning role can amend
+ * the lesson between the two reads, and the write must judge the lesson as stored, not as
+ * the pre-read saw it. */
 function groomGuard(lesson: RoleLesson, today: string): string | null {
   const ageDays = daysBetween(lesson.date, today);
   if (ageDays >= GROOM_GUARD_DAYS) return null;
@@ -384,7 +388,9 @@ function lessonReplaceRole(args: string[], notesPath: string, date: string): num
   }
   if (text === "") return refuse("nothing to replace — pipe the lesson's full replacement text");
   try {
-    replaceRoleLesson(groom.target, groom.lesson.id, text, date);
+    // The guard runs again inside the locked write: the role can amend the lesson while this
+    // command waits on stdin, and the stale pre-read above must not carry that past the write.
+    replaceRoleLesson(groom.target, groom.lesson.id, text, date, (lesson) => groomGuard(lesson, date));
   } catch (err) {
     return refuse(errorMessage(err));
   }
@@ -419,7 +425,9 @@ function lessonRetireRole(args: string[], notesPath: string, date: string): numb
   const guard = groomGuard(groom.lesson, date);
   if (guard !== null) return refuse(guard);
   try {
-    retireRoleLesson(groom.target, groom.lesson.id);
+    // The guard runs again inside the locked write, against the lesson as stored at that
+    // moment — the pre-read above can go stale while the command waits on its own path.
+    retireRoleLesson(groom.target, groom.lesson.id, (lesson) => groomGuard(lesson, date));
   } catch (err) {
     return refuse(errorMessage(err));
   }

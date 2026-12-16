@@ -391,16 +391,27 @@ export function addRoleLesson(lessonsPath: string, text: string, date: string): 
   });
 }
 
+/** A refusal check a cross-role edit runs against the lesson as stored at write time, inside
+ * the store's lock: the caller's own pre-read can go stale — the owning role can amend the
+ * lesson between that read and this write — so the guard protecting freshly learned lessons
+ * (plans/shared-lessons.md "Shared design") must see the store at the moment of the write,
+ * not at the caller's. Returns the refusal message, or null to let the edit stand. */
+export type RoleLessonGuard = (lesson: RoleLesson) => string | null;
+
 /** Replace one lesson's text, keeping its id and taking `date` as its new date. Refuses an
- * unknown id. The read-modify-write runs under the store's per-store lock (lessonsLockPath).
- * The file is rewritten atomically. */
-export function replaceRoleLesson(lessonsPath: string, id: string, text: string, date: string): void {
+ * unknown id, and — when a guard is given — whatever the guard returns against the lesson as
+ * stored at this moment, checked inside the lock so a stale pre-read cannot defeat it. The
+ * read-modify-write runs under the store's per-store lock (lessonsLockPath). The file is
+ * rewritten atomically. */
+export function replaceRoleLesson(lessonsPath: string, id: string, text: string, date: string, guard?: RoleLessonGuard): void {
   withStateLock(lessonsLockPath(lessonsPath), () => {
     const { nextId, lessons } = readRoleLessons(lessonsPath);
     const i = lessons.findIndex((l) => l.id === id);
     if (i === -1) {
       throw new Error(`no lesson ${id} to replace — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
     }
+    const refusal = guard?.(lessons[i]!);
+    if (refusal !== null && refusal !== undefined) throw new Error(refusal);
     const stripped = stripLessonLabel(text);
     const error = validateRoleLesson(stripped);
     if (error) throw new Error(error);
@@ -424,13 +435,17 @@ export function clearRoleLessons(lessonsPath: string): void {
 
 /** Retire one lesson, dropping it. Its id is never reused: the next-id counter is untouched,
  * so a later add takes a fresh id, not the retired one's. The read-modify-write runs under
- * the store's per-store lock (lessonsLockPath). */
-export function retireRoleLesson(lessonsPath: string, id: string): void {
+ * the store's per-store lock (lessonsLockPath); a given guard runs inside that lock against
+ * the lesson as stored at write time, the same re-check replaceRoleLesson gives. */
+export function retireRoleLesson(lessonsPath: string, id: string, guard?: RoleLessonGuard): void {
   withStateLock(lessonsLockPath(lessonsPath), () => {
     const { nextId, lessons } = readRoleLessons(lessonsPath);
-    if (!lessons.some((l) => l.id === id)) {
+    const i = lessons.findIndex((l) => l.id === id);
+    if (i === -1) {
       throw new Error(`no lesson ${id} to retire — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
     }
+    const refusal = guard?.(lessons[i]!);
+    if (refusal !== null && refusal !== undefined) throw new Error(refusal);
     writeRoleLessons(lessonsPath, nextId, lessons.filter((l) => l.id !== id));
   });
 }

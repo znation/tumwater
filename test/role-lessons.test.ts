@@ -271,6 +271,22 @@ test("replaceRoleLesson and retireRoleLesson refuse an unknown id without writin
   assert.equal(fs.readFileSync(file, "utf8"), before, "a refused mutation leaves the file untouched");
 });
 
+test("a caller guard runs against the lesson as stored and refuses without writing (plans/shared-lessons.md \"Shared design\")", () => {
+  const file = lessonsFile();
+  addRoleLesson(file, "the stored lesson", "2026-11-12"); // L1
+  const before = fs.readFileSync(file, "utf8");
+  // The guard sees the stored lesson at write time — the steward's cross-role freshness guard
+  // re-checks here under the lock, so a stale pre-read cannot defeat it.
+  const guard = (lesson: { id: string; date: string; text: string }): string | null =>
+    lesson.id === "L1" && lesson.date === "2026-11-12" ? "the guard refuses L1" : null;
+  assert.throws(() => replaceRoleLesson(file, "L1", "new text", "2026-11-13", guard), /the guard refuses L1/);
+  assert.throws(() => retireRoleLesson(file, "L1", guard), /the guard refuses L1/);
+  assert.equal(fs.readFileSync(file, "utf8"), before, "a guarded refusal leaves the file untouched");
+  // A guard that passes lets the edit stand, with the same effect as no guard at all.
+  replaceRoleLesson(file, "L1", "amended text", "2026-11-13", () => null);
+  assert.deepEqual(readRoleLessons(file).lessons, [{ id: "L1", date: "2026-11-13", text: "amended text" }]);
+});
+
 test("a 13th lesson is refused with the count cap, and the file is left unchanged", () => {
   const file = lessonsFile();
   for (let n = 1; n <= ROLE_LESSONS_MAX_COUNT; n++) addRoleLesson(file, `lesson ${n}`, "2026-11-12");

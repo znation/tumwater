@@ -839,3 +839,63 @@ test("a role's lesson add and a steward --role replace on one store concurrently
     assert.equal(stored.split("\n")[0], "<!-- next: L3 -->", "both ids survive: the next id is past both");
   });
 });
+
+test("a role amending a lesson while the steward's --role replace holds stdin is not overwritten — the guard re-checks under the store's lock", async () => {
+  // The race the per-store lock alone cannot close (plans/shared-lessons.md "Shared design"): the
+  // steward's replace reads the store and passes its 3-day guard BEFORE it reads stdin, so the
+  // guard decision can go stale — the owning role amends the lesson in the window, and the
+  // locked write must see the lesson as stored at write time, not at the steward's pre-read.
+  // An unclosed stdin pipe holds the child parked at readStdin — readFileSync(0) blocks until
+  // EOF — provably past its guard read and short of its locked write, for the amendment to land.
+  const { root, notesPath: stewardNotes } = shapedNotesPath("steward");
+  const bugfixNotes = path.join(path.dirname(stewardNotes), "bugfix.md");
+  const lessonsPath = storeIn(stewardNotes, "bugfix");
+  const seed = daysAgoKey(5);
+  plantStore(lessonsPath, `<!-- next: L2 -->\n- L1 (${seed}): the old text\n`);
+
+  const child = spawn(process.execPath, [cli, "lesson", "replace", "--role", "bugfix", "L1"], {
+    env: { ...process.env, TUMWATER_NOTES_PATH: stewardNotes },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout?.on("data", (chunk) => (stdout += String(chunk)));
+  child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
+  const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+  let released = false;
+  try {
+    // The child cannot leave readStdin before the test ends its stdin, so after a startup
+    // budget it is parked there — its guard read of the seeded (old) store is behind it.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(child.exitCode, null, `the child must still be parked on stdin — stdout ${JSON.stringify(stdout)} stderr ${JSON.stringify(stderr)}`);
+    // The owning role amends L1 in the window: its own replace, which carries no freshness guard.
+    const role = run(["lesson", "replace", "L1"], bugfixNotes, "the role's fresh text\n");
+    assert.equal(role.status, 0, role.stderr);
+    assert.match(lessonsText(lessonsPath)!, /the role's fresh text/);
+    // Release the child: the payload then EOF — readStdin returns and the locked write runs.
+    child.stdin?.end("the groomed text\n");
+    released = true;
+    const status = await exited;
+    assert.equal(
+      status,
+      1,
+      `the stale-guarded replace must refuse, not overwrite — stdout ${JSON.stringify(stdout)} stderr ${JSON.stringify(stderr)}`,
+    );
+    assert.match(stderr, /L1 is dated/);
+    assert.match(stderr, /does not retire or replace it/);
+    assert.equal(stdout, "");
+    const stored = lessonsText(lessonsPath)!;
+    assert.match(stored, /- L1 \(\d{4}-\d{2}-\d{2}\): the role's fresh text\n/, stored);
+    assert.ok(!stored.includes("the groomed text"), "the role's fresh lesson stands, not the steward's");
+    assert.equal(readEvents(root).filter((e) => e.type === "lesson_groomed").length, 0, "no event for a refusal");
+  } finally {
+    if (!released) {
+      // An assertion threw before the release: let the child's readStdin see EOF and exit.
+      child.stdin?.end();
+    }
+    try {
+      child.kill(); // Reap a child that outlived the test; a no-op once it exited.
+    } catch {
+      // The process may already be gone.
+    }
+  }
+});
