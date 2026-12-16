@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { drainMergeQueue, mergeTaskStarts, resetMergeTaskStarts } from "../src/merge/merge-drain.js";
-import { mergeTasks, settleMergeOutcome } from "../src/merge/merge-pipeline.js";
+import { abortableMerges, mergeTasks, settleMergeOutcome } from "../src/merge/merge-pipeline.js";
+import { consumeAbortRequests } from "../src/operator/operator-requests.js";
+import { writeJsonFile } from "../src/files/json-files.js";
 import { enqueueMerge, queueDepth } from "../src/merge/merge-queue.js";
 import { readEvents } from "../src/events/event-read.js";
 import { readPostReviews, settlePostReview } from "../src/review/post-merge-review.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
-import { mergeRefName, reviewFixRef } from "../src/paths.js";
+import { abortRequestPath, mergeRefName, reviewFixRef } from "../src/paths.js";
 import { refAbsentFromFiles, refSha, setRef } from "../src/git/git.js";
 import { APPROVE, allTasks, makePipeline, pinChanges, pinDrained, pinnedCommit, pump, pumpUntil, runnersFor } from "./fixtures/merge-fixtures.js";
 import { fakePi, withPi } from "./fakes/fake-pi.js";
@@ -338,4 +340,71 @@ test("a reviewer's fix lands as an ordinary pin beside its runner's authored cha
   );
   assert.equal(requeued.repairs, reviewed, "the re-queued fix names the commit its repair answers");
   assert.equal(requeued.rejected, undefined, "the re-queued fix is pending, not settled");
+});
+
+test("a user abort of a reviewer-fix task discards the fix's ref alone — the role's authored pin survives", async () => {
+  // plans/review-as-run.md part 3, the repair's finding: `tumwater abort --role <role>` reaches
+  // the review-fix task through the role it merges for (the task's roles are [entry.role]), and
+  // the stop throws the fix away — committed work at the review-fix ref — but the role's merge
+  // ref is a DIFFERENT, authored change the runner may hold beside the fix. The task's finally
+  // must discard the fix's ref alone: discarding the role's merge ref with it would throw away
+  // the runner's own authored work on a stop that never touched it.
+  const root = makeRepo();
+  fs.appendFileSync(path.join(root, "seed.txt"), "change\n");
+  sh(root, "git", "add", "--", "seed.txt");
+  sh(root, "git", "commit", "-m", "the reviewed change");
+  const reviewed = headSha(root);
+  // The repair, off main — at a committer date OLD enough to sort ahead of the authored pin:
+  // equal dates keep the candidate list's order (authored pins first), and this test needs the
+  // fix's task to be the one in flight when the abort lands.
+  sh(root, "git", "checkout", "--detach");
+  sh(root, "git", "reset", "--hard", "main");
+  fs.writeFileSync(path.join(root, "fix.txt"), "repair\n");
+  sh(root, "git", "add", "-A");
+  execFileSync("git", ["commit", "-m", `tumwater(reviewer): Fix ${reviewed.slice(0, 8)} — a finding`], {
+    cwd: root,
+    env: { ...process.env, GIT_COMMITTER_DATE: "2000-01-01T00:00:00 -0700" },
+  });
+  const fix = headSha(root);
+  sh(root, "git", "checkout", "main");
+  // The same runner's own authored change, pinned at its merge ref — the pin the abort must NOT
+  // discard (pinnedCommit stamps 2001, after the fix's 2000).
+  const authored = pinnedCommit(root, "improve");
+  await setRef(root, mergeRefName("improve"), authored);
+  await setRef(root, reviewFixRef(reviewed), fix);
+  settlePostReview(root, reviewed, { commit: reviewed, role: "improve", summary: "the reviewed change", finding: ["a finding"], fixed: fix });
+  const flags = tmpdir("abort-review-fix-");
+  const config = {
+    ...defaultConfig(),
+    check: {
+      command:
+        `if [ -f fix.txt ]; then touch '${path.join(flags, "fix-blocking")}'; ` +
+        `i=0; while [ ! -f '${path.join(flags, "fix-release")}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; fi`,
+    },
+  };
+  const restore = fakePi(APPROVE());
+  const { ctx, pipeline } = makePipeline(root, runnersFor(root, ["improve"], undefined, config), { config });
+  try {
+    // The oldest pin is the fix's: its task gates the fix ref and blocks the check on the
+    // release file, while the authored pin waits behind the held slot.
+    await pumpUntil(ctx, pipeline, () => fs.existsSync(path.join(flags, "fix-blocking")), "the fix task's gate to be in flight", 30_000);
+    const merge = pipeline.merge;
+    assert.ok(merge, "the review-fix task is in flight");
+    // `tumwater abort --role improve` reaches the task through the role it merges for.
+    writeJsonFile(abortRequestPath(root, "improve"), { at: Date.now() });
+    consumeAbortRequests(root, [], abortableMerges(pipeline));
+    fs.writeFileSync(path.join(flags, "fix-release"), "");
+    const [settled] = await Promise.allSettled([merge.promise]);
+    assert.equal(settled?.status, "fulfilled", "the aborted task's settle resolves");
+    assert.equal(pipeline.merge, null, "the merge slot freed");
+    // The fix is committed work the stop throws away: its ref is discarded.
+    assert.ok(refAbsentFromFiles(root, reviewFixRef(reviewed)), "the aborted fix's ref is discarded");
+    // The role's merge ref is a different change the runner holds beside the fix: the fix
+    // task's stop must not discard it.
+    assert.equal(await refSha(root, mergeRefName("improve")), authored, "the role's authored pin survives the fix task's abort");
+  } finally {
+    fs.writeFileSync(path.join(flags, "fix-release"), "");
+    await Promise.allSettled(allTasks(pipeline));
+    restore();
+  }
 });
