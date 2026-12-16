@@ -14,7 +14,7 @@ import { enqueuePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { readEventsSince } from "../src/events/event-window.js";
 import { qaCoveragePath, roleNotesPath, roleLessonsPath, feedbackFilingsPath } from "../src/paths.js";
-import { ROLE_LESSONS_MAX_BYTES, ROLE_NOTES_MAX_BYTES } from "../src/roles/role-notes-write.js";
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES, renderRoleLessons, type RoleLesson } from "../src/roles/role-notes-write.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -336,6 +336,53 @@ test("a LESSONS.md that does not parse renders no block and warns once per proce
   assert.equal(warnings(), 1, "the malformed file warns once");
   promptFor(dir, "coverage");
   assert.equal(warnings(), 1, "and only once per process for the same file");
+});
+
+// The steward's lessons digest (plans/shared-lessons.md "Shared design", part 4/4): one line —
+// stores at their cap out of all stores, lessons held, the last lesson_groomed date — and never
+// the stores themselves, which the steward reads with `tumwater-notes lessons --all`.
+test("the steward prompt carries the lessons digest, counts, and last-groomed date, and never a store's lesson text", () => {
+  const dir = root();
+  const full = (n: number): string =>
+    renderRoleLessons(
+      ROLE_LESSONS_MAX_COUNT + 1,
+      Array.from({ length: ROLE_LESSONS_MAX_COUNT }, (_, i): RoleLesson => ({
+        id: `L${i + 1}`,
+        date: "2026-12-01",
+        text: `planted lesson ${n} number ${i + 1}`,
+      })),
+    );
+  writeFileDeep(roleLessonsPath(dir, "feature"), full(1));
+  writeFileDeep(roleLessonsPath(dir, "bugfix"), full(2));
+  writeFileDeep(roleLessonsPath(dir, "improve"), "<!-- next: L2 -->\n- L1 (2026-12-02): one lesson only\n");
+  logEvent(dir, {
+    source: "tumwater",
+    type: "lesson_groomed",
+    ts: new Date(2026, 11, 10, 12).getTime(),
+    store: "feature",
+    id: "L3",
+    action: "retired",
+    by: "steward",
+  });
+  const steward = promptFor(dir, "steward");
+  assert.ok(steward);
+  // Two of the three stores hold the 12-lesson cap; the third does not.
+  assert.match(steward.prompt, /Lessons digest: 2 of 3 stores at cap, 25 lessons held, last groomed 2026-12-10\./);
+  assert.match(steward.prompt, /tumwater-notes lessons --all/);
+  // The stores never ride: no planted lesson text reaches the prompt.
+  assert.doesNotMatch(steward.prompt, /planted lesson 1 number 1/);
+  assert.doesNotMatch(steward.prompt, /one lesson only/);
+  // No other role carries the digest.
+  const feature = promptFor(dir, "feature");
+  assert.ok(feature);
+  assert.doesNotMatch(feature.prompt, /Lessons digest/);
+});
+
+test("the steward lessons digest reads never and zero stores when nothing is recorded", () => {
+  const dir = root();
+  const result = promptFor(dir, "steward");
+  assert.ok(result);
+  assert.match(result.prompt, /Lessons digest: 0 of 0 stores at cap, 0 lessons held, last groomed never\./);
 });
 
 test("a role run prompt names how full its lessons store stands, measured from the file", () => {

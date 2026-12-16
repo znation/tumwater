@@ -5,6 +5,49 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Shared lessons, part 4/4: the steward grooms the lessons — promotes a lesson two roles hold, removes the copies, prunes the rest — from a one-line digest in its prompt (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" and "Shared design"; requires Shared lessons part 2/4 and Shared lessons part 3/4 landed; touches src/roles/role-catalog.ts src/prompt/prompt.ts src/run/run-prompt.ts docs/how-it-works.md test/prompt-steward.test.ts test/run-prompt.test.ts) — done 2026-12-16 by the feature role
+
+**Goal.** The steward keeps every lesson in one place and keeps the stores below their caps.
+Today 8 of 25 stores are at the cap, and six lessons each live in two to six stores.
+
+**Approach.**
+- The steward's prompt carries one line: stores at their cap out of all stores, lessons held,
+  and the date of the last `lesson_groomed` event, or "never". It does not carry the stores
+  themselves (about 46 KB here); the steward reads them with `tumwater-notes lessons --all`.
+- Add a grooming move to the steward's `find` list:
+  - A lesson held by two or more stores goes to the cheapest home that ends the need to learn
+    it, in order: a PLANS.md or BUGS.md entry to fix the cause, a PLANS.md entry to put the fix
+    in the failing check's message, a LESSONS.md lesson, or the stores as they are. Then retire
+    the copies.
+  - Merge near-duplicates within one store, retire a lesson main has made untrue, and correct a
+    lesson that cites the wrong id.
+  - A run whose only move is grooming reports what it changed and ends with the nothing-to-do
+    sentinel, since the stores are untracked and leave no diff.
+- State in the steward's guidance that LESSONS.md is the steward's, like PRINCIPLES.md, and
+  that roles never write to it.
+
+**Acceptance criteria.**
+- A prompt-steward test with three planted stores, two at the cap, shows the digest line with
+  `2 of 3 stores at cap`, and no store's lesson text in the prompt.
+- The steward's `find` text names the four homes in order and the two-or-more-stores rule.
+- docs/how-it-works.md's notes section describes LESSONS.md, the steward's grooming, and the
+  3-day guard.
+
+**Build note (2026-12-16, feature role).** The digest is computed in src/run/run-prompt.ts's
+collectRoleDirectives — only when the base role is the steward — by lessonsDigestLine: it walks
+the notes dir's lessons/ directory, parses each readable .md store with readRoleLessons, and
+counts a store at cap when roleLessonUsage reports the 12-lesson or 2 KB maximum; a malformed or
+unreadable file is skipped rather than counted, and a missing directory reads zero stores, so the
+digest never fails a run. The last `lesson_groomed` date is the newest event's `ts` through
+readEvents(root), rendered through the same dayKey as the note's saved day. It rides the prompt
+as RunPromptInput.lessonsDigest, rendered in the task-text blocks after the flake note. The
+docs' notes section already carried the LESSONS.md block and the 3-day guard from parts 2 and 3;
+this entry added the digest line and the promotion move's wording. Tests: prompt-steward.test.ts
+pins the find text (four homes in order, the two-or-more-stores rule, the sentinel rule, the
+LESSONS.md guidance) and the digest rendering seam; run-prompt.test.ts plants three stores (two
+at the cap), a lesson_groomed event, and pins the assembled steward digest plus its absence from
+another role's prompt.
+
 ### Shared lessons, part 2/4: a tracked LESSONS.md rides into every run and director prompt as a `<team-lessons>` block, and only the steward and director may edit it (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/prompt/prompt.ts src/run/run-prompt.ts src/review/protected-edits.ts src/roles/role-notes-write.ts src/paths.ts docs/how-it-works.md docs/invariants.md test/run-prompt.test.ts test/protected-edits.test.ts) — done 2026-12-16 by the feature role
 
 **Goal.** One home for a lesson every role needs, read by all of them, with history and review.

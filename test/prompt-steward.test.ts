@@ -48,9 +48,32 @@ test("the steward prompt makes ONE curation move from the planned list", () => {
 
 test("the steward prompt restricts writes to markdown", () => {
   // Markdown-only is what keeps the role review-exempt (the gate's *.md exemption) and
-  // safe on a slow clock: its diffs can never break the build.
+  // safe on a slow clock: its diffs can never break the build. LESSONS.md is markdown, so
+  // the shared-store rule rides the same restriction.
   const find = oneLine(steward!.find);
   assert.match(find, /You edit only markdown — never source\./);
+  assert.match(find, /LESSONS\.md is the steward's shared store, like PRINCIPLES\.md/);
+  assert.match(find, /no other role writes to it/);
+});
+
+test("the steward's find list carries the lessons-grooming move, its promotion order, and the sentinel rule", () => {
+  // plans/shared-lessons.md "The decision": two roles holding a lesson is the evidence it is
+  // shared, and promotion picks the cheapest home that ends the need to learn it, in order.
+  const find = oneLine(steward!.find);
+  assert.match(find, /a lesson held by two or more stores is evidence it is shared/);
+  assert.match(
+    find,
+    /a PLANS\.md or BUGS\.md entry to fix the cause, a PLANS\.md entry to put the fix in the failing check's message, a LESSONS\.md lesson, or the stores as they are/,
+  );
+  assert.match(find, /then retire the copies/);
+  assert.match(find, /merge near-duplicates, retire a lesson main has made untrue, and correct a lesson that cites the wrong id/);
+  assert.match(find, /Read the stores with `tumwater-notes lessons --all` — they never ride into the prompt/);
+  // The stores are untracked, so a grooming-only run leaves no diff: it reports and ends
+  // with the nothing-to-do sentinel instead.
+  assert.match(
+    find,
+    /A run whose only move is grooming reports what it changed and ends with the nothing-to-do sentinel, since the stores are untracked and leave no diff/,
+  );
 });
 
 // Finished history is archived, not curated (plans/backlog-archive.md): finished entries live in
@@ -79,4 +102,16 @@ test("buildRunPrompt for steward carries the find text plus the shared rules", (
   const prompt = buildRunPrompt({ role: steward! });
   assert.match(prompt, /"steward" role \(backlog curator\)/);
   assert.ok(prompt.includes(steward!.find.trim()), "the full find text is embedded");
+});
+
+test("buildRunPrompt renders the lessons digest the steward's assembly supplies", () => {
+  // The digest is computed by run-prompt.ts (run-prompt.test.ts plants the stores and checks
+  // the assembled prompt); this pins the rendering seam: the line rides the task text when
+  // supplied, and a role whose assembly supplies none is byte-identical without it.
+  const prompt = buildRunPrompt({
+    role: steward!,
+    lessonsDigest: "Lessons digest: 2 of 3 stores at cap, 41 lessons held, last groomed 2026-12-10.",
+  });
+  assert.match(prompt, /Lessons digest: 2 of 3 stores at cap, 41 lessons held, last groomed 2026-12-10\./);
+  assert.doesNotMatch(buildRunPrompt({ role: steward! }), /Lessons digest/);
 });

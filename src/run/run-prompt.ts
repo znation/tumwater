@@ -26,7 +26,9 @@ import { selfcheckDigest } from "../observer/selfcheck-digest.js";
 import { readQaCoverage, renderCoverageBlock } from "../observer/qa-coverage.js";
 import { parityBlockFor } from "../observer/ci-parity.js";
 import { readFeedbackFilings, renderFilingsBlock } from "../observer/feedback-filings.js";
+import { readEvents } from "../events/event-read.js";
 import { roleNotesPath, roleLessonsPath, teamLessonsPath } from "../paths.js";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathTokens } from "../text/text.js";
 import { isDirectory, readRegularTextOrNull, readTextOrNull, statOrNull } from "../files/files.js";
@@ -34,6 +36,7 @@ import { dayKey } from "../text/datetime.js";
 import { appendPromptNote, prependPromptNote } from "../text/format.js";
 import {
   ROLE_LESSONS_MAX_BYTES,
+  ROLE_LESSONS_MAX_COUNT,
   ROLE_NOTES_MAX_BYTES,
   parseRoleLessonsText,
   readRoleLessons,
@@ -190,7 +193,7 @@ function buildRoleRunPrompt(
   // block; only the file ordering depends on the claim — a run holding one leads the file list
   // with its entry's own touched files, the most likely to have moved under the merge.
   const sinceLastRun = collectSinceLastRun(root, role, config, state);
-  const { planTargetNote, flakyChecks } = collectRoleDirectives(root, config, base);
+  const { planTargetNote, flakyChecks, lessonsDigest } = collectRoleDirectives(root, config, base);
   const pendingPlans = collectPendingPlansBlock(root, base);
   // A run holding a claim with no queued request is assigned its one entry (the assignment
   // note below). Such a run reads that entry first, so the backlog index — what an unassigned
@@ -220,6 +223,7 @@ function buildRoleRunPrompt(
     sinceLastRun,
     planTargetNote,
     flakyChecks,
+    lessonsDigest,
     pendingPlans,
     extraInstructions: config.roles[base]?.instructions,
     check,
@@ -478,9 +482,9 @@ function readPromptNotes(
   return { notes, notesBytes, lessons, lessonsUsage, notesSavedDay, notesBacklog, lessonsSeeding };
 }
 
-/** The directive notes a run may carry: the plan charter's stop target and the bugfix flake
- * tally — each exactly as it stood inline. */
-function collectRoleDirectives(root: string, config: TumwaterConfig, base: string): { planTargetNote: string | undefined; flakyChecks: string | undefined } {
+/** The directive notes a run may carry: the plan charter's stop target, the bugfix flake
+ * tally, and the steward's lessons digest — each exactly as it stood inline. */
+function collectRoleDirectives(root: string, config: TumwaterConfig, base: string): { planTargetNote: string | undefined; flakyChecks: string | undefined; lessonsDigest: string | undefined } {
   // The plan charter's stop threshold is derived from config (plans/parallel-work-
   // instances.md "Spawning instances and keeping the plan loop ahead", part 5c/7). The
   // catalog text stays a config-free description of the rule; this note supplies the
@@ -502,7 +506,53 @@ function collectRoleDirectives(root: string, config: TumwaterConfig, base: strin
             : ""}.`
       : undefined;
   const flakyChecks = base === "bugfix" ? flakyChecksNote(root) : undefined;
-  return { planTargetNote, flakyChecks };
+  // The steward's one-line lessons digest (plans/shared-lessons.md "Shared design"): how the
+  // team's stores stand and when they were last groomed. No other role carries it.
+  const lessonsDigest = base === "steward" ? lessonsDigestLine(root) : undefined;
+  return { planTargetNote, flakyChecks, lessonsDigest };
+}
+
+/** The one-line lessons digest the steward's prompt carries (plans/shared-lessons.md "Shared
+ * design"): stores at their cap out of all stores, the lessons they hold between them, and the
+ * date of the last `lesson_groomed` event, or "never". The stores themselves (tens of KB across
+ * the team) never ride into the prompt; the steward reads them with `tumwater-notes lessons
+ * --all` when it picks the grooming move. A store stands at its cap when it holds the 12-lesson
+ * or 2 KB maximum, measured the way the write path enforces it (roleLessonUsage over the parsed
+ * store). A malformed or unreadable file is skipped rather than counted, and a missing lessons
+ * dir reads zero stores, so the digest never fails a run — a broken store is the steward's move
+ * to fix, not the digest's to crash on. */
+function lessonsDigestLine(root: string): string {
+  const dir = path.dirname(roleLessonsPath(root, "steward"));
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
+  } catch {
+    names = []; // A missing or unreadable lessons dir: no stores recorded yet.
+  }
+  let stores = 0;
+  let atCap = 0;
+  let lessons = 0;
+  for (const name of names) {
+    let store;
+    try {
+      store = readRoleLessons(path.join(dir, name));
+    } catch {
+      continue; // A malformed store is the steward's to fix, not the digest's to fail on.
+    }
+    const usage = roleLessonUsage(store.lessons, store.nextId);
+    stores += 1;
+    lessons += usage.lessons;
+    if (usage.lessons >= ROLE_LESSONS_MAX_COUNT || usage.bytes >= ROLE_LESSONS_MAX_BYTES) atCap += 1;
+  }
+  const lastGroomed = readEvents(root)
+    .filter((e) => e.type === "lesson_groomed")
+    .reduce<number | undefined>((latest, e) => (latest === undefined || e.ts > latest ? e.ts : latest), undefined);
+  return (
+    `Lessons digest: ${atCap} of ${stores} ${stores === 1 ? "store" : "stores"} at cap, `
+    + `${lessons} ${lessons === 1 ? "lesson" : "lessons"} held, last groomed `
+    + `${lastGroomed === undefined ? "never" : dayKey(lastGroomed)}. The stores never ride into `
+    + `the prompt — read them with \`tumwater-notes lessons --all\` when you pick the grooming move.`
+  );
 }
 
 function appendAssignmentNotes(

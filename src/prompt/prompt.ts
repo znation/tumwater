@@ -510,6 +510,12 @@ interface RunPromptInput {
   /** The bugfix run's flake tally, rendered by run-prompt.ts; omitted for every other role and
    * when no flake was excused in the window. */
   flakyChecks?: string;
+  /** The one-line lessons digest the steward's prompt carries (plans/shared-lessons.md "Shared
+   * design"): stores at their cap out of all stores, the lessons they hold between them, and
+   * the date of the last `lesson_groomed` event, or "never" — computed by run-prompt.ts from
+   * the parsed stores, never the stores themselves (tens of KB across the team), which the
+   * steward reads with `tumwater-notes lessons --all`. Omitted: every role but the steward. */
+  lessonsDigest?: string;
   /** A per-role prompt the user queued for this role's next run (`tumwater prompt --role <id>`),
    * rendered as a labeled block near the top of the task text.
    * The role still owns find-something-to-do: the request steers, the role's rules and the
@@ -712,6 +718,7 @@ function runTaskBlocks(input: RunPromptInput): string[] {
   parts.push(charter !== undefined ? `Your task this run: ${charter}` : `Your task this run:\n${input.role.find.trim()}`);
   if (input.planTargetNote) parts.push(input.planTargetNote.trim());
   if (input.flakyChecks) parts.push(input.flakyChecks.trim());
+  if (input.lessonsDigest) parts.push(input.lessonsDigest.trim());
   if (input.extraInstructions)
     parts.push(`Additional standing instructions from the user:\n${input.extraInstructions.trim()}`);
   return parts;

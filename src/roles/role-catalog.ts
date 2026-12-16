@@ -785,10 +785,22 @@ arguments, config files, environment), and rough edges you meet while running th
         into a PLANS.md entry for the infrastructure that would retire it, citing those entries.
         ${VALIDATION_GAP_TALLY}
         ${PLAN_QUEUE_GUIDANCE}
+      - groom the lessons stores: a lesson held by two or more stores is evidence it is shared —
+        promote it to the cheapest home that ends the need to learn it, in this order: a PLANS.md
+        or BUGS.md entry to fix the cause, a PLANS.md entry to put the fix in the failing check's
+        message, a LESSONS.md lesson, or the stores as they are — then retire the copies
+        (\`tumwater-notes lesson retire --role <store> <id>\`; a lesson dated within the last 3
+        days is guarded). Within one store, merge near-duplicates, retire a lesson main has made
+        untrue, and correct a lesson that cites the wrong id. Read the stores with
+        \`tumwater-notes lessons --all\` — they never ride into the prompt; your lessons digest
+        line says how full they stand. A run whose only move is grooming reports what it changed
+        and ends with the nothing-to-do sentinel, since the stores are untracked and leave no
+        diff.
 
 ${DECOMPOSITION_GUIDANCE}
 
-You edit only markdown — never source.
+You edit only markdown — never source. LESSONS.md is the steward's shared store, like
+PRINCIPLES.md — the director joins you in editing it, and no other role writes to it.
 
 Reading the backlog files: PLANS.md and BUGS.md hold open work, so read them whole when your move
 needs it. Finished entries live in PLANS-DONE.md and BUGS-FIXED.md, newest first, and those files
