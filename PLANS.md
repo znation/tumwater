@@ -128,6 +128,65 @@ entry. No src change, so no docs/invariants.md guarantee moves.
 - tsc clean and the project's declared check passes; the change's diff is the one new test file
   plus this PLANS.md entry.
 
+### Feed the dashboard's Post-merge reviews card the served /api/reviews-match and /api/post-review-show documents handleReviewsMatch and handlePostReviewShow serve: a new test seeds a temp repo — a post-review queue at postReviewPath(root) of two entries with distinct 40-hex commits, the first carrying a verdict body that holds the grep word while no field of its row shows it — serves the ?grep= document and each row's ?sha= document through handleReviewsMatch and handlePostReviewShow over captureJson, paints the card through its real fetch path — the reviewViewScope rig shape of test/gui-client-pending.test.ts (clientScope over the err-message/format/labels/pending-table regions with the getJson stand-in dispatching on the exact URL to the served documents, lastStatus carrying the seeded queue's entries as its postReviews list, and a per-element $ stub) — with setPendingReviewGrep on the body word and reviewViewClick on each row's commit — and asserts the painted card carries the served documents' own values — the body-only row kept at the served "post-merge reviews (1 of 2):" count over the filtered-out other row, at its served role label, short sha and summary — then the opened row's button at Hide and its pre at the served detail text escaped — and the second row's View at its served text — so a one-sided shape change reddens this file instead of silently degrading the card's body-match filter and detail viewer (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's post-merge-reviews-card surface: the six landed seam entries — statusPayload (test/gui-client-payload.test.ts), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (drawer) — each joined a served document into its view's render regions, the landed settings-config, brief/principles, Health (/api/doctor), Salvaged (/api/salvage), Team stats (/api/report?days=1), Disabled-roles (/api/retire), issues (/api/issues) and run drill-down (/api/run) entries joined the Settings cards, tiles and the History drill-down card — but the Post-merge reviews card's two GETs have no such join; the pins each cover a different half and no test joins them: test/gui-post-review-accept.test.ts's handler pins serve the documents self-referentially — "GET /api/reviews-match?grep answers the ascending indexes of entries whose body matches" over the seeded queue's own entries and "GET /api/post-review-show?sha answers 200 with the entry's position, commit and whole detail text" against renderPostReviewDetail's own answer — while the card side is pinned against hand-built literals in test/gui-client-pending.test.ts: its setPendingReviewGrep test answers the ask with a hardcoded { indexes: [] } and asserts only the stored key and the fetched path, and its reviewViewClick tests answer with a test-built { position, commit, text } object and assert the open/collapse and error arms over it — so renaming `indexes` in handleReviewsMatch's sendJson and updating the endpoint pin the way a one-sided change would leaves the card filtering out every body-only match (reviewHit's bodyHits branch keeps nothing), renaming `commits` leaves the body match unverified against the queue it was read from, renaming `text` in handlePostReviewShow's sendJson leaves the opened row's pre empty over every detail (open.body = { text: d.text } reads undefined), and renaming the "/api/reviews-match?grep=" or "/api/post-review-show?sha=" path strings leaves the stand-in miss the ask and the card never paints the served answer, with every suite green; a PLANS-DONE grep for "gui-client-pending-review" finds 0, and the "reviews-match"/"post-review-show" hits are the index-endpoint and browser-twin build entries — none feeding a served document into the card's paint; the card's remaining surfaces stay pinned in isolation and out of scope — the stale-answer commit-mismatch fallback in fetchPendingReviewMatch (the serverCommits guard's status-poll-behind case), the ok:false and transport-error arms of reviewViewClick (the literal pins cover them), the shown-field match path (reviewHit's own field list, pinned by the endpoint pin's "matches case-insensitively across the fields" test), the Requeue controls and their POST, the two-click Accept POST, the role and state pickers, and the card's row source (/api/status's postReviews list — the statusPayload document the family's first entry already joins into the sidebar, stats, roles-table, backlog and activity regions, though not this card); independent of the in-flight drawer-text entry (whose build creates test/gui-client-drawer-text-payload.test.ts), of the waiting drawer-role entry (whose build creates test/gui-client-drawer-role-payload.test.ts) and of the Tracked lessons series (src run/roles modules and docs) — this entry creates test/gui-client-pending-review-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main 3b8b32d8 — handleReviewsMatch's requireGrep + readPostReviews + postReviewMatchesGrep field list (role, roleLabel, commit, summary, body, rejected, finding, lastFailure) and its sendJson { indexes, commits } (src/gui/gui-operator-commands.ts, re-exported from src/gui/gui-endpoint-commands.ts, routed as GET /api/reviews-match in src/gui/gui-routes.ts), handlePostReviewShow's requireSha prefix match and its sendJson { position, commit, text: renderPostReviewDetail(entry, index + 1, Date.now()) } with its { ok: false, message } and 400 arms, PostReview's fields and the { pending: [...] } queue file at postReviewPath (src/review/post-merge-review.ts, src/paths.ts), renderPostReviewDetail's "post-merge review N: role shortSha — summary" head with its Body/finding/rejected lines (src/review/post-merge-review-render.ts), the client's fetchPendingReviewMatch's "/api/reviews-match?grep=" build with its indexes/commits reads and stale-needle drop, reviewHit's bodyHits branch (needle equality + index membership + commit agreement), setPendingReviewGrep's trim/store/fetch, reviewViewClick's collapse-and-open flow with open.body = { text: d.text } and postReviewDetailHtml's null-Loading/text/error split through detailBodyHtml (src/ui/gui/gui-client-pending-table.ts's pending-table region), the reviewViewScope rig with its clientScope regions ["err-message", "format", "labels", "pending-table"] and injected $/getJson/lastStatus/reviewAcceptSlot/noopStore (test/gui-client-pending.test.ts), clientScope/noopStore (test/helpers/gui-client-scope.ts), captureJson (test/fakes/fake-res.ts), makeRepo (test/fixtures/repo-fixtures.ts), writeFileDeep and the seed(root, entries) queue-write pattern (test/helpers/write-file-deep.ts, test/gui-post-review-accept.test.ts))
+
+**Goal.** The Pending view's Post-merge reviews card has two served reads with no join: the
+Search box's body-match filter reads /api/reviews-match's { indexes, commits } and each row's View
+reads /api/post-review-show's { position, commit, text }. The served shapes are pinned
+self-referentially over the seeded queue (test/gui-post-review-accept.test.ts) and the card against
+hand-built literals (test/gui-client-pending.test.ts), but no test joins a served document into the
+card's paint — a field renamed on either side leaves every suite green while the live card silently
+degrades: a body-only match vanishing under the filter, or the opened row's detail pre empty over
+every row.
+
+**Approach.**
+- New test file test/gui-client-pending-review-payload.test.ts, test-only; no src or existing test
+  file edited.
+- Seed: makeRepo(); two entries written through writeFileDeep at postReviewPath(root) in the
+  seed(root, entries) shape of test/gui-post-review-accept.test.ts ({ pending: [...] }): entry A —
+  role improve, a first 40-hex commit, a summary whose words the grep never touches, and a body
+  carrying the grep word ZEBRA; entry B — role clean, a second 40-hex commit, summary "rework the
+  docs", no body. Neither row's shown fields (role label, commit, summary, status bracket) carry
+  the word, so the only match is the body's.
+- Serve: handleReviewsMatch over ?grep=ZEBRA → 200 with the served indexes and commits (assert the
+  served document's own values); handlePostReviewShow over each entry's full sha → 200 with the
+  served position, commit and text — the served text is renderPostReviewDetail's own answer over
+  the seeded entry, and the assertions read it from the served document, never re-render it;
+  captureJson hands back each parsed document.
+- Paint: the reviewViewScope rig shape of test/gui-client-pending.test.ts — clientScope over the
+  err-message/format/labels/pending-table regions exporting setPendingReviewGrep,
+  fetchPendingReviewMatch, reviewViewClick and renderPendingReviews, the getJson stand-in
+  dispatching the exact URLs "/api/reviews-match?grep=ZEBRA" and "/api/post-review-show?sha=<commit>"
+  to the served documents (unmatched asks default to {}), lastStatus carrying the seeded queue's
+  two entries as its postReviews list, reviewAcceptSlot/noopStore/$ stubs as the precedent; card()
+  reads the #pendingreviews element.
+- Drive: setPendingReviewGrep("ZEBRA") settles through fetchPendingReviewMatch into
+  renderPendingReviews' served-match repaint; reviewViewClick(A) and reviewViewClick(B) each fetch
+  their row's detail once.
+- Every assertion reads a value the served document carries, never a literal copied from the
+  fixture.
+
+**Files touched.** test/gui-client-pending-review-payload.test.ts (the new join) and this PLANS.md
+entry. No src change, so no docs/invariants.md guarantee moves.
+
+**Acceptance criteria.**
+
+- After setPendingReviewGrep("ZEBRA") settles, the card fetched exactly "/api/reviews-match?grep=ZEBRA"
+  and keeps exactly the body-matched row — entry A's row at the served role label, served short
+  sha and served summary — over the served "post-merge reviews (1 of 2):" count, with entry B's row
+  filtered out: the body-only match survives because only the served indexes/commits document names
+  it, and the served commits array is what verifies the match against the queue.
+- reviewViewClick(A) fetched exactly "/api/post-review-show?sha=" + A and the opened row's button
+  reads Hide with its pre carrying the served detail text escaped as served — the served document's
+  own text compared against the pre's content; reviewViewClick(B) likewise at its served text, one
+  row open at a time.
+- The drift the entry exists for reddens it: the `indexes` rename in handleReviewsMatch's sendJson
+  and the `text` rename in handlePostReviewShow's sendJson above, each with its endpoint pin
+  updated the way a one-sided change would, redden this file while the handler and literal pins stay
+  as they are — observed during the build, then restored, recorded in the run's claims.
+- tsc clean and the project's declared check passes; the change's diff is the one new test file
+  plus this PLANS.md entry.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
