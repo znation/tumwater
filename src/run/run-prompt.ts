@@ -526,7 +526,10 @@ const LESSONS_GROOM_SCAN_MS = 100 * 365 * 24 * 60 * 60 * 1000; // 100 years: far
  * or 2 KB maximum, measured the way the write path enforces it (roleLessonUsage over the parsed
  * store). A malformed or unreadable file is skipped rather than counted, and a missing lessons
  * dir reads zero stores, so the digest never fails a run — a broken store is the steward's move
- * to fix, not the digest's to crash on. */
+ * to fix, not the digest's to crash on. The last-groomed scan reads through the windowed
+ * reader (readEventsSince over LESSONS_GROOM_SCAN_MS, above), whose scan drops stamps with no
+ * usable instant — eventTs, the one home of that rule — so a corrupt stamp reads as no data
+ * here too. */
 function lessonsDigestLine(root: string): string {
   const dir = path.dirname(roleLessonsPath(root, "steward"));
   let names: string[] = [];

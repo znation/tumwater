@@ -408,6 +408,35 @@ test("the steward lessons digest's last-groomed scan reaches past the event tail
   assert.match(result.prompt, /last groomed 2026-12-10\./);
 });
 
+// A corrupt stamp reads as no data everywhere (event-read.ts's eventTs rule): a lesson_groomed
+// line whose ts is finite but past Date's range must not win the latest-stamp pick and render
+// "NaN-NaN-NaN" as the groomed date.
+test("the steward lessons digest skips a lesson_groomed event with an out-of-range ts", () => {
+  const dir = root();
+  logEvent(dir, {
+    source: "tumwater",
+    type: "lesson_groomed",
+    ts: new Date(2026, 10, 1, 12).getTime(),
+    store: "feature",
+    id: "L1",
+    action: "retired",
+    by: "steward",
+  });
+  logEvent(dir, {
+    source: "tumwater",
+    type: "lesson_groomed",
+    ts: 1e16,
+    store: "feature",
+    id: "L2",
+    action: "retired",
+    by: "steward",
+  });
+  const result = promptFor(dir, "steward");
+  assert.ok(result);
+  assert.match(result.prompt, /last groomed 2026-11-01\./);
+  assert.doesNotMatch(result.prompt, /NaN/);
+});
+
 test("a role run prompt names how full its lessons store stands, measured from the file", () => {
   const dir = root();
   const stored = "<!-- next: L3 -->\n- L1 (2026-11-13): the oracle helpers drive coverage\n";
