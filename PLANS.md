@@ -65,76 +65,6 @@ is redundant.
   the parse-tolerance line and its comment.
 - plans/review-as-run.md's header block gains `· landed` after its audit clause.
 
-### Feed the dashboard's real statusPayload output into its browser render regions: a new test seeds a fixture repo, builds the payload statusPayload emits, runs the sidebar, alerts, stats, roles-table, backlog and activity regions over it through clientScope with the fake-DOM stand-ins the gui-client-*.test.ts files already build, and asserts the painted elements carry the payload's own values — so a field the page reads renamed or dropped in src/ui/status-payload.ts reddens a test instead of silently degrading the dashboard (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's two src/ui touches are src/ui/status-payload.ts and src/ui/gui/gui-client-pending-table.ts, files this entry reads through but never edits, and the entry adds one new test file editing none — and of the queue siblings, the archive entry takes test/backlog-archive.test.ts and the archive stanza while the revert/land sibling merged as 6919893be during this entry's planning, so no waiting entry shares a file with this one; a PLANS-DONE grep for "render region", "payload contract" and "clientScope" finds no finished plan feeding the real payload into a render region — the keys-only family pins help stanzas to CLI --json payloads, the docs-pin family pins docs/cli.md rows to code, test/gui-client.test.ts pins the view-model's rule copies against hand-built payloads, and test/gui.test.ts pins the served /api/status document to the CLI's statusPayload output — none joins the payload to the page's render path; anchors verified at main 89495badf and unchanged at the rebuild base — statusPayload's signature (src/ui/status-payload.ts), the sidebar, alerts and stats regions and their field reads — renderSidebar's d.disk.holdGB, renderAlerts's d.build.stale and pageAlerts(d, offline), renderStats's figures — (src/ui/gui/gui-client-team.ts), the roles-table region's renderRoles (src/ui/gui/gui-client-roles.ts), the backlog region's renderBacklog (src/ui/gui/gui-client-backlog.ts), the activity region's renderFeed (src/ui/gui/gui-client-feed.ts), clientScope/clientRegion/sidebarScope and the iconStub stand-in (test/helpers/gui-client-scope.ts), the hand-built-payload pattern the sibling region tests use (test/gui-client-team.test.ts's renderStats seeds and test/gui-client-boot.test.ts's stubbed refresh with `{ roles: [] }`), the eventItems-only statusPayload read (test/gui-endpoints.test.ts), the served-document-identity pin (test/gui.test.ts), the fixture seeding a payload test uses — makeRepo, initProject, writeEvents, writeBacklogFile and freshRunnerState/saveRunnerState as test/status-payload.test.ts's fixtures use them (test/fixtures/repo-fixtures.ts, test/fixtures/log-fixtures.ts, src/runner/runner-state.ts) — and rolePhase's phase labels (src/ui/status-model.ts))
-
-**Goal.** The dashboard's two halves are each tested but never joined. The server side —
-statusPayload (src/ui/status-payload.ts) — is pinned by test/status-payload.test.ts and
-test/status-data.test.ts, and test/gui.test.ts pins the served /api/status document to exactly
-that payload plus the server's own build field. The browser side — the render regions that read
-the payload (renderSidebar, renderAlerts and renderStats in src/ui/gui/gui-client-team.ts's
-sidebar, alerts and stats regions, renderRoles in src/ui/gui/gui-client-roles.ts's roles-table
-region, renderBacklog in src/ui/gui/gui-client-backlog.ts's backlog region, renderFeed in
-src/ui/gui/gui-client-feed.ts's activity region) — is exercised region by region by the
-gui-client-*.test.ts files through test/helpers/gui-client-scope.ts's clientScope, always with
-hand-built payload literals. No test feeds the real payload into a render region:
-test/gui-client-boot.test.ts's poll path runs with the render functions stubbed and a hand-built
-`{ roles: [] }`, and test/gui-endpoints.test.ts reads statusPayload only to pin the eventItems
-projection. So a top-level or row field the page reads — a role row's fields, d.running,
-d.paused, d.build.stale, d.disk.holdGB, d.alerts, d.eventItems — renamed or dropped in
-status-payload.ts keeps every test green while the dashboard silently degrades: boot's own render
-t try/catch logs "tumwater: render failed" and keeps the last good frame, so the user sees stale
-or missing panels and nothing in the suite reddens. The brief names the dashboard the team's
-observability surface; this entry is the GUI analogue of the keys-only family's contract pins —
-one seam, measured from both sides.
-
-**Approach.** One new test file, test/gui-client-payload.test.ts (node:test and
-node:assert/strict, offline, no real model).
-- **The seed.** A fixture repo seeded the way test/status-payload.test.ts's own fixtures do —
-  makeRepo and initProject from test/fixtures/repo-fixtures.ts, runner state written through
-  src/runner/runner-state.ts's freshRunnerState/saveRunnerState, events through
-  test/fixtures/log-fixtures.ts's writeEvents, backlog entries through writeBacklogFile — with a
-  live team carrying roles in distinct phases, at least one standing alert condition, one
-  finished and one open backlog entry, and a few events of distinct kinds.
-- **The run.** Build the real payload once (`const d = await statusPayload(repo, now)`), then
-  run the sidebar, alerts, stats, roles-table, backlog and activity regions through clientScope
-  with `d` as the payload and the fake-DOM stand-ins the sibling gui-client-*.test.ts files
-  already build for those regions (clientScope's inject, iconStub, the sidebarScope pattern).
-  renderTeam itself sits outside the marked regions and dispatches to the four region functions
-  (renderStats, renderRoles, renderBacklog, renderFeed); the test reaches its inputs through
-  those functions rather than adding a region marker.
-- **The assertions.** Observable outcomes read from the payload's own values: one role row per
-  payload role whose phase label equals what src/ui/status-model.ts's rolePhase computes for that
-  row; one alert element per payload alert keyed by its key; one feed row per eventItem naming its
-  type; the backlog region's rows and the stats region's tiles equal to the payload's figures.
-  Every assertion reads a named payload field, so renaming or dropping that field in
-  status-payload.ts fails the test — the drift guard is field-derived assertions, not a snapshot.
-- **Drift handling.** No src change is planned: the regions' field reads spot-checked at planning
-  (renderTeam's d.roles/d.running/d.paused, renderSidebar's d.disk.holdGB, renderAlerts's
-  d.build.stale) match keys the payload carries. If the implementer's first run surfaces a real
-  mismatch, the fix goes to the drifting side — the payload field or the render region — in the
-  same change, and the commit body names the field and the side.
-
-**Files touched.** test/gui-client-payload.test.ts (new). No src, docs or fixture file changes
-expected; a seeding helper grows only if the existing fixture helpers do not cover a condition the
-test needs, and only under test/. No docs/invariants.md edit: the entry adds no product guarantee
-— it pins existing behavior harder — and the new file joins the gate's test discovery through
-dist/test like every test file, with no POLICY_SCANS membership (it is not a repo-wide scan).
-
-**Acceptance criteria.**
-- The new test runs green offline through the project's build and check: given the seeded fixture
-  repo, the real statusPayload output renders through the sidebar, alerts, stats, roles-table,
-  backlog and activity regions without a thrown error, and the painted elements carry the
-  payload's own values — one role row per payload role with the phase label rolePhase computes
-  for it, an alert element per payload alert by key, a feed row per eventItem by type, and the
-  backlog region's rows and the stats region's tiles equal to the payload's figures.
-- Renaming any payload field the regions read (say `running`) in src/ui/status-payload.ts fails
-  the new test — a row or figure reads undefined and its assertion fails — where today every test
-  stays green.
-- No existing test is edited and no src behavior changes: the gui-client-*.test.ts,
-  status-payload, status-data and gui suites pass untouched alongside the new file.
-- If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
-  commit body names the field and the side fixed.
-
 ### Feed the dashboard's real /api/history output into its History view's render regions: a new test seeds a fixture history repo, serves the document handleHistory emits through captureJson, runs the History view's fetch path and the history-table and history-summary regions over it through clientScope with the fetch stand-in returning that served document, and asserts the painted table rows, summary rows and window note carry the document's own values — so a field the page reads renamed or dropped on RunRow or in the endpoint's summary fold reddens a test instead of silently degrading the History view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the in-flight dashboard payload-to-render entry, which takes test/gui-client-payload.test.ts (new) and joins statusPayload into the sidebar, alerts, stats, roles-table, backlog and activity regions — this entry takes a different new test file joining handleHistory's served document into the History view, and edits no shared file; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/status-payload.ts and src/ui/gui/gui-client-pending-table.ts — files this entry never touches; the server side is pinned in-process and the browser side with hand-built payloads, and no test joins them: test/gui-endpoints.test.ts drives handleHistory over fixture repos but its pins are structural — its rows type is Parameters<typeof summarizeRunRows>[0] and its summary assertions deepEqual the shared collector's own output — and test/cli-history.test.ts's --json pin deepEquals readRunRows' output against itself, so a renamed RunRow field reddens neither; test/gui-client-history.test.ts runs the view module on hand-built fetch payloads, and a PLANS-DONE grep for "render region", "payload contract" and "gui-client-history" finds no finished plan feeding a served history document into a render region; anchors verified at main 85b6de68 — handleHistory's count shape (rows + the additive summary/modelSummary fold) and window shape (rows, covered, note) with historySummaryFields (src/gui/gui-history-endpoints.ts), RunRow, summarizeRunRows, summarizeRunRowsByModel, historyClass, readRunRows and readRunRowsSince (src/history/history-data.ts), fetchHistory's field reads — d.rows, d.summary.roles, d.modelSummary.models, d.note — and historyTableHtml/summaryTableHtml's row-cell reads inside the history-table and history-summary region markers (src/ui/gui/gui-client-history.ts), captureJson and fakeReq (test/fakes/fake-res.ts), seededHistoryRepo and seedWindowedHistory (test/fixtures/history-fixtures.ts), writeEvents (test/fixtures/log-fixtures.ts), clientScope/clientRegion/iconStub and the view-module evaluation pattern test/gui-client-history.test.ts uses (test/helpers/gui-client-scope.ts), and SPARSE_WINDOW_NOTE (src/events/event-window.ts))
 
 **Goal.** The dashboard's History view is the browser's run-history observability surface, and its
@@ -209,7 +139,6 @@ repo-wide scan).
   history-data and cli-history suites pass untouched alongside the new file.
 - If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
   commit body names the field and the side fixed.
-
 
 ## Objections
 
