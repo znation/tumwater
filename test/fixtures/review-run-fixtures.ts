@@ -20,8 +20,8 @@ import type { PostReviewSettleHooks } from "../../src/review/post-merge-review-s
  *
  * The drain's signal rides the run signal the way the orchestrator's does — RoleRunner.runSignal
  * is the harness signal OR the per-run controller — so a shutdown, a restart's internal stop and
- * `tumwater abort --role` all reach the run through it. `replaceRunGatePi`-style tests may swap
- * `runner.runGatePi` at any time: the arm's pi stub delegates to that face at call time, so the
+ * `tumwater abort --role` all reach the run through it. Tests that swap `runner.runGatePi` may
+ * do so at any time: the arm's pi stub delegates to that face at call time, so the
  * swap lands on the next review run (and `countReviews`' wrapper keeps counting).
  *
  * `usage` is the run's real RunUsage (the accounting finalizeRun reads); a test that asserts the
