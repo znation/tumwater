@@ -63,3 +63,35 @@ test("a malformed ledger reads as empty and is rewritten", () => {
   assert.deepEqual(recordRevertedFindings(root, "improve", ["f"], 1_000 * DAY), []);
   assert.equal(readRevertRecords(root).length, 1);
 });
+
+test("a well-shaped file with the wrong shape reads as an empty ledger", () => {
+  const root = tmpRoot();
+  fs.mkdirSync(path.dirname(selfCheckRevertsPath(root)), { recursive: true });
+  for (const body of ["{}", '{"reverts": "nope"}', '[{"key": "k", "role": "r", "at": 1}]']) {
+    fs.writeFileSync(selfCheckRevertsPath(root), body);
+    assert.deepEqual(readRevertRecords(root), [], `body: ${body}`);
+  }
+});
+
+test("a valid ledger keeps only its well-formed records", () => {
+  const root = tmpRoot();
+  fs.mkdirSync(path.dirname(selfCheckRevertsPath(root)), { recursive: true });
+  const good = { key: "finding a", role: "improve", at: 1_000 * DAY };
+  fs.writeFileSync(
+    selfCheckRevertsPath(root),
+    JSON.stringify({
+      reverts: [
+        good,
+        { key: "no role", at: 1_001 * DAY },
+        { key: "string at", role: "clean", at: "yesterday" },
+        { key: "out-of-range at", role: "clean", at: 1e16 },
+        { key: "finding b", role: "clean", at: 1_001 * DAY },
+      ],
+    }),
+  );
+  assert.deepEqual(readRevertRecords(root), [good, { key: "finding b", role: "clean", at: 1_001 * DAY }]);
+  // The rewrite keeps the well-formed records and drops the malformed ones for good.
+  const recurring = recordRevertedFindings(root, "bugfix", ["finding a"], 1_002 * DAY);
+  assert.deepEqual(recurring, [{ finding: "finding a", prior: [{ role: "improve", at: 1_000 * DAY }] }]);
+  assert.equal(readRevertRecords(root).length, 3, "two kept records plus the new one");
+});
