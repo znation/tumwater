@@ -8,6 +8,7 @@ Refusals carry a note so the record shows an entry was
 considered and set aside on purpose, and every state change is dated so staleness is visible.
 
 ## Planned
+
 ### Feed the Settings view's served GET documents into its render regions: a new test seeds a temp repo's tumwater.json with three non-default values (maxDailyCostUsd 12.5 against its default 50, maxConcurrent 2 against its default 6, quietHours "23:00-07:00" against its default off) and leaves every other curated key unset, serves GET /api/config and GET /api/config-diff through handleConfig and handleConfigDiff over captureJson, paints both through the view's real fetch path — fetchSettings and fetchConfigDiff through the settings-view region with the getJson stand-in dispatching on path to the served documents and a per-card $ stub — and asserts the panel's rows carry the served values at their field slots (the seeded three at theirs, the default-null keys' fields empty, the two instance rows at the resolved DEFAULT_INSTANCES rather than an empty box) and the Changed-from-defaults card lists exactly the served entries — each key in its code span and its JSON value in its mono span, in the document's order — so a one-sided shape change reddens this file instead of silently degrading the Settings panel (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's config surface: the six landed seam entries — statusPayload (test/gui-client-payload.test.ts), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (drawer) — each joined a served document into its view's render regions, and the Settings view's two config GETs have no such join; the two halves are each pinned in isolation and no test joins them: test/gui-endpoints.test.ts pins the served shapes — "handleConfig returns exactly the curated keys, resolved values with null for unset" documenting maxDailyCostUsd's default 50, maxConcurrent's default 6 and the unset instance keys' DEFAULT_INSTANCES resolution, and "handleConfigDiff lists only the non-default settings, in order, as key and value" — while test/gui-client-settings.test.ts pins renderSettings/renderConfigDiff/fetchSettings/fetchConfigDiff against hand-built literals, so renaming `entries` in handleConfigDiff's sendJson and updating the endpoint pin the way a one-sided change would leaves the card painting "Every setting is at its built-in default." for every repo with both suites green; a PLANS-DONE grep for "settings-payload" and for payload-to-render entries feeding a config document finds none; two seam remainders stay separate candidates, out of scope here: the view's cards half (src/ui/gui/gui-client-settings-cards.ts against the other Settings GETs — handleDoctor, handleBrief, handlePrinciples and handleRetireList in src/gui/gui-admin-endpoints.ts beside the issues and salvage reads) and the Team view's stats region, which joins /api/report?days=1 through the hand-built TODAY literal in test/gui-client-payload.test.ts's statsScope rather than the served document (src/ui/gui/gui-client-team.ts's refreshToday); independent of the waiting brief keys-only entry, which takes src/cli/cli-help-text.ts and test/cli-brief-command.test.ts — this entry creates test/gui-client-settings-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main aab1a0e1 — handleConfig's EDITABLE_CONFIG_KEYS loop and settingsValue's instance-key resolution through configuredInstances, handleConfigDiff's nonDefaultConfigEntries fold into { entries: [{ key, value }] } and loadSettingsConfig's 500 arm (src/gui/gui-admin-endpoints.ts, re-exported from src/gui/gui-endpoints.ts, routed as GET /api/config and GET /api/config-diff in src/gui/gui-routes.ts), EDITABLE_CONFIG_KEYS's thirteen keys (src/config/config-editable-keys.ts), renderSettings's d[key] reads with settingsFieldValue's null→empty and object→compact-JSON arms and its id='set-<key>' field slots, renderConfigDiff's d.entries reads with its 200-character cut and the "Every setting is at its built-in default." empty state, fetchSettings/fetchConfigDiff's getJson("/api/config")/getJson("/api/config-diff") and their $("settingscard")/$("configdiffcard") paints (src/ui/gui/gui-client-settings.ts), the settingsScope region chain ["panel-build", "err-message", "settings-view", "settings-cards", "format"] with its name list and the per-card els pattern (test/gui-client-settings.test.ts), captureJson (test/fakes/fake-res.ts), writeJsonFile/configPath/tmpdir (src/files/json-files.ts, src/paths.ts, test/fixtures/repo-fixtures.ts), DEFAULT_INSTANCES (src/roles/runner-ids.ts), and the serve-then-paint pattern whose assertions read the seed's own values (test/gui-client-failures-payload.test.ts))
 
 **Goal.** The dashboard's Settings view is the payload-to-render family's last unserved config
@@ -66,70 +67,6 @@ untouched.
   this entry guards) and see the card assertions redden on the empty state; likewise rename a
   field the panel rows read and see the row assertions redden — both observed during the build,
   then restored, recorded in the run's claims.
-- tsc clean and the project's declared check passes; the change's diff is the one new test file
-  plus this PLANS.md entry.
-
-### Feed the Settings view's Brief and Principles cards the /api/brief and /api/principles documents handleBrief and handlePrinciples serve: a new test seeds a temp repo's brief block and writes a PRINCIPLES.md with distinctive markup-flavored text, serves both documents through handleBrief and handlePrinciples over captureJson, paints the two cards through the view's real fetch paths — fetchBrief and fetchPrinciples through the settings-view/settings-cards region chain with the getJson stand-in dispatching on path to the served documents and a per-card $ stub — and asserts the painted cards carry the served figures at their slots — the seeded brief prompt inside the brief-text textarea, both cards' usage lines at the served chars and maxChars, the served principles text inside its esc'd pre — so a one-sided shape change reddens this file instead of silently degrading the Settings cards (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's settings text surface: the six entries that landed — statusPayload (test/gui-client-payload.test.ts), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (drawer) — each joined a served document into its view's render regions, the waiting settings-config entry joins the two config GETs, and the unmerged Team stats entry joins /api/report?days=1 into the stats tiles, but the Settings view's two read-only text cards have no such join; the two cards are each pinned in isolation and no test joins them: test/gui-endpoints.test.ts pins the served shapes — "GET /api/brief serves the brief file and prompt; a repo without a prompt block is a 404" documenting the { file: "README.md", prompt, chars, maxChars } read form and "GET /api/principles serves the file whole, over any cap, and 404s without the file" documenting the { file: "PRINCIPLES.md", text, chars, maxChars } form — while test/gui-client-settings.test.ts pins fetchBrief/fetchPrinciples against hand-built literals ({ file: "README.md", prompt: "a <b> & c", chars: 21, maxChars: 4096 } and { file: "PRINCIPLES.md", text: "a <b> & c", chars: 9, maxChars: 4000 }), so renaming `text` in handlePrinciples's sendJson and updating the endpoint pin the way a one-sided change would leaves the Principles card painting an undefined usage line and an undefined pre with both suites green; a PLANS-DONE grep for "settings-text-payload" and for payload-to-render entries feeding a brief or principles document finds none, and a grep of test/ finds handleBrief/handlePrinciples named in no file outside test/gui-endpoints.test.ts; the cards half's other groups stay separate future candidates — the Health card's doctor report (runDoctor's full report), the Disabled-roles card (previewRetire's git state and the armed retire confirm), the Salvaged and issues cards (filter and open state, their show endpoints) — each with setup this entry leaves out; independent of the waiting settings-config entry, whose branch creates test/gui-client-settings-payload.test.ts, of the unmerged Team stats entry, whose branch creates test/gui-client-team-stats-payload.test.ts, and of the in-flight issues/salvage reads — this entry creates test/gui-client-settings-text-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main a59c9859 — handleBrief's readBrief→sendJson { file, prompt, chars: prompt.length, maxChars: BRIEF_TEXT_MAX_CHARS } and handlePrinciples's readRegularTextOrNull→sendJson { file, text (trimmed), chars: text.length, maxChars: PRINCIPLES_MAX_CHARS } with their 404 arms (src/gui/gui-admin-endpoints.ts, routed as GET /api/brief and GET /api/principles in src/gui/gui-routes.ts), readBrief's marker scan and BRIEF_TEXT_MAX_CHARS = 4096 (src/brief/brief.ts), PRINCIPLES_MAX_CHARS = 4000 (src/prompt/principles.ts), fetchBrief's brief-form paint and its $("brief-usage")/$("brief-text") input-listener tail and fetchPrinciples's read-only pre/usage paint (src/ui/gui/gui-client-settings-cards.ts's settings-cards region), the settingsScope chain ["panel-build", "err-message", "settings-view", "settings-cards", "format"] with its name list and the per-card els pattern (test/gui-client-settings.test.ts), clientScope/clientRegion (test/helpers/gui-client-scope.ts), captureJson (test/fakes/fake-res.ts), initializedRepo's "A test project." brief seed (test/fixtures/repo-fixtures.ts), and the serve-then-paint pattern whose assertions read the served document's own values (test/gui-client-failures-payload.test.ts))
-
-**Goal.** The dashboard's Settings view Brief card (GET /api/brief) and Principles card
-(GET /api/principles) are the payload-to-render family's remaining unserved text surface: each
-is pinned in isolation — the endpoint test pins the served shape, the render test pins the fetch
-path against hand-built literals — and no test feeds a served document into the render path, so
-a one-sided shape change degrades the painted cards with both suites green. The seam entry gives
-the join its drift check.
-
-**Approach.**
-- New test test/gui-client-settings-text-payload.test.ts (the family's view-and-surface payload
-  naming; the config surface's entry takes test/gui-client-settings-payload.test.ts, this takes
-  the two text cards).
-- Seed: repo = await initializedRepo() — its README.md carries the "A test project." brief block,
-  so handleBrief serves the fixture's own prompt; fs.writeFileSync(path.join(repo,
-  "PRINCIPLES.md"), "# Principles\n\n- Keep it small. <b> & bold\n") — the trimmed text is the
-  distinctive, markup-flavored text the served document must carry esc'd. No commit: handlePrinciples
-  reads the file straight (readRegularTextOrNull), not through git.
-- Serve: captureJson((res) => handleBrief(res, repo)) and captureJson((res) =>
-  handlePrinciples(res, repo)) — the two documents, at 200, in the shapes the endpoint tests
-  document.
-- Paint: clientScope over the regions ["panel-build", "err-message", "settings-view",
-  "settings-cards", "format"] with the same name list test/gui-client-settings.test.ts's
-  settingsScope uses — injecting a getJson that dispatches on path to the two served documents
-  and records the paths it was asked for, the same errorPanel stand-in, and a $ stub keyed by id
-  over settings-view/briefcard/brief-text/brief-usage/principlescard (the file's card render
-  tests' els pattern) so each card's painted innerHTML is readable after the fetch runs.
-- Assert — the Brief card: after fetchBrief(), the briefcard HTML carries the served file name in
-  its settings-key span, the seeded prompt "A test project." inside the id='brief-text' textarea
-  (esc'd), and the usage line at the served chars and maxChars (the seed string's own length 15
-  and the documented 4096 cap the endpoint pin names); firing the textarea's recorded input
-  listener after setting its value rewrites the usage line from the textarea's own length over
-  the served maxChars. Assert — the Principles card: after fetchPrinciples(), the principlescard
-  HTML carries the served file name, the usage line at the served chars and maxChars (the seeded
-  text's own trimmed length and the documented 4000 cap), the "Only the director and steward edit
-  this file." rule line, and the served text inside <pre class='principles-text'> with the seeded
-  markup characters esc'd — not raw — and no textarea, button or form. The recorded getJson paths
-  are /api/brief and /api/principles. Every painted value traces to the seed's own inputs or the
-  served document's own fields; the served documents are the join the cards must follow, and no
-  expectation is read back from the renderers.
-- Name the plausible bug: a render-side read that misses the served shape — fetchPrinciples
-  reading a renamed `text`, or fetchBrief a renamed `prompt` — paints "undefined" where the
-  assertions expect the seeded values; a $ stub handing every card the same element would let a
-  wrong-card paint pass; the per-id stubs keep the two cards' assertions independent.
-
-**Files touched.** test/gui-client-settings-text-payload.test.ts (new). No src change: the
-handlers, the render module and the existing pins are untouched, and the two existing suites stay
-green untouched.
-
-**Acceptance criteria.**
-
-- The new test passes: the served GET /api/brief painted through fetchBrief shows the seeded
-  "A test project." prompt in its textarea and the usage line at the served chars/maxChars; the
-  served GET /api/principles painted through fetchPrinciples shows the seeded text esc'd in its
-  pre and the usage line at the served chars/maxChars; the recorded getJson paths are /api/brief
-  and /api/principles.
-- The drift the entry exists for reddens it: temporarily rename `text` in handlePrinciples's
-  sendJson (updating test/gui-endpoints.test.ts's principles pin the same way, the one-sided-change
-  shape this entry guards) and see the usage/pre assertions redden on undefined; likewise rename
-  `prompt` in handleBrief's sendJson and see the brief textarea assertion redden — both observed
-  during the build, then restored, recorded in the run's claims.
 - tsc clean and the project's declared check passes; the change's diff is the one new test file
   plus this PLANS.md entry.
 
