@@ -42,9 +42,10 @@ import {
   claudeOverageRefused,
   subscriptionBackendOf,
 } from "../budget/budget-fallback-view.js";
-// Re-export the names moved into budget-fallback-view.ts so no importer's import changes
-// (gate-polls.ts reads subscriptionBackendOf; budget-chain-info.test.ts reads chainInfo).
-export { chainInfo, subscriptionBackendOf };
+// Re-export chainInfo, moved into budget-fallback-view.ts, for test/budget-chain-info.test.ts's
+// import of it from this module. subscriptionBackendOf is read by this file's own fallback
+// resolution (imported from budget-fallback-view.ts above) and needs no re-export.
+export { chainInfo };
 
 /** The budget gate's cross-poll memory: the previous gate value for edge-triggered events,
  * the fallback breaker, and the fallback view last derived from a live config. In memory

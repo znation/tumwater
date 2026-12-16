@@ -44,10 +44,6 @@ import type { WorkMergedCache } from "../scheduling/work-merged-cache.js";
 import { p75RunDurationMs } from "../run/run-timing.js";
 import { dueForOrphanReap, reapAttributableOrphans, type OrphanSignals } from "../doctor/doctor-orphans.js";
 import type { ProcessProbe } from "../process/process-table.js";
-// The reap's policy (its interval, and the due-check it throttles with) lives in
-// doctor-orphans.ts beside the age gate (PLANS.md 2026-11-11); re-exported from here
-// because test/doctor-orphans.test.ts imports them from this module.
-export { dueForOrphanReap, ORPHAN_REAP_INTERVAL_MS } from "../doctor/doctor-orphans.js";
 import { pollTeamGates, type TeamGateStates } from "../gates/gate-polls.js";
 import type { ReclaimController } from "../team/team-reclaim.js";
 import { heldProviders, heldPairs, heldStarts, windowHeldProviders } from "../team/team-hold.js";

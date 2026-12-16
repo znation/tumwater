@@ -53,8 +53,8 @@ export function claudeOverageRefused(account: ClaudeAccount): boolean {
  * account reads subscription billing: a resolved seam's own routed agent, else a fallback
  * pair's `backend` (`x.backend`), whose account is `billing === "subscription"`, else null.
  * One backend can be a subscription while another bills by API, so a used-up window is judged
- * per backend. Exported for the gate-polls window loop (part 2e/9), which reads it per
- * backend in use. */
+ * per backend. Exported for the budget gate's fallback resolution (budget-gates.ts), which
+ * reads it per pair while pricing fallbacks. */
 export function subscriptionBackendOf(
   x: FallbackModelConfig | { agent?: string },
   accounts: (backend: string) => SubscriptionAccount | null,

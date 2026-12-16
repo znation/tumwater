@@ -36,11 +36,11 @@ import {
 } from "./acp-server-handlers.js";
 
 // The initialize identity and the method handlers' exported pieces live in
-// acp-server-handlers.ts (so the two modules never cycle); this module re-exports them for
-// the tests and any transport-level caller.
+// acp-server-handlers.ts (so the two modules never cycle); this module re-exports the pieces
+// the tests and any transport-level caller read, and imports agentInfo for its own version
+// default when options carry none.
 export {
   agentCapabilities,
-  agentInfo,
   NOT_SUPPORTED_TEXT,
   PROTOCOL_VERSION,
 } from "./acp-server-handlers.js";

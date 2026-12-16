@@ -67,7 +67,7 @@ import { PACKAGE_JSON, packageVersion } from "../version.js";
 /** The ACP protocol version the agent answers `initialize` with (ACP v1). */
 export const PROTOCOL_VERSION = 1;
 
-/** The agent's initialize result: capabilities the later parts grow into. */
+/** The agent's name and package version, the identity half of the `initialize` result. */
 export function agentInfo(): { name: string; version: string } {
   const { version } = packageVersion(PACKAGE_JSON);
   return { name: "tumwater", version: version ?? "0.0.0" };
