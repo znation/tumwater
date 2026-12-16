@@ -207,7 +207,7 @@ other topics do.
   accurately; test/help.test.ts names revert and land only in ALL_COMMANDS.
 
 **Acceptance criteria.**
-- `tumwater help revert`'s description names all nine preview keys and all seven ack keys in
+- `tumwater help revert`'s description names all nine preview keys and all six ack keys in
   two brace lists in the emitters' insertion order, and `tumwater help land` likewise — five
   preview and seven ack keys — with no other brace span in either topic.
 - The two new tests pass: each topic's measured preview and ack payloads deepEqual their lists
