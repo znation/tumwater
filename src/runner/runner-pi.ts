@@ -68,7 +68,7 @@ function authoringBudgetCap(
     const members = states.filter((s) => baseRoleOf(s.role) === base);
     const spent =
       members.length > 0
-        ? members.reduce((sum, s) => sum + dailyCost(s, now), 0)
+        ? teamDailyCost(members, now)
         : dailyCost(loadRunnerState(root, role), now);
     cap = Math.min(cap, perRole - spent);
   }

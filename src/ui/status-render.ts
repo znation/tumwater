@@ -1,7 +1,7 @@
 import type { RunnerState } from "../runner/runner-state-types.js";
 import type { StatusSnapshot } from "../status/status-types.js";
 import type { SubscriptionWindowBlock } from "../agent/subscription-account.js";
-import { dailyCost } from "../budget/budget.js";
+import { dailyCost, teamDailyCost } from "../budget/budget.js";
 import type { LiveProgress } from "./progress-data.js";
 import { clipToWidth, displayWidth } from "../text/text-width.js";
 import { compactTokens, contextShareLabel, usd } from "../text/format.js";
@@ -492,7 +492,7 @@ function statusTotalsRow(snap: StatusSnapshot, scoped: boolean, withMetrics: rea
     // the point (BUGS.md 2026-09-30). Not running, the snapshot derives the block from these
     // same roles, so cells and total agree by construction.
     // A role-scoped table adds up the rows shown instead: the team figure would not match them.
-    usd(scoped ? snap.roles.reduce((sum, s) => sum + dailyCost(s), 0) : snap.budget.spentUsd),
+    usd(scoped ? teamDailyCost(snap.roles) : snap.budget.spentUsd),
     "",
     "",
     "",

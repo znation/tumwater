@@ -81,8 +81,18 @@ export function pairDailyCost(
   }, 0);
 }
 
-/** The team's spend for the local day: every role's daily window summed. */
-export function teamDailyCost(states: RunnerState[], now = Date.now()): number {
+/** The daily-spend total: `dailyCost` summed over the given states — the single home of that
+ * sum, so the stale-window and corrupt-value guards inside `dailyCost` cannot be left behind by
+ * a caller hand-rolling its own reduce. The states may be the whole team or any subset: the
+ * scheduler's authoring budget cap (runner-pi.ts's authoringBudgetCap), a base role's grouped
+ * spend (role-cap-gates.ts's roleCapVerdicts), the status table's scoped team total
+ * (status-render.ts), the doctor's hold figure (doctor-holds.ts), and the snapshot's budget
+ * block (status-budget.ts, and `budgetSpend` below). The input type matches `dailyCost`'s, so
+ * a narrowed state view folds without a cast. */
+export function teamDailyCost(
+  states: readonly Pick<RunnerState, "dayStamp" | "dayCostUsd">[],
+  now = Date.now(),
+): number {
   return states.reduce((sum, s) => sum + dailyCost(s, now), 0);
 }
 

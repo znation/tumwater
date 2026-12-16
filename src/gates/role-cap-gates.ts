@@ -29,7 +29,7 @@
 
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { groupBy } from "../collections.js";
-import { budgetWarning, dailyCost, todayStamp } from "../budget/budget.js";
+import { budgetWarning, dailyCost, teamDailyCost, todayStamp } from "../budget/budget.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
@@ -82,7 +82,7 @@ export function roleCapVerdicts(
   const verdicts = new Map<string, RoleCapVerdict>();
   for (const [base, members] of groups) {
     const cap = caps?.[base];
-    const spentUsd = members.reduce((sum, m) => sum + dailyCost(m.state, now), 0);
+    const spentUsd = teamDailyCost(members.map((m) => m.state), now);
     // Stamp the summed figure as today so roleCapPaused applies its own cap comparison
     // unchanged — spent already counts only the members' current-day windows.
     const over = roleCapPaused({ dayCostUsd: spentUsd, dayStamp: todayStamp(now) }, cap, now);
