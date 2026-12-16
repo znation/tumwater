@@ -3,8 +3,9 @@
  * branch's ask into the very handler the live server routes it to: the posts-recording
  * stand-in pair the region's postAction/showFlash calls bind to, plus the ask and scope
  * types every such rig shares. Each caller keeps its own scope function — the injection
- * set the loaded region needs varies per arm — and its own serve wrapper over the handler
- * it pins; what is shared is the record-and-answer rig and the two interfaces. */
+ * set the loaded region needs varies per arm — and feeds it through the shared servePosted
+ * over the handler it pins; what is shared is the record-and-answer rig, the serve idiom,
+ * and the two interfaces. */
 import type http from "node:http";
 import { captureJson, fakeReq } from "../fakes/fake-res.js";
 
