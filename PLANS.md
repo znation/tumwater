@@ -9,6 +9,115 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Shared lessons, part 1/4: every policy scan prints how to fix its offenders, not only the rule it enforces (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" step 2; touches src/build/policy-offenders.ts test/policy-offenders.test.ts test/comment-width.test.ts test/vocabulary.test.ts test/retired-names.test.ts test/final-newline.test.ts test/exports.test.ts test/design-doc-headers.test.ts test/live-archive-duplicates.test.ts test/invariants-doc.test.ts test/glossary-table-sync.test.ts test/help-brace-list-readers.test.ts test/stray-placeholders.test.ts test/repo-fixtures.test.ts)
+
+**Goal.** A run that trips a policy scan learns the fix from the failure itself. Today the scans
+print the rule's title and the offender, and the remedies live in role lessons instead: the
+comment-width rule in 6 roles' stores, the vocabulary marker in 4, retired-names and
+final-newline in 2 each, each learned by failing a run.
+
+**Approach.**
+- `reportPolicyOffenders(testTitle, offenders, fix)` takes a one-line remedy and, when there is
+  at least one offender, prints `fix: <remedy>` once, before the offender lines. The line has no
+  `tumwater-policy-offender` prefix, so `parsePolicyOffenders` is unchanged.
+- Give every caller its remedy, written as an instruction. Start from what the lessons learned:
+  - comment-width: the limit is 100 code points of the trimmed comment text, not bytes (an em
+    dash is one), a trailing `//` on a code line is exempt, a `String.raw` region counts; reflow
+    the comment, and never open a `/*` block inside another block.
+  - vocabulary: use the plain term from plans/terminology.md, or keep a machine-name literal
+    with a trailing `// vocabulary-ok: <reason>` on the flagged token's own line.
+  - retired-names: identifiers and file names in src/ and test/ are scanned, locals included;
+    rename to the current word.
+  - final-newline: end the file with a `\n` (check with `tail -c 1 <file> | od -c`).
+  - Every other scan: one line naming what to change.
+- Make `fix` a required parameter, so a new scan cannot ship without one.
+
+**Acceptance criteria.**
+- test/policy-offenders.test.ts shows one `fix:` line before the offender lines, none when there
+  are no offenders, and `parsePolicyOffenders` returning the same map as before.
+- A planted over-wide comment in a fixture makes the comment-width scan's output carry its
+  `fix:` line.
+- `grep -rn "reportPolicyOffenders(" test src` shows three arguments at every call site.
+
+### Shared lessons, part 2/4: a tracked LESSONS.md rides into every run and director prompt as a `<team-lessons>` block, and only the steward and director may edit it (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/prompt/prompt.ts src/run/run-prompt.ts src/review/protected-edits.ts src/roles/role-notes-write.ts src/paths.ts docs/how-it-works.md docs/invariants.md test/run-prompt.test.ts test/protected-edits.test.ts)
+
+**Goal.** One home for a lesson every role needs, read by all of them, with history and review.
+Today a role's lessons live in untracked state and reach only that role.
+
+**Approach.**
+- LESSONS.md sits at the repo root. It uses the role store's format and caps (`<!-- next:
+  L<n> -->`, then `- L<n> (YYYY-MM-DD): text`; 12 lessons, 300 bytes each, 2,048 bytes in all)
+  and `parseRoleLessons` reads it.
+- `assembleRunPrompt` and the director prompt read it from the root, as they read
+  PRINCIPLES.md, and render a `<team-lessons>` block just before `<role-lessons>`, with a lead
+  line saying the steward keeps it. A missing or empty file renders no block. A file that does
+  not parse renders no block and logs a warning once per process.
+- protected-edits.ts refuses a LESSONS.md change from any role but the steward and director,
+  with the same wording as the PRINCIPLES.md rule, and refuses a LESSONS.md that does not parse
+  or is over a cap, naming the cap.
+- `tumwater init` does not create the file. Document the block in docs/how-it-works.md's notes
+  section, and add the edit rule to docs/invariants.md beside the PRINCIPLES.md one.
+
+**Acceptance criteria.**
+- A run-prompt test with a two-lesson LESSONS.md shows `<team-lessons>` before `<role-lessons>`
+  in both a run prompt and a director prompt, and no block when the file is missing.
+- protected-edits tests: a feature-role LESSONS.md edit is refused, a steward edit passes, a
+  steward edit with 13 lessons is refused naming the 12-lesson cap.
+
+### Shared lessons, part 3/4: the steward can read every role's lessons and retire or rewrite another role's lesson older than 3 days (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/notes-cli.ts src/roles/role-notes-write.ts src/events/events.ts src/events/event-notify.ts docs/cli.md docs/how-it-works.md test/notes-cli.test.ts test/events.test.ts)
+
+**Goal.** Give the steward the reads and writes it needs to groom the per-role stores, with
+guards so grooming cannot fight a role that has just learned something.
+
+**Approach.**
+- `tumwater-notes lessons --all` prints every store in the `lessons/` directory beside
+  `TUMWATER_NOTES_PATH`, grouped by store name, each with its usage line.
+- `lesson replace --role <store> <id>` and `lesson retire --role <store> <id>` edit another
+  store. All three are allowed only when the caller's own note is the steward's (the basename
+  of `TUMWATER_NOTES_PATH` is `steward.md`); any other caller is refused, naming the rule.
+- Refuse a `--role` retire or replace of a lesson dated within the last 3 days, naming its date
+  and the day it becomes editable.
+- Every lessons-store write, the role's own included, takes a per-store lock (src/concurrency/
+  lock.ts's `withLock`), so the steward and the store's role cannot lose each other's edit.
+- Each `--role` edit logs a `lesson_groomed` event: store, id, action (`retired` or
+  `replaced`), by. Add it to the events union with its description, and leave it out of
+  notifications.
+
+**Acceptance criteria.**
+- notes-cli tests: `lessons --all` lists two planted stores; a feature caller's `--role` retire
+  is refused; a steward retire of a 5-day-old lesson removes it and logs `lesson_groomed`; a
+  steward retire of a 1-day-old lesson is refused naming the date.
+- A test runs a role's `lesson add` and a steward `--role` replace on one store concurrently and
+  both edits survive.
+
+### Shared lessons, part 4/4: the steward grooms the lessons — promotes a lesson two roles hold, removes the copies, prunes the rest — from a one-line digest in its prompt (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" and "Shared design"; requires Shared lessons part 2/4 and Shared lessons part 3/4 landed; touches src/roles/role-catalog.ts src/prompt/prompt.ts src/run/run-prompt.ts docs/how-it-works.md test/prompt-steward.test.ts test/run-prompt.test.ts)
+
+**Goal.** The steward keeps every lesson in one place and keeps the stores below their caps.
+Today 8 of 25 stores are at the cap, and six lessons each live in two to six stores.
+
+**Approach.**
+- The steward's prompt carries one line: stores at their cap out of all stores, lessons held,
+  and the date of the last `lesson_groomed` event, or "never". It does not carry the stores
+  themselves (about 46 KB here); the steward reads them with `tumwater-notes lessons --all`.
+- Add a grooming move to the steward's `find` list:
+  - A lesson held by two or more stores goes to the cheapest home that ends the need to learn
+    it, in order: a PLANS.md or BUGS.md entry to fix the cause, a PLANS.md entry to put the fix
+    in the failing check's message, a LESSONS.md lesson, or the stores as they are. Then retire
+    the copies.
+  - Merge near-duplicates within one store, retire a lesson main has made untrue, and correct a
+    lesson that cites the wrong id.
+  - A run whose only move is grooming reports what it changed and ends with the nothing-to-do
+    sentinel, since the stores are untracked and leave no diff.
+- State in the steward's guidance that LESSONS.md is the steward's, like PRINCIPLES.md, and
+  that roles never write to it.
+
+**Acceptance criteria.**
+- A prompt-steward test with three planted stores, two at the cap, shows the digest line with
+  `2 of 3 stores at cap`, and no store's lesson text in the prompt.
+- The steward's `find` text names the four homes in order and the two-or-more-stores rule.
+- docs/how-it-works.md's notes section describes LESSONS.md, the steward's grooming, and the
+  3-day guard.
+
 ### Review as a run, part 3/5: a reviewer's fix lands as an ordinary pinned change of its runner, and the reviewer-fix landing path and the pipeline's review slot are deleted (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "What goes away"; requires Review as a run part 2d/5 landed; touches src/merge/merge-pins.ts src/merge/merge-drain.ts src/merge/merge-pipeline.ts src/merge/merge-post-review-fix.ts src/merge/merge-post-review-drain.ts src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/paths.ts docs/invariants.md test/merge-pins.test.ts test/merge-drain.test.ts test/post-merge-review.test.ts)
 
 **Goal.** Delete the second copy of the merge path. A reviewer's fix should get the same pin
