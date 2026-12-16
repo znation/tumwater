@@ -27,8 +27,8 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 581 src / ~149,350 lines; 875 test / ~277,700 lines.
-- **Module-size ceiling**: 37 src files exceed 600 lines, 15 exceed 700, 6 exceed 800; the
+- **Code size**: 582 src / ~149,360 lines; 904 test / ~283,300 lines.
+- **Module-size ceiling**: 36 src files exceed 600 lines, 15 exceed 700, 6 exceed 800; the
   largest is src/cli/cli-help-text.ts at 1226. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
@@ -41,13 +41,13 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-16 by the steward role from main's tip 312db962 (code size,
+_Last measured 2026-12-16 by the steward role from main's tip 9291a0605 (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). 67 commits since 122005548: src held at 581 files
-(~148,950→~149,350 lines; no src file added or deleted), while test grew
-859→875 files (~273,200→~277,700 lines) — the payload-to-render seam wave plus
-tracked lessons and the plugin release, adding the fourteen gui-client payload seam
-tests, docs-cli-lessons and paseo-plugin-server-entry; >600 rose 36→37 and >700
-14→15 (role-notes-write.ts 660 and run-prompt.ts 777 crossed) and >800 held at 6,
-cli-help-text.ts eased 1230→1226, and split count (289) and dependencies
-(0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
+paseo-plugin/package.json). 67 commits since 312db962: src grew 581→582 files
+(~149,350→~149,360 lines) — organize extracted src/roles/team-lessons.ts (259) from
+role-notes-write.ts (660→419), so >600 fell 37→36 while >700 (15, same members) and
+>800 (6) held; test grew 875→904 files (~277,700→~283,300 lines), adding twenty-two
+gui-client payload seam tests, the gui-drawer and gui-run-act scope helpers, four
+paseo-plugin shell tests and fixed-validation-gaps; cli-help-text.ts held at 1226,
+and split count (289) and dependencies (0 runtime, 5 dev; plugin 0 runtime, 7 dev)
+held._
