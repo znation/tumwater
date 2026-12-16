@@ -8,7 +8,7 @@ import { withLock } from "../src/concurrency/lock.js";
 import { sleep } from "./helpers/wait.js";
 import { makeRepo, seedCommit, sh, tmpdir, mainSha } from "./fixtures/repo-fixtures.js";
 
-// Coverage for `tumwater land` (PLANS.md, Operator steering part 1/5): put the operator's own
+// Coverage for `tumwater land` (PLANS.md, Operator steering, part 1/5): put the operator's own
 // commit(s) on main under the team's merge lock. The primary checkout stays on main; the
 // operator's branch is a separate worktree, so baseBranch resolves to main without a config file.
 // The deterministic insert-only backlog resolver is pinned in merge-backlog-conflicts.test.ts;

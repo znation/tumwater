@@ -17,7 +17,7 @@ import { ensureDetachedWorktree, removeWorktreeDir } from "../git/worktree.js";
  * operator's commit is trusted, and the hourly full check and the next role gates see it as any
  * other main move.
  *
- * Lock discipline (PLANS.md, Operator steering part 1/5): the WHOLE land runs under
+ * Lock discipline (PLANS.md, Operator steering, part 1/5): the WHOLE land runs under
  * `withLock(mergeLockDir)`, so a land waits for an in-flight team merge to release the merge
  * lock before it moves main, and no team merge moves main underneath a land in progress. The
  * working-tree fast-forward inside (ffMainToOrWhy's merge arm) takes the primary-worktree lock
