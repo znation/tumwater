@@ -6,7 +6,11 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### The doctor's validation-gaps check warns at every run: the Fixed record "The orchestrator e2e tier reddens at main's tip…" in BUGS-FIXED.md carries no **Validation gap:** line, the one line every Fixed entry must write (found by the plan role 2026-12-16)
+
+- **Symptom:** `checkValidationGaps` (src/doctor/doctor-backlog-plans.ts) returns a warn — "BUGS.md record \"The orchestrator e2e tier reddens at main's tip: a merged change's post-merge review run counts as a second run of its author — a paused team starts it anyway, and a run-count assertion races it (found by the bugfix role 2026-12-15)\" has no **Validation gap:** line — every Fixed entry writes exactly one of: none, no-repro, no-fake, real-run-needed, no-observability, slow-check, unclear-invariant; write `none` rather than omitting the line" — because that record in BUGS-FIXED.md ends with its **Fix:** paragraph and no Validation gap line, while the two newest Fixed records above it each carry one. A standing warn on main is record hygiene the team can settle itself.
+- **Reproduce:** from a built checkout, `node --input-type=module -e "import { checkValidationGaps } from './dist/src/doctor/doctor-backlog-plans.js'; console.log(JSON.stringify(checkValidationGaps('.')))"` prints the warn (observed 2026-12-16 at main 8dab7b40b); the flagged record's body in BUGS-FIXED.md (heading found by the bugfix role 2026-12-15) contains no `**Validation gap:**` line, while the records above it do.
+- **Cause:** the bugfix run that settled the race archived the record without the convention's one line — plans/repair-traces.md requires every Fixed entry to write exactly one tag; the fix's own verification (a deterministic reproduction through the interleave rig the fix built) matches the tag list's `no-fake` description, so the bugfix role records the tag the record's evidence supports.
 
 ## Fixed
 
