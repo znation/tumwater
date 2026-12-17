@@ -3,13 +3,15 @@
  * and validated here so the merge gate's refusal (src/review/protected-edits.ts) and the prompt
  * reader (src/run/run-prompt.ts) cannot drift on what a valid store is. Split from
  * role-notes-write.ts, which keeps the per-role lessons store and the role note; the two stores
- * share the stored line's shape (roleLessonLine) and the caps, not their parse or their files.
- * The per-role store's own parser (parseRoleLessons) stays in role-notes-write.ts as it is. */
+ * share the stored line's shape (roleLessonLine to write, parseLessonLine to read) and the
+ * caps, not their file structure. The per-role store's own parser (parseRoleLessons) stays in
+ * role-notes-write.ts, reading each line through the shared parseLessonLine. */
 
 import { errorMessage } from "../text/text.js";
 import { INSTANCE_ID_SOURCE } from "./runner-ids.js";
 import {
   NEXT_ID_RE,
+  parseLessonLine,
   ROLE_LESSON_MAX_BYTES,
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
@@ -72,9 +74,10 @@ const PROVENANCE_TAG_RE = / \[from ((?:[a-z0-9][a-z0-9_-]{0,31} L\d+)(?:, [a-z0-
 /** Parse the tracked LESSONS.md's text into its next-id marker, its all-roles lessons, and its
  * base-role sections (plans/tracked-lessons.md "Shared design"). The shipped format — a file
  * with no headings — parses exactly as before: every lesson is an all-roles lesson. Headings
- * and provenance tags are LESSONS.md-only; the role store's own parser (parseRoleLessons) stays
- * as it is. A malformed file throws — a next-id marker that is not the first line, a heading
- * that is not `## <role id>`, a heading that is an instance id (`## feature-2` — instances
+ * and provenance tags are LESSONS.md-only; the role store's own parser (parseRoleLessons) keeps
+ * its flat file, reading each lesson line through the shared parseLessonLine. A malformed file
+ * throws — a next-id marker that is not the first line, a heading that is not `## <role id>`,
+ * a heading that is an instance id (`## feature-2` — instances
  * share their base's section, so no lookup ever yields one), a heading that appears twice, a
  * blank line anywhere but before a heading, a lesson line that is not the stored form, an id
  * reused across the file, an id out of order within its section, or a next-id marker not past
@@ -145,30 +148,19 @@ export function parseTeamLessonsFile(text: string): TeamLessonsFile {
       prevInSection = 0;
       continue;
     }
-    const m = /^- L(\d+) \((\d{4}-\d{2}-\d{2})\): (.*)$/.exec(line);
-    if (!m) {
-      throw new Error(
-        `a lessons line must be "- L<n> (YYYY-MM-DD): text" (got ${line.slice(0, 40)})`,
-      );
+    const { id: lessonId, date, text: rawText } = parseLessonLine(line);
+    if (seenIds.has(lessonId)) {
+      throw new Error(`a lessons id is reused across the file (L${lessonId} appears in more than one section)`);
     }
-    const idNum = Number(m[1]!);
-    if (!Number.isSafeInteger(idNum)) {
-      throw new Error(
-        `a lessons id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the lessons file`,
-      );
+    if (lessonId <= prevInSection) {
+      throw new Error(`a lessons id is reused or out of order (L${lessonId} follows L${prevInSection})`);
     }
-    if (seenIds.has(idNum)) {
-      throw new Error(`a lessons id is reused across the file (L${idNum} appears in more than one section)`);
-    }
-    if (idNum <= prevInSection) {
-      throw new Error(`a lessons id is reused or out of order (L${idNum} follows L${prevInSection})`);
-    }
-    seenIds.add(idNum);
-    prevInSection = idNum;
-    if (idNum > highest) highest = idNum;
+    seenIds.add(lessonId);
+    prevInSection = lessonId;
+    if (lessonId > highest) highest = lessonId;
     // The optional provenance tag at the line's end, split out: the stored text is the lesson's
     // own (the byte caps measure it) and the tags ride separately for part 2's digest.
-    let lessonText = m[3]!;
+    let lessonText = rawText;
     let provenance: TeamLessonProvenance[] = [];
     const tag = PROVENANCE_TAG_RE.exec(lessonText);
     if (tag) {
@@ -178,7 +170,7 @@ export function parseTeamLessonsFile(text: string): TeamLessonsFile {
       });
       lessonText = lessonText.slice(0, tag.index);
     }
-    current.push({ id: `L${idNum}`, date: m[2]!, text: lessonText, provenance });
+    current.push({ id: `L${lessonId}`, date, text: lessonText, provenance });
   }
   if (nextId <= highest) {
     throw new Error(`a lessons file's next id (L${nextId}) is not past its highest id (L${highest})`);

@@ -116,6 +116,36 @@ export function lessonsUsagePhrase(usage: RoleLessonUsage): string {
   );
 }
 
+/** The stored lesson line's grammar: `- L<n> (YYYY-MM-DD): <text>`, the shape roleLessonLine
+ * renders. One home for both lessons stores' parsers — the per-role store's parseRoleLessons
+ * and the tracked team store's parseTeamLessonsFile (team-lessons.ts) — so the two cannot
+ * drift on what a stored lesson looks like or on the wording of its two refusals. */
+const LESSON_LINE_RE = /^- L(\d+) \((\d{4}-\d{2}-\d{2})\): (.*)$/;
+
+/** Read one stored lesson line into its id (a number — each store formats `L<n>` and checks its
+ * own ordering rules), its date, and its text. Throws on a line that is not the stored form, and
+ * on an id past the safe-integer range; each refusal names the first 40 characters of what it
+ * read (the whole line, or the id's digit run). Both stores' parsers gave the safe-integer
+ * refusal in these same words before the read moved here, because a digit run past
+ * Number.MAX_SAFE_INTEGER coerces to a float the render round-trip would rewrite as scientific
+ * notation (`L1e+21`) — unparseable by the same parser, bricking the store on the next write.
+ * Pure, so the read is testable without a file. */
+export function parseLessonLine(line: string): { id: number; date: string; text: string } {
+  const m = LESSON_LINE_RE.exec(line);
+  if (!m) {
+    throw new Error(
+      `a lessons line must be "- L<n> (YYYY-MM-DD): text" (got ${line.slice(0, 40)})`,
+    );
+  }
+  const id = Number(m[1]!);
+  if (!Number.isSafeInteger(id)) {
+    throw new Error(
+      `a lessons id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the lessons file`,
+    );
+  }
+  return { id, date: m[2]!, text: m[3]! };
+}
+
 /** Parse a lessons file's text into its id, its next-id counter, and its lessons in file
  * order. A missing file is the empty store. A malformed file — a next-id line that is not
  * the first line, a line that is neither the next-id marker nor a `- L<n> (date): text` lesson,
@@ -152,24 +182,12 @@ export function parseRoleLessons(text: string): { nextId: number; lessons: RoleL
   // increasing ids. Validating in file order surfaces a store whose ids descend or repeat, and
   // the lessons are kept in the order the file holds them (render re-emits that order).
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i]!;
-    const m = /^- L(\d+) \((\d{4}-\d{2}-\d{2})\): (.*)$/.exec(line);
-    if (!m) {
-      throw new Error(
-        `a lessons line must be "- L<n> (YYYY-MM-DD): text" (got ${line.slice(0, 40)})`,
-      );
+    const { id: lessonId, date, text } = parseLessonLine(lines[i]!);
+    if (lessonId <= prev) {
+      throw new Error(`a lessons id is reused or out of order (L${lessonId} follows L${prev})`);
     }
-    const idNum = Number(m[1]!);
-    if (!Number.isSafeInteger(idNum)) {
-      throw new Error(
-        `a lessons id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the lessons file`,
-      );
-    }
-    if (idNum <= prev) {
-      throw new Error(`a lessons id is reused or out of order (L${idNum} follows L${prev})`);
-    }
-    prev = idNum;
-    lessons.push({ id: `L${idNum}`, date: m[2]!, text: m[3]! });
+    prev = lessonId;
+    lessons.push({ id: `L${lessonId}`, date, text });
   }
   if (nextId <= prev) {
     throw new Error(`a lessons file's next id (L${nextId}) is not past its highest id (L${prev})`);
