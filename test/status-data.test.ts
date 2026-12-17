@@ -505,17 +505,35 @@ test("the snapshot serves the GitHub issues ledger from the stat-keyed cache wit
   assert.equal(readGithubIssuesForPoll(repo)?.open.length, 1, "the emptied list never reaches the cache");
 });
 
-test("a foreign-shaped GitHub issues ledger raises no githubIssues field and never throws", async () => {
-  // readJsonFile only checks "a plain object", so a hand-edited or foreign-generation ledger with
-  // no `open` list must read as no data — otherwise the fold's `open.filter` throws out of the
-  // snapshot and takes the whole dashboard payload down with it (the same policy as the remote-CI
-  // and ci-parity ledgers' shape guards).
+test("a foreign-shaped GitHub issues ledger never throws the snapshot: a screened `open` reads as an empty mirror, a ledger without `repo` raises no field", async () => {
+  // readGithubIssues screens `open` at the one read boundary: a non-list (or absent) one reads
+  // as the empty list, so a hand-edited ledger costs the mirror its open rows and nothing more —
+  // the fold reports an empty mirror with the ledger's recorded state until the next scan's
+  // write replaces it. What screening cannot fix — a missing `repo` or `checkedAt` — still reads
+  // as no data, and every shape here resolves: a broken ledger costs the dashboard a field,
+  // never the whole payload.
   const repo = makeRepo();
   await initProject(repo, "test project");
+  const emptyMirror = {
+    repo: "acme/widgets",
+    gh: "ok",
+    checkedAt: 1000,
+    unmirrored: 0,
+    untrusted: 0,
+    waitingPush: 0,
+    mirrorLabel: "tumwater",
+    upstreamClosed: 0,
+  };
   writeJsonFile(githubIssuesPath(repo), { repo: "acme/widgets", checkedAt: 1000, gh: "ok" });
-  assert.equal((await snapshot(repo)).githubIssues, undefined);
+  assert.deepEqual((await snapshot(repo)).githubIssues, emptyMirror);
 
+  // The same fold for a non-list `open`: the screen reads it as the empty list (the size
+  // difference from the write above re-reads the file, so the stat cache cannot serve it).
   writeJsonFile(githubIssuesPath(repo), { repo: "acme/widgets", checkedAt: 1000, gh: "ok", open: "nope" });
+  assert.deepEqual((await snapshot(repo)).githubIssues, emptyMirror);
+
+  // What the screen cannot fix still reads as no data: this ledger's `repo` is missing.
+  writeJsonFile(githubIssuesPath(repo), { checkedAt: 1000, gh: "ok", open: [] });
   assert.equal((await snapshot(repo)).githubIssues, undefined);
   // A list holding only unusable entries is a different case: `readGithubIssues` drops the rows it
   // does not declare, so the ledger still reads as an empty mirror rather than no field — the arm
