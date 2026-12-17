@@ -537,6 +537,58 @@ test("closing the drawer silences refreshDrawer", async () => {
   assert.equal(t.painted.length, paintsBefore, "a closed drawer still refreshed");
 });
 
+// The dispatch's four arms: each opens one drawer kind, lets its load-time fetches settle, then
+// fires refreshDrawer() and reads the jsonCalls delta — the open kind's endpoint asked exactly
+// once more, no sibling kind's endpoint asked. The callees' own pins drive each callee directly;
+// these fire the dispatch the boot refresh awaits on every poll.
+
+test("the role drawer's refreshDrawer refetches exactly its transcript", async () => {
+  const t = openDrawer(["toggleRole", "refreshDrawer"], { status: workingStatus() });
+  t.scope.toggleRole("clean");
+  await flush();
+  const before = t.jsonCalls.length;
+  await t.scope.refreshDrawer();
+  await flush();
+  const delta = t.jsonCalls.slice(before);
+  assert.deepEqual(delta, ["/api/transcript?role=clean&n=200"]);
+  assert.ok(!delta.some((c) => c.startsWith("/api/prompt-show") || c.startsWith("/api/backlog")), "the role arm reached a sibling caller");
+});
+
+test("the prompt drawer's refreshDrawer refetches exactly its queued prompt", async () => {
+  const t = openDrawer(["openPrompt", "refreshDrawer"], { status: { roles: [] } });
+  t.scope.openPrompt("clean", "c.md");
+  await flush();
+  const before = t.jsonCalls.length;
+  await t.scope.refreshDrawer();
+  await flush();
+  assert.deepEqual(t.jsonCalls.slice(before), ["/api/prompt-show?role=clean&file=c.md"]);
+});
+
+test("the entry drawer's refreshDrawer refetches exactly its backlog entry", async () => {
+  const t = openDrawer(["toggleEntry", "refreshDrawer"], {
+    status: { roles: [] },
+    responses: { "/api/backlog?file=questions&index=2": { title: "Which backend?", body: "" } },
+  });
+  t.scope.toggleEntry("questions", 2);
+  await flush();
+  const before = t.jsonCalls.length;
+  await t.scope.refreshDrawer();
+  await flush();
+  assert.deepEqual(t.jsonCalls.slice(before), ["/api/backlog?file=questions&index=2"]);
+});
+
+test("the role arm's repaint stays behind the lastStatus guard while its refetch runs without it", async () => {
+  const t = openDrawer(["toggleRole", "openRoleId", "refreshDrawer"]); // drawerEnv's default: lastStatus null
+  t.scope.toggleRole("clean");
+  await flush();
+  const before = t.jsonCalls.length;
+  // An unguarded renderRoleDrawer(null) would reject the fire on its d.roles read.
+  await t.scope.refreshDrawer();
+  await flush();
+  assert.equal(t.scope.openRoleId(), "clean");
+  assert.deepEqual(t.jsonCalls.slice(before), ["/api/transcript?role=clean&n=200"]);
+});
+
 test("mergeSummary picks the held change for a role, in both in-flight shapes, and stays empty otherwise", () => {
   const t = openDrawer(["mergeSummary"]);
   const single = { mergeQueue: { inFlight: { role: "clean", summary: "Sole change" } } };
