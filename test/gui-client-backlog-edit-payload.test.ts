@@ -18,6 +18,13 @@
 // boot wording pin answers literals that move with the rename, the live pins read the served
 // document's own fields, and no pin reads the Save flash off the client's own ask. This file
 // reddens instead. It creates no src change and edits no existing file.
+//
+// The file's second seam is the drawer's silent close: the run-act region's
+// `entry-edit-discard` branch — `stopEntryEdit(); refreshEntry(); return;`, the region's only
+// refreshEntry reference — which reads no arg, posts nothing and flashes nothing. Its two
+// fires (the painted button's empty arg and a foreign key over the seeded draft) pin the
+// closing behavior: a dropped branch, a swapped pair, a grown key guard or a posted/flashed
+// close each redden them.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -95,6 +102,33 @@ function editRig(
     uncommittedTail: realUncommittedTail,
   });
   return { asks, flashes, served, scope };
+}
+
+/** The Discard act's rig: the same run-act region, with the discard branch's whole reach as
+ * its injection set — stopEntryEdit and refreshEntry as one shared order recorder, a
+ * path-recording postAction stand-in, a message-recording showFlash, and entryEditing seeded
+ * as the open draft { key: "plans:0", title: ENTRY_TITLE } so a regression that grows a key
+ * guard reads the seeded draft and fails to match. The region's top level is declarations and
+ * the branch reads no other name, so no lastStatus, $ or splitTitle stand-in is needed: a
+ * discard that grew a box read or a flash call would throw on the undeclared identifier or
+ * record nothing, reddening the fires. */
+function discardRig(): {
+  calls: string[];
+  asks: string[];
+  flashes: string[];
+  scope: RunActScopeFns;
+} {
+  const calls: string[] = [];
+  const asks: string[] = [];
+  const flashes: string[] = [];
+  const scope = clientScope<RunActScopeFns>(["run-act"], ["runAct"], {
+    entryEditing: { key: "plans:0", title: ENTRY_TITLE },
+    stopEntryEdit: () => void calls.push("stop"),
+    refreshEntry: () => void calls.push("refresh"),
+    postAction: (p: string) => void asks.push(p),
+    showFlash: (m: string) => void flashes.push(m),
+  });
+  return { calls, asks, flashes, scope };
 }
 
 /** A fresh tmpdir root with PLANS.md seeded under ## Planned with the one entry (plus an empty
@@ -237,4 +271,22 @@ test("the held arm's Save serves a heldNote the flash carries, and the unchanged
     stale.flashes.at(-1),
     "That entry was removed or moved — refreshed",
   );
+});
+
+test("the Discard act closes the open draft with one stop then one refresh, asking and flashing nothing — over the painted button's empty arg and a foreign key alike", () => {
+  // Arm 1: the painted button's empty arg — the arg the dispatcher's `|| ""` fallback feeds
+  // for the button's missing data-arg — over the seeded draft.
+  const painted = discardRig();
+  painted.scope.runAct("entry-edit-discard", "");
+  assert.deepEqual(painted.calls, ["stop", "refresh"], "one stop recorded before the refresh");
+  assert.deepEqual(painted.asks, [], "the silent close posts nothing");
+  assert.deepEqual(painted.flashes, [], "the silent close flashes nothing");
+
+  // Arm 2: a foreign key over the draft keyed "plans:0" — the branch reads no arg, so a
+  // stale or mismatched arg still closes the open draft (the form exists only over the draft).
+  const foreign = discardRig();
+  foreign.scope.runAct("entry-edit-discard", "bugs:1");
+  assert.deepEqual(foreign.calls, ["stop", "refresh"], "the foreign key records the same pair");
+  assert.deepEqual(foreign.asks, [], "the foreign-key fire posts nothing");
+  assert.deepEqual(foreign.flashes, [], "the foreign-key fire flashes nothing");
 });
