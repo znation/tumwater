@@ -155,6 +155,31 @@ test("secretLeakReason names a changed file it cannot read, and skips a missing 
   assert.equal(await secretLeakReason(wt, "main", ["gone.md", "a/b.md"], ENV), undefined);
 });
 
+test("secretLeakReason skips a file that vanishes between stat and read", async () => {
+  // INV-G4's skip side has a race window: the file can be deleted (ENOENT) or a parent
+  // component can turn into a regular file (ENOTDIR) after lstat passed and before
+  // readFileSync runs. readFileForScan's doc promises a missing/deleted file reads as
+  // undefined — no finding — so the gate skips instead of naming. The control run below
+  // names the leak unfaulted, so an undefined verdict can only come from the faulted read,
+  // never from the file's content.
+  const wt = await worktree({ "README.md": "# T\n" }, { "report.json": `{"env":"${VALUE}"}` });
+  assert.match(
+    (await secretLeakReason(wt, "main", ["report.json"], ENV))!,
+    /`report\.json` contains the value of \$HF_TOKEN/,
+  );
+  for (const code of ["ENOENT", "ENOTDIR"]) {
+    const undo = patchFsMethod("readFileSync", (orig) => (...args) => {
+      if (String(args[0]).endsWith("report.json")) throw errnoError(code);
+      return orig(...args);
+    });
+    try {
+      assert.equal(await secretLeakReason(wt, "main", ["report.json"], ENV), undefined);
+    } finally {
+      undo();
+    }
+  }
+});
+
 test("secretLeakReason names at most ten leaked files and appends the overflow count", async () => {
   // A change that dumps the same secret into eleven files: the reason names the first ten (its
   // most-files-named bound) and appends ` (+1 more)` instead of an unbounded string, so a

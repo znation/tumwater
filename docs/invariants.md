@@ -940,7 +940,8 @@ there.
 **Binds.** `src/review/secret-leaks.ts`, `src/review/review.ts`, `src/stage/stage-check.ts`.
 
 **Pinned by.** `test/secret-leaks.test.ts` — "secretLeakReason names a changed file it cannot
-read, and skips a missing one", "secretLeakReason passes a value already at the merge-base, a
+read, and skips a missing one", "secretLeakReason skips a file that vanishes between stat and
+read", "secretLeakReason passes a value already at the merge-base, a
 directory, and no secrets", "secretLeakReason does not follow a symlink out of the worktree".
 
 ### INV-G5: a consumed abort fails the gate closed — on a green pre-check or an already-approved head
