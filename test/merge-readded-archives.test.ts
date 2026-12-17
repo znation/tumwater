@@ -42,6 +42,31 @@ test("an added content line starting with +++ is added content, never a file hea
   assert.deepEqual(addedLineRanges(diff), [[1, 1]]);
 });
 
+test("a typechange's two file sections count only the creation side's added lines", () => {
+  const diff = [
+    "diff --git a/PLANS-DONE.md b/PLANS-DONE.md",
+    "deleted file mode 100644",
+    "index 1111111..0000000",
+    "--- a/PLANS-DONE.md",
+    "+++ /dev/null",
+    "@@ -1,2 +0,0 @@",
+    "-### A main holds",
+    "-**Goal.** A.",
+    "diff --git a/PLANS-DONE.md b/PLANS-DONE.md",
+    "new file mode 120000",
+    "index 0000000..2222222",
+    "--- /dev/null",
+    "+++ b/PLANS-DONE.md",
+    "@@ -0,0 +1 @@",
+    "+PLANS-DONE-main.md",
+  ].join("\n");
+  // Git prints a typechange as two file sections: the deletion side (no new-side lines) and
+  // the creation side. Only the creation side's one added line counts — the between-section
+  // headers consume no new-side line, so the spurious [3, 3] an unclosed hunk would yield
+  // never appears beside the real [1, 1].
+  assert.deepEqual(addedLineRanges(diff), [[1, 1]]);
+});
+
 test("a diff with no hunk or an empty diff adds no lines", () => {
   assert.deepEqual(addedLineRanges(""), []);
   assert.deepEqual(addedLineRanges("diff --git a/PLANS-DONE.md b/PLANS-DONE.md\nindex 1..2 100644\n"), []);

@@ -29,9 +29,11 @@ const HUNK_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 /** The 1-based inclusive new-file line ranges a diff's `+` lines occupy, one per run of
  * consecutive added lines — what the landing diff adds to the file, in the file's own
  * numbering. A `-` line between two `+` runs does not break the run (it consumes no new-side
- * line); a context line or the next hunk header does. Header lines (`diff --git`, `index`,
- * `---`, `+++`) sit before the first hunk, so a content line that itself starts with `+++`
- * is read as added content, never as a header. */
+ * line); a context line, the next hunk header, or a new `diff --git` section does. Header
+ * lines (`index`, `---`, `+++`) sit outside hunks, so a content line that itself starts
+ * with `+++` is read as added content, never as a header — while a typechange's two file
+ * sections (deletion side, then creation side) keep their between-section headers out of
+ * the counts by closing the hunk at each `diff --git` line. */
 export function addedLineRanges(diff: string): [number, number][] {
   const out: [number, number][] = [];
   let inHunk = false;
@@ -42,6 +44,11 @@ export function addedLineRanges(diff: string): [number, number][] {
     open = null;
   };
   for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      close();
+      inHunk = false; // a new file section: its header lines are not hunk content
+      continue;
+    }
     if (line.startsWith("@@ ")) {
       close();
       const m = HUNK_RE.exec(line);
