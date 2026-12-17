@@ -1,11 +1,15 @@
 /** The pure half of the in-lock live-backlog repair (src/merge/merge-stray-placeholders.ts):
  * which placeholder lines the landing diff's added ranges make the repair drop, and the
- * blank-line and fence shapes it leaves behind. The merge-path behavior — the recorded shape
- * landing clean on main — lives in merge-to-main.test.ts's repair section. */
+ * blank-line and fence shapes it leaves behind — plus the async half's read gate: a symlinked
+ * backlog file reads as absent, never followed out of the worktree. The merge-path behavior —
+ * the recorded shape landing clean on main — lives in merge-to-main.test.ts's repair section. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { repairStrayPlaceholders } from "../src/merge/merge-stray-placeholders.js";
+import fs from "node:fs";
+import path from "node:path";
+import { dropStrayPlaceholders, repairStrayPlaceholders } from "../src/merge/merge-stray-placeholders.js";
 import { placeholderSections } from "../src/stage/stage-backlog-checks.js";
+import { commitIn, initializedWorktree, mainSha } from "./fixtures/repo-fixtures.js";
 
 /** The recorded damage shape: a `## Planned` section main emptied to the placeholder, with a
  * change's new entry stacked under it — the bytes the 2026-12-17 landing put on main. */
@@ -119,4 +123,39 @@ test("every stray section the added ranges reach is repaired in file order", () 
   assert.deepEqual(repair!.titles, ["Planned", "Fixed"], "both sections are named, in file order");
   assert.ok(!repair!.text.includes("_None yet._"), "both placeholder lines are gone");
   assert.equal(placeholderSections(repair!.text).size, 0);
+});
+
+test("a symlinked PLANS.md reads as absent — the repair never follows it out of the worktree", async () => {
+  // The target lives OUTSIDE the worktree and holds the recorded stray shape, with the
+  // section heading on its first line. A repair that followed the link (readTextOrNull)
+  // would read that host file, find the stray section the typechange diff's added line
+  // reaches, and write the outside file's text back over the worktree path — replacing the
+  // symlink — into the amended commit that lands on main. The lstat-guarded reader (INV-G3)
+  // reads the link as absent, so nothing is repaired and nothing is touched.
+  const { root, wt } = await initializedWorktree("improve");
+  const target = path.join(root, "stray-placeholder-target.txt");
+  const targetText = [
+    "## Planned",
+    "",
+    "_None yet._",
+    "",
+    "### Join the widget window (planned 2026-12-17 by the plan role)",
+    "",
+    "**Goal.** The widget window is watched.",
+    "",
+    "## Objections",
+    "",
+    "- nothing",
+    "",
+  ].join("\n");
+  fs.writeFileSync(target, targetText);
+  const link = path.join(wt, "PLANS.md");
+  fs.rmSync(link);
+  fs.symlinkSync(target, link);
+  commitIn(wt, "symlink the plans file");
+
+  const dropped = await dropStrayPlaceholders(wt, mainSha(root));
+
+  assert.deepEqual(dropped, [], "a symlinked backlog file reads as absent, never repaired");
+  assert.equal(fs.readlinkSync(link), target, "the symlink is untouched");
 });

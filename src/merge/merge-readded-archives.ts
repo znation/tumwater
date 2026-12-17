@@ -17,7 +17,7 @@
 import path from "node:path";
 import { FINISHED_ARCHIVES, type FinishedArchive } from "../backlog/backlog-md.js";
 import { actionableEntryRanges, type ActionableEntryRange } from "../backlog/backlog-index-data.js";
-import { readTextOrNull, writeTextAtomic } from "../files/files.js";
+import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
 import { fileContentAt } from "../git/git.js";
 import { commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
 import { collapseWhitespace } from "../text/text.js";
@@ -129,16 +129,19 @@ function removeBlocks(headText: string, blocks: readonly ActionableEntryRange[])
 
 /** Drop the replayed copies of one archive file, amend the head, and return the dropped
  * headings' titles — [] when the tree holds no re-added heading for it, the archive is
- * missing from the tree or from main's tip, or the repair could not complete (the tree is
- * restored to the post-rebase head either way, so a failed repair never blocks the merge). */
+ * missing from the tree or a symlink the read never follows, or main's tip never held it, or
+ * the repair could not complete (the tree is restored to the post-rebase head either way, so
+ * a failed repair never blocks the merge). */
 async function dropReaddedForArchive(
   wt: string,
   mainTip: string,
   spec: FinishedArchive,
 ): Promise<string[]> {
   const file = path.join(wt, spec.archive);
-  const headText = readTextOrNull(file);
-  if (headText === null) return []; // no archive in the tree — nothing to dedupe
+  // lstat, never follow (INV-G3): a symlinked archive file reads as absent, so a link
+  // at the path cannot pull an outside file's text into the commit that lands on main.
+  const headText = readRegularTextOrNull(file);
+  if (headText === null) return []; // no regular file in the tree — nothing to dedupe
   const mainText = await fileContentAt(wt, mainTip, spec.archive);
   if (mainText === "") return []; // main never held the archive: every heading is new work
   const surplus = readdedCounts(headText, mainText, spec.section);

@@ -17,7 +17,7 @@
 
 import path from "node:path";
 import { fenceTracker, sectionSpan } from "../backlog/backlog-md.js";
-import { readTextOrNull, writeTextAtomic } from "../files/files.js";
+import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
 import { commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
 import {
   PLACEHOLDER_FILES,
@@ -83,16 +83,19 @@ export function repairStrayPlaceholders(
 
 /** Drop the stray placeholders of one live backlog file, amend the head, and return the
  * repaired sections' titles — [] when the tree holds no repairable stray section for it, the
- * file is missing from the tree, or the repair could not complete (the tree is restored to the
- * post-rebase head either way, so a failed repair never blocks the merge). */
+ * file is missing from the tree or a symlink the read never follows, or the repair could not
+ * complete (the tree is restored to the post-rebase head either way, so a failed repair never
+ * blocks the merge). */
 async function dropStrayForFile(
   wt: string,
   mainTip: string,
   file: string,
 ): Promise<string[]> {
   const target = path.join(wt, file);
-  const headText = readTextOrNull(target);
-  if (headText === null) return []; // no file in the tree — nothing to repair
+  // lstat, never follow (INV-G3): a symlinked backlog file reads as absent, so a link
+  // at the path cannot pull an outside file's text into the commit that lands on main.
+  const headText = readRegularTextOrNull(target);
+  if (headText === null) return []; // no regular file in the tree — nothing to repair
   if (!placeholderSections(headText).size) return []; // the common case: no stray section
   const diff = await gitTry(wt, "diff", mainTip, "HEAD", "--", file);
   if (diff === null) return []; // git could not produce the diff: leave the tree alone
