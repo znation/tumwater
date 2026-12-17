@@ -414,6 +414,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
   function recall(key) {
     try { return localStorage.getItem("tumwater-" + key); } catch { return null; }
   }
+  // show-flash:start
   let flashTimer = null;
   function showFlash(msg) {
     const f = $("flash");
@@ -423,6 +424,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => { f.textContent = ""; }, error ? 7000 : 3500);
   }
+  // show-flash:end
   // At most one popover (budget editor, pause menu) is open; a click outside it or Esc closes it.
   let openMenu = null; // { root, close }
   function closeMenus() {
