@@ -5,6 +5,104 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin the team view's refreshToday throttle to its gate contract — the GUI_CLIENT_TEAM_JS `let today = null;` block (the `todayLoading || (!force && Date.now() - todayAt < 20000)` guard, the `today = await getJson("/api/report?days=1", pollSignal())` fetch with its `todayAt = Date.now()` stamp, the catch that keeps the last numbers, and the `lastStatus && activeView === "team"` repaint) — to the throttle behavior it implements: a new test lifts the block out of GUI_CLIENT_TEAM_JS the way the boot-blob rigs lift statements — the block sits in the asset's unnamed today's-progress area between the alerts:end and stats:start markers, so the rig regexes the asset directly — rebuilds it in a new Function scope that shadows Date as a fake-clock parameter and injects a getJson recorder, a pollSignal recorder, lastStatus, activeView and a renderStats recorder, and fires it across the window, the force flag, the in-flight guard, the repaint guards and the rejection path (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's team surface, refreshToday half: the landed boot-tail entry's out-of-scope list names "refreshToday's own throttle body (the 20-second gate and its todayLoading guard — unpinned by name today, the team surface)" a future candidate this entry takes, the landed refresh entry's out-of-scope list names "onNewEvents's own throttled refetches (refreshToday, fetchHistory, fetchReport, loadRoleRuns — the team surface)" likewise, and the onNewEvents dispatch entry now on main keeps "the four callees' own throttle bodies" as its named future candidate — this entry takes the refreshToday callee's body, leaving fetchHistory, the usage fetch and loadRoleRuns bodies future candidates; no test fires the body — a test/ grep for "refreshToday", "todayAt" and "todayLoading" finds only test/gui-client-boot-tail.test.ts's comment prose, a test/ grep for "/api/report?days=1" finds the server-side window-default pins in test/gui-report.test.ts and the two stats-region feeds (test/gui-client-team-stats-payload.test.ts, test/gui-client-payload.test.ts), and neither names the region rig's getJson stand-in a refreshToday body — so flipping the window's strict less-than, dropping the force term, dropping the todayLoading term, widening the repaint's view guard or stamping todayAt before the await each leaves the suite green while the dashboard refetches in a loop, stalls a rejected day's retry, or repaints the wrong view) — done 2026-12-17 by the feature role
+
+**Goal.** Give the team view's day-stats refetcher a firing seam: refreshToday is the only
+fetch in the blob family whose gate contract — the 20-second window, the force bypass, the
+in-flight guard, the view-guarded repaint and the reject-and-keep path — no test executes, and
+the two callers the contract serves (onNewEvents's unforced `refreshToday(false)` and the boot
+tail's forced `refreshToday(true)`) are pinned only as recorded calls, never as behavior.
+
+**Approach.** Test-only; no src edits. One new test file, test/gui-client-team-refresh.test.ts.
+The rig: the block is not inside a marked region — test/helpers/gui-client-scope.ts's clientScope
+runs named regions of GUI_CLIENT_JS only, and the block sits between the alerts:end and
+stats:start markers — so the test imports GUI_CLIENT_TEAM_JS from src/ui/gui/gui-client-team.ts
+and lifts the block with a regex anchored on its unique opener `let today = null;` running to
+the first two-space-indented closing brace (`/let today = null;[\s\S]*?\n  \}/` — verified
+against the asset: the opener occurs exactly once and the match is 449 characters ending at
+refreshToday's close `renderStats(lastStatus);\n  }`); assert the match non-empty before
+building, the way test/gui-client-boot-tail.test.ts does, so a rename or deletion reddens the
+rig instead of silently testing nothing. The rebuild: new Function whose six parameters are
+getJson, pollSignal, Date, lastStatus, activeView and renderStats — Date is a fake clock
+`{ now: () => clock }` over a mutable clock the test advances, shadowing the global so the
+body's two Date.now() reads resolve to the rig's clock — the blob's state lets lastStatus and
+activeView enter as parameters seeded per scope, and the body ends
+`return { refreshToday, peek: () => ({ today, todayAt, todayLoading }) };` so the test observes
+the three lets directly; renderStats stays a recorder (the render helpers' real bodies stay
+pinned where they are pinned today).
+
+**Arms.** Each an observable outcome of firing the extracted block:
+
+1. **The first unforced fetch stamps the window.** A fresh scope (epoch-scale clock, todayAt
+   starting 0) firing refreshToday(false) calls getJson exactly once with "/api/report?days=1"
+   and pollSignal()'s signal; once the call resolves, peek shows today equal to the resolved
+   payload, todayAt equal to the clock value at resolve, and todayLoading false. The zero-start
+   todayAt is the blob's fresh-boot contract: at any epoch-scale clock the first unforced call
+   passes the window gate.
+2. **The window suppresses, then passes at exactly 20 seconds.** A second unforced call at
+   clock +19999 adds no getJson call (the counter stays 1); an unforced call at clock +20000
+   refetches (counter 2, todayAt restamped to +20000) — the gate is the strict `< 20000`, so the
+   boundary is inclusive.
+3. **The force flag bypasses the window.** A forced call one millisecond inside the window
+   refetches immediately (the counter increments) — the flag answers the boot fetch and the
+   event-driven sibling alike.
+4. **The in-flight guard swallows concurrent callers.** With the first call's getJson promise
+   held unresolved, a second unforced call and a third forced call each return without a getJson
+   call (the counter stays 1); once the held promise resolves, the next call proceeds. The
+   todayLoading term blocks both the unforced and the forced caller.
+5. **The repaint's exact guards.** A successful fetch in a scope seeded with lastStatus and
+   activeView "team" calls renderStats once with that lastStatus; the same fetch in a scope
+   seeded activeView "history", or with lastStatus null, calls it zero times.
+6. **The rejection path keeps the last numbers.** A getJson that rejects leaves peek.today at
+   its previous value and peek.todayAt at its previous stamp — so the next unforced call
+   refetches immediately, the stamp never having moved — resets todayLoading to false, and still
+   calls renderStats: the repaint runs after the catch.
+
+**Acceptance criteria.** The six arms, each as stated: the call counter and the peek values at
+each firing point are the observable outcomes, and the boundary arms are the exact +19999 and
++20000 clock steps. A one-sided change reddens this file: flipping the gate's `<` to `<=`
+reddens arm 2's +20000 step; dropping the force term reddens arm 3; dropping the todayLoading
+term reddens arm 4's two swallowed calls; changing the repaint's `activeView === "team"` to a
+truthiness check reddens arm 5's history scope; moving the repaint inside the try reddens arm
+6's renderStats count; stamping todayAt before the await reddens arm 6's unstamped-todayAt
+observation and arm 2's restamp value. The callers keep their own pins — the boot-tail seam's
+force-flag record (test/gui-client-boot-tail.test.ts) and the onNewEvents dispatch
+entry's recorder (its build, test/gui-client-boot-newevents.test.ts) — so this file pins only
+the body's behavior.
+
+**Files touched.** One new file, test/gui-client-team-refresh.test.ts; no src or existing test
+edited.
+
+**Independence and dedupe.** Standalone — creates one new file and edits none; independent of
+the onNewEvents dispatch entry now on main (a different statement of a different asset: that entry
+regexes GUI_CLIENT_BOOT_JS's dispatch statement and records its four refetch calls, this entry
+regexes GUI_CLIENT_TEAM_JS's refreshToday block and executes its body — no file overlap, and
+the two builds would create different test files). A PLANS-DONE
+grep for "refreshToday" classifies every hit: the boot-tail entry (quotes the throttle line as
+its force-flag anchor and scopes "refreshToday's own throttle body (the 20-second gate and its
+todayLoading guard — unpinned by name today, the team surface)" out as the future candidate this
+entry takes), the refresh entry (its out-of-scope list names the team surface), and the
+settings-config and team-stats entries (each names the getJson endpoint as an anchor; the
+team-stats rig paints the stats region over a hand-built getJson stand-in and never fires
+refreshToday, whose block lies outside the stats region's markers). A test/ grep for
+"refreshToday", "todayAt" and "todayLoading" finds only test/gui-client-boot-tail.test.ts's
+comment prose; a test/ grep for "/api/report?days=1" finds test/gui-report.test.ts's
+server-side window-default pins and the two stats-region feeds — no file fires the body. The
+test/ listing finds no gui-client-team-refresh file.
+
+**Anchors verified at main 77b3cd831.** The block text in src/ui/gui/gui-client-team.ts — the
+opener occurs once, the extraction regex's 449-character match ends at refreshToday's closing
+brace, and the rebuild with all six arms was simulated by node against the real source before
+planning (the +19999/+20000 boundary, the force bypass, the in-flight guard, the rejection's
+kept payload and unstamped todayAt with its repaint, and the view and lastStatus repaint
+guards); the block's placement between the alerts:end and stats:start markers (no region of its
+own, hence the direct-regex rig — clientScope runs named regions of GUI_CLIENT_JS only);
+refreshToday's two callers in src/ui/gui/gui-client-boot.ts (onNewEvents's `refreshToday(false)`
+in the poll region, the boot tail's `refreshToday(true)`); the extraction precedents
+(test/gui-client-boot-tail.test.ts's direct blob regex with its non-empty assert, test/gui-client-boot-refresh.test.ts's
+statement lift); and the existing pins — the boot-tail seam's force-flag record and the stats
+region's today.totals reads (test/gui-client-team-stats-payload.test.ts).
+
 ### Join the boot blob's rerender replay — GUI_CLIENT_BOOT_JS's `function rerender()` statement (the `if (!lastStatus) return;` guard, the Team and Pending view dispatch arms, and the `drawer && drawer.kind === "role"` replay arm) — to the repaints they drive: a new test extracts the statement from the boot blob the way test/gui-client-boot-refresh.test.ts extracts the refresh statement, rebuilds it in a new Function scope that declares the blob's three state lets (lastStatus and activeView from the shared block, drawer from the drawer region) and injects the four renderer recorders, and fires rerender over seeded states — pinning the no-data no-op, the per-view dispatch, the role-drawer replay behind its kind guard, and the drawer arm's independence from the active view (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's boot-blob surface, rerender half: the waiting boot-tail entry's out-of-scope list names "rerender()'s lastStatus replay and onNewEvents's throttled refetches" future candidates and this entry takes the rerender half, leaving onNewEvents's throttled refetches; the landed refresh entry pinned the refresh statement's frame paint but scoped rerender out, and no test fires rerender's body — eight test files name rerender and every one passes a stand-in or defines its own helper: `{ rerender: () => {} }` in test/gui-client-roles.test.ts and the five payload/control rigs, a call recorder in test/gui-client.test.ts, and test/paseo-plugin-client-cards.test.ts's own local rerender(data) helper for the plugin client — so inverting the !lastStatus guard paints over a dead frame, dropping a dispatch arm leaves a view stale after a roles interaction, and breaking the drawer's kind guard repaints the role drawer over an entry or prompt drawer, with every suite green) — done 2026-12-17 by the feature role
 
 **Goal.** rerender() is the dashboard's replay repaint: the roles surface holds it as its repaint callback — src/ui/gui/gui-client-roles.ts hands it to the three confirmSlot factories (abort, abort-all, disable) and calls it directly when pause-for/wake-in opens the role chooser and when the roles grep input changes the filter — while every other repaint path goes through refresh()'s own render dispatch. Its contract is small: replay the last good frame (lastStatus) into whichever view is active and, when a role drawer is open, into that drawer — and never refetch. No test fires it: the roles and payload rigs stub it, the refresh seam test extracts refresh alone, and the four renderers are pinned one by one with hand-built literals. So an inverted !lastStatus guard calls the renderers with null before the boot's first frame lands, a dropped pending dispatch arm leaves the Pending view stale after a roles interaction, and a broken drawer kind guard repaints the role drawer over an entry or prompt drawer — with every suite green. This entry creates one test that extracts rerender from the served blob and fires it over seeded states.
