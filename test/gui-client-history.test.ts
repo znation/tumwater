@@ -6,7 +6,7 @@ import { GUI_CLIENT_HISTORY_DETAIL_JS } from "../src/ui/gui/gui-client-history-d
 import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { historyClass as sharedHistoryClass } from "../src/history/history-data.js";
 import { LOGS_SINCE_MAX_MS, SPARSE_WINDOW_NOTE } from "../src/events/event-window.js";
-import { clientRegion, clientScope, ESC_LINE, iconStub, CAPITALIZE_LINE, TIMESPAN_LINE, noopMarkActive, noopStore } from "./helpers/gui-client-scope.js";
+import { clientRegion, clientScope, ESC_LINE, iconStub, CAPITALIZE_LINE, TIMESPAN_LINE, noopMarkActive, noopRecall, noopStore } from "./helpers/gui-client-scope.js";
 
 // The dashboard's History view (src/ui/gui/gui-client-history.ts and its drill-down half in
 // gui-client-history-detail.ts): the table it paints from /api/history's rows, its run
@@ -131,6 +131,45 @@ function historyFetchScope(recallGrep: string | null, paths: string[], fakeClock
   );
 }
 
+/** The errorPanel stand-in's sentinel: a string no renderHistory write can produce, so the
+ * panel's innerHTML pin reddens the moment a table repaint lands over it. */
+const PANEL_SENTINEL = "history-error-panel-stand-in";
+
+/** Run the whole history blob in one function scope with the error path's stand-ins: `$`
+ * returns one shared recording element for histbody and undefined for every other id, the
+ * errorPanel stand-in records each call's arguments and returns PANEL_SENTINEL, and getJson
+ * records the ask's path and rejects with the arm's Error. buildOnce stays false and lastStatus
+ * stays null, so the pre-try path — buildHistoryView, syncHistoryRoles — touches nothing
+ * observable; historyFetchScope keeps its own doc-comment scope, the recorded asks, untouched.
+ * Hands back fetchHistory, the ask paths, the errorPanel call log and the histbody element. */
+function historyErrorScope(reject: Error, fakeClock?: { now(): number }) {
+  const code = [ESC_LINE, CAPITALIZE_LINE, TIMESPAN_LINE, GUI_CLIENT_HISTORY_JS, GUI_CLIENT_HISTORY_DETAIL_JS, "return { fetchHistory };"].join("\n");
+  const keys = ["recall", "store", "buildOnce", "$", "icon", "lastStatus", "markActive", "errorPanel", "getJson", "Date"];
+  const run = new Function(...keys, code) as (...args: unknown[]) => { fetchHistory(throttled?: boolean): Promise<void>; };
+  const paths: string[] = [];
+  const panelCalls: unknown[][] = [];
+  const histbody = { innerHTML: "" };
+  const scope = run(
+    noopRecall,
+    noopStore,
+    () => false,
+    (id: string) => (id === "histbody" ? histbody : undefined),
+    iconStub,
+    null,
+    noopMarkActive,
+    (...args: unknown[]) => {
+      panelCalls.push(args);
+      return PANEL_SENTINEL;
+    },
+    async (path: string) => {
+      paths.push(path);
+      throw reject;
+    },
+    fakeClock ?? Date,
+  );
+  return { fetchHistory: scope.fetchHistory, paths, panelCalls, histbody };
+}
+
 test("fetchHistory appends the encoded grep only when a pattern is set", async () => {
   const bare: string[] = [];
   await historyFetchScope(null, bare).fetchHistory(false);
@@ -210,6 +249,36 @@ test("fetchHistory's suppression does not re-stamp the window", async () => {
   clock = THROTTLE_BASE + 4001;
   await scope.fetchHistory(true);
   assert.deepEqual(paths, ["/api/history?n=50&summary=1", "/api/history?n=50&summary=1"], "the window stays anchored at the last real fetch: the suppressed call moved nothing");
+});
+
+test("a rejected history ask paints the error panel, resolves, and leaves no table repaint", async () => {
+  // The await is the resolves pin: the catch's `return;` settles the call, and a dropped or
+  // unwound catch would reject this await instead of painting the panel.
+  const boom = new Error("boom");
+  const scope = historyErrorScope(boom);
+  await scope.fetchHistory(false);
+  assert.deepEqual(scope.paths, ["/api/history?n=50&summary=1"], "exactly one ask, at the fresh toolbar's default URL");
+  assert.equal(scope.panelCalls.length, 1, "the catch's errorPanel call is the only panel call");
+  const [call] = scope.panelCalls;
+  assert.equal(call?.[0], "History unavailable", "the panel carries the exact title");
+  assert.equal(call?.[1], boom, "the panel carries the identical Error instance, not a copy or a message");
+  assert.equal(scope.histbody.innerHTML, PANEL_SENTINEL, "the write lands in histbody and no renderHistory repaint lands over the panel");
+});
+
+test("a rejected history ask still arms the 4-second throttle window", async () => {
+  // The failed call stamped histFetchedAt before the await: the in-window retry is suppressed
+  // and the boundary call fetches again — a stamp moved past the await leaves the dead server
+  // re-asked on every event poll.
+  let clock = THROTTLE_BASE;
+  const scope = historyErrorScope(new Error("boom"), { now: () => clock });
+  await scope.fetchHistory(true);
+  assert.deepEqual(scope.paths, ["/api/history?n=50&summary=1"], "the failed call records one ask and stamps the window");
+  clock = THROTTLE_BASE + 3999;
+  await scope.fetchHistory(true);
+  assert.deepEqual(scope.paths, ["/api/history?n=50&summary=1"], "the in-window retry records no ask");
+  clock = THROTTLE_BASE + 4000;
+  await scope.fetchHistory(true);
+  assert.deepEqual(scope.paths, ["/api/history?n=50&summary=1", "/api/history?n=50&summary=1"], "the boundary call fetches again: the failed ask armed the window");
 });
 
 test("historyQuery picks the count or trailing-window shape and composes the role", () => {
