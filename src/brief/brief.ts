@@ -77,7 +77,8 @@ function ownsBrief(text: string): boolean {
 
 /** The first brief candidate (TUMWATER.md before README.md) that exists on disk and whose
  * text `accepts` — its basename and text, or null when none does. The one home of the
- * candidate-order scan (skip missing files, read the first present one) that readBrief runs
+ * candidate-order scan (skip missing files and symlinks, read the first present one) that
+ * readBrief runs
  * once for both the file name and the prompt; the `accepts` predicate is the seam for a
  * caller that wants a different ownership test.
  *
@@ -91,7 +92,17 @@ function firstBriefText(
   accepts: (text: string) => boolean,
 ): { file: string; text: string } | null {
   for (const candidate of briefCandidates(root)) {
-    if (!fs.existsSync(candidate)) continue;
+    // lstat, never follow: a symlinked candidate reads as absent — the line INV-G3 pins for
+    // every prompt-input reader. The brief's resolved text rides to `tumwater brief`, the
+    // doctor's brief check, init's re-init guard and the dashboard's GET /api/brief, so a
+    // symlink at TUMWATER.md/README.md must not pull an outside file's text into any of them.
+    // A candidate that is present but cannot be read (a directory, a permission-lost file)
+    // stays the operator-visible throw below.
+    try {
+      if (fs.lstatSync(candidate).isSymbolicLink()) continue;
+    } catch {
+      continue; // Missing or an inaccessible path: the skip existsSync gave before.
+    }
     let text: string;
     try {
       text = fs.readFileSync(candidate, "utf8");

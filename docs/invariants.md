@@ -906,15 +906,20 @@ serving backlog.ts, backlog-structure.ts, backlog-index-data.ts, and backlog-ind
 renderBacklogIndexBlock) hold the same line through readRegularTextOrNull: a symlink dropped at
 BUGS.md/PLANS.md/QUESTIONS.md reads as absent, so a hostile entry cannot pull an outside file's
 parseable headings into the backlog-index block every run prompt carries.
+The project brief's candidate scan holds the same line: `src/brief/brief.ts`'s firstBriefText —
+the one read behind readBrief, briefFile and readBriefText, whose resolved text `tumwater brief`,
+the doctor's brief check, init's re-init guard and the dashboard's GET /api/brief all carry —
+lstats each candidate (TUMWATER.md, then README.md) and skips a symlink, so a symlink dropped at
+either path reads as absent and cannot pull an outside file's text into any of those surfaces.
 
 **Binds.** `src/merge/merge-git.ts`, `src/merge/merge-backlog-conflicts.ts`,
 `src/backlog/backlog-structure.ts`, `src/verdict/fix-claim.ts`,
 `src/stage/stage-check.ts`,
 `src/baseline/main-watch.ts`, `src/merge/merge-to-main.ts`, `src/prompt/principles.ts`, `src/run/run-prompt.ts`,
 `src/doctor/doctor-principles.ts`, `src/status/status-role-notes.ts`,
-`src/roles/role-view-notes.ts`, `src/roles/role-notes-write.ts`, `src/files/stat-cache.ts`.
+`src/roles/role-view-notes.ts`, `src/roles/role-notes-write.ts`, `src/files/stat-cache.ts`, `src/brief/brief.ts`.
 
-**Pinned by.** `test/merge-git.test.ts` — "hasConflictMarkers and conflictMarkerReason fail closed on a file that cannot be read", "hasConflictMarkers sees start/end markers but not a bare ======= separator", and "does not follow a symlink out of the worktree" — and `test/stage-check.test.ts` — "a changed file still holding a conflict marker yields the conflict finding" — `test/merge-backlog-conflicts.test.ts` — "resolveBacklogInsertConflicts does not follow a symlinked backlog file out of the worktree" — `test/backlog-structure.test.ts` — "backlogStructureReason never follows a symlinked backlog file out of the worktree" — `test/fix-claim.test.ts` — "falseFixReason never follows a symlinked BUGS.md out of the worktree" — `test/run-prompt.test.ts` — "a symlinked role notes file never injects the outside file's text into the run prompt", "a symlinked role lessons file never injects the outside file's text into the run prompt", and "a symlinked PRINCIPLES.md never injects the outside file's text into the run prompt", and "a symlinked LESSONS.md never injects the outside file's text into the run prompt" — `test/role-lessons.test.ts` — "readRoleLessons never follows a symlink at the path (reads the empty store, INV-G3)" — and `test/stat-cache.test.ts` — "cachedTextByStat reads a symlinked file as absent and never follows it out of the worktree".
+**Pinned by.** `test/merge-git.test.ts` — "hasConflictMarkers and conflictMarkerReason fail closed on a file that cannot be read", "hasConflictMarkers sees start/end markers but not a bare ======= separator", and "does not follow a symlink out of the worktree" — and `test/stage-check.test.ts` — "a changed file still holding a conflict marker yields the conflict finding" — `test/merge-backlog-conflicts.test.ts` — "resolveBacklogInsertConflicts does not follow a symlinked backlog file out of the worktree" — `test/backlog-structure.test.ts` — "backlogStructureReason never follows a symlinked backlog file out of the worktree" — `test/fix-claim.test.ts` — "falseFixReason never follows a symlinked BUGS.md out of the worktree" — `test/run-prompt.test.ts` — "a symlinked role notes file never injects the outside file's text into the run prompt", "a symlinked role lessons file never injects the outside file's text into the run prompt", and "a symlinked PRINCIPLES.md never injects the outside file's text into the run prompt", and "a symlinked LESSONS.md never injects the outside file's text into the run prompt" — `test/role-lessons.test.ts` — "readRoleLessons never follows a symlink at the path (reads the empty store, INV-G3)" — and `test/stat-cache.test.ts` — "cachedTextByStat reads a symlinked file as absent and never follows it out of the worktree" — and `test/brief.test.ts` — "a symlinked brief candidate never injects the outside file's text into the prompt" and "a symlinked TUMWATER.md falls through to a real marked README.md".
 
 ### INV-G4: a changed file that exists but cannot be read is a secret-leak finding; only a path with no file is skipped
 

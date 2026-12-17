@@ -259,3 +259,30 @@ test("briefBlockOverCap is true only for a block past the read cap", () => {
   writeReadme(root, "# p\n\nNo markers here.\n");
   assert.equal(briefBlockOverCap(root), false, "a marker-less candidate");
 });
+
+// The brief's resolved text rides to `tumwater brief`, the doctor's brief check, init's
+// re-init guard and the dashboard's GET /api/brief, so the candidate scan holds INV-G3's line
+// for prompt-input readers: lstat each candidate, never follow a symlink out of the worktree.
+test("a symlinked brief candidate never injects the outside file's text into the prompt", () => {
+  const root = tmpdir();
+  // A marked brief living at a host path outside the worktree, symlinked in at README.md:
+  // a hostile clone can ship this, and following it would carry the outside text into every
+  // surface that resolves the brief.
+  const outside = path.join(root, "..", "host-secret.md"); // resolves outside the worktree
+  fs.writeFileSync(outside, `# p\n\n${PROMPT_START}\nPRIVATE HOST CONTENTS\n${PROMPT_END}\n`);
+  fs.symlinkSync(outside, path.join(root, "README.md"));
+
+  assert.equal(readBriefText(root), "", "a symlinked candidate reads as absent: no brief text");
+  assert.equal(briefFile(root), null, "no candidate owns the brief");
+});
+
+test("a symlinked TUMWATER.md falls through to a real marked README.md", () => {
+  const root = tmpdir();
+  const outside = path.join(root, "..", "host-brief.md");
+  fs.writeFileSync(outside, `# p\n\n${PROMPT_START}\nPRIVATE HOST CONTENTS\n${PROMPT_END}\n`);
+  fs.symlinkSync(outside, path.join(root, "TUMWATER.md"));
+  writeReadme(root, `# p\n\n${PROMPT_START}\nReal brief.\n${PROMPT_END}\n`);
+
+  assert.equal(briefFile(root), "README.md", "the symlinked candidate is skipped; the real one resolves");
+  assert.equal(readBriefText(root), "Real brief.", "the outside file's text never rides in");
+});
