@@ -21,8 +21,9 @@
 // main's version, so at cut time it re-levels the placeholder up or down.
 //
 // Refuses to act when: no level is named, the tree is dirty, HEAD is not on main, main
-// diverged from origin/main, the version's tag already exists locally or on the remote, or
-// the version is not the named level over the last release tag.
+// diverged from origin/main, the version's tag already exists locally or on the remote, the
+// version is not the named level over the last release tag, or paseo-plugin/ changed since
+// npm got its current version (the cut must bump it) or npm cannot say.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -234,6 +235,73 @@ function lastReleaseStrict() {
   return lastRelease(sh("tag", "-l", "v*"), sh("ls-remote", "--tags", "--refs", "origin"));
 }
 
+// --- the Paseo plugin ----------------------------------------------------------
+// paseo-plugin/ is its own npm package (DEVELOPMENT.md "The Paseo plugin") and keeps the
+// opposite version convention from tumwater's: its package.json holds the version npm last got,
+// until a cut bumps it. The Release workflow publishes it only when npm lacks that version, so a
+// cut that forgets the bump ships the plugin's changes nowhere and the workflow stays green
+// (0.19.0/0.19.1 did exactly that). These helpers let --status show the plugin's state and the
+// release path refuse that cut before it tags.
+
+const PLUGIN_DIR = "paseo-plugin";
+// npmjs.org, not whatever registry the operator's npmrc names: the workflow publishes there,
+// and a mirror that lags it would call a published version new.
+const PLUGIN_REGISTRY = "https://registry.npmjs.org/";
+
+/** The plugin's state, or null when this checkout has no plugin. Fields: `name`, `version`,
+ * `published` (true, false, or null when npm could not answer, with `error` saying why),
+ * `base` (the commit the published version was built from: its npm `gitHead` when this clone
+ * has it, else the last commit that set the version) and `changed` (`<sha> <subject>` lines of
+ * commits that touched the plugin after `base`). */
+function pluginState() {
+  const manifest = path.join(root, PLUGIN_DIR, "package.json");
+  if (!fs.existsSync(manifest)) return null;
+  let name;
+  let pluginVersion;
+  try {
+    ({ name, version: pluginVersion } = JSON.parse(fs.readFileSync(manifest, "utf8")));
+  } catch (err) {
+    return { name: PLUGIN_DIR, version: "?", published: null, error: `${PLUGIN_DIR}/package.json is unreadable (${err.message})`, changed: [] };
+  }
+  const state = { name, version: pluginVersion, published: null, error: null, base: null, changed: [] };
+  const out = spawnSync("npm", ["view", `${name}@${pluginVersion}`, "--json", "--registry", PLUGIN_REGISTRY], { cwd: root, encoding: "utf8" });
+  if (out.error) return { ...state, error: `could not run \`npm\` (${out.error.message})` };
+  let answer = null;
+  try {
+    answer = JSON.parse(out.stdout || "null");
+  } catch {
+    // Not JSON: fall through to the exit status below.
+  }
+  if (out.status !== 0) {
+    // npm answers E404 both for a version it lacks and for a package it has never seen.
+    if (answer?.error?.code === "E404") return { ...state, published: false };
+    const why = answer?.error?.summary ?? ((out.stderr || "").trim() || (out.stdout || "").trim() || `exit ${out.status}`);
+    return { ...state, error: `npm view ${name}@${pluginVersion} failed: ${why.trim().split("\n")[0]}` };
+  }
+  // npm 11 answers a version spec with an array of matching manifests; older npms with the one.
+  if (Array.isArray(answer)) answer = answer.find((m) => m?.version === pluginVersion) ?? null;
+  if (answer?.version !== pluginVersion) {
+    return { ...state, error: `npm view ${name}@${pluginVersion} answered no manifest for that version` };
+  }
+  const gitHead = typeof answer.gitHead === "string" ? answer.gitHead : "";
+  const known = gitHead && probe("cat-file", "-e", `${gitHead}^{commit}`) !== null;
+  const base = known ? gitHead : probe("log", "-1", "--format=%H", '-G"version"', "--", `${PLUGIN_DIR}/package.json`);
+  if (!base) return { ...state, published: true, error: `no commit found that ${name}@${pluginVersion} was built from` };
+  const log = probe("log", "--format=%h %s", `${base}..HEAD`, "--", PLUGIN_DIR);
+  return { ...state, published: true, base, changed: log ? log.split("\n") : [] };
+}
+
+/** One line for --status, and the refusal's opening, from pluginState(). */
+function pluginLine(p) {
+  if (p.error) return `${p.name} ${p.version}: ${p.error}`;
+  if (!p.published) return `${p.name} ${p.version}: not on npm yet — the tag publishes it`;
+  if (p.changed.length === 0) return `${p.name} ${p.version}: on npm, unchanged since`;
+  return (
+    `${p.name} ${p.version}: on npm, but ${PLUGIN_DIR}/ changed in ${p.changed.length} commit(s) since — ` +
+    `bump it before the tag (DEVELOPMENT.md "The Paseo plugin")`
+  );
+}
+
 function guardMain() {
   const branch = sh("rev-parse", "--abbrev-ref", "HEAD");
   if (branch !== "main") die(`HEAD is on ${branch}, not main — cut releases from main.`);
@@ -301,6 +369,8 @@ if (statusOnly) {
   );
   console.log(`CI: ${ci.error ? ci.error : ci.run ? `run ${ci.run.databaseId}: ${ci.run.status} ${ci.run.conclusion ?? ""}` : "no run yet for HEAD"}`);
   console.log(`tag: ${tagLine}`);
+  const plugin = pluginState();
+  if (plugin) console.log(`plugin: ${pluginLine(plugin)}`);
   process.exit(0);
 }
 
@@ -360,6 +430,16 @@ if (released && nextVersion(released, releaseLevel) !== version) {
   );
 }
 const kind = released ? `a ${releaseLevel} release over v${released}` : `the first release (${releaseLevel})`;
+// The plugin rides every cut: refuse a tag that would leave its changes unpublished, or that
+// cannot tell, rather than let the workflow's publish skip them in silence.
+const plugin = pluginState();
+if (plugin?.error) die(`cannot check the Paseo plugin — ${pluginLine(plugin)}. Fix that, then re-cut.`);
+if (plugin?.published && plugin.changed.length > 0) {
+  die(
+    `${pluginLine(plugin)}:\n  ${plugin.changed.join("\n  ")}\n` +
+      `Bump ${PLUGIN_DIR}/package.json and its lockfile, merge it, then re-cut.`,
+  );
+}
 
 console.log(`releasing ${version} → tag ${tag} @ ${head().slice(0, 8)} (${ahead} commit(s) to push) — ${kind}`);
 

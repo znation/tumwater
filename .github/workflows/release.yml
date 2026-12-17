@@ -11,6 +11,8 @@ on:
 permissions:
   contents: write
   id-token: write
+  # A plugin-only dispatch reads the CI verdict on the sha it would publish.
+  actions: read
 
 jobs:
   publish:
@@ -38,6 +40,16 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           test -s RELEASE_NOTES.md || { echo "RELEASE_NOTES.md is missing or empty — write the notes for ${GITHUB_REF_NAME}." >&2; exit 1; }
           grep -qx "# tumwater $version" RELEASE_NOTES.md || { echo "RELEASE_NOTES.md must start with '# tumwater $version' — update it for ${GITHUB_REF_NAME}." >&2; exit 1; }
+      # A tag that also ships a new Paseo plugin version says so in its notes, so the GitHub
+      # release records which tumwater-paseo went out with it (v0.20.0 shipped 0.1.3 silently).
+      - name: Require the notes to name a Paseo plugin version this tag publishes
+        run: |
+          plugin="$(node -p "require('./paseo-plugin/package.json').version")"
+          if npm view "tumwater-paseo@${plugin}" version >/dev/null 2>&1; then
+            echo "tumwater-paseo@${plugin} is already on npm; this tag does not publish the plugin."
+          else
+            grep -q "tumwater-paseo ${plugin}" RELEASE_NOTES.md || { echo "This tag publishes tumwater-paseo ${plugin}: add a line naming 'tumwater-paseo ${plugin}' to RELEASE_NOTES.md." >&2; exit 1; }
+          fi
       - run: npm ci
       # setup-node writes `always-auth=false` into its temp .npmrc (its input default);
       # npm 11 warns "Unknown user config" on every invocation and the warning leaks into
@@ -80,8 +92,9 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --notes "$notes" "tumwater-${GITHUB_REF_NAME#v}.tgz"
 
   # The Paseo plugin (paseo-plugin/, npm `tumwater-paseo`) versions on its own: this job publishes
-  # whatever version its package.json holds when npm does not have it yet, and does nothing when it
-  # does. On a tag it runs after the tumwater publish so the contract the plugin speaks is already
+  # whatever version its package.json holds when npm does not have it yet. When npm has it, it does
+  # nothing if paseo-plugin/ is unchanged since that version was built, and fails if not, since the
+  # cut forgot to bump it. On a tag it runs after the tumwater publish so the contract the plugin speaks is already
   # on npm, and as its own job so a plugin problem never fails or reruns the tumwater release; on a
   # manual dispatch it runs alone (the skipped tumwater job does not block it). Same OIDC
   # trusted publishing as above: registered once with `npm trust github tumwater-paseo --file
@@ -92,20 +105,65 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: the plan step compares paseo-plugin/ against the commit npm's
+          # published version was built from, and the record lists the commits since.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
           registry-url: https://registry.npmjs.org
       # `npm publish` with OIDC needs npm >= 11.5.1; Node's bundled npm is older.
       - run: npm install -g npm@11
-      - name: Skip when this plugin version is already on npm
+      # A tag is only cut on a sha whose CI went green (release.mjs), and its publish job re-ran
+      # the suite. A dispatch publishes main's tip as it is, so it requires the same green CI
+      # run (suite, e2e and plugin check) on that exact sha before it publishes anything.
+      - name: Require a green CI run on this sha (plugin-only release)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          verdict="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$GITHUB_SHA" --json databaseId,status,conclusion \
+            -q 'if length == 0 then "not run" else (max_by(.databaseId) | "\(.status) \(.conclusion)") end')"
+          if [ "$verdict" != "completed success" ]; then
+            echo "CI on ${GITHUB_SHA} is '${verdict}', not a green run — wait for CI (or fix it), then dispatch again." >&2
+            exit 1
+          fi
+      # Plan: publish when npm lacks the version. When npm has it, the plugin must not have
+      # changed since the commit that version was built from (its npm gitHead, or else the
+      # last commit that set the version): a cut that forgot the bump fails here, loudly,
+      # instead of skipping the plugin's changes in silence. `prior` is the commit the latest
+      # published version was built from, for the record step's commit list.
+      - name: Plan the plugin publish
         id: plan
         run: |
+          # The commit npm says a version was built from, when this clone has it.
+          head_of() {
+            head="$(npm view "tumwater-paseo@$1" gitHead 2>/dev/null || true)"
+            if [ -n "$head" ] && git cat-file -e "${head}^{commit}" 2>/dev/null; then echo "$head"; fi
+          }
+          # A version's build commit, else the last commit that set the version (DEVELOPMENT.md).
+          base_of() {
+            head="$(head_of "$1")"
+            [ -n "$head" ] && { echo "$head"; return; }
+            git log -1 --format=%H -G'"version"' -- paseo-plugin/package.json
+          }
           version="$(node -p "require('./paseo-plugin/package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           if npm view "tumwater-paseo@${version}" version >/dev/null 2>&1; then
-            echo "tumwater-paseo@${version} is already published; nothing to do."
+            base="$(base_of "$version")"
+            changed="$(git log --oneline "${base}..HEAD" -- paseo-plugin)"
+            if [ -n "$changed" ]; then
+              echo "tumwater-paseo@${version} is on npm, but paseo-plugin/ changed since it was built (${base}):" >&2
+              echo "$changed" >&2
+              echo "Bump paseo-plugin/package.json and its lockfile on main, then dispatch this workflow (gh workflow run release.yml --ref main)." >&2
+              exit 1
+            fi
+            echo "tumwater-paseo@${version} is already published and paseo-plugin/ is unchanged since; nothing to do."
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
+            latest="$(npm view tumwater-paseo version 2>/dev/null || true)"
+            echo "prior=$( [ -n "$latest" ] && head_of "$latest" )" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Typecheck and audit the plugin
@@ -115,3 +173,18 @@ jobs:
         if: steps.plan.outputs.publish == 'true'
         run: npm publish --access public --provenance
         working-directory: paseo-plugin
+      # The plugin's own release record: a `tumwater-paseo-v<version>` tag and GitHub release on
+      # the published commit, listing the plugin's commits since the previous published version.
+      # The tag does not match `v*`, so it never triggers this workflow or counts as a tumwater
+      # release, and the release is never marked latest, which stays tumwater's.
+      - name: Record the plugin release on GitHub
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          PRIOR: ${{ steps.plan.outputs.prior }}
+        run: |
+          notes="$(printf 'tumwater-paseo %s, published to npm from %s.\n\n## Plugin changes\n\n' "$VERSION" "$GITHUB_SHA"
+            if [ -n "$PRIOR" ]; then git log --format='- %s (%h)' "${PRIOR}..HEAD" -- paseo-plugin
+            else echo "npm records no build commit for the previous version, so the commit list is left out."; fi)"
+          gh release create "tumwater-paseo-v${VERSION}" --target "$GITHUB_SHA" --title "tumwater-paseo ${VERSION}" --latest=false --notes "$notes"

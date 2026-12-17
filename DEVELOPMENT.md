@@ -98,7 +98,8 @@ visible to it:
 
 GitHub Actions runs the lint+build+unit gate on every push and pull request, a `package`
 job packs the npm tarball on main pushes and uploads it as a workflow artifact, and a tag
-push (`v*`) runs the release workflow, which attaches the packed tarball to a GitHub release.
+push (`v*`) runs the release workflow, which attaches the packed tarball to a GitHub release
+and publishes the Paseo plugin when its version is new (see [The Paseo plugin](#the-paseo-plugin)).
 
 ## Releases
 
@@ -117,16 +118,17 @@ A cut, in order:
 3. Bump the Paseo plugin's version too, whenever `paseo-plugin/` changed since its last
    published version, even by an internal cleanup: choose its own level and set it in
    `paseo-plugin/package.json` and its lockfile (see [The Paseo plugin](#the-paseo-plugin)).
-   Merge it before step 5's tag: the Release workflow publishes the plugin only when npm
-   lacks its version, so an unbumped plugin silently ships nothing.
-4. Write `RELEASE_NOTES.md` for that version (see [Release notes](#release-notes)) and
-   merge it to main.
+   `--status`'s `plugin:` line says whether it is due. Merge it before step 5's tag: the cut
+   refuses a plugin that changed since npm got its version, and so does the Release workflow.
+4. Write `RELEASE_NOTES.md` for that version (see [Release notes](#release-notes)), with a
+   line naming `tumwater-paseo <version>` when step 3 bumped the plugin, and merge it to main.
 5. Cut: `node scripts/release.mjs <level>`.
 6. Once Release succeeds, `node scripts/release.mjs bump` sets main to the next patch, and
    verify the plugin's install if step 3 bumped it.
 
-The release flow refuses a missing level, a dirty tree, a non-main branch, or a version
-that is not the named level over the last release tag. It then pushes main, waits for CI to
+The release flow refuses a missing level, a dirty tree, a non-main branch, a version
+that is not the named level over the last release tag, or a Paseo plugin that changed since
+npm got its version (or whose npm state it cannot read). It then pushes main, waits for CI to
 go green, then tags `v<version>` — the tag push triggers Release, which re-runs the suite
 on the same Node the CI gate uses (lts/*), publishes to npm with `--provenance` (OIDC
 trusted publishing; no token involved), and attaches the tarball to a GitHub release.
@@ -144,28 +146,46 @@ commands prompt for an interactive 2FA challenge).
 
 `paseo-plugin/` is its own npm package, `tumwater-paseo`, versioned independently of tumwater.
 It talks to tumwater only through `tumwater paseo --contract <n>`, so it is released **after**
-the tumwater cut that ships any contract it needs. The Release workflow's `publish-paseo-plugin`
-job does the publishing: after tumwater's own publish it reads `paseo-plugin/package.json`'s
-version, does nothing when npm already has it, and otherwise runs the plugin check and
-`npm publish --provenance` over the same OIDC trusted publishing (no token). It is a separate job,
-so a plugin failure never fails the tumwater release. Re-run just that job from the Actions page
-after fixing the plugin on main.
+the tumwater cut that ships any contract it needs.
 
-A plugin-only release needs no tumwater cut: bump the plugin's version, merge it, push main, and
-dispatch the same workflow — `gh workflow run release.yml --ref main`. On a dispatch only the
-plugin job runs (tumwater's own publish is a tag's job alone), with the same skip when npm already
-has the version.
+Its version follows the opposite convention from tumwater's. Main's `package.json` carries
+tumwater's *next* version, but `paseo-plugin/package.json` carries the version npm *last got*
+until a cut bumps it. That is what lets every tag run the plugin job without republishing an
+unchanged plugin. It also means an unbumped plugin looks exactly like an unchanged one to npm, so
+two checks compare `paseo-plugin/` against the commit npm's version was built from: the
+version's npm `gitHead`, or else the last commit that set the version. `release.mjs --status`
+reports it on its `plugin:` line and the cut refuses to tag over it.
+
+The Release workflow's `publish-paseo-plugin` job does the publishing, after tumwater's own
+publish on a tag:
+
+- **npm lacks the version:** it runs the plugin check and `npm publish --provenance` over the
+  same OIDC trusted publishing (no token). Then it records a `tumwater-paseo-v<version>` tag and
+  GitHub release on that commit, listing the plugin's commits since the previous version. The
+  release is never marked latest, and the tag does not match `v*`.
+- **npm has the version, plugin unchanged since:** it does nothing.
+- **npm has the version, plugin changed since:** it fails, naming the commits. The cut forgot the
+  bump, and tumwater has already shipped. Bump the plugin on main and dispatch a plugin-only
+  release (below); re-running the job would check the same tag again.
+
+It is a separate job, so a plugin failure never fails the tumwater release. When the tag also
+publishes a new plugin version, the tumwater job refuses to start unless `RELEASE_NOTES.md` names
+`tumwater-paseo <version>`. That way tumwater's GitHub release says which plugin version shipped
+with it.
+
+A plugin-only release needs no tumwater cut: bump the plugin's version, merge it, push main, wait
+for CI on that commit, and dispatch the same workflow: `gh workflow run release.yml --ref main`.
+On a dispatch only the plugin job runs (tumwater's own publish is a tag's job alone). It first
+requires a green CI run on the exact sha it would publish, since nothing else has tested it, and
+then plans as above.
 
 What every cut owes the plugin (step 3 of the cut, then step 6):
 
 1. See whether it changed since its last published version — not since the last tumwater
-   tag, since a cut that skipped the bump leaves the plugin's changes behind that tag:
-
-       npm view tumwater-paseo version     # what npm has; equals paseo-plugin/package.json's
-       git log --oneline "$(git log -1 --format=%H -G'"version"' -- paseo-plugin/package.json)..main" -- paseo-plugin
-
-   If npm lacks main's plugin version, it is already bumped. If the log is empty, there is
-   nothing to do.
+   tag, since a cut that skipped the bump leaves the plugin's changes behind that tag.
+   `node scripts/release.mjs --status` says so on its `plugin:` line, and works from any
+   branch: `not on npm yet` means it is already bumped, `unchanged since` means there is
+   nothing to do, and `changed in N commit(s) since` means bump it.
 2. Otherwise, **bump `version` in `paseo-plugin/package.json` and its lockfile's two `version`
    lines before tagging**, in its own `tumwater(release): Release the Paseo plugin as <version>`
    commit. Pick the plugin's own level by the rules in
@@ -226,6 +246,9 @@ detail about it. A bullet is one short line naming the change, plus why it matte
 that is not obvious. Leave out the flags, field names, columns, and every command or view a
 change reaches; the docs carry those. For example, write `- Prompt-token counts in status,
 report, history and the dashboard.`, not a paragraph listing each column, tile and JSON key.
+
+When the cut also publishes a new Paseo plugin version, add a bullet naming it, such as
+`- Paseo plugin: tumwater-paseo 0.1.4.` The Release workflow refuses the tag without it.
 
 The Release workflow prepends them to the generated changelog. Write them before cutting,
 and re-head the file for the next version after cutting — the workflow refuses a tag whose

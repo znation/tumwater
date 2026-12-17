@@ -133,6 +133,40 @@ test("a release publishes the Paseo plugin in its own job, only when its version
   assert.ok(job.includes("needs.publish.result == 'skipped'"), "the plugin job runs when tumwater's publish is skipped");
 });
 
+// The plugin's release must hold to tumwater's standards (release-workflow-plugin.test.ts runs
+// the plan and notes steps themselves): a dispatch publishes only a CI-green sha, a forgotten
+// bump fails instead of skipping, and every publish leaves a release record.
+test("a plugin publish needs green CI on a dispatch, fails a forgotten bump, and records a release", () => {
+  const yml = fs.readFileSync(
+    new URL("../../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  const job = yml.slice(yml.indexOf("  publish-paseo-plugin:"));
+  assert.ok(/^  actions: read$/m.test(yml), "the dispatch reads CI runs");
+  assert.ok(job.includes("fetch-depth: 0"), "the plan step diffs against the published build commit");
+  const gate = job.slice(job.indexOf("- name: Require a green CI run on this sha"));
+  assert.ok(gate.includes("if: github.event_name == 'workflow_dispatch'"), "the CI gate guards dispatches");
+  assert.ok(gate.includes('--commit "$GITHUB_SHA"'), "the gate reads CI on the exact sha it publishes");
+  assert.ok(gate.includes('"completed success"'), "only a finished, green run passes");
+  assert.ok(job.indexOf("Require a green CI run") < job.indexOf("Publish tumwater-paseo"), "the gate runs before the publish");
+  const record = job.slice(job.indexOf("- name: Record the plugin release on GitHub"));
+  assert.ok(record.includes("if: steps.plan.outputs.publish == 'true'"), "only a publish is recorded");
+  assert.ok(record.includes('gh release create "tumwater-paseo-v${VERSION}"'), "the plugin's own tag, outside v*");
+  assert.ok(record.includes("--latest=false"), "the latest release stays tumwater's");
+  assert.ok(yml.includes("Require the notes to name a Paseo plugin version this tag publishes"), "a tag's notes name a new plugin");
+});
+
+// npm renders a package's README.md and ships its LICENSE from the package directory, never the
+// repository root: tumwater-paseo 0.1.3 showed "No README data found" and carried no licence text.
+test("the Paseo plugin ships its own README and the repository's LICENSE", () => {
+  const license = fs.readFileSync(new URL("../../LICENSE", import.meta.url), "utf8");
+  const pluginLicense = fs.readFileSync(new URL("../../paseo-plugin/LICENSE", import.meta.url), "utf8");
+  assert.equal(pluginLicense, license, "paseo-plugin/LICENSE is a copy of the root LICENSE");
+  const readme = fs.readFileSync(new URL("../../paseo-plugin/README.md", import.meta.url), "utf8");
+  assert.match(readme, /^# tumwater-paseo$/m, "the README is headed with the package name");
+  assert.ok(readme.includes("paseo plugin install npm:tumwater-paseo"), "the README says how to install it");
+});
+
 test("a release attaches only its own version's tarball", () => {
   const yml = fs.readFileSync(
     new URL("../../.github/workflows/release.yml", import.meta.url),
