@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { errnoError, patchFsMethod } from "./helpers/fs-faults.js";
+import { errnoError, patchFsMethod, withThrowingFs } from "./helpers/fs-faults.js";
 import { spawnLockHolder, stopChild } from "./helpers/child-process.js";
 import {
   conflictedFileHunks,
@@ -255,6 +255,32 @@ test("hasConflictMarkers and conflictMarkerReason fail closed on a file that can
   }
   // A directory (EISDIR) cannot hold a text marker.
   assert.equal(hasConflictMarkers(wt, ["sub"]), false);
+});
+
+test("a file that vanishes or turns into a directory between stat and read reads clean, the verdict the path's absent state gives at lstat", async () => {
+  const { wt } = await initializedWorktree();
+  // The file really holds markers: a clean verdict can only come from the fault arms below,
+  // never from the content. Both throws land after lstat saw a regular file — the resolver
+  // deleted it, or a directory replaced it; a directory holds no text marker, and a gone file
+  // is the resolver's own choice, so both reads-as-absent verdicts are "clean".
+  fs.writeFileSync(path.join(wt, "race.txt"), "a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> b\n");
+  assert.equal(hasConflictMarkers(wt, ["race.txt"]), true, "the fault-free read sees the markers");
+  assert.equal(withThrowingFs("readFileSync", errnoError("ENOENT"), () => hasConflictMarkers(wt, ["race.txt"])), false);
+  assert.equal(withThrowingFs("readFileSync", errnoError("EISDIR"), () => hasConflictMarkers(wt, ["race.txt"])), false);
+  assert.equal(withThrowingFs("readFileSync", errnoError("ENOENT"), () => conflictMarkerReason(wt, ["race.txt"])), undefined);
+  assert.equal(withThrowingFs("readFileSync", errnoError("EISDIR"), () => conflictMarkerReason(wt, ["race.txt"])), undefined);
+});
+
+test("a file whose lstat fails with a non-absent errno fails closed as unreadable, the same verdict as an unreadable read", async () => {
+  const { wt } = await initializedWorktree();
+  fs.writeFileSync(path.join(wt, "opaque.txt"), "a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> b\n");
+  // A check that cannot stat a file cannot vouch for it: the marker-laden file stays conflicted
+  // and the reason names it, exactly as the EMFILE-on-read arm above does.
+  assert.equal(withThrowingFs("lstatSync", errnoError("EMFILE"), () => hasConflictMarkers(wt, ["opaque.txt"])), true);
+  assert.match(
+    withThrowingFs("lstatSync", errnoError("EMFILE"), () => conflictMarkerReason(wt, ["opaque.txt"]) ?? ""),
+    /could not be read to check for conflict markers: opaque\.txt/,
+  );
 });
 
 test("does not follow a symlink out of the worktree", async () => {
