@@ -434,6 +434,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
   document.addEventListener("pointerdown", (ev) => {
     if (openMenu && ev.target instanceof Node && !openMenu.root.contains(ev.target)) closeMenus();
   }, true);
+  // copy-text:start
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -442,6 +443,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
       showFlash("The command is: " + text);
     }
   }
+  // copy-text:end
   // The latest /api/status payload, and the serving process's build sha from the first poll —
   // a later change means a redeploy re-execed the server, and the page reloads onto it.
   let lastStatus = null;
