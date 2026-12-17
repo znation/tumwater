@@ -3,15 +3,16 @@
  * and validated here so the merge gate's refusal (src/review/protected-edits.ts) and the prompt
  * reader (src/run/run-prompt.ts) cannot drift on what a valid store is. Split from
  * role-notes-write.ts, which keeps the per-role lessons store and the role note; the two stores
- * share the stored line's shape (roleLessonLine to write, parseLessonLine to read) and the
- * caps, not their file structure. The per-role store's own parser (parseRoleLessons) stays in
- * role-notes-write.ts, reading each line through the shared parseLessonLine. */
+ * share the stored line's shape (roleLessonLine to write, parseLessonLine to read), the
+ * file's head-read (readLessonsHead), and the caps, not their file structure. The per-role
+ * store's own parser (parseRoleLessons) stays in role-notes-write.ts, reading each line
+ * through the shared parseLessonLine. */
 
 import { errorMessage } from "../text/text.js";
 import { INSTANCE_ID_SOURCE } from "./runner-ids.js";
 import {
-  NEXT_ID_RE,
   parseLessonLine,
+  readLessonsHead,
   ROLE_LESSON_MAX_BYTES,
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
@@ -84,27 +85,7 @@ const PROVENANCE_TAG_RE = / \[from ((?:[a-z0-9][a-z0-9_-]{0,31} L\d+)(?:, [a-z0-
  * the file's highest id — so a hand-corrupted file is surfaced rather than silently dropped.
  * Pure, so the parse is testable without a file. */
 export function parseTeamLessonsFile(text: string): TeamLessonsFile {
-  const lines = text.split("\n");
-  // One trailing newline leaves one empty tail line; drop exactly it (the role store's rule).
-  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
-  let nextId = 1;
-  if (lines.length > 0) {
-    const first = lines[0]!;
-    const m = NEXT_ID_RE.exec(first);
-    if (!m) {
-      throw new Error(
-        `LESSONS.md must begin with a next-id marker like "<!-- next: L${nextId} -->" (got ${first.slice(0, 40)})`,
-      );
-    }
-    nextId = Number(m[1]!);
-    // The same safe-integer guard the role store's parser gives its marker: a digit run the
-    // render round-trip would rewrite as scientific notation bricks the file on the next write.
-    if (!Number.isSafeInteger(nextId)) {
-      throw new Error(
-        `the lessons file's next id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the marker line`,
-      );
-    }
-  }
+  const { lines, nextId } = readLessonsHead(text, "LESSONS.md");
   const allRoles: TeamLesson[] = [];
   const sections: TeamLessonSection[] = [];
   let current = allRoles;

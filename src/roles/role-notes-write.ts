@@ -71,9 +71,8 @@ export const ROLE_LESSON_MAX_BYTES = 300;
 export const ROLE_LESSONS_MAX_BYTES = 2048;
 
 /** The first line of a lessons file: `<!-- next: L<n> -->` holds the next id so ids increase
- * and are never reused, even after a retire. Exported for the tracked team store's parser
- * (team-lessons.ts), which reads the same marker shape. */
-export const NEXT_ID_RE = /^<!-- next: L(\d+) -->$/;
+ * and are never reused, even after a retire. readLessonsHead below owns the only parse of it. */
+const NEXT_ID_RE = /^<!-- next: L(\d+) -->$/;
 
 /** One stored lesson: its id, its date, and its text. */
 export interface RoleLesson {
@@ -146,16 +145,22 @@ export function parseLessonLine(line: string): { id: number; date: string; text:
   return { id, date: m[2]!, text: m[3]! };
 }
 
-/** Parse a lessons file's text into its id, its next-id counter, and its lessons in file
- * order. A missing file is the empty store. A malformed file — a next-id line that is not
- * the first line, a line that is neither the next-id marker nor a `- L<n> (date): text` lesson,
- * or an out-of-sequence or duplicate id — throws, so a hand-corrupted store is surfaced rather
- * than silently dropped or renumbered. Pure, so the parse is testable without a file. */
-export function parseRoleLessons(text: string): { nextId: number; lessons: RoleLesson[] } {
+/** The shared head-read of the two lessons parsers — this module's parseRoleLessons and
+ * team-lessons.ts's parseTeamLessonsFile: split `text` into lines, drop exactly one trailing
+ * empty line (the trailing newline a well-formed file ends with; interior blanks stay, since a
+ * lesson paragraph must not contain one), and parse the next-id marker the first line must
+ * carry. A file with no lines holds no marker: the counter starts at 1. `fileNoun` names the
+ * file in the missing-marker refusal ("lessons file" for a role store, "LESSONS.md" for the
+ * tracked team store); the marker grammar, the safe-integer guard, and the corrupt-marker
+ * wording are the one home both parsers share, so a digit run the render round-trip would
+ * rewrite as scientific notation (`L1e+21`) — unparseable by the same parser, bricking the
+ * store on the next write — is refused identically in both. Returns the lines (marker first)
+ * and the parsed next-id counter. */
+export function readLessonsHead(
+  text: string,
+  fileNoun: string,
+): { lines: string[]; nextId: number } {
   const lines = text.split("\n");
-  // A trailing newline leaves one empty tail line; the file is otherwise expected to end with a
-  // newline, so drop exactly one trailing empty line (never interior blanks, which a lesson
-  // paragraph must not contain).
   if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   let nextId = 1;
   if (lines.length > 0) {
@@ -163,19 +168,26 @@ export function parseRoleLessons(text: string): { nextId: number; lessons: RoleL
     const m = NEXT_ID_RE.exec(first);
     if (!m) {
       throw new Error(
-        `lessons file must begin with a next-id marker like "<!-- next: L${nextId} -->" (got ${first.slice(0, 40)})`,
+        `${fileNoun} must begin with a next-id marker like "<!-- next: L1 -->" (got ${first.slice(0, 40)})`,
       );
     }
     nextId = Number(m[1]!);
-    // A digit run past Number.MAX_SAFE_INTEGER coerces to a float the render round-trip
-    // would rewrite as scientific notation (`L1e+21`) — unparseable by this same parser,
-    // bricking the store on the next write. Refuse the corrupt marker instead.
     if (!Number.isSafeInteger(nextId)) {
       throw new Error(
         `the lessons file's next id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the marker line`,
       );
     }
   }
+  return { lines, nextId };
+}
+
+/** Parse a lessons file's text into its id, its next-id counter, and its lessons in file
+ * order. A missing file is the empty store. A malformed file — a next-id line that is not
+ * the first line, a line that is neither the next-id marker nor a `- L<n> (date): text` lesson,
+ * or an out-of-sequence or duplicate id — throws, so a hand-corrupted store is surfaced rather
+ * than silently dropped or renumbered. Pure, so the parse is testable without a file. */
+export function parseRoleLessons(text: string): { nextId: number; lessons: RoleLesson[] } {
+  const { lines, nextId } = readLessonsHead(text, "lessons file");
   const lessons: RoleLesson[] = [];
   let prev = 0;
   // File order: the next-id marker is line 0, then one lesson per line with strictly
