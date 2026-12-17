@@ -52,7 +52,7 @@ export function stringList(value: unknown): string[] {
  * and windowFromRun (utilization → undefined); doctor/doctor-backlog.ts's mergeWaitPhrase
  * (queuedMs → 0); doctor/doctor-contention-checks.ts's sumWaits, providerWaitContention and
  * checkWaitContention (waitedMs → 0); doctor/doctor-project-checks.ts's diskReclaimPhrase
- * (freedGB → 0) and checkDurationPhrase (durationMs → 0); model-check/model-check.ts's
+ * (freedGB → 0) and durationPhrase (durationMs → 0); model-check/model-check.ts's
  * parseModelCheckEntry (retryMs, failures → 0); report/report-usage-fold.ts's folds (costUsd,
  * notionalCostUsd, durationMs, waitedMs, queuedMs and each per-backend notional amount → 0);
  * dateStamp in text/datetime.ts (the stamp counterpart, which floors through this file's

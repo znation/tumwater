@@ -12,7 +12,7 @@
  * remote CI, github issues, qa coverage, main diff rules, dropped post-merge reviews) live in
  * doctor-activity-checks.ts. Read-only like every doctor check; the private helpers each cluster
  * uses (sweepStaleProbes, lsFilesProbe, itemizeThenCount, eventLogHistoryPhrase,
- * firstEventLine, diskReclaimPhrase, checkDurationPhrase, currentHead) live here beside the
+ * firstEventLine, diskReclaimPhrase, durationPhrase, currentHead) live here beside the
  * checks that use them. doctor.ts stays
  * the composition layer that calls each check in fixed order. */
 import fs from "node:fs";
@@ -409,7 +409,7 @@ export function diskReclaimPhrase(events: readonly HarnessEvent[]): string | und
  * the passed full-suite runs (`merge`, `batch`, `baseline` scopes — a `gate` check can run a
  * subset, and failed or skipped runs do not measure a full pass). The lower median keeps the
  * figure a run that happened. Undefined when no event qualifies. */
-export function checkDurationPhrase(events: readonly HarnessEvent[]): string | undefined {
+export function durationPhrase(events: readonly HarnessEvent[]): string | undefined {
   const durations = events
     .filter(isPassingFullCheck)
     .map((e) => finiteNumber(e.durationMs, 0))
@@ -443,7 +443,7 @@ export function checkBuildCheck(
   const mc = mergeCommandOf(config ?? undefined);
   const lockPhrase =
     mc !== undefined ? `merge lock runs ${mc}, full check after merging` : "full check in the merge lock";
-  const phrase = checkDurationPhrase(readEventsSince(root, DAY_MS).events);
+  const phrase = durationPhrase(readEventsSince(root, DAY_MS).events);
   const withTiming = (detail: string) =>
     okOutcome(`${detail} · ${lockPhrase}${phrase ? ` · ${phrase}` : ""}`);
   if (check.kind === "command") {

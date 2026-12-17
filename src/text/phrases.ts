@@ -256,7 +256,7 @@ export function rolesPhrase(
 
 /** The trailing-day median-and-extreme clause every doctor timing row renders — `… median, …
  * slowest|longest (N unit)` — the one home of that bucketing, shared by the `check` row's
- * checkDurationPhrase ("passing merge checks … took … slowest") and the `merge queue` row's
+ * durationPhrase ("passing merge checks … took … slowest") and the `merge queue` row's
  * mergeWaitPhrase ("merges … waited … longest"), so the `shortSpanPhrase` median/extreme shape
  * cannot drift between them. Each caller supplies its own verbed prefix ("took"/"waited", the
  * one differing word) and the extreme's label and unit. */

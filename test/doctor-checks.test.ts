@@ -24,7 +24,7 @@ import {
   checkBuild,
   checkBuildCheck,
   checkCleanBlockers,
-  checkDurationPhrase,
+  durationPhrase,
   checkDiskSpace,
   diskReclaimPhrase,
   checkEmptyRootFiles,
@@ -2732,9 +2732,9 @@ test("brokenPinDropLines pluralizes dropped and failed counts and stays empty wh
 const buildEvent = (fields: Record<string, unknown>): HarnessEvent =>
   ({ ts: Date.now(), source: "merge", type: "build_check", status: "passed", scope: "merge", durationMs: 1000, ...fields }) as HarnessEvent;
 
-test("checkDurationPhrase reports the lower median and slowest of passing full-suite runs", () => {
+test("durationPhrase reports the lower median and slowest of passing full-suite runs", () => {
   assert.equal(
-    checkDurationPhrase([
+    durationPhrase([
       buildEvent({ scope: "merge", durationMs: 60_000 }),
       buildEvent({ scope: "batch", durationMs: 125_000 }),
       buildEvent({ scope: "baseline", durationMs: 90_000 }),
@@ -2742,14 +2742,14 @@ test("checkDurationPhrase reports the lower median and slowest of passing full-s
     "passing merge checks in the last 24h took 90s median, 2m slowest (3 runs)",
   );
   assert.match(
-    checkDurationPhrase([buildEvent({ durationMs: 40_000 }), buildEvent({ durationMs: 100_000 })])!,
+    durationPhrase([buildEvent({ durationMs: 40_000 }), buildEvent({ durationMs: 100_000 })])!,
     /took 40s median, 100s slowest \(2 runs\)/,
   );
 });
 
-test("checkDurationPhrase skips gate, failed, untimed, and non-check events", () => {
+test("durationPhrase skips gate, failed, untimed, and non-check events", () => {
   assert.equal(
-    checkDurationPhrase([
+    durationPhrase([
       buildEvent({ scope: "gate" }),
       buildEvent({ status: "failed" }),
       buildEvent({ durationMs: undefined }),

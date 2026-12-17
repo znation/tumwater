@@ -204,7 +204,7 @@ export function lowerMedian(values: number[]): number {
 
 /** The lower median and the maximum of a positive-value set, or null when it is empty: the
  * shared reduction every doctor "how long did X take" row performs on its positive samples
- * (doctor-project-checks.ts's checkDurationPhrase and doctor-backlog.ts's mergeWaitPhrase each
+ * (doctor-project-checks.ts's durationPhrase and doctor-backlog.ts's mergeWaitPhrase each
  * spelled the empty-guard then lowerMedian + Math.max by hand), so the median/max pair and the
  * nothing-to-report rule cannot drift between them. */
 export function medianAndMax(values: readonly number[]): { median: number; max: number } | null {

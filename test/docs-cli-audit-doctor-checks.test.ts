@@ -8,7 +8,7 @@
 // DOCTOR_CHECK_NAMES in src/doctor/doctor-check-names.ts, the named-check registry in
 // src/doctor/doctor.ts, checkPause/checkQuietHours/checkBudget/checkMaintenanceQuota/
 // checkErrorStreaks in src/doctor/doctor-holds.ts, checkNotify in src/doctor/doctor-notify.ts,
-// checkDiskSpace/diskReclaimPhrase/checkBuildCheck/checkDurationPhrase in
+// checkDiskSpace/diskReclaimPhrase/checkBuildCheck/durationPhrase in
 // src/doctor/doctor-project-checks.ts, checkCiParity/checkQaCoverage in
 // src/doctor/doctor-activity-checks.ts, checkWorktreePool/checkProviderContention/
 // checkCheckContention/checkLeftoverRoleBranches in src/doctor/doctor-contention-checks.ts,
