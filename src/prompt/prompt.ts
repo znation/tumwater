@@ -173,14 +173,17 @@ function commonRules(
   dialect: PromptDialect = PI_DIALECT,
   gateCommand?: string,
 ): string {
-  const verify = check && gateCommand
-    ? `verify the change with a compile or the one or two test files that cover it — run them
+  let verify: string;
+  if (check && gateCommand) {
+    verify = `verify the change with a compile or the one or two test files that cover it — run them
   after your change and fix what you broke. Tumwater runs the full gate (\`${gateCommand}\`)
-  itself before the change merges; do not run it.`
-    : check
-    ? `verify with ${describeCheck(check)} (the project's declared check) — run it after your
-  change and fix what you broke.`
-    : `if it has a build or test command, run it after your change and fix what you broke.`;
+  itself before the change merges; do not run it.`;
+  } else if (check) {
+    verify = `verify with ${describeCheck(check)} (the project's declared check) — run it after your
+  change and fix what you broke.`;
+  } else {
+    verify = `if it has a build or test command, run it after your change and fix what you broke.`;
+  }
   const modules =
     check?.kind === "npm"
       ? `

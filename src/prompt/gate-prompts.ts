@@ -492,11 +492,14 @@ ${conflicted.map(conflictedFileLine).join("\n")}${readHint}`,
     let cut = 0;
     const quoted: string[] = [];
     for (const { path, diff } of unplaced) {
-      const body = diff.includes("GIT binary patch")
-        ? "(a binary file: its saved version is in the patch below)"
-        : diff.length > UNPLACED_FILE_CHARS
-          ? `${diff.slice(0, UNPLACED_FILE_CHARS)}\n… (cut; the rest is in the patch below)`
-          : diff.trimEnd();
+      let body: string;
+      if (diff.includes("GIT binary patch")) {
+        body = "(a binary file: its saved version is in the patch below)";
+      } else if (diff.length > UNPLACED_FILE_CHARS) {
+        body = `${diff.slice(0, UNPLACED_FILE_CHARS)}\n… (cut; the rest is in the patch below)`;
+      } else {
+        body = diff.trimEnd();
+      }
       if (body.length > budget) {
         cut += 1;
         continue;
