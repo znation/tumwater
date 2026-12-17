@@ -55,7 +55,9 @@ import {
   roleLessonListLine,
   roleLessonUsage,
   lessonsUsagePhrase,
+  lessonStores,
   ROLE_NOTES_MAX_BYTES,
+  type LessonStore,
   type RoleLesson,
 } from "./roles/role-notes-write.js";
 
@@ -496,16 +498,15 @@ function cmdLessonsAll(args: string[], notesPath: string): number {
   const rule = stewardRule(notesPath);
   if (rule !== null) return refuse(rule);
   const dir = path.join(path.dirname(notesPath), "lessons");
-  let names: string[];
+  let stores: LessonStore[];
   try {
-    names = fs.readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
+    stores = lessonStores(dir);
   } catch (err) {
     // No lessons/ directory yet is no stores recorded, not a failure.
     if (errCode(err) === "ENOENT") return 0;
     return refuse(`could not read the lessons directory: ${errorMessage(err)}`);
   }
-  for (const name of names) {
-    const file = path.join(dir, name);
+  for (const { file, store } of stores) {
     let st: fs.Stats;
     try {
       st = fs.lstatSync(file);
@@ -513,7 +514,6 @@ function cmdLessonsAll(args: string[], notesPath: string): number {
       continue; // Raced away between the readdir and the stat.
     }
     if (!st.isFile()) continue;
-    const store = name.slice(0, -".md".length);
     let read: { nextId: number; lessons: RoleLesson[] };
     try {
       read = readRoleLessons(file);

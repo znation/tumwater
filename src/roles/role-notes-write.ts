@@ -306,6 +306,25 @@ export function readRoleLessons(lessonsPath: string): { nextId: number; lessons:
   return parseRoleLessonsText(text);
 }
 
+/** One lessons store in a lessons directory: its file path and its store name — the file's
+ * basename without `.md`, the name LESSONS.md provenance tags and `tumwater-notes lessons --all`
+ * print. */
+export interface LessonStore {
+  file: string;
+  store: string;
+}
+
+/** A lessons directory's stores in name order: each `.md` entry, sorted by file name. A readdir
+ * error propagates — each caller maps it to its own reading (`tumwater-notes lessons --all` refuses
+ * a non-ENOENT failure, the run prompt's digest reads an unreadable dir as no stores). */
+export function lessonStores(lessonsDir: string): LessonStore[] {
+  return fs
+    .readdirSync(lessonsDir)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .map((name) => ({ file: path.join(lessonsDir, name), store: name.slice(0, -".md".length) }));
+}
+
 /** lstat of the lessons file, or null when it does not exist. Any other error propagates — an
  * unreadable file must not read as an empty store. */
 function lstatOrNull(p: string): fs.Stats | null {

@@ -27,7 +27,6 @@ import { readQaCoverage, renderCoverageBlock } from "../observer/qa-coverage.js"
 import { parityBlockFor } from "../observer/ci-parity.js";
 import { readFeedbackFilings, renderFilingsBlock } from "../observer/feedback-filings.js";
 import { roleNotesPath, roleLessonsPath, teamLessonsPath } from "../paths.js";
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathTokens } from "../text/text.js";
 import { isDirectory, readRegularTextOrNull, readTextOrNull, statOrNull } from "../files/files.js";
@@ -37,9 +36,11 @@ import {
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
   ROLE_NOTES_MAX_BYTES,
+  lessonStores,
   readRoleLessons,
   roleLessonUsage,
   roleLessonsText,
+  type LessonStore,
   type RoleLessonUsage,
 } from "../roles/role-notes-write.js";
 import { parseTeamLessonsFile } from "../roles/team-lessons.js";
@@ -551,11 +552,11 @@ const LESSONS_GROOM_SCAN_MS = 100 * 365 * 24 * 60 * 60 * 1000; // 100 years: far
  * here too. */
 function lessonsDigestLine(root: string): string {
   const dir = path.dirname(roleLessonsPath(root, "steward"));
-  let names: string[] = [];
+  let storeFiles: LessonStore[] = [];
   try {
-    names = fs.readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
+    storeFiles = lessonStores(dir);
   } catch {
-    names = []; // A missing or unreadable lessons dir: no stores recorded yet.
+    // A missing or unreadable lessons dir: no stores recorded yet.
   }
   // The provenance keys LESSONS.md tags name ("<store> L<n>", the store file's basename and the
   // lesson id in it): a store lesson one names is promoted and its copy retirable, one it does not
@@ -568,10 +569,10 @@ function lessonsDigestLine(root: string): string {
   let lessons = 0;
   let waiting = 0;
   let promoted = 0;
-  for (const name of names) {
+  for (const { file, store: lessonStoreName } of storeFiles) {
     let store;
     try {
-      store = readRoleLessons(path.join(dir, name));
+      store = readRoleLessons(file);
     } catch {
       continue; // A malformed store is the steward's to fix, not the digest's to fail on.
     }
@@ -579,9 +580,8 @@ function lessonsDigestLine(root: string): string {
     stores += 1;
     lessons += usage.lessons;
     if (usage.lessons >= ROLE_LESSONS_MAX_COUNT || usage.bytes >= ROLE_LESSONS_MAX_BYTES) atCap += 1;
-    const storeName = name.slice(0, -".md".length);
     for (const lesson of store.lessons) {
-      if (tagged.has(`${storeName} ${lesson.id}`)) promoted += 1;
+      if (tagged.has(`${lessonStoreName} ${lesson.id}`)) promoted += 1;
       else if (daysBetween(lesson.date, today) >= LESSONS_GUARD_DAYS) waiting += 1;
     }
   }
