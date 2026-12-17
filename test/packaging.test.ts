@@ -74,6 +74,27 @@ test("main pushes pack both packages on the release's Node and upload each tarba
   for (const line of paths) assert.ok(!line.includes("*"), `each tarball is uploaded by its exact name, never a glob: ${line.trim()}`);
 });
 
+// Both packages publish to, and resolve from, the public registry. A developer's ~/.npmrc can name
+// a private mirror. paseo-plugin/ is its own npm project, so the root .npmrc never reached it, and
+// npm there resolved from the mirror. publishConfig pins `npm publish` whatever any npmrc says.
+test("both packages publish to and resolve from registry.npmjs.org, never a mirror", () => {
+  const NPMJS = "https://registry.npmjs.org/";
+  for (const dir of ["", "paseo-plugin/"]) {
+    const manifest = readJson(new URL(`../../${dir}package.json`, import.meta.url)) as {
+      publishConfig?: { registry?: string };
+    };
+    assert.equal(manifest.publishConfig?.registry, NPMJS, `${dir}package.json publishes to npmjs.org`);
+    const npmrc = fs.readFileSync(new URL(`../../${dir}.npmrc`, import.meta.url), "utf8");
+    assert.ok(npmrc.split("\n").includes(`registry=${NPMJS}`), `${dir}.npmrc resolves from npmjs.org`);
+    const lock = fs.readFileSync(new URL(`../../${dir}package-lock.json`, import.meta.url), "utf8");
+    const hosts = new Set([...lock.matchAll(/"resolved": "(https:\/\/[^/]+\/)/gu)].map((m) => m[1]));
+    assert.deepEqual([...hosts], [NPMJS], `${dir}package-lock.json resolves only from npmjs.org`);
+  }
+  const yml = fs.readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
+  const urls = [...yml.matchAll(/registry-url: (\S+)/gu)].map((m) => m[1]);
+  assert.deepEqual(urls, ["https://registry.npmjs.org", "https://registry.npmjs.org"], "both publish jobs");
+});
+
 test("release workflow is tag-driven on v*", () => {
   const yml = fs.readFileSync(
     new URL("../../.github/workflows/release.yml", import.meta.url),

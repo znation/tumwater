@@ -4,6 +4,9 @@
   "type": "module",
   "description": "Run a tumwater team as a Paseo agent: provider registration, status, cards and notifications.",
   "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/znation/tumwater.git",
