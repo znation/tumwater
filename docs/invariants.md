@@ -7110,3 +7110,33 @@ a pasted archive heading onto main's side merges with the duplicate dropped", an
 adds a new archive heading main never held merges with every entry intact";
 `test/merge-readded-archives.test.ts` — "addedLineRanges numbers each run of added lines by its
 new-file lines, split on context".
+
+## The merge lock lands a clean live backlog: a change cannot stack entries onto an empty-section placeholder
+
+### INV-DK1: the tree that fast-forwards onto main holds no live-backlog section with the empty-section placeholder beside entries the change stacked
+
+**Guarantee.** Under the merge lock, between `rebaseOntoMain` and the fast-forward,
+`dropStrayPlaceholders` reads each live backlog file (PLANS.md, BUGS.md, QUESTIONS.md) in the
+rebased tree through `placeholderSections` — the rule the staging finding and the repo-wide
+scan share: a fence-aware section holding the `_None yet._` placeholder outside a fence while
+also holding entries. Where the landing diff's added line ranges (main tip → HEAD, the
+`addedLineRanges` identity the archive repair shares) reach into such a section, the
+placeholder line is dropped — with one of the pair of blank lines it sat between, so the
+section keeps its one-blank shape — and the head is amended with `--allow-empty`, so main
+fast-forwards to a clean file. A stray section the diff added nothing inside is damage main
+already holds — left to the main watch's red-main heal hand-off, the had-before rule the
+archive repair applies. A repair that cannot complete — git could not produce the diff, the
+amend failed — restores the tree and lets the merge proceed as before: a failed repair never
+blocks a mergeable change. The check runs on every merge, the conflict path's second attempt
+included, so the entry-by-entry resolution that stacks a change's entries onto a
+placeholder-emptied section is repaired before main moves too.
+
+**Binds.** `src/merge/merge-stray-placeholders.ts` (`dropStrayPlaceholders`,
+`repairStrayPlaceholders`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`rebaseOntoMain` and the fast-forward).
+
+**Pinned by.** `test/merge-to-main.test.ts` — "a change stacked onto a placeholder-emptied
+section merges with the placeholder dropped" and "a stray placeholder main already holds that
+the landing diff does not reach merges with the damage left";
+`test/merge-stray-placeholders.test.ts` — "the repair drops the placeholder the added ranges
+stacked beside entries, with one of the pair of blanks".

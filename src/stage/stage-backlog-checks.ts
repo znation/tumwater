@@ -290,8 +290,10 @@ export function refiledFixedBugFinding(head: string, base: string, archive: stri
   return undefined;
 }
 
-/** The skeleton placeholder that marks an empty backlog section. */
-const PLACEHOLDER_LINE = "_None yet._";
+/** The skeleton placeholder that marks an empty backlog section. Exported for the merge lock's
+ * live-file repair (src/merge/merge-stray-placeholders.ts), which drops the line the rebased
+ * tree holds beside entries — the one rule, read from one place. */
+export const PLACEHOLDER_LINE = "_None yet._";
 /** The live backlog files; the archives have no placeholder sections. */
 export const PLACEHOLDER_FILES = ["PLANS.md", "BUGS.md", "QUESTIONS.md"] as const;
 

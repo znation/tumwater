@@ -725,3 +725,82 @@ test("a change whose whole content was the pasted archive copy merges as an empt
   );
   assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
 });
+
+// The in-lock live-backlog repair (BUGS.md, found by the selfcheck role 2026-12-17): a
+// stale-based change replays onto a main whose section was meanwhile emptied to the
+// `_None yet._` placeholder — the entry-by-entry conflict pass stacks the change's new entries
+// under main's placeholder header block, and the merge lock drops the placeholder before the
+// fast-forward, so the always-run stray-placeholder scan never reddens main on the landing.
+
+/** The PLANS.md fixtures' shared shape: the file's heading, `## Planned`'s entries, then
+ * `## Objections`. */
+function plansText(planned: readonly string[]): string {
+  return `# Plans\n\n## Planned\n\n${planned.join("")}## Objections\n\n- nothing\n`;
+}
+
+/** One planned entry: a planned-dated heading and a Goal body. */
+function planEntry(title: string, body: string): string {
+  return `### ${title}\n\n**Goal.** ${body}\n\n`;
+}
+
+const PLANNED_NEW_TITLE = "Widget window: watch the widget window (planned 2026-12-17 by the plan role)";
+const PLANNED_OLD_TITLE = "Old entry: the old thing (planned 2026-12-16 by the plan role)";
+
+test("a change stacked onto a placeholder-emptied section merges with the placeholder dropped", async () => {
+  // The bug's shape: the branch's base holds the section with one entry and adds a second;
+  // main empties the section to the placeholder meanwhile. The rebase stops on the section, the
+  // entry-by-entry pass settles it with no model run — main's placeholder header block with the
+  // change's new entries — and the placeholder-beside-entry bytes the landing would carry are
+  // repaired in the lock before the fast-forward.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), plansText([planEntry(PLANNED_OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the backlog");
+  const wt = await ensureWorktree(root, "improve", "main");
+  fs.writeFileSync(
+    path.join(wt, "PLANS.md"),
+    plansText([planEntry(PLANNED_NEW_TITLE, "The new thing."), planEntry(PLANNED_OLD_TITLE, "The old thing.")]),
+  );
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "new plan entry");
+  advanceMain(root, "PLANS.md", "# Plans\n\n## Planned\n\n_None yet._\n\n## Objections\n\n- nothing\n");
+  const { ctx, calls } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "new plan entry");
+
+  assert.equal(result, "changed", "the change merges — the repair rewrites the tree, it never blocks");
+  assert.equal(calls.length, 0, "the entry-by-entry pass settles the conflict without a model run");
+  const doc = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(doc.includes("The new thing."), "the change's entry lands");
+  assert.ok(!doc.includes("_None yet._"), "the placeholder stacked beside the entry was dropped");
+  assert.ok(!doc.includes("The old thing."), "main emptied the section — the old entry stays gone");
+  assert.equal(fs.readFileSync(path.join(root, "hello.txt"), "utf8"), "hi\n", "the change's own work still lands");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the amended head");
+  assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
+});
+
+test("a stray placeholder main already holds that the landing diff does not reach merges with the damage left", async () => {
+  // The added-range rule's other face: main already holds the stray shape (damage from a
+  // pre-repair landing) and the change edits PLANS.md's other section only — the landing diff
+  // adds nothing inside the stray section, so the repair leaves main's own bytes to the main
+  // watch's red-main heal hand-off instead of silently rewriting them.
+  const root = await initializedRepo();
+  fs.writeFileSync(
+    path.join(root, "PLANS.md"),
+    "# Plans\n\n## Planned\n\n_None yet._\n\n### Old entry (planned 2026-12-16 by the plan role)\n\n**Goal.** The old thing.\n\n## Objections\n\n- nothing\n",
+  );
+  commitIn(root, "seed the stray backlog");
+  const wt = await ensureWorktree(root, "improve", "main");
+  fs.writeFileSync(
+    path.join(wt, "PLANS.md"),
+    "# Plans\n\n## Planned\n\n_None yet._\n\n### Old entry (planned 2026-12-16 by the plan role)\n\n**Goal.** The old thing.\n\n## Objections\n\n- a new objection\n",
+  );
+  commitIn(wt, "touch the other section");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "touch the other section");
+
+  assert.equal(result, "changed");
+  const doc = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(doc.includes("_None yet._"), "main's own stray placeholder is not this change's to repair");
+  assert.ok(doc.includes("- a new objection"), "the change's own edit lands");
+});

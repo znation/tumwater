@@ -16,6 +16,7 @@ import {
 } from "./merge-git.js";
 import { resolveBacklogInsertConflicts } from "./merge-backlog-conflicts.js";
 import { dropReaddedArchiveCopies } from "./merge-readded-archives.js";
+import { dropStrayPlaceholders } from "./merge-stray-placeholders.js";
 import { abortSync } from "../git/worktree.js";
 import { detectBuildCheck } from "../build/build-check-detect.js";
 import { withLock } from "../concurrency/lock.js";
@@ -158,6 +159,15 @@ async function tryMerge(
     // fast-forward below lands a clean archive; a repair that cannot complete restores the tree
     // and the merge proceeds as before. Under the lock, so main's tip cannot move mid-check.
     await dropReaddedArchiveCopies(wt, await headOf(ctx.root, ctx.mainBranch));
+    // The in-lock live-backlog repair (BUGS.md, found by the selfcheck role 2026-12-17): the
+    // same rebase can replay a change onto a main whose section was meanwhile emptied to the
+    // `_None yet._` placeholder, stacking the change's entries onto the placeholder side — the
+    // backlog conflict resolutions keep both sides, and the placeholder-beside-entry bytes would
+    // land with the always-run scan reddening main as the only response. Drop the stray
+    // placeholders the landing diff stacked beside entries and amend the head, beside the
+    // archive repair above; a repair that cannot complete restores the tree and the merge
+    // proceeds as before.
+    await dropStrayPlaceholders(wt, await headOf(ctx.root, ctx.mainBranch));
     // The worktree's POST-REBASE HEAD: a pinned bare sha does not move when git
     // rebase rewrites it — ff'ing main to the original pin would fail as merge_blocked whenever
     // main moved between commit and merge, which under concurrency is the common case (review
