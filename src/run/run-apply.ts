@@ -24,9 +24,10 @@ import { firstReason } from "../text/phrases.js";
  * "what an outcome is" and "what applying it records" are different concerns that happen to
  * touch the same RunnerState object. The role's CLOCK side of the same policy — the wake
  * semantics, the backoff ladders, the yield-scaled clock — lives next door in backoff.ts,
- * which this module drives. No I/O here: every function mutates the caller's state in place
- * (the caller's object is authoritative across an in-flight run and saves it itself), so
- * the policy is unit-testable without touching a disk. */
+ * which this module drives. No I/O here: the outcome appliers mutate the caller's state in
+ * place (the caller's object is authoritative across an in-flight run and saves it itself),
+ * while the streak/resume predicates and the threshold constants are pure, so the policy is
+ * unit-testable without touching a disk. */
 export function recordReview(s: RunnerState, verdict: string, reasons: string[], head?: string): void {
   s.lastReview = { verdict, reasons, ...(head === undefined ? {} : { head }), at: Date.now() };
 }

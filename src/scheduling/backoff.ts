@@ -10,9 +10,10 @@ import { yieldScaledRole } from "../roles/roles.js";
  * vocabulary (RunResult, RunOutcome), with the state machine that applies a finished outcome
  * in run-apply.ts — because "what an outcome is / what applying it records" and "what the
  * role's clock does next" are different concerns that happen to touch the same RunnerState
- * object. No I/O here: every function mutates the caller's state in place (the caller's
- * object is authoritative across an in-flight run and saves it itself), so the policy is
- * unit-tested without touching a disk. */
+ * object. No I/O here: the wake-restore, yield-ring, and schedule writers mutate the caller's
+ * state in place (the caller's object is authoritative across an in-flight run and saves it
+ * itself), while clearBackoff and the ladder/yield math are pure, so the policy is unit-tested
+ * without touching a disk. */
 
 /** Clear a role's backoff so its next orchestrator poll finds it immediately due: zero
  * backoffSeconds (so the next no_change/error run restarts the backoff ladder from the
