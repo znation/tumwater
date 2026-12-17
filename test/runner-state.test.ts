@@ -269,6 +269,10 @@ test("loadRunnerState drops a persisted claim whose file is not a backlog file",
     }),
   );
   assert.equal(loadRunnerState(dir, "feature").claim?.file, "BUGS.md", "a backlog-name claim survives");
+  // The screen reads claim.file before healRecord's non-object drop, so a torn marker must not
+  // throw on the read: a null claim reads as no claim, the withdrawn marker's policy.
+  fs.writeFileSync(file, JSON.stringify({ role: "feature", claim: null }));
+  assert.equal(loadRunnerState(dir, "feature").claim, undefined, "a torn claim reads as no claim, never a throw");
 });
 
 test("loadRunnerState fills fields missing from an older or partial file", () => {

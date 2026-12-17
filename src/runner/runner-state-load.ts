@@ -196,9 +196,14 @@ function healNestedRecords(s: RunnerState, now: number): void {
   // scan, since-last-run's touched-files scan), and the state file is hand-editable runtime
   // data, so a traversal tail from a hand edit must not point either scan outside the checkout.
   // Every writer pins the field to the two names (admit.ts's assigned claims, run-stage.ts's
-  // staged ones), so no live claim trips this; a torn marker reads as none, the withdrawn
-  // marker's policy below.
-  if (s.claim !== undefined && s.claim.file !== "PLANS.md" && s.claim.file !== "BUGS.md") s.claim = undefined;
+  // staged ones), so no live claim trips this. The object check runs first — the screen reads
+  // `.file` before healRecord's non-object drop below, so a torn null marker must not throw on
+  // the read: a torn marker reads as none, the withdrawn marker's policy below.
+  if (
+    s.claim !== undefined &&
+    !(isJsonObject(s.claim) && (s.claim.file === "PLANS.md" || s.claim.file === "BUGS.md"))
+  )
+    s.claim = undefined;
   if (s.claim !== undefined)
     s.claim = healRecord(s.claim, (v) => {
       v.at = healStamp(v.at, 0, now);
