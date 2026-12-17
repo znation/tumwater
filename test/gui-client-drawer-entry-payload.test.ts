@@ -67,9 +67,9 @@ interface EntryScope {
 }
 
 /** A scope over the drawer with the given names, plus its env. */
-function openDrawer(names: string[], opts: DrawerEnvOpts = {}): { scope: EntryScope } & DrawerEnv {
+function openDrawer<S = EntryScope>(names: string[], opts: DrawerEnvOpts = {}): { scope: S } & DrawerEnv {
   const env = drawerEnv(opts);
-  return { scope: drawerScope<EntryScope>(names, env.env), ...env };
+  return { scope: drawerScope<S>(names, env.env), ...env };
 }
 
 const SCOPE_NAMES = ["toggleEntry", "openEntryKey", "splitTitle", "esc"];
@@ -146,4 +146,83 @@ test("the entry drawer's fetch path paints the served backlog documents' own val
   assert.ok(doneBody.includes("<div class='md'><md>" + done.doc.body + "</md></div>"),
     `the done document's served body does not paint (painted: ${doneBody})`);
   assert.doesNotMatch(doneBody, /data-act=|drawer-actions/, "a done entry paints action buttons");
+});
+
+/** The errorPanel stand-in's sentinel: a string no drawer paint produces, so the entrybody
+ * pin reddens the moment a success-path repaint lands over the error panel. */
+const PANEL_SENTINEL = "entry-error-panel-stand-in";
+
+/** The error arms' scope: the open path's entry point and the fetch-and-paint itself, for
+ * the direct refetch fires. */
+interface EntryErrorScope {
+  toggleEntry(file: string, index: number): void;
+  refreshEntry(): Promise<void>;
+}
+
+const ERROR_SCOPE_NAMES = ["toggleEntry", "refreshEntry"];
+
+test("the entry drawer's first-load ask that rejects paints the error panel and nothing else", async () => {
+  // openEntry's first paint is the "Loading…" div written straight into the drawer body, and
+  // showDrawer clears lastPaint.entrybody, so the catch's guard sees undefined here and the
+  // panel write is entrybody's first paint. The direct await is the resolves pin: a catch that
+  // lost its `return;` falls into splitTitle on the undefined document and rejects.
+  const boom = new Error("boom");
+  const asks: string[] = [];
+  const panelCalls: unknown[][] = [];
+  const t = openDrawer<EntryErrorScope>(ERROR_SCOPE_NAMES, {
+    overrides: {
+      errorPanel: (...args: unknown[]) => { panelCalls.push(args); return PANEL_SENTINEL; },
+      getJson: async (path: string) => { asks.push(path); throw boom; },
+    },
+  });
+
+  t.scope.toggleEntry("plans", 0);
+  await flush();
+  assert.deepEqual(asks, ["/api/backlog?file=plans&index=0"], "the ask record holds exactly the URL refreshEntry builds");
+  assert.deepEqual(panelCalls, [["Could not load this entry", boom]], "the panel record carries the exact title and the identical Error");
+  assert.equal(t.paintedFor("entrybody"), PANEL_SENTINEL, "the error panel is entrybody's paint");
+  assert.equal(t.paintedFor("drawerhead"), "", "the splitTitle/h2 path never ran");
+
+  // The second fire takes the guard's false side: lastPaint.entrybody now holds the panel, so
+  // the re-ask records but paints nothing more.
+  await t.scope.refreshEntry();
+  assert.deepEqual(panelCalls, [["Could not load this entry", boom]], "the second fire adds no panel call");
+});
+
+test("the entry drawer's rejected refetch over a served entry keeps the served entry on screen", async () => {
+  // The served document answers the first ask, so entrybody is painted from the document's own
+  // values and lastPaint.entrybody is defined; the flipped-mode refetch takes the guard's false
+  // side. The flip's await is the resolves pin: a catch that lost its `return;` reads d.title on
+  // the undefined document there and rejects.
+  const root = await seededRoot();
+  const plans = await serveBacklog(root, "file=plans&index=0");
+  const boom = new Error("boom");
+  let fail = false;
+  const asks: string[] = [];
+  const panelCalls: unknown[][] = [];
+  const t = openDrawer<EntryErrorScope>(ERROR_SCOPE_NAMES, {
+    overrides: {
+      errorPanel: (...args: unknown[]) => { panelCalls.push(args); return PANEL_SENTINEL; },
+      getJson: async (path: string) => {
+        asks.push(path);
+        if (fail) throw boom;
+        return plans.doc;
+      },
+    },
+  });
+
+  t.scope.toggleEntry("plans", 0);
+  await flush();
+  const body = t.paintedFor("entrybody");
+  assert.ok(body.includes("<div class='md'><md>" + plans.doc.body + "</md></div>"),
+    `the served entry is painted before the refetch (painted: ${body})`);
+  const paintsBefore = t.painted.length;
+
+  fail = true;
+  await t.scope.refreshEntry();
+  assert.deepEqual(asks, ["/api/backlog?file=plans&index=0", "/api/backlog?file=plans&index=0"],
+    "the refetch re-asked the same URL");
+  assert.equal(t.painted.length, paintsBefore, "the rejected refetch adds no paint");
+  assert.equal(t.paintedFor("entrybody"), body, "the served entry stays on screen");
+  assert.deepEqual(panelCalls, [], "the errorPanel recorder stays empty over a served entry");
 });
