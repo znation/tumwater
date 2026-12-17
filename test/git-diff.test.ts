@@ -1,4 +1,5 @@
-// --- changedFiles (refusal.ts) + unquotePorcelainPath (merge-git.ts): worktree git helpers ---
+// --- changedFiles (refusal.ts) + unquotePorcelainPath / porcelainStatusPaths (merge-git.ts,
+// backlog-archive.ts, doctor-backlog.ts): worktree git helpers ---
 // A refusing run may leave files with special characters in their names; changedFiles must
 // hand back decoded paths that refusal.ts can classify (.md filter) and feed straight back to
 // `git add`, so these tests round-trip through real `git status --porcelain` output.
@@ -7,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { aheadOfMainDiff, aheadOfMainFiles, changedFiles, unquotePorcelainPath } from "../src/git/git-diff.js";
+import { aheadOfMainDiff, aheadOfMainFiles, changedFiles, porcelainStatusPaths, unquotePorcelainPath } from "../src/git/git-diff.js";
 import { commitAll } from "../src/git/git.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { loggingGit, makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
@@ -315,4 +316,21 @@ test("a capped aheadOfMainDiff throws when its --stat read fails, rather than dr
   } finally {
     restore();
   }
+});
+
+test("porcelainStatusPaths reads XY <path> records, drops untracked by default, and keeps them on request", () => {
+  // Porcelain v1 records are two status characters, a space, then the path: " M a" is the
+  // length-4 floor a record must clear, "xy" is too short to hold a path, "?? " marks untracked.
+  const status = [" M a", " M PLANS.md", "?? notes.md", "D  gone.txt", "xy"].join("\n");
+  assert.deepEqual(
+    porcelainStatusPaths(status),
+    ["a", "PLANS.md", "gone.txt"],
+    "untracked and too-short records drop by default",
+  );
+  assert.deepEqual(
+    porcelainStatusPaths(status, { includeUntracked: true }),
+    ["a", "PLANS.md", "notes.md", "gone.txt"],
+    "includeUntracked keeps the ?? record",
+  );
+  assert.deepEqual(porcelainStatusPaths(""), [], "empty output yields no paths");
 });

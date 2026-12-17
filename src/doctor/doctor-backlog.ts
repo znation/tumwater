@@ -15,6 +15,7 @@ import { mergeChanges, readMergeMarker } from "../merge/merge-slot.js";
 import { listWideScope, queuedListRows, type QueuedListRow } from "../inbox/inbox.js";
 import { deliverableAt } from "../inbox/prompt-not-before.js";
 import { currentBranch, targetBranch } from "../git/git.js";
+import { porcelainStatusPaths } from "../git/git-diff.js";
 import { gitTry } from "../git/git-run.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { fixedBugEntries, isRetiredTitle, type BacklogEntry } from "../backlog/backlog.js";
@@ -379,9 +380,7 @@ export async function dirtyBacklogFiles(root: string, config: TumwaterConfig | u
   // this many times (the convention git-diff.ts and merge-git.ts already follow).
   const out = await gitTry(root, "--no-optional-locks", "status", "--porcelain", "--", ...watched);
   if (out === null) return { base, primary, watched, dirty: null };
-  const dirtySet = new Set(out.split("\n")
-    .filter((line) => line.length > 3 && !line.startsWith("??"))
-    .map((line) => line.slice(3)));
+  const dirtySet = new Set(porcelainStatusPaths(out));
   return { base, primary, watched, dirty: watched.filter((f) => dirtySet.has(f)) };
 }
 

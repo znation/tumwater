@@ -26,6 +26,7 @@ import { loadConfigSafe } from "../config/config.js";
 import { logEventBestEffort, TUMWATER_SOURCE, warnEventBestEffort } from "../events/events.js";
 import { readDirTextOrEmpty, readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { changeBaseRev, currentBranch, fileContentAt, headOf, targetBranch } from "../git/git.js";
+import { porcelainStatusPaths } from "../git/git-diff.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { commitOnlyArgs, git, gitTry } from "../git/git-run.js";
 import { mergeLockDir } from "../paths.js";
@@ -452,10 +453,7 @@ export async function dirtyBacklogFilesReason(
 ): Promise<string | null> {
   const status = await gitTry(root, "status", "--porcelain", "--", ...files);
   if (status === null) return "could not read git status";
-  const dirty = status
-    .split("\n")
-    .filter((l) => l.length > 3 && !(opts.ignoreUntracked === true && l.startsWith("??")))
-    .map((l) => l.slice(3));
+  const dirty = porcelainStatusPaths(status, { includeUntracked: opts.ignoreUntracked !== true });
   if (dirty.length > 0)
     return `${dirty.join(", ")} ${dirty.length > 1 ? "have" : "has"} uncommitted changes`;
   return null;

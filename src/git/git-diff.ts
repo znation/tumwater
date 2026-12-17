@@ -69,6 +69,23 @@ export function unquotePorcelainPath(p: string): string {
   return Buffer.from(bytes, "latin1").toString("utf8");
 }
 
+/** Repo-relative paths from `git status --porcelain` line-format stdout (v1 records: two
+ * status characters, a space, then the path). Records too short to hold `XY <path>` carry no
+ * path and drop; untracked records (`?? `) drop unless `includeUntracked` asks for them.
+ * The line home of this parse: dirtyBacklogFilesReason (backlog-archive.ts) and
+ * dirtyBacklogFiles (doctor-backlog.ts) each held their own filter-and-slice. Quoted paths
+ * pass through undecoded (unquotePorcelainPath is the decoder); a rename record's `from -> to`
+ * tail is not split — changedFiles' `-z` parse is the rename-aware one. */
+export function porcelainStatusPaths(
+  status: string,
+  opts: { includeUntracked?: boolean } = {},
+): string[] {
+  return status
+    .split("\n")
+    .filter((line) => line.length > 3 && (opts.includeUntracked === true || !line.startsWith("??")))
+    .map((line) => line.slice(3));
+}
+
 /** Repo-relative paths of every change in the worktree — modified, untracked, and deleted, parsed
  * from `git status --porcelain -z` (paths only). The refusal path uses this to classify what a
  * refusing run left behind: markdown notes may be kept, everything else is discarded. A failed
