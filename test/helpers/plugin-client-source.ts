@@ -1,5 +1,6 @@
-/** The rig that executes the plugin's client JSX under the main suite: `client/badges.tsx` and
- * `client/cards.tsx` and their chains import react, react-jsx-runtime, react-native,
+/** The rig that executes the plugin's client JSX under the main suite: `client/badges.tsx`,
+ * `client/cards.tsx` and `client/team-panel.tsx` and their chains import react,
+ * react-jsx-runtime, react-native,
  * @tanstack/react-query and the SDK's client hooks — none of which the root package holds
  * (Budgets), and none of which node's type stripping can read (JSX). So this helper compiles
  * the chain with the typescript API (the pattern
@@ -18,7 +19,8 @@
  * check's checkouts — `pluginSchemaSkip` reads as the skip reason and `loadClientModules` as
  * undefined, so the checks skip instead of failing. The scratch dir is removed by the tests'
  * `after` hook; nothing is written inside the repo.
- * Readers: test/paseo-plugin-client-badges.test.ts and test/paseo-plugin-client-cards.test.ts.
+ * Readers: test/paseo-plugin-client-badges.test.ts, test/paseo-plugin-client-cards.test.ts
+ * and test/paseo-plugin-client-team-panel.test.ts.
  * The fakes are not a React runtime: `useState` keeps its slots on the fixture across a test's
  * re-invocations of one component (the `beginClientRender` pass), so a fired handler's writes are
  * what the next call reads — the rig proves the flow, not reconciliation. */
@@ -39,14 +41,16 @@ const SCRATCH = fs.realpathSync(
 );
 
 /** The chain the client components need, keyed by plugin-relative source path. `logic.ts` is
- * pure (no imports); `shared/status.ts` and `shared/cards.ts` import zod and the real SDK — all
- * resolved by the schema-source hook's rules once compiled next to them. */
+ * pure (no imports); `shared/status.ts`, `shared/cards.ts` and `shared/control.ts` import zod
+ * and the real SDK — all resolved by the schema-source hook's rules once compiled next to them. */
 const CHAIN: ReadonlyArray<[string, string]> = [
   ["client/badges.tsx", "client/badges.js"],
   ["client/cards.tsx", "client/cards.js"],
+  ["client/team-panel.tsx", "client/team-panel.js"],
   ["client/logic.ts", "client/logic.js"],
   ["shared/status.ts", "shared/status.js"],
   ["shared/cards.ts", "shared/cards.js"],
+  ["shared/control.ts", "shared/control.js"],
 ];
 
 for (const [from, to] of CHAIN) {
@@ -83,6 +87,10 @@ interface ClientFixture {
   agentLookups: string[];
   /** What the fake useAgent answers, by agentId — null is the SDK's not-found. */
   agents: Map<string, { workspaceId: string } | null | undefined>;
+  /** Every toast the fake useToast fired, in call order: show carries its options. */
+  toasts: Array<{ kind: "show" | "error"; message: string; options?: unknown }>;
+  /** How many times the fake useQuery's refetch was called. */
+  refetchCount: number;
   /** The `useState` slots of the render in flight, by hook index. */
   stateSlots: Record<number, unknown>;
   /** The `useState` hook index of the render in flight; `beginClientRender` restarts it at 0. */
@@ -103,6 +111,8 @@ export const clientFixture: ClientFixture = {
   workspaces: new Map(),
   agentLookups: [],
   agents: new Map(),
+  toasts: [],
+  refetchCount: 0,
   stateSlots: {},
   stateIndex: 0,
   statusData: undefined,
@@ -119,6 +129,8 @@ export function resetClientFixture(): void {
   clientFixture.workspaces = new Map();
   clientFixture.agentLookups.length = 0;
   clientFixture.agents = new Map();
+  clientFixture.toasts.length = 0;
+  clientFixture.refetchCount = 0;
   clientFixture.stateSlots = {};
   clientFixture.stateIndex = 0;
   clientFixture.statusData = undefined;
@@ -138,7 +150,8 @@ export function beginClientRender(): void {
  * list (the shape the plugin's exports scan expects of template-literal module sources). The
  * fakes are plain functions: useMemo runs its factory, useQuery answers from the fixture's
  * seeded `statusData` without running the queryFn (tests await the captured queryFn themselves),
- * and the UI components are identity markers recorded on the fixture. */
+ * the UI components are identity markers recorded on the fixture, and useToast records its calls
+ * on the fixture. */
 const FAKES: ReadonlyMap<string, string> = new Map([
   [
     "react",
@@ -173,7 +186,13 @@ export { Fragment, jsx, jsxs, jsxDEV };
     `function useQuery(options) {
   const fixture = globalThis.__tumwaterClientFixture;
   fixture.queries.push(options);
-  return { data: fixture.statusData, isLoading: fixture.statusData === undefined, error: undefined, refetch: function () {} };
+  return {
+    data: fixture.statusData,
+    isLoading: fixture.statusData === undefined,
+    isPending: fixture.statusData === undefined,
+    error: undefined,
+    refetch: function () { fixture.refetchCount++; },
+  };
 }
 export { useQuery };
 `,
@@ -219,10 +238,30 @@ export { useRpc, useWorkspace, useAgent };
 function WorkspaceRowBadge(props) { return props; }
 function Icon(props) { return props; }
 function TextInput(props) { return props; }
+function Loading(props) { return props; }
+function ScrollView(props) { return props; }
+function SettingsAction(props) { return props; }
+function SettingsCard(props) { return props; }
+function SettingsSection(props) { return props; }
+function Modal(props) { return props; }
+Modal.Content = function ModalContent(props) { return props; };
+function useToast() {
+  return {
+    show: function (message, options) { fixture.toasts.push({ kind: "show", message, options }); },
+    error: function (message) { fixture.toasts.push({ kind: "error", message }); },
+  };
+}
 fixture.markers.workspaceRowBadge = WorkspaceRowBadge;
 fixture.markers.icon = Icon;
 fixture.markers.textInput = TextInput;
-export { WorkspaceRowBadge, Icon, TextInput };
+fixture.markers.loading = Loading;
+fixture.markers.scrollView = ScrollView;
+fixture.markers.settingsAction = SettingsAction;
+fixture.markers.settingsCard = SettingsCard;
+fixture.markers.settingsSection = SettingsSection;
+fixture.markers.modal = Modal;
+fixture.markers.modalContent = Modal.Content;
+export { WorkspaceRowBadge, Icon, TextInput, Loading, Modal, ScrollView, SettingsAction, SettingsCard, SettingsSection, useToast };
 `,
   ],
 ]);
@@ -257,6 +296,9 @@ interface ClientModules {
     TeamCard: (props: CardProps) => unknown;
     QuestionCard: (props: CardProps & { agentId: string }) => unknown;
   };
+  teamPanel: {
+    TumwaterTeamPanel: (props: Record<string, unknown>) => unknown;
+  };
   status: { tumwaterStatusContract: unknown };
   cardsShared: { tumwaterAnswerContract: unknown };
 }
@@ -278,13 +320,16 @@ export async function loadClientModules(): Promise<ClientModules | undefined> {
   const cards = (await import(
     pathToFileURL(path.join(SCRATCH, "client", "cards.js")).href
   )) as ClientModules["cards"];
+  const teamPanel = (await import(
+    pathToFileURL(path.join(SCRATCH, "client", "team-panel.js")).href
+  )) as ClientModules["teamPanel"];
   const status = (await import(
     pathToFileURL(path.join(SCRATCH, "shared", "status.js")).href
   )) as ClientModules["status"];
   const cardsShared = (await import(
     pathToFileURL(path.join(SCRATCH, "shared", "cards.js")).href
   )) as ClientModules["cardsShared"];
-  return { badge, cards, status, cardsShared };
+  return { badge, cards, teamPanel, status, cardsShared };
 }
 
 /** The scratch dir, for the tests' `after` hook to remove. */
