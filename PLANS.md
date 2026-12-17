@@ -39,7 +39,7 @@ considered and set aside on purpose, and every state change is dated so stalenes
 2. **The in-window throttled call is suppressed, with the fetch path's side effects unreached.** fetchReport(true) at the base records the ask; fetchReport(true) at base+59999 records nothing, and the Usage body's innerHTML is still the first render's markup — no Loading… repaint, no re-render past the gate.
 3. **The window is strict: the call at exactly +60000 fetches.** The same sequence with the second call at base+60000 records two asks — flipping `<` to `<=` reddens this arm alone, and moving the window off 60000 reddens this arm or arm 2 (the pair straddles the boundary).
 4. **The unforced term short-circuits the gate and stamps regardless.** fetchReport() at the base and at base+1 record two asks (the unforced call never throttles — the user's picker and Refresh path); fetchReport(true) at base+2 records nothing — the unforced pair armed the window. Dropping `throttled &&` reddens the back-to-back pair.
-5. **Suppression does not re-stamp.** The calls at the base (fetch), base+59999 (suppress) and base+60001 (fetch) record three asks — the window stays anchored at the last real fetch; stamping inside the suppress return slides the window and reddens this arm.
+5. **Suppression does not re-stamp.** The calls at the base (fetch), base+59999 (suppress) and base+60001 (fetch) record two asks — the window stays anchored at the last real fetch; stamping inside the suppress return slides the window and reddens this arm.
 
 **Files touched.** A new test/gui-client-report-throttle.test.ts; no existing file edited, no src behavior changes.
 
