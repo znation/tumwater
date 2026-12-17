@@ -103,10 +103,12 @@ test("the History toolbar carries the search field, recalled and persisted", () 
 
 /** Run the whole history blob (the served constant) in one function scope with stand-ins for
  * everything it reaches, then hand back fetchHistory. The DOM- and status-touching paths return
- * early (buildOnce false, $ undefined), so only the /api/history request is observable. */
-function historyFetchScope(recallGrep: string | null, paths: string[]) {
+ * early (buildOnce false, $ undefined), so only the /api/history request is observable. The
+ * optional fakeClock shadows the blob's Date — the gate and the stamp are the code string's
+ * only Date uses — so a throttle arm seeds a clock and advances it by hand. */
+function historyFetchScope(recallGrep: string | null, paths: string[], fakeClock?: { now(): number }) {
   const code = [ESC_LINE, CAPITALIZE_LINE, TIMESPAN_LINE, GUI_CLIENT_HISTORY_JS, GUI_CLIENT_HISTORY_DETAIL_JS, "return { fetchHistory, getHistNewest: () => histNewest, setHistNewest: (v) => { histNewest = v; } };"].join("\n");
-  const keys = ["recall", "store", "buildOnce", "$", "icon", "lastStatus", "markActive", "errorPanel", "getJson"];
+  const keys = ["recall", "store", "buildOnce", "$", "icon", "lastStatus", "markActive", "errorPanel", "getJson", "Date"];
   const run = new Function(...keys, code) as (...args: unknown[]) => {
     fetchHistory(throttled?: boolean): Promise<void>;
     getHistNewest(): unknown;
@@ -125,6 +127,7 @@ function historyFetchScope(recallGrep: string | null, paths: string[]) {
       paths.push(path);
       return { rows: [] };
     },
+    fakeClock ?? Date,
   );
 }
 
@@ -145,6 +148,68 @@ test("fetchHistory drops a pinned Newest failure card on a refresh", async () =>
   scope.setHistNewest({ state: "error", message: "x" });
   await scope.fetchHistory(false);
   assert.equal(scope.getHistNewest(), null, "a refresh drops the pinned card with the drill-down cache");
+});
+
+/** The clock the throttle arms seed their scope on: past the 4-second window, so the fresh
+ * scope's `histFetchedAt = 0` zero-start never fakes a window, and the boundary arm's call at
+ * exactly base + 4000 stays clear of the zero-start too — base > 4000 keeps a "<=" flip from
+ * reddening the fresh-boot arm besides the boundary arm. */
+const THROTTLE_BASE = 10_000;
+
+test("fetchHistory's first throttled call in a fresh scope fetches", async () => {
+  // The fresh-boot contract the real clock gives the page: now is never near epoch, so the
+  // zero-started stamp never fakes a window and the event-driven first call passes the gate.
+  const paths: string[] = [];
+  const scope = historyFetchScope(null, paths, { now: () => THROTTLE_BASE });
+  await scope.fetchHistory(true);
+  assert.deepEqual(paths, ["/api/history?n=50&summary=1"], "the fresh scope's first throttled call records one ask");
+});
+
+test("fetchHistory suppresses the in-window throttled call and leaves the fetch path's side effects unreached", async () => {
+  const paths: string[] = [];
+  let clock = THROTTLE_BASE;
+  const scope = historyFetchScope(null, paths, { now: () => clock });
+  await scope.fetchHistory(false);
+  const card = { state: "error", message: "x" };
+  scope.setHistNewest(card);
+  clock = THROTTLE_BASE + 3999;
+  await scope.fetchHistory(true);
+  assert.deepEqual(paths, ["/api/history?n=50&summary=1"], "the in-window throttled call records no ask");
+  assert.equal(scope.getHistNewest(), card, "the suppressed call never reaches the histNewest clear past the gate");
+});
+
+test("fetchHistory's window is strict: the call at exactly +4000 fetches", async () => {
+  const paths: string[] = [];
+  let clock = THROTTLE_BASE;
+  const scope = historyFetchScope(null, paths, { now: () => clock });
+  await scope.fetchHistory(false);
+  clock = THROTTLE_BASE + 4000;
+  await scope.fetchHistory(true);
+  assert.deepEqual(paths, ["/api/history?n=50&summary=1", "/api/history?n=50&summary=1"], "the boundary call lands past the window and fetches");
+});
+
+test("fetchHistory's unforced term short-circuits the gate and stamps regardless", async () => {
+  const paths: string[] = [];
+  let clock = THROTTLE_BASE;
+  const scope = historyFetchScope(null, paths, { now: () => clock });
+  await scope.fetchHistory(false);
+  clock = THROTTLE_BASE + 1;
+  await scope.fetchHistory(false);
+  clock = THROTTLE_BASE + 2;
+  await scope.fetchHistory(true);
+  assert.deepEqual(paths, ["/api/history?n=50&summary=1", "/api/history?n=50&summary=1"], "the unforced pair fetches back to back, and the throttled call two milliseconds after the last stamp is suppressed");
+});
+
+test("fetchHistory's suppression does not re-stamp the window", async () => {
+  const paths: string[] = [];
+  let clock = THROTTLE_BASE;
+  const scope = historyFetchScope(null, paths, { now: () => clock });
+  await scope.fetchHistory(true);
+  clock = THROTTLE_BASE + 3999;
+  await scope.fetchHistory(true);
+  clock = THROTTLE_BASE + 4001;
+  await scope.fetchHistory(true);
+  assert.deepEqual(paths, ["/api/history?n=50&summary=1", "/api/history?n=50&summary=1"], "the window stays anchored at the last real fetch: the suppressed call moved nothing");
 });
 
 test("historyQuery picks the count or trailing-window shape and composes the role", () => {
