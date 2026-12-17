@@ -44,8 +44,17 @@ jobs:
       # release records which tumwater-paseo went out with it (v0.20.0 shipped 0.1.3 silently).
       - name: Require the notes to name a Paseo plugin version this tag publishes
         run: |
+          # 0 when npm has tumwater-paseo@$1, 1 when npm answers 404 (it lacks the version or the
+          # package). Any other failure (registry down, auth) stops the step: reading it as "not
+          # published" would publish or demand notes on a guess.
+          on_npm() {
+            err="$(mktemp)"
+            if out="$(npm view "tumwater-paseo@$1" version 2>"$err")"; then [ -n "$out" ]; return; fi
+            grep -q E404 "$err" && return 1
+            echo "npm view tumwater-paseo@$1 failed:" >&2; cat "$err" >&2; exit 1
+          }
           plugin="$(node -p "require('./paseo-plugin/package.json').version")"
-          if npm view "tumwater-paseo@${plugin}" version >/dev/null 2>&1; then
+          if on_npm "$plugin"; then
             echo "tumwater-paseo@${plugin} is already on npm; this tag does not publish the plugin."
           else
             grep -q "tumwater-paseo ${plugin}" RELEASE_NOTES.md || { echo "This tag publishes tumwater-paseo ${plugin}: add a line naming 'tumwater-paseo ${plugin}' to RELEASE_NOTES.md." >&2; exit 1; }
@@ -137,6 +146,15 @@ jobs:
       - name: Plan the plugin publish
         id: plan
         run: |
+          # 0 when npm has tumwater-paseo@$1, 1 when npm answers 404 (it lacks the version or the
+          # package). Any other failure (registry down, auth) stops the step: reading it as "not
+          # published" would publish or demand notes on a guess.
+          on_npm() {
+            err="$(mktemp)"
+            if out="$(npm view "tumwater-paseo@$1" version 2>"$err")"; then [ -n "$out" ]; return; fi
+            grep -q E404 "$err" && return 1
+            echo "npm view tumwater-paseo@$1 failed:" >&2; cat "$err" >&2; exit 1
+          }
           # The commit npm says a version was built from, when this clone has it.
           head_of() {
             head="$(npm view "tumwater-paseo@$1" gitHead 2>/dev/null || true)"
@@ -150,7 +168,7 @@ jobs:
           }
           version="$(node -p "require('./paseo-plugin/package.json').version")"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          if npm view "tumwater-paseo@${version}" version >/dev/null 2>&1; then
+          if on_npm "$version"; then
             base="$(base_of "$version")"
             changed="$(git log --oneline "${base}..HEAD" -- paseo-plugin)"
             if [ -n "$changed" ]; then

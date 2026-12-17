@@ -97,7 +97,8 @@ visible to it:
 ## CI
 
 GitHub Actions runs the lint+build+unit gate on every push and pull request, a `package`
-job packs the npm tarball on main pushes and uploads it as a workflow artifact, and a tag
+job packs tumwater's and the Paseo plugin's npm tarballs on main pushes and uploads each as a
+workflow artifact, and a tag
 push (`v*`) runs the release workflow, which attaches the packed tarball to a GitHub release
 and publishes the Paseo plugin when its version is new (see [The Paseo plugin](#the-paseo-plugin)).
 
@@ -205,7 +206,17 @@ What every cut owes the plugin (step 3 of the cut, then step 6):
 4. First listing and every media change: submit or update the entry at
    github.com/getpaseo/plugins naming the npm package (screenshots in `paseo-plugin/assets/`,
    listed under `media` in `paseo-plugin.json`, captured with Paseo in English). Later npm
-   versions get automatic bump PRs from the registry; answer the review.
+   versions get automatic bump PRs from the registry; answer the review. The plugin is not
+   listed yet (plans/paseo-plugin.md hand step HP3), which is why `media` is still empty and
+   `assets/` holds only the provider icon. The registry requires English screenshots of a
+   visual plugin, so the first listing captures them, commits them, and fills `media` with
+   their HTTPS URLs before its PR.
+
+Two early versions predate the workflow: 0.1.0 and 0.1.1 were published by hand, without
+provenance, and neither works in Paseo. 0.1.0 fails to install (a `node:` import in
+`shared/`), and 0.1.1 registers its RPCs too late for the panel and badges. They stay on npm
+because a published version cannot be replaced; deprecating them points installs at 0.1.2 or
+later.
 
 Prerequisite (once): register the trusted publisher for the plugin package —
 `npm trust github tumwater-paseo --file release.yml --repo znation/tumwater --allow-publish`

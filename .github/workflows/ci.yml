@@ -22,14 +22,16 @@ jobs:
         run: npm run paseo-plugin:check
 
   package:
-    # Only main pushes carry a downloadable package; PRs and branches run just the test job.
+    # Only main pushes carry downloadable packages, tumwater's and the Paseo plugin's (npm
+    # `tumwater-paseo`); PRs and branches run just the test job.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # lts/*, the Node the test job and the Release workflow build and publish with.
+          node-version: lts/*
           cache: npm
       # No git identity here: the suite's fixtures only matter when tests run, and the
       # test job already sets one.
@@ -37,8 +39,25 @@ jobs:
       # prepack runs npm run build, so the tarball carries a freshly stamped dist/.
       # The test job already gates the run; do not duplicate it here.
       - run: npm pack
+      # The plugin ships its sources as they are (Paseo bundles them), so it packs with no install.
+      - run: npm pack --pack-destination "$GITHUB_WORKSPACE"
+        working-directory: paseo-plugin
+      # Upload each tarball by its exact name: a `tumwater-*.tgz` glob also matches the plugin's
+      # tumwater-paseo-*.tgz (and any stray tarball, as v0.4.6's release learned).
+      - name: Name the tarballs
+        id: tarballs
+        run: |
+          echo "tumwater=tumwater-$(node -p "require('./package.json').version").tgz" >> "$GITHUB_OUTPUT"
+          echo "plugin=tumwater-paseo-$(node -p "require('./paseo-plugin/package.json').version").tgz" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: tumwater-${{ github.sha }}
-          path: tumwater-*.tgz
+          path: ${{ steps.tarballs.outputs.tumwater }}
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tumwater-paseo-${{ github.sha }}
+          path: ${{ steps.tarballs.outputs.plugin }}
+          if-no-files-found: error
           retention-days: 30

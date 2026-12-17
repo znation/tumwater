@@ -60,6 +60,20 @@ test("CI workflow runs the Paseo plugin check", () => {
   assert.ok(yml.includes("paseo-plugin:check"), "ci.yml's test job must run npm run paseo-plugin:check");
 });
 
+test("main pushes pack both packages on the release's Node and upload each tarball by name", () => {
+  const yml = fs.readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const job = yml.slice(yml.indexOf("  package:"));
+  assert.ok(job.length < yml.length, "ci.yml must define the package job");
+  assert.ok(job.includes("node-version: lts/*"), "packs on lts/*, as the test job and Release do");
+  assert.ok(job.includes("working-directory: paseo-plugin"), "packs the Paseo plugin too");
+  assert.ok(job.includes("name: tumwater-paseo-${{ github.sha }}"), "uploads the plugin's tarball as its own artifact");
+  // A `tumwater-*.tgz` glob also matches tumwater-paseo-*.tgz, folding the plugin into
+  // tumwater's artifact.
+  const paths = job.split("\n").filter((line) => line.trim().startsWith("path:"));
+  assert.equal(paths.length, 2, "one upload per package");
+  for (const line of paths) assert.ok(!line.includes("*"), `each tarball is uploaded by its exact name, never a glob: ${line.trim()}`);
+});
+
 test("release workflow is tag-driven on v*", () => {
   const yml = fs.readFileSync(
     new URL("../../.github/workflows/release.yml", import.meta.url),
@@ -122,7 +136,7 @@ test("a release publishes the Paseo plugin in its own job, only when its version
   const job = yml.slice(yml.indexOf("  publish-paseo-plugin:"));
   assert.ok(job.length < yml.length, "release.yml must define the publish-paseo-plugin job");
   assert.ok(job.includes("needs: publish"), "the plugin publishes after tumwater's own publish");
-  assert.ok(job.includes('npm view "tumwater-paseo@${version}"'), "a version already on npm is skipped");
+  assert.ok(job.includes('if on_npm "$version"; then'), "a version already on npm is skipped");
   assert.ok(job.includes("npm publish --access public --provenance"), "OIDC publish with provenance, no token");
   assert.ok(job.includes("working-directory: paseo-plugin"), "published from the plugin's directory");
   assert.ok(!/NPM_TOKEN|NODE_AUTH_TOKEN/.test(job), "trusted publishing: no stored token");

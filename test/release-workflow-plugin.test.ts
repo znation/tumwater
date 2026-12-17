@@ -5,7 +5,8 @@
  * - the plan step publishes a version npm lacks, does nothing for one it has when the plugin is
  *   unchanged since that version's build commit, and fails when the plugin changed but was not
  *   bumped (0.19.0/0.19.1 shipped plugin commits nowhere because that case was silent);
- * - a tag that publishes a new plugin version must name it in RELEASE_NOTES.md. */
+ * - a tag that publishes a new plugin version must name it in RELEASE_NOTES.md;
+ * - an npm failure that is not a 404 stops either step instead of reading as "not published". */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,8 +37,12 @@ function stepScript(name: string): string {
 
 /** A fake npm that knows `versions` of tumwater-paseo, each with an optional gitHead; the last
  * one is `latest`. `npm view <pkg>@<v> version|gitHead` prints that field or fails E404. */
-function fakeNpm(versions: Array<{ version: string; gitHead?: string }>): () => void {
+function fakeNpm(versions: Array<{ version: string; gitHead?: string }>, failure?: string): () => void {
   const dir = tmpdir("release-yml-npm-");
+  if (failure !== undefined) {
+    writeScript(path.join(dir, "npm"), `echo "npm error code ${failure}" >&2; exit 1`);
+    return pathPrepend(dir);
+  }
   const cases = versions
     .map((v) => `  "tumwater-paseo@${v.version}") [ "$3" = gitHead ] && echo "${v.gitHead ?? ""}" || echo "${v.version}"; exit 0;;`)
     .join("\n");
@@ -163,6 +168,23 @@ test("a tag that publishes no plugin needs no plugin line in its notes", () => {
     fs.writeFileSync(path.join(root, "RELEASE_NOTES.md"), "# tumwater 0.22.0\n\n- A fix.\n");
     const r = runStep(root, NOTES);
     assert.equal(r.status, 0, r.stderr);
+  } finally {
+    restore();
+  }
+});
+
+test("an npm failure that is not a 404 stops the plan and notes steps, naming it", () => {
+  const root = makeRepo();
+  seedPlugin(root, "0.1.4");
+  fs.writeFileSync(path.join(root, "RELEASE_NOTES.md"), "# tumwater 0.22.0\n\n- A fix.\n");
+  const restore = fakeNpm([], "ETIMEDOUT");
+  try {
+    for (const step of [PLAN, NOTES]) {
+      const r = runStep(root, step);
+      assert.equal(r.status, 1, `${step} stops on the failure`);
+      assert.match(r.stderr, /npm view tumwater-paseo@0\.1\.4 failed:\nnpm error code ETIMEDOUT/, step);
+      assert.equal(r.outputs["publish"], undefined, "nothing is planned for publishing");
+    }
   } finally {
     restore();
   }
