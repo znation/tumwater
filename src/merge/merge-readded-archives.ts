@@ -17,10 +17,11 @@
 import path from "node:path";
 import { FINISHED_ARCHIVES, type FinishedArchive } from "../backlog/backlog-md.js";
 import { actionableEntryRanges, type ActionableEntryRange } from "../backlog/backlog-index-data.js";
-import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
+import { readRegularTextOrNull } from "../files/files.js";
 import { fileContentAt } from "../git/git.js";
-import { commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
+import { gitTry } from "../git/git-run.js";
 import { collapseWhitespace } from "../text/text.js";
+import { amendRepairedFile } from "./merge-repair.js";
 
 /** A unified-diff hunk header: the new-side start line is what the added-line ranges count
  * from (the `,len` half is unused — runs of added lines close on context or the next hunk). */
@@ -157,30 +158,8 @@ async function dropReaddedForArchive(
   if (diff === null) return []; // git could not produce the diff: leave the tree alone
   const blocks = replayedBlocks(headText, diff, surplus, spec.section);
   if (blocks.length === 0) return []; // surplus without a pasted block to name: leave it be
-  try {
-    writeTextAtomic(file, removeBlocks(headText, blocks));
-    await git(wt, "add", "--", spec.archive);
-    // --allow-empty: a change whose whole content was the pasted copy leaves nothing once the
-    // copy is dropped, and git refuses an amend that empties its commit. The empty commit still
-    // fast-forwards (main's tree is unchanged by it, its diff is empty, and an empty diff is
-    // exempt from the post-merge review), so the pure-duplicate change converges on main
-    // instead of stranding the branch on an unmerged commit.
-    await git(
-      wt,
-      ...(await committerIdentArgs(wt)),
-      "commit",
-      "--amend",
-      "--allow-empty",
-      "--no-edit",
-      ...commitAuthorArgs(),
-    );
-  } catch {
-    // Restore the post-rebase tree (index and worktree) so the merge proceeds exactly as
-    // before this pass — the duplicate may land, which the main watch reports, but a failed
-    // repair never turns a mergeable change into a blocked one.
-    await gitTry(wt, "checkout", "HEAD", "--", spec.archive);
-    return [];
-  }
+  const amended = await amendRepairedFile(wt, spec.archive, removeBlocks(headText, blocks));
+  if (!amended) return []; // the amend could not complete: the tree is restored, the merge proceeds
   return blocks.map((b) => b.title);
 }
 

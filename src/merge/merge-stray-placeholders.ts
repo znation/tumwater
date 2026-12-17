@@ -17,14 +17,15 @@
 
 import path from "node:path";
 import { fenceTracker, sectionSpan } from "../backlog/backlog-md.js";
-import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
-import { commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
+import { readRegularTextOrNull } from "../files/files.js";
+import { gitTry } from "../git/git-run.js";
 import {
   PLACEHOLDER_FILES,
   PLACEHOLDER_LINE,
   placeholderSections,
 } from "../stage/stage-backlog-checks.js";
 import { addedLineRanges } from "./merge-readded-archives.js";
+import { amendRepairedFile } from "./merge-repair.js";
 
 /** One file's repair: its repaired text and the titles of the sections whose placeholder line
  * was dropped. */
@@ -101,28 +102,8 @@ async function dropStrayForFile(
   if (diff === null) return []; // git could not produce the diff: leave the tree alone
   const repair = repairStrayPlaceholders(headText, addedLineRanges(diff));
   if (repair === null) return []; // the stray sections are main's own, not this change's
-  try {
-    writeTextAtomic(target, repair.text);
-    await git(wt, "add", "--", file);
-    // --allow-empty: a change whose only overlap was the placeholder line itself leaves
-    // nothing once it is dropped, and git refuses an amend that empties its commit — the same
-    // arm the archive repair uses for its pure-duplicate case.
-    await git(
-      wt,
-      ...(await committerIdentArgs(wt)),
-      "commit",
-      "--amend",
-      "--allow-empty",
-      "--no-edit",
-      ...commitAuthorArgs(),
-    );
-  } catch {
-    // Restore the post-rebase tree (index and worktree) so the merge proceeds exactly as
-    // before this pass — the placeholder may land, which the main watch reports, but a failed
-    // repair never turns a mergeable change into a blocked one.
-    await gitTry(wt, "checkout", "HEAD", "--", file);
-    return [];
-  }
+  const amended = await amendRepairedFile(wt, file, repair.text);
+  if (!amended) return []; // the amend could not complete: the tree is restored, the merge proceeds
   return repair.titles;
 }
 
