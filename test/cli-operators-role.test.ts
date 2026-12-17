@@ -607,6 +607,14 @@ test("role validates its arguments like every other command", async () => {
   assert.match(r.stdout, /# tumwater role: qa/);
 });
 
+test("role takes the same id in both spellings as a repetition, not the conflict the refusal names", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role both spellings");
+  const r = await cli(repo, "role", "feature", "--role", "feature");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /# tumwater role: feature/);
+});
+
 test("role --clear-lessons empties the store, keeps its next-id counter, and refuses the director", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli role clear lessons");
