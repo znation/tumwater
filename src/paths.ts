@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DIRECTOR_ROLE } from "./roles/roles.js";
-import { isDirectory } from "./files/files.js";
+import { isDirectory, walkUp } from "./files/files.js";
 import { shortSha } from "./text/format.js";
 import { commonGitDir } from "./git/git.js";
 
@@ -563,16 +563,12 @@ export function isOsTempRoot(dir: string): boolean {
  * would mint a phantom harness root every other suite on the host then found — BUGS.md
  * 2026-10-18's `$TMPDIR/.tumwater/bin/tumwater-notes`. */
 export function nearestTumwaterRoot(sessionDir: string): string | undefined {
-  let dir = sessionDir;
-  for (let i = 0; i < 64; i += 1) {
-    // The OS temp root is never a team root (isOsTempRoot): a stale `.tumwater` at the shared
-    // temp root is poison, not a root — the notes shim must not install it either.
-    if (isDirectory(path.join(dir, ".tumwater")) && !isOsTempRoot(dir)) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return undefined;
+  // files.ts's walkUp, bounded to 64 directories including sessionDir — the same climb the
+  // extension-side harness-root walk (pi-extension/full-output.ts's findTumwaterRoot) shares.
+  // The OS temp root is never a team root (isOsTempRoot): a stale `.tumwater` at the shared
+  // temp root is poison, not a root — the notes shim must not install it either.
+  return walkUp(sessionDir, 63, (dir) =>
+    (isDirectory(path.join(dir, STATE_DIR)) && !isOsTempRoot(dir) ? dir : null)) ?? undefined;
 }
 
 /** The team root of the workspace `dir` sits in — `dir` lies under `worktreesDir(root)` for the

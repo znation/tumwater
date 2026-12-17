@@ -13,8 +13,8 @@
  */
 
 import path from "node:path";
-import { isOsTempRoot, toolOutputDir } from "../paths.js";
-import { ensureDir, isDirectory, walkUp, writeTextAtomic } from "../files/files.js";
+import { nearestTumwaterRoot, toolOutputDir } from "../paths.js";
+import { ensureDir, writeTextAtomic } from "../files/files.js";
 
 /** Walk up from `startDir` looking for a `.tumwater/` directory — the harness root. Worktrees
  * under it (`.tumwater/worktrees/<role>`, merger, gate alike) reach it three levels up
@@ -23,9 +23,10 @@ import { ensureDir, isDirectory, walkUp, writeTextAtomic } from "../files/files.
  * terminates without walking to the filesystem root; returns null when no ancestor within
  * that bound has one, so such a run writes nothing. Exported for tests. */
 export function findTumwaterRoot(startDir: string = process.cwd()): string | null {
-  // The OS temp root is never a team root (isOsTempRoot): a stale .tumwater at the shared temp
-  // root would otherwise be claimed as the root and .tumwater/log recreated there (BUGS.md).
-  return walkUp(startDir, 63, (dir) => (isDirectory(path.join(dir, ".tumwater")) && !isOsTempRoot(dir) ? dir : null));
+  // The same bounded climb as the notes shim's root lookup — paths.ts's nearestTumwaterRoot —
+  // with this module's null-for-absent spelling: the OS temp root is never a team root
+  // (isOsTempRoot), so a stale .tumwater there is not claimed (BUGS.md).
+  return nearestTumwaterRoot(startDir) ?? null;
 }
 
 /** Persist a full tool output under the harness's gitignored `.tumwater/` area and return

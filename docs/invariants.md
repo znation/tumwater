@@ -2525,10 +2525,12 @@ pure. It finds the harness root itself because a pi run's working directory may 
 ### INV-AC1: the root walk is bounded and finds the nearest .tumwater/
 
 **Guarantee.** `findTumwaterRoot` checks `startDir` and its ancestors for a `.tumwater/` directory,
-at most 64 directories including `startDir` (`walkUp(startDir, 63, …)`). It returns the first one it
+at most 64 directories including `startDir` — `paths.ts`'s `nearestTumwaterRoot`'s
+`walkUp(startDir, 63, …)` climb, with the undefined answer spelled null. It returns the first one it
 finds, and null when none is within the bound or the filesystem root comes first.
 
-**Binds.** `src/pi-extension/full-output.ts` (`findTumwaterRoot`), `src/files/files.ts` (`walkUp`).
+**Binds.** `src/pi-extension/full-output.ts` (`findTumwaterRoot`), `src/paths.ts`
+(`nearestTumwaterRoot`), `src/files/files.ts` (`walkUp`).
 
 **Pinned by.** `test/full-output.test.ts` — "findTumwaterRoot walks up to the harness root" and
 "findTumwaterRoot gives up after 64 levels without .tumwater/ instead of looping forever".

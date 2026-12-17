@@ -292,8 +292,9 @@ export function ensureParentDir(file: string): void {
 /** Walk UP from `startDir` — at most `maxLevels` ancestors after it, starting with `startDir`
  * itself — calling `visit` on each directory and returning the first non-null result; null
  * when no level qualifies or the filesystem root is reached. The shared climb of the build
- * check's two walk-ups (build-check-detect.ts) and the extension-side harness-root lookup
- * (pi-extension/full-output.ts). */
+ * check's two walk-ups (build-check-detect.ts), the harness-root lookups — paths.ts's
+ * nearestTumwaterRoot, which pi-extension/full-output.ts's findTumwaterRoot delegates to —
+ * and check-slots.ts's findTeamRoot (a `.tumwater/state` climb). */
 export function walkUp<T>(startDir: string, maxLevels: number, visit: (dir: string) => T | null): T | null {
   let dir = startDir;
   for (let level = 0; level <= maxLevels; level++) {
