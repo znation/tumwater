@@ -10,25 +10,9 @@
  * overflow — each shaped like the captured `error` events it is synthetic for. Everything else
  * comes from the real captures. */
 
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { captureLines, readCaptureText } from "./capture-loaders.js";
 
-/** Absolute path of the directory holding the raw captures. They are source assets tsc does
- * not copy into dist, so resolve them from the test source tree: from the compiled module
- * (dist/test/fixtures) that is four levels up to the repo root, and from the source module
- * (test/fixtures) two levels. Other fixtures reach repo-root files (docs/, PLANS.md) the
- * same upward way. */
-function capturesDir(): string {
-  const fromDist = fileURLToPath(new URL("../../../test/fixtures/opencode-captures/", import.meta.url));
-  if (existsSync(fromDist)) return fromDist;
-  return fileURLToPath(new URL("./opencode-captures/", import.meta.url));
-}
-
-const CAPTURES = capturesDir();
-
-function loadLines(name: string): string[] {
-  return readFileSync(CAPTURES + name, "utf8").split(/\r?\n/).filter((l) => l.trim() !== "");
-}
+const loadLines = captureLines("opencode-captures");
 
 /** The real captures, keyed by the README's file name. */
 export const opencodeCaptures = {
@@ -37,7 +21,7 @@ export const opencodeCaptures = {
   editRun: loadLines("edit-run.jsonl"),
   /** `opencode session export` of edit-run: `info.cost` 0, `info.tokens` input 3223 / output
    * 433 / cache.read 7680. */
-  editRunExport: readFileSync(CAPTURES + "edit-run-export.json", "utf8"),
+  editRunExport: readCaptureText("opencode-captures", "edit-run-export.json"),
   /** Two tool calls in one step, arriving in completion order, no final `step_finish`. */
   parallelTools: loadLines("parallel-tools.jsonl"),
   /** `seq 1 200000`: the `bash` call carries the canonical command `seq 1 200000`. */

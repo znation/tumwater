@@ -8,24 +8,9 @@
  * from the requested one (finding 24). Pure string shaping, the codex twin of
  * test/fixtures/claude-events.ts. */
 
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { captureLines, readCaptureText } from "./capture-loaders.js";
 
-/** Absolute path of the directory holding the raw captures. They are source assets tsc does
- * not copy into dist, so resolve them from the test source tree: from the compiled module
- * (dist/test/fixtures) that is three levels up to the repo root, and from the source module
- * (test/fixtures) one. Other fixtures reach repo-root files (docs/, PLANS.md) the same way. */
-function capturesDir(): string {
-  const fromDist = fileURLToPath(new URL("../../../test/fixtures/codex-captures/", import.meta.url));
-  if (existsSync(fromDist)) return fromDist;
-  return fileURLToPath(new URL("./codex-captures/", import.meta.url));
-}
-
-const CAPTURES = capturesDir();
-
-function loadLines(name: string): string[] {
-  return readFileSync(CAPTURES + name, "utf8").split(/\r?\n/).filter((l) => l.trim() !== "");
-}
+const loadLines = captureLines("codex-captures");
 
 /** The real captures, keyed by the README's file name. */
 export const codexCaptures = {
@@ -48,7 +33,7 @@ export const codexCaptures = {
   sigtermMidCommand: loadLines("sigterm-mid-command.jsonl"),
   /** the rollout of the two runs (first + resume): per-turn `token_usage_record`, `token_count`
    * rate limits, one `task_started` / `task_complete` per run (findings 4, 5, 7). */
-  editRunAndResumeRollout: readFileSync(CAPTURES + "edit-run-and-resume-rollout.jsonl", "utf8"),
+  editRunAndResumeRollout: readCaptureText("codex-captures", "edit-run-and-resume-rollout.jsonl"),
 };
 
 /** One `turn.failed` error line holding the inner JSON message. The builders below shape it
