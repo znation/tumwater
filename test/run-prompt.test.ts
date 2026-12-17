@@ -856,6 +856,25 @@ test("the assignment names the claimed entry's paths missing from the checkout",
   assert.doesNotMatch(clean.prompt, /do not exist in your checkout/);
 });
 
+test("the claimed entry's missing-paths scan never follows a symlinked backlog file", () => {
+  const dir = root();
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  // The real PLANS.md holds the claimed entry, so the range lookup succeeds and the scan runs
+  // against claim.file — which a hand-edited state names as the OTHER backlog file. The range
+  // comes from PLANS.md (lines 3-4), so the outside file mirrors that shape: if the scan
+  // followed the symlink, its lines 3-4 hold the token below and it would render into the note.
+  fs.writeFileSync(path.join(dir, "PLANS.md"), "# Plans\n## Planned\n### Plan A\nbody\n## Done\n_None._\n");
+  const outside = path.join(dir, "..", "host-bugs.md");
+  fs.writeFileSync(outside, "# Bugs\n## Open\n### Plan A\nTouches `src/gone.ts`.\n");
+  fs.symlinkSync(outside, path.join(dir, "BUGS.md"));
+  const claim = { file: "BUGS.md" as const, key: entryKey("Plan A"), title: "Plan A", at: 1, source: "assigned" as const };
+  const result = promptFor(dir, "feature", { state: { claim } });
+  assert.ok(result);
+  assert.match(result.prompt, /<assigned-entry>/, "the claim still gets its assignment note");
+  assert.ok(!result.prompt.includes("src/gone.ts"), "the outside file's path token must not reach the prompt");
+  assert.doesNotMatch(result.prompt, /do not exist in your checkout/, "a symlinked backlog file reads as absent");
+});
+
 test("an unknown role throws — the team cannot run a prompt with no task", () => {
   assert.throws(
     () =>

@@ -245,6 +245,32 @@ test("loadRunnerState drops an unknown skipReason and keeps a known one", () => 
   assert.equal(loadRunnerState(dir, "clean").skipReason, "claim-hold");
 });
 
+test("loadRunnerState drops a persisted claim whose file is not a backlog file", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "feature");
+  ensureParentDir(file);
+  // The prompt-assembly readers path-join claim.file under the root, and the state file is
+  // hand-editable runtime data: a traversal tail from a hand edit must read as no claim, not
+  // point a prompt read outside the checkout.
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role: "feature",
+      claim: { file: "../../etc/passwd", key: "k", title: "t", at: 1, source: "assigned" },
+    }),
+  );
+  assert.equal(loadRunnerState(dir, "feature").claim, undefined, "a foreign claim.file drops the claim");
+  // Both backlog names survive the screen, stamp and all.
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role: "feature",
+      claim: { file: "BUGS.md", key: "k", title: "t", at: 1, source: "assigned" },
+    }),
+  );
+  assert.equal(loadRunnerState(dir, "feature").claim?.file, "BUGS.md", "a backlog-name claim survives");
+});
+
 test("loadRunnerState fills fields missing from an older or partial file", () => {
   const dir = tmpdir();
   const file = statePath(dir, "clean");

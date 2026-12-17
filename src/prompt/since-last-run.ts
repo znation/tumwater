@@ -5,7 +5,7 @@ import { increment } from "../collections.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { resolvedGitBin } from "../git/git-run.js";
 import { currentBranchFromHeadFile, targetBranch } from "../git/git.js";
-import { readTextOrNull } from "../files/files.js";
+import { readRegularTextOrNull } from "../files/files.js";
 import { entryKey } from "../backlog/backlog-parts.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { humanSince } from "../text/datetime.js";
@@ -99,10 +99,12 @@ function gitOnce(root: string, args: string[]): string | null {
 /** The changed files a run's claimed entry names: the repo-relative path tokens its
  * **Files touched.** line carries, read from the entry's own backlog markdown. Each token is a
  * bare path — `src/prompt/prompt.ts` or `PLANS.md`. Empty for an unassigned run, a claim whose
- * entry has already moved, or an entry whose line names no path. */
+ * entry has already moved, or an entry whose line names no path. The read is lstat-guarded
+ * (INV-G3): a symlinked backlog file reads as absent rather than pulling an outside file's
+ * headings into the reorder. */
 function entryTouchedPaths(root: string, claim: RunnerState["claim"] | undefined): string[] {
   if (claim === undefined) return [];
-  const md = readTextOrNull(path.join(root, claim.file));
+  const md = readRegularTextOrNull(path.join(root, claim.file));
   if (md === null) return [];
   const key = entryKey(claim.title);
   const lines = md.split("\n");

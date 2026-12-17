@@ -155,6 +155,39 @@ test("an assigned run leads the file list with its entry's touched files", () =>
   assert.ok(iThing < iUnrelated, `entry's file (${iThing}) precedes unrelated (${iUnrelated})`);
 });
 
+test("the touched-files scan never follows a symlinked backlog file", () => {
+  const d = repo();
+  // The entry's heading and Files touched marker live OUTSIDE the checkout, at the path the
+  // symlinked PLANS.md points at: the scan must read the symlink as absent, so the entry's file
+  // keeps the plain touch-count rank (unrelated.txt, touched twice) ahead of it.
+  const outside = path.join(d, "..", "host-plans.md");
+  fs.writeFileSync(
+    outside,
+    "## Planned\n\n### Alpha part 1/1: touch the thing (planned 2026-11-12 by the plan role)\n\n**Goal.** x.\n\n**Files touched.** src/thing.ts\n",
+  );
+  fs.symlinkSync(outside, path.join(d, "PLANS.md"));
+  const anchor = headSha(d);
+  commit(d, "src/thing.ts", "export const t = 1;\n", "change1");
+  commit(d, "unrelated.txt", "u1\n", "change2");
+  commit(d, "unrelated.txt", "u2\n", "change3");
+  const out = collectSinceLastRun(
+    d,
+    "feature",
+    defaultConfig(),
+    state({
+      lastMainHead: anchor,
+      claim: { file: "PLANS.md", key: entryKey("Alpha part 1/1: touch the thing"), title: "Alpha part 1/1: touch the thing", at: NOW, source: "assigned" },
+    }),
+    NOW,
+  );
+  assert.ok(out);
+  const iThing = out!.indexOf("src/thing.ts");
+  const iUnrelated = out!.indexOf("unrelated.txt");
+  assert.ok(iThing !== -1, "the entry's file is listed");
+  assert.ok(iUnrelated !== -1, "the unrelated file is listed");
+  assert.ok(iUnrelated < iThing, `the plain rank leads: unrelated (${iUnrelated}) precedes the entry's file (${iThing})`);
+});
+
 test("the block is capped at 4000 characters, keeping the newest commits", () => {
   const d = repo();
   const anchor = headSha(d);

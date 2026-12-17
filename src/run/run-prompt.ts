@@ -29,7 +29,7 @@ import { readFeedbackFilings, renderFilingsBlock } from "../observer/feedback-fi
 import { roleNotesPath, roleLessonsPath, teamLessonsPath } from "../paths.js";
 import * as path from "node:path";
 import { pathTokens } from "../text/text.js";
-import { isDirectory, readRegularTextOrNull, readTextOrNull, statOrNull } from "../files/files.js";
+import { isDirectory, readRegularTextOrNull, statOrNull } from "../files/files.js";
 import { dayKey, daysBetween } from "../text/datetime.js";
 import { appendPromptNote, prependPromptNote } from "../text/format.js";
 import {
@@ -69,9 +69,11 @@ interface RunPromptInput {
 
 /** The repo paths the entry at `file` lines `range` names that are absent from the checkout at
  * `root`: tokens whose first segment is a directory there but which do not exist themselves —
- * the self-check's top-level-directory rule, read from the working tree. */
+ * the self-check's top-level-directory rule, read from the working tree. The read is lstat-
+ * guarded (INV-G3): `file` comes from the persisted claim, and a symlink at either backlog name
+ * reads as absent rather than following out of the checkout with the tokens it would render. */
 function missingEntryPaths(root: string, file: string, range: { start: number; end: number }): string[] {
-  const text = readTextOrNull(path.join(root, file));
+  const text = readRegularTextOrNull(path.join(root, file));
   if (text === null) return [];
   const entry = text.split("\n").slice(range.start - 1, range.end).join("\n");
   return pathTokens(entry).filter((p) => {
@@ -80,8 +82,8 @@ function missingEntryPaths(root: string, file: string, range: { start: number; e
   });
 }
 
-/** Read a role's notes through files.ts's readTextOrNull — the one read-and-swallow
- * step — or undefined when it is missing or unreadable (an empty or whitespace-only note is
+/** Read a role's notes through files.ts's readRegularTextOrNull — the lstat-guarded read-and-
+ * swallow step — or undefined when it is missing or unreadable (an empty or whitespace-only note is
  * left for buildRunPrompt to omit). The degradation is deliberate: a torn or absent
  * runtime-state file must never fail a run.
  *
