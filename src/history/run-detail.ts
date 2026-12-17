@@ -15,11 +15,10 @@ import { readRunDetail, type RunDetail } from "./run-detail-data.js";
 import { runDetailPatch, runDetailStat, renderRunDetail, runTranscriptLines } from "./run-detail-render.js";
 import { unknownRoleMessage } from "../roles/roles.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
+import { RUN_DETAIL_USAGE } from "./run-detail-usage.js";
 
-/** The run command's synopsis, word for word what cli.ts's dispatcher gate and cmdRunDetail's own
- * arity and unknown-role guards fail with — one string so the three sites cannot drift apart
- * when the command's shape changes. */
-export const RUN_DETAIL_USAGE = "tumwater history <role> [<n>] [--last [--result <class>[,...]] [--model <selector>[,...]]] [-f/--follow] [--stat] [--patch] [--transcript [--prompt] [--grep <text>]] [--json]";
+/** Re-exported so the dispatcher's dynamic import of this module keeps one import surface. */
+export { RUN_DETAIL_USAGE };
 
 /** The shared not-found frame both wordings complete — what the scan looked for, the role,
  * and that the scanned window (not the world) is what came up empty. Exactly two consumers,
@@ -302,7 +301,7 @@ function resolveRunDetailTarget(
   return { role, runNumber, detail };
 }
 
-/** `tumwater history <role> [<n>] [--last [--result <class>[,...]]] [--stat] [--patch]
+/** `tumwater history <role> (<n> | --last [--result <class>[,...]]) [--stat] [--patch]
  * [--transcript [--prompt] [--grep <text>]] [--json]`: print one completed
  * run's full event trail. Read-only: stdout only, no state file created — a run the
  * scan cannot find prints a not-found line and exits 0 (history's empty-output convention:

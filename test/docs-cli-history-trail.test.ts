@@ -1,4 +1,4 @@
-// Pins docs/cli.md's "Watch run history" table row's `tumwater history <role> [<n>]` trail-form
+// Pins docs/cli.md's "Watch run history" table row's `tumwater history <role> (<n> | --last)`
 // claims to the code that emits them, so a changed header cell, marker, refusal, addition or
 // payload field breaks a test instead of silently stale-ing the doc. Measured 2026-12-13 against:
 // cmdRunDetail with RUN_DETAIL_USAGE, runNotFoundMessage / runNotFoundLastMessage and
@@ -22,7 +22,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { initProject } from "../src/init/init.js";
-import { cmdRunDetail } from "../src/history/run-detail.js";
+import { cmdRunDetail, RUN_DETAIL_USAGE } from "../src/history/run-detail.js";
+import { HELP } from "../src/cli/cli-help-text.js";
 import { eventsLogPath, piLogPath, postReviewPath } from "../src/paths.js";
 import { expectedSupervisorPid } from "../src/process/supervisor.js";
 import { makeRepo, tmpdir, sh, writeConfig } from "./fixtures/repo-fixtures.js";
@@ -64,13 +65,22 @@ function headerOf(stdout: string): string {
 
 // --- the header cells: the row's example figures, seeded into the fixture's own events
 
-test("the row names the trail form this file pins", () => {
+test("every usage surface prints the trail form's run-number-or--last requirement", () => {
   // The sibling entry takes the listing form; this file takes the row's trail segment, which
-  // opens at `tumwater history <role> [<n>] [--last] [-f/--follow]`.
+  // opens at `tumwater history <role> (<n> | --last) [-f/--follow]`. The parser admits exactly
+  // one of <n> or --last (runDetailPositionals: the numeric path takes <role> <n>, the --last
+  // path exactly <role>), so bare `history <role>` is refused — no surface may print the two
+  // as independently optional brackets.
   assert.match(
     historyRow(),
-    /`tumwater history <role> \[<n>\] \[--last\] \[-f\/--follow\]` for one run's full event trail/,
+    /`tumwater history <role> \(<n> \| --last\) \[-f\/--follow\]` for one run's full event trail/,
   );
+  // The runtime usage string — word for word what the cli.ts dispatcher gate, the unknown-role
+  // guard and every arity refusal's usage tail print — names the same choice.
+  assert.match(RUN_DETAIL_USAGE, /tumwater history <role> \(<n> \| --last /);
+  // `help history`'s usage line is that same string interpolated into HELP, not a second copy
+  // that can drift back to two optional brackets.
+  assert.ok(HELP.includes(RUN_DETAIL_USAGE), "help history's usage line carries RUN_DETAIL_USAGE");
 });
 
 test("the usage cell carries the row's est. suffix, omitted when the run reported none", async () => {

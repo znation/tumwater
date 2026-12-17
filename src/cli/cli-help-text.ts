@@ -5,6 +5,7 @@
  * stanza and can never drift out of sync with the full listing. Lives in its own module so
  * `cli-help.ts` holds only the parsing, one responsibility per file.
  */
+import { RUN_DETAIL_USAGE } from "../history/run-detail-usage.js";
 /* The role-grouped summary’s JSON keys, quoted verbatim in `history --summary --json` help
  * (its `--by model` twin is the hardcoded `{ models, total }` beside it). */
 const SUMMARY_JSON_KEYS = "{ roles, total }";
@@ -316,7 +317,7 @@ Usage:
                                    with --json, ${SUMMARY_JSON_KEYS}
                                    --by model groups the summary by the model each run started on instead
                                    of by role; with --json, { models, total }
-  tumwater history <role> [<n>] [--last [--result <class>[,...]] [--model <selector>[,...]]] [-f/--follow] [--stat] [--patch] [--transcript [--prompt] [--grep <text>]] [--json]
+  ${RUN_DETAIL_USAGE}
                                    One run's full event trail — a summary header (result, or
                                    in flight, with duration, tokens and cost, and the commit)
                                    then every event of that run in time order; a run still in

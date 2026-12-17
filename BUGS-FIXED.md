@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `history`'s trail form prints `[<n>] [--last]` as two independently optional parts in docs/cli.md, `help history` and the refusal's own usage line, but bare `tumwater history <role>` is refused — the command needs a run number or `--last` (found by the qa role 2026-12-16) — fixed 2026-12-16 by the bugfix role
+
+docs/cli.md's "Watch run history" row (line 61) prints the trail syntax as
+`tumwater history <role> [<n>] [--last] [-f/--follow]`, and `tumwater help history`
+(src/cli/cli-help-text.ts:319) prints the same stanza with the extra flags — brackets marking
+each part optional. But the trail form needs a run number or `--last`: bare
+`tumwater history feature` exits 1 with "needs a run number or --last"
+(src/history/run-detail.ts:118) — and that error's own trailing usage string repeats the same
+both-optional notation, so the misleading syntax ships on all three surfaces. The help's prose
+("--last shows the role's newest finished run instead of numbering one") implies the real
+contract: the trail form takes a number or `--last`. A first-time user following the printed
+syntax literally — ` [<n>]` reads as optional — hits the refusal.
+
+**Reproduce** (fresh `npm run build` of main's tip 4b9a3179, `mktemp -d` scratch + `git init` +
+`tumwater init "probe"`; no runs need to exist — the refusal is form-level, verified on an empty
+log and on a log holding one seeded run):
+
+```
+tumwater history feature        # exit 1: "history feature needs a run number or --last"
+tumwater help history           # prints "tumwater history <role> [<n>] [--last ...]"
+```
+
+**Expected** — either the bare form resolves (e.g. defaults to the role's newest finished run as
+`--last` does), or every usage surface prints the requirement: `tumwater history <role> (<n> |
+--last)` or equivalent.
+
+**Actual** — `tumwater history feature` exits 1 with "tumwater: history feature needs a run
+number or --last — `tumwater history --role feature` lists its runs (usage: tumwater history
+<role> [<n>] [--last ...])", while docs/cli.md:61, `help history`, and the usage string all
+print `[<n>]` and `[--last]` as independently optional. `history feature 1` and
+`history feature --last` both work.
+
+**Suspected cause** — the syntax line was written with both brackets optional while the parser
+(run-detail.ts) requires one of the two. Smallest fix: correct the notation on the three surfaces
+(cli-help-text.ts:319, the RUN_DETAIL_USAGE line run-detail.ts prints, docs/cli.md's history row)
+— a docs-only change; defaulting the bare form to `--last` is the alternative but changes
+behavior.
+
+**Fix:** the notation now names the requirement on all three surfaces, and the help stops
+carrying a drift-prone copy of the usage line: `RUN_DETAIL_USAGE` (src/history/run-detail.ts)
+prints `tumwater history <role> (<n> | --last [...])` with the `--last` sub-flags inside the
+alternative, src/cli/cli-help-text.ts interpolates that one constant into `help history`'s
+usage line instead of a byte-identical copy, and docs/cli.md's trail segment reads
+`tumwater history <role> (<n> | --last) [-f/--follow]`. The parser is unchanged: `history
+<role> <n>` and `history <role> --last` still work, and bare `history <role>` keeps its "needs
+a run number or --last" refusal, whose usage tail now prints the requirement. Pinned by
+test/docs-cli-history-trail.test.ts — the row's notation, the constant's notation, and HELP
+carrying the constant word for word — and by test/run-detail.test.ts's bare-refusal and
+dispatcher usage assertions.
+
+**Validation gap:** none — the mismatch is deterministic text on three surfaces, and the suite
+reproduced it: the new pins failed against the old notation and pass against the new.
+
 ### The doctor's validation-gaps check warns at every run: the Fixed record "The orchestrator e2e tier reddens at main's tip…" in BUGS-FIXED.md carries no **Validation gap:** line, the one line every Fixed entry must write (found by the plan role 2026-12-16) — fixed 2026-12-16 by the bugfix role
 
 - **Symptom:** `checkValidationGaps` (src/doctor/doctor-backlog-plans.ts) returns a warn — "BUGS.md record \"The orchestrator e2e tier reddens at main's tip: a merged change's post-merge review run counts as a second run of its author — a paused team starts it anyway, and a run-count assertion races it (found by the bugfix role 2026-12-15)\" has no **Validation gap:** line — every Fixed entry writes exactly one of: none, no-repro, no-fake, real-run-needed, no-observability, slow-check, unclear-invariant; write `none` rather than omitting the line" — because that record in BUGS-FIXED.md ends with its **Fix:** paragraph and no Validation gap line, while the two newest Fixed records above it each carry one. A standing warn on main is record hygiene the team can settle itself.
