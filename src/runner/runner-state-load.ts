@@ -1,13 +1,12 @@
 import type { ReviewingRun, RunnerState } from "./runner-state-types.js";
 import { freshRunnerState } from "./runner-state.js";
 import { SKIP_REASONS } from "./runner-state-types.js";
-import path from "node:path";
 import { dirEntryNames } from "../files/files.js";
 import { readJsonFile } from "../files/json-files.js";
 import { isJsonObject, nonNegativeNumber, validEntries } from "../files/json-object.js";
 import { dateStamp, stampAtOrBefore } from "../text/datetime.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
-import { statePath, STATE_DIR } from "../paths.js";
+import { stateDir, statePath } from "../paths.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { allRoleIds } from "../roles/roles.js";
 
@@ -322,17 +321,17 @@ const stateDirListingCache = new Map<string, StatKeyedValue<string[]>>();
  * id; the named non-role files in that directory (orchestrator.json, claude-account.json, …)
  * resolve to themselves and so are skipped, as are the base roles allRoleIds already names. */
 function liveClaimRunnerIds(root: string): string[] {
-  const stateDir = path.join(root, STATE_DIR, "state");
+  const dir = stateDir(root);
   // The instance ids that have a state file, cached by the directory's own stat: a fresh
   // readdir only when a state file was added/removed/renamed (an instance created or
   // retired), one stat otherwise. A missing or unreadable directory lists as no instances.
   const instanceIds =
     cachedByStat(
       stateDirListingCache,
-      stateDir,
-      stateDir,
+      dir,
+      dir,
       () =>
-        dirEntryNames(stateDir)
+        dirEntryNames(dir)
           .map((name) => name.replace(/\.json$/, ""))
           .filter((id) => baseRoleOf(id) !== id),
       (ids) => [...ids], // A copy: callers may treat the result as their own.
@@ -354,12 +353,12 @@ function liveClaimRunnerIds(root: string): string[] {
  * eligible for its release rules. A `feature-2` instance's claim is therefore read and keyed
  * under `feature-2`; callers fold it to its base. */
 export function allLiveClaims(root: string): Map<string, string> {
-  const stateDir = path.join(root, STATE_DIR, "state");
+  const dir = stateDir(root);
   return (
     cachedByStat(
       liveClaimsMapCache,
-      stateDir,
-      stateDir,
+      dir,
+      dir,
       () => {
         const out = new Map<string, string>();
         for (const id of liveClaimRunnerIds(root)) {
@@ -401,12 +400,12 @@ const reviewingRunsMapCache = new Map<string, StatKeyedValue<Map<string, Reviewi
  * the CLI name the same runner for the same entry. Stat-cached per file and per directory like
  * allLiveClaims, so an unchanged steady state costs one stat per role per call. */
 export function reviewingRuns(root: string): Map<string, ReviewingRun> {
-  const stateDir = path.join(root, STATE_DIR, "state");
+  const dir = stateDir(root);
   return (
     cachedByStat(
       reviewingRunsMapCache,
-      stateDir,
-      stateDir,
+      dir,
+      dir,
       () => {
         const out = new Map<string, ReviewingRun>();
         for (const id of liveClaimRunnerIds(root)) {

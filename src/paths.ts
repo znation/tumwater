@@ -28,6 +28,14 @@ function tumwaterDir(root: string): string {
   return path.join(root, STATE_DIR);
 }
 
+/** The directory holding every runtime state file (.tumwater/state). The single home of
+ * that layout segment: every state path helper below joins its leaf through this, and
+ * runner-state-load.ts's stat-cached directory reads share it, so the layout moves in one
+ * place. */
+export function stateDir(root: string): string {
+  return path.join(tumwaterDir(root), "state");
+}
+
 /** The repo's tumwater.json — the team config (config.ts). */
 export function configPath(root: string): string {
   return path.join(root, CONFIG_BASENAME);
@@ -42,7 +50,7 @@ export function configPath(root: string): string {
  * shared mkdir-and-pid mutex (withSyncLock, src/concurrency/lock.ts), which creates and removes
  * it; lives under .tumwater/state so it never enters the tracked tree. */
 export function configLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "config.lock");
+  return path.join(stateDir(root), "config.lock");
 }
 
 /** The cross-process lock serializing writes to the primary checkout's tracked backlog files:
@@ -56,7 +64,7 @@ export function configLockPath(root: string): string {
  * .tumwater/state so it never enters the tracked tree; its critical sections are one file read
  * plus one atomic rename, short enough to exclude a merge without stalling the build re-check. */
 export function primaryWorktreeLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "primary-worktree.lock");
+  return path.join(stateDir(root), "primary-worktree.lock");
 }
 
 /** The repo's tracked settings template, beside the config it seeds (plans/portability.md
@@ -123,21 +131,21 @@ export function branchName(role: string): string {
 /** A role's state file (.tumwater/state/<role>.json; runner-state.ts, shape in
  * runner-state-types.ts). */
 export function statePath(root: string, role: string): string {
-  return path.join(tumwaterDir(root), "state", `${role}.json`);
+  return path.join(stateDir(root), `${role}.json`);
 }
 
 /** The dashboard's bind record (.tumwater/state/gui.json; gui-server.ts): the bound host,
  * port, token gate and pid a running `tumwater gui` publishes while it listens, removed on
  * the server's close — the record `tumwater paseo status` turns into a dashboardUrl. */
 export function guiAddressPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "gui.json");
+  return path.join(stateDir(root), "gui.json");
 }
 
 /** A backend's subscription account state (.tumwater/state/<backend>-account.json;
  * subscription-account.ts): the billing answer and newest subscription window readings,
  * written by the orchestrator only. */
 export function accountPath(root: string, backend: string): string {
-  return path.join(tumwaterDir(root), "state", `${backend}-account.json`);
+  return path.join(stateDir(root), `${backend}-account.json`);
 }
 
 /** The claude account state (.tumwater/state/claude-account.json; claude-account.ts): the
@@ -151,14 +159,14 @@ export function claudeAccountPath(root: string): string {
  * codex version and hook definition so the lookup runs once per build and Codex version, not
  * once per run. Runtime state under .tumwater/state/, never committed. */
 export function codexHookTrustPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "codex-hook-trust.json");
+  return path.join(stateDir(root), "codex-hook-trust.json");
 }
 
 /** The worktree-use registry (plans/disk-floor.md, part 2/4; git/worktree-use.ts): which
  * worktrees are in use and when each was last used, so pressure reclaim can order candidates
  * least-recently-used first across restarts. Runtime state under .tumwater/state/. */
 export function worktreeUsePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "worktree-use.json");
+  return path.join(stateDir(root), "worktree-use.json");
 }
 
 /** The cross-process lock serializing read-modify-write updates of worktree-use.json: the
@@ -166,13 +174,13 @@ export function worktreeUsePath(root: string): string {
  * stamps the same registry, and an unguarded whole-file write would drop one side's change.
  * Same mkdir-and-pid mutex as configLockPath. */
 export function worktreeUseLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "worktree-use.lock");
+  return path.join(stateDir(root), "worktree-use.lock");
 }
 
 /** The orchestrator's own info file (its pid, for liveness checks —
  * team/team-orchestrator-info.ts). */
 export function orchestratorStatePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "orchestrator.json");
+  return path.join(stateDir(root), "orchestrator.json");
 }
 
 /** The repository-wide team lease (`tumwater-team.json`), in the repository's SHARED git dir so
@@ -195,7 +203,7 @@ export function checkDeclarationStatePath(root: string): string {
  * interrupted prune pass already handled, one per line, so the next pass skips them. Cleared by
  * the retention pass once its ledger-line trim has run. Runtime state under .tumwater/state/. */
 export function sessionPruneResumePath(root: string, backend: "codex" | "opencode"): string {
-  return path.join(tumwaterDir(root), "state", `session-prune-${backend}.txt`);
+  return path.join(stateDir(root), `session-prune-${backend}.txt`);
 }
 
 /** The blocking-housekeeping progress marker (src/orchestrator/retention.ts, the session
@@ -204,7 +212,7 @@ export function sessionPruneResumePath(root: string, backend: "codex" | "opencod
  * loop is doing (PLANS.md "Visible session cleanup, part 1/3"). Runtime state under
  * .tumwater/state/, never committed; absent whenever no such pass is running. */
 export function maintenancePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "maintenance.json");
+  return path.join(stateDir(root), "maintenance.json");
 }
 
 /** The orchestrator's poll heartbeat (src/orchestrator/orchestrator-poll.ts stamps it at the top
@@ -213,7 +221,7 @@ export function maintenancePath(root: string): string {
  * pollStallForPoll). Runtime state under .tumwater/state/, never committed; absent until a
  * build that writes it has polled. */
 export function heartbeatPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "heartbeat.json");
+  return path.join(stateDir(root), "heartbeat.json");
 }
 
 /** The GitHub issues ledger (src/github/github-issues-state.ts): what the hourly scan last read
@@ -221,7 +229,7 @@ export function heartbeatPath(root: string): string {
  * which of them no backlog entry mirrors (plans/github-issues.md). Runtime state under
  * .tumwater/state/, never committed; absent until the first scan has run. */
 export function githubIssuesPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "github-issues.json");
+  return path.join(stateDir(root), "github-issues.json");
 }
 
 /** The lock around every read-modify-write of the issues ledger. The ledger has five writers on
@@ -230,7 +238,7 @@ export function githubIssuesPath(root: string): string {
  * some of its fields, so the lock is what keeps one writer's stale snapshot from overwriting
  * another's record. */
 export function githubIssuesLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "github-issues.lock");
+  return path.join(stateDir(root), "github-issues.lock");
 }
 
 /** The model check's persisted verdicts (src/model-check/model-check.ts): one entry per
@@ -240,20 +248,20 @@ export function githubIssuesLockPath(root: string): string {
  * Runtime state under .tumwater/state/, never committed; absent until a build that persists
  * verdicts has polled. */
 export function modelChecksPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "model-checks.json");
+  return path.join(stateDir(root), "model-checks.json");
 }
 
 /** The images column `tumwater doctor` last read from `pi --list-models`, keyed provider/model.
  * Runtime state under .tumwater/state/, never committed. */
 export function piListedModelsPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "pi-listed-models.json");
+  return path.join(stateDir(root), "pi-listed-models.json");
 }
 
 /** The `qa` flow-coverage ledger (observer/qa-coverage.ts): which flow each observer run exercised
  * and how it went. Runtime state under .tumwater/state/, never committed — a passing check
  * must leave the repo untouched, or every cheap pass would move main and wake the team. */
 export function qaCoveragePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "qa-coverage.json");
+  return path.join(stateDir(root), "qa-coverage.json");
 }
 
 /** The `ci` observer's CI-parity ledger (observer/ci-parity.ts): which main tip and lock hash each
@@ -261,7 +269,7 @@ export function qaCoveragePath(root: string): string {
  * passing check must leave the repo untouched, or every cheap pass would move main and wake
  * the team.*/
 export function ciParityPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "ci-parity.json");
+  return path.join(stateDir(root), "ci-parity.json");
 }
 
 /** The `ci` observer's remote-CI ledger (observer/remote-ci.ts): the verdict the role last
@@ -269,7 +277,7 @@ export function ciParityPath(root: string): string {
  * .tumwater/state/, never committed — the role's own `gh` run is its only write, and a record
  * must leave the repo untouched (the same policy as the ci-parity ledger above). */
 export function remoteCiPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "remote-ci.json");
+  return path.join(stateDir(root), "remote-ci.json");
 }
 
 /** The `feedback` observer's per-install filing ledger (observer/feedback-filings.ts): which GitHub
@@ -278,7 +286,7 @@ export function remoteCiPath(root: string): string {
  * Runtime state under .tumwater/state/, never committed — a filing must leave the repo untouched
  * (the role's only write is `gh`), and the worktree resets to main each run. */
 export function feedbackFilingsPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "feedback-filings.json");
+  return path.join(stateDir(root), "feedback-filings.json");
 }
 
 /** The ledger of stage self-check findings that reverted a run's whole change
@@ -286,7 +294,7 @@ export function feedbackFilingsPath(root: string): string {
  * recognized as a recurrence and filed to BUGS.md, while a one-off revert files nothing. Runtime
  * state under .tumwater/state/, never committed. */
 export function selfCheckRevertsPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "self-check-reverts.json");
+  return path.join(stateDir(root), "self-check-reverts.json");
 }
 
 /** A role's notes (.tumwater/state/notes/<role>.md): the bounded note the role's own earlier
@@ -294,7 +302,7 @@ export function selfCheckRevertsPath(root: string): string {
  * committed — the worktree resets to main each run, so a committed note would move main. The
  * director has none: its work is the operator's prompt, not a recurring search. */
 export function roleNotesPath(root: string, role: string): string {
-  return path.join(tumwaterDir(root), "state", "notes", `${role}.md`);
+  return path.join(stateDir(root), "notes", `${role}.md`);
 }
 
 /** A role's lessons (.tumwater/state/notes/lessons/<role>.md): the durable lessons the role's
@@ -303,7 +311,7 @@ export function roleNotesPath(root: string, role: string): string {
  * mistakes it for a role file, and it sits under the notes directory the write guard already
  * protects (src/agent/write-guard.ts). Runtime state, never committed, like the note. */
 export function roleLessonsPath(root: string, role: string): string {
-  return path.join(tumwaterDir(root), "state", "notes", "lessons", `${role}.md`);
+  return path.join(stateDir(root), "notes", "lessons", `${role}.md`);
 }
 
 /** The tracked shared-lessons store (LESSONS.md at the repo root, beside PRINCIPLES.md):
@@ -321,13 +329,13 @@ export function teamLessonsPath(root: string): string {
  * (`status`, GUI) are separate processes that cannot see the drain's in-memory promise,
  * but they can read this file (plans/merge-queue.md). */
 export function mergeStatePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "merging.json");
+  return path.join(stateDir(root), "merging.json");
 }
 
 /** Merged commits awaiting their review after merging (src/review/post-merge-review.ts):
  * `{ pending: PostReview[] }`. Runtime state, never committed. */
 export function postReviewPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "post-review.json");
+  return path.join(stateDir(root), "post-review.json");
 }
 
 /** The cross-process lock serializing read-modify-write updates of post-review.json: the
@@ -337,33 +345,33 @@ export function postReviewPath(root: string): string {
  * second review, or a just-merged commit's review is lost. Same mkdir-and-pid mutex as
  * quarantineLockPath. */
 export function postReviewLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "post-review.lock");
+  return path.join(stateDir(root), "post-review.lock");
 }
 
 /** The merge marker's old file, deleted by the startup migration (the marker is display-only,
  * so a previous generation's is stale and is not read). */
 export function legacyLandingStatePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "landing.json"); // vocabulary-ok: legacy path read from old layouts
+  return path.join(stateDir(root), "landing.json"); // vocabulary-ok: legacy path read from old layouts
 }
 
 /** The last completed auto-restart's timestamp (epoch ms) — unlike orchestrator.json it must
  * survive the process exit that IS the restart, so it lives in its own file and is never removed
  * on exit (redeploy.ts; BUGS.md 2026-09-11). */
 export function autoRestartStampPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "auto-restart.json");
+  return path.join(stateDir(root), "auto-restart.json");
 }
 
 /** The green main-baseline verdicts the team keeps across restarts (baseline/main-baseline.ts's
  * persistBaselineVerdicts): SHAs whose suite passed, so a new generation does not re-verify
  * them. */
 export function baselineVerdictsPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "baseline-verdicts.json");
+  return path.join(stateDir(root), "baseline-verdicts.json");
 }
 
 /** The quarantined flaky tests (review/known-flakes.ts): tests that failed and then passed on the
  * same tree, newest 100, each with the BUGS.md entry filed for it. */
 export function quarantinePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "quarantine.json");
+  return path.join(stateDir(root), "quarantine.json");
 }
 
 /** The cross-process lock serializing read-modify-write updates of quarantine.json (INV-BI6):
@@ -373,7 +381,7 @@ export function quarantinePath(root: string): string {
  * the list, or a newly quarantined flake is lost and its later failures are no longer
  * excused. Same mkdir-and-pid mutex as slotsLockPath. */
 export function quarantineLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "quarantine.lock");
+  return path.join(stateDir(root), "quarantine.lock");
 }
 
 /** Marker file `tumwater reset-counters` drops for a running team to consume (it must also
@@ -452,7 +460,7 @@ export function scheduledStopPath(root: string): string {
  * team marker it is structured state several writers rewrite (the orchestrator never does,
  * but the shape is atomic-json state, not a presence flag). */
 export function pausedRolesPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "paused-roles.json");
+  return path.join(stateDir(root), "paused-roles.json");
 }
 
 /** The cross-process lock serializing read-modify-write updates of the paused-roles marker
@@ -462,7 +470,7 @@ export function pausedRolesPath(root: string): string {
  * shared mkdir-and-pid mutex (withSyncLock, src/concurrency/lock.ts), which creates and removes it;
  * lives beside the marker path it guards, same single-definition rule. */
 export function pausedRolesLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "paused-roles.lock");
+  return path.join(stateDir(root), "paused-roles.lock");
 }
 
 /** A session's reattach state (plans/paseo-acp.md part 9): one JSON file per ACP session under
@@ -471,7 +479,7 @@ export function pausedRolesLockPath(root: string): string {
  * (`tw-` + hex); the caller validates it before building the path — it comes from the wire on
  * `session/resume`, and a traversal in it must never escape this directory. */
 export function acpSessionStatePath(root: string, sessionId: string): string {
-  return path.join(tumwaterDir(root), "state", "acp", `${sessionId}.json`);
+  return path.join(stateDir(root), "acp", `${sessionId}.json`);
 }
 
 /** The event log's basename — the filename paths.ts builds the log's path from and the
@@ -621,7 +629,7 @@ export function opencodeDbPath(root: string): string {
  * models.dev's `api.json` at most once a day. Runtime state under .tumwater/state/, never
  * committed. */
 export function opencodeModelsPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "opencode-models.json");
+  return path.join(stateDir(root), "opencode-models.json");
 }
 
 /** Session dir for a role's review-gate runs. Kept OUTSIDE the role's own session dir on
@@ -756,14 +764,14 @@ export function mergeWorktreePath(root: string): string {
  * one, and which role each is pinned for. Runtime state under .tumwater/state/, never committed —
  * the orchestrator, `tumwater diff`, `retire` and the dashboards all read it. */
 export function slotsStatePath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "slots.json");
+  return path.join(stateDir(root), "slots.json");
 }
 
 /** The cross-process lock serializing read-modify-write updates of slots.json: the orchestrator
  * leases slots while `retire` (a separate CLI process) clears a pin, and an unguarded last-writer
  * overwrite would drop one side's change. Same mkdir-and-pid mutex as pausedRolesLockPath. */
 export function slotsLockPath(root: string): string {
-  return path.join(tumwaterDir(root), "state", "slots.lock");
+  return path.join(stateDir(root), "slots.lock");
 }
 
 /** The ref pinning a role's committed-but-not yet merged sha (plans/merge-queue.md invariant 4):
