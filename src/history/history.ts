@@ -277,19 +277,16 @@ function historyEmptyText(q: HistoryQuery, filtered: HistoryFiltering): string {
   // empty log or window scanned no rows, so the result filter removed nothing and the
   // empty-log/window prose is the true one — the dashboard's History view draws the same
   // line. A grep that admitted nothing keeps its own wording regardless of --result.
-  return (
-    filtered.models !== null && filtered.afterResult > 0
-      ? `no runs on model "${filtered.models.join(",")}"`
-      : filtered.classes !== null && filtered.afterGrep > 0
-      ? `no runs with result "${filtered.classes.join(",")}"`
-      : q.grepPattern !== null
-        ? `no runs matching "${q.grepPattern}"`
-        : q.sinceMs === null
-          ? "no runs yet"
-          : q.untilMs === null
-            ? `no runs in ${durationLabel(q.sinceMs)}`
-            : `no runs ${betweenWindow(q.sinceMs, q.untilMs)}`
-  );
+  if (filtered.models !== null && filtered.afterResult > 0) {
+    return `no runs on model "${filtered.models.join(",")}"`;
+  }
+  if (filtered.classes !== null && filtered.afterGrep > 0) {
+    return `no runs with result "${filtered.classes.join(",")}"`;
+  }
+  if (q.grepPattern !== null) return `no runs matching "${q.grepPattern}"`;
+  if (q.sinceMs === null) return "no runs yet";
+  if (q.untilMs === null) return `no runs in ${durationLabel(q.sinceMs)}`;
+  return `no runs ${betweenWindow(q.sinceMs, q.untilMs)}`;
 }
 
 /** The aligned table text for the row view: the same rows, columns, and padding the one-shot

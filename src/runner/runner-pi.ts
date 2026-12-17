@@ -347,15 +347,19 @@ export class RunnerPi {
   /** The per-run retry warning text, keyed off which transient condition the first attempt
    * ended on. */
   private transientRetryWarning(run: PiRunResult, on: string): string {
-    return run.transientPiCrash
-      ? `pi crashed on malformed JSON (${run.errorMessage ?? "no detail"})${on} — resuming the session once`
-      : run.transientRateLimit
-        ? `provider rate-limited the request (429${run.retryAfterSeconds ? `, retry after ${run.retryAfterSeconds}s` : `, no hint — waiting ${RATE_LIMIT_NO_HINT_RETRY_S}s`})${on} — retrying the agent run once`
-        : run.backendKind === "stream-severed"
-          ? `provider severed the in-flight stream (terminated)${on} — retrying the agent run once`
-          : run.backendKind === "timeout"
-            ? `provider request timed out after accepting the connection${on} — retrying the agent run once`
-            : `model server timed out an idle predict stream (e.g. machine sleep)${on} — retrying the agent run once`;
+    if (run.transientPiCrash) {
+      return `pi crashed on malformed JSON (${run.errorMessage ?? "no detail"})${on} — resuming the session once`;
+    }
+    if (run.transientRateLimit) {
+      return `provider rate-limited the request (429${run.retryAfterSeconds ? `, retry after ${run.retryAfterSeconds}s` : `, no hint — waiting ${RATE_LIMIT_NO_HINT_RETRY_S}s`})${on} — retrying the agent run once`;
+    }
+    if (run.backendKind === "stream-severed") {
+      return `provider severed the in-flight stream (terminated)${on} — retrying the agent run once`;
+    }
+    if (run.backendKind === "timeout") {
+      return `provider request timed out after accepting the connection${on} — retrying the agent run once`;
+    }
+    return `model server timed out an idle predict stream (e.g. machine sleep)${on} — retrying the agent run once`;
   }
 
   /** The seconds to wait before the bounded retry, the pause taken from the moved wait ladder;

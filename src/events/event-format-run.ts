@@ -104,19 +104,30 @@ function resumeEventMessage(e: HarnessEvent): string {
   // cross-agent handoff from either — the handoff keeps the worktree but starts fresh. A
   // run that got a salvaged patch back (src/git/slot-salvage.ts) names the patch.
   const restored = e.restored === undefined ? "" : ` — uncommitted edits restored from ${textOr(e.restored)}`;
-  return (
-    (e.cause === "cut-off"
-      ? "resuming the run cut off at the context ceiling (compacted pi session, same workspace)"
-      : e.cause === "handoff"
-        ? "handing the interrupted run off to a fresh session on another agent (same workspace, uncommitted edits kept)"
-        : e.cause === "image-reroute"
-          ? "handing the blind-read run off to a fresh session on an image-capable model (same workspace, uncommitted edits kept)"
-          : e.cause === "salvaged"
-            ? "handing the work an earlier run left unsaved to a fresh session"
-            : e.cause === "model-check"
-              ? "resuming the run stopped while its model did not answer, on a model that passes its model check (same workspace)"
-              : "resuming the run a shutdown interrupted (same agent session and workspace)") + restored
-  );
+  let causeText: string;
+  switch (e.cause) {
+    case "cut-off":
+      causeText = "resuming the run cut off at the context ceiling (compacted pi session, same workspace)";
+      break;
+    case "handoff":
+      causeText =
+        "handing the interrupted run off to a fresh session on another agent (same workspace, uncommitted edits kept)";
+      break;
+    case "image-reroute":
+      causeText =
+        "handing the blind-read run off to a fresh session on an image-capable model (same workspace, uncommitted edits kept)";
+      break;
+    case "salvaged":
+      causeText = "handing the work an earlier run left unsaved to a fresh session";
+      break;
+    case "model-check":
+      causeText =
+        "resuming the run stopped while its model did not answer, on a model that passes its model check (same workspace)";
+      break;
+    default:
+      causeText = "resuming the run a shutdown interrupted (same agent session and workspace)";
+  }
+  return causeText + restored;
 }
 
 /** The `counters_reset` line: names the affected roles when several are. */

@@ -359,19 +359,23 @@ function pushLossCausesBySpend(lines: string[], data: FailureReportData): void {
 
 /** One loss cause's bullet text. */
 function lossCauseText(c: LossCause): string {
-  return c.kind === "no_change"
-    ? `no change on ${roleCell(c.roles[0] ?? "?")}`
-    : c.kind === "review-rejected"
-      ? `review-rejected authoring on ${roleCell(c.roles[0] ?? "?")}${c.example ? ` — ${c.example}` : ""}`
-      : c.kind === "refused"
-        ? `refused on ${roleCell(c.roles[0] ?? "?")}${c.example ? ` — ${c.example}` : ""}`
-        : c.kind === "merge-conflict" || c.kind === "merge-blocked"
-          ? `${c.kind} authoring on ${roleCell(c.roles[0] ?? "?")}${c.example ? ` — ${c.example}` : ""}`
-          : c.kind === "cutoff"
-            ? `context cut-off on ${roleCell(c.roles[0] ?? "?")}`
-            : c.kind === "self-check-reverted"
-              ? `self-check-reverted authoring on ${roleCell(c.roles[0] ?? "?")}`
-              : `${c.example} (${roleList(c.roles)})`;
+  switch (c.kind) {
+    case "no_change":
+      return `no change on ${roleCell(c.roles[0] ?? "?")}`;
+    case "review-rejected":
+      return `review-rejected authoring on ${roleCell(c.roles[0] ?? "?")}${c.example ? ` — ${c.example}` : ""}`;
+    case "refused":
+      return `refused on ${roleCell(c.roles[0] ?? "?")}${c.example ? ` — ${c.example}` : ""}`;
+    case "merge-conflict":
+    case "merge-blocked":
+      return `${c.kind} authoring on ${roleCell(c.roles[0] ?? "?")}${c.example ? ` — ${c.example}` : ""}`;
+    case "cutoff":
+      return `context cut-off on ${roleCell(c.roles[0] ?? "?")}`;
+    case "self-check-reverted":
+      return `self-check-reverted authoring on ${roleCell(c.roles[0] ?? "?")}`;
+    default:
+      return `${c.example} (${roleList(c.roles)})`;
+  }
 }
 
 /** Prompt-token telemetry: the per-role median prompt

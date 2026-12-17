@@ -106,21 +106,24 @@ function resolvedConfigValue(
   key: string,
 ): unknown {
   const record = config as unknown as Record<string, unknown>;
-  return parsed.kind === "map"
-    ? (record[parsed.map] as Record<string, unknown> | undefined)?.[parsed.role]
-    : parsed.kind === "tier"
-      ? modelTierMap(record.model)[parsed.tier] // a string is shorthand for { default }
-      : parsed.kind === "agent"
-        ? (record.backends as Record<string, Record<string, unknown>> | undefined)?.[parsed.id]?.[
-            parsed.field
-          ]
-        : parsed.kind === "section"
-          ? (record[parsed.section] as Record<string, unknown> | undefined)?.[parsed.field]
-        : parsed.kind === "role"
-          ? (record.roles as Record<string, Record<string, unknown>> | undefined)?.[parsed.id]?.[
-              parsed.field
-            ]
-          : record[canonicalConfigKey(key)];
+  switch (parsed.kind) {
+    case "map":
+      return (record[parsed.map] as Record<string, unknown> | undefined)?.[parsed.role];
+    case "tier":
+      return modelTierMap(record.model)[parsed.tier]; // a string is shorthand for { default }
+    case "agent":
+      return (record.backends as Record<string, Record<string, unknown>> | undefined)?.[parsed.id]?.[
+        parsed.field
+      ];
+    case "section":
+      return (record[parsed.section] as Record<string, unknown> | undefined)?.[parsed.field];
+    case "role":
+      return (record.roles as Record<string, Record<string, unknown>> | undefined)?.[parsed.id]?.[
+        parsed.field
+      ];
+    default:
+      return record[canonicalConfigKey(key)];
+  }
 }
 
 /** The `config get` verb: screen the key through screenOperableKey, then print its resolved

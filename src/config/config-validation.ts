@@ -365,14 +365,14 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
       if (Array.isArray(o.exemptPaths)) {
         (o.exemptPaths as unknown[]).forEach((p, i) => {
           if (!isNonBlankString(p)) return; // Already reported by checkStringArray.
-          const fix =
-            p.startsWith("/") || p.startsWith("./")
-              ? 'must be repo-relative — drop the leading "/" or "./"'
-              : p.split("/").includes("..")
-                ? 'must not contain a ".." segment — patterns match repo-relative paths'
-                : p.endsWith("/")
-                  ? 'must name files, not a directory — drop the trailing "/" (e.g. "docs/**")'
-                  : null;
+          let fix: string | null = null;
+          if (p.startsWith("/") || p.startsWith("./")) {
+            fix = 'must be repo-relative — drop the leading "/" or "./"';
+          } else if (p.split("/").includes("..")) {
+            fix = 'must not contain a ".." segment — patterns match repo-relative paths';
+          } else if (p.endsWith("/")) {
+            fix = 'must name files, not a directory — drop the trailing "/" (e.g. "docs/**")';
+          }
           if (fix) problems.push(`review.exemptPaths[${i}] ${fix} (got ${show(p)})`);
         });
       }
