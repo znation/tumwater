@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isNonEmptyString, isPlainDecimal, joinNamedAndMore, joinParts, joinWithMore, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
+import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineMatching, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isNonEmptyString, isPlainDecimal, joinNamedAndMore, joinParts, joinWithMore, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
 import { hasLoneSurrogate } from "./helpers/oracles.js";
 
 // text.ts is the single home of the one-line label semantics every display surface
@@ -282,6 +282,14 @@ test("errorFirstLine returns the trimmed first line of the error message", () =>
   assert.equal(errorFirstLine(new Error("  padded\n  second")), "padded");
   assert.equal(errorFirstLine("a thrown string"), "a thrown string");
   assert.equal(errorFirstLine(new Error("single")), "single");
+});
+
+test("firstTrimmedLineMatching finds the first trimmed line the predicate accepts", () => {
+  const body = "  \n  first non-blank\n\nsecond";
+  assert.equal(firstTrimmedLineMatching(body, (l) => l !== ""), "first non-blank");
+  assert.equal(firstTrimmedLineMatching(body, (l) => l.startsWith("second")), "second");
+  assert.equal(firstTrimmedLineMatching(body, () => false), undefined);
+  assert.equal(firstTrimmedLineMatching("  \t ", (l) => l !== ""), undefined);
 });
 
 test("firstTrimmedLineStartingWith finds the first trimmed line with a prefix", () => {

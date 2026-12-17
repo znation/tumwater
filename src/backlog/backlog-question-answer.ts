@@ -18,7 +18,7 @@ import { fencedHeadingTitle, fenceTracker, firstDate, nextSectionHeading } from 
 import { answeredQuestionEntries, answeredQuestionTail, entryMatches, openQuestionEntries, ageInDays, ageSuffix } from "./backlog.js";
 import type { BacklogEntry } from "./backlog.js";
 import { normalizeEntryBody } from "./backlog-write.js";
-import { collapseWhitespace, firstTrimmedLineStartingWith, trimLeadingBlankLines, trimTrailingBlankLines, truncate } from "../text/text.js";
+import { collapseWhitespace, firstTrimmedLineMatching, firstTrimmedLineStartingWith, trimLeadingBlankLines, trimTrailingBlankLines, truncate } from "../text/text.js";
 import { readTextOrNull, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { numberedList } from "../text/markdown.js";
@@ -36,10 +36,7 @@ const BODY_PREVIEW_MAX = 100;
  * rule — so the preview is never longer than BODY_PREVIEW_MAX and never splits a surrogate
  * pair. Omitted for a heading-only entry. */
 function firstBodySuffix(body: string): string {
-  const line = body
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l !== "");
+  const line = firstTrimmedLineMatching(body, (l) => l !== "");
   if (line === undefined) return "";
   return ` — ${truncate(line, BODY_PREVIEW_MAX)}`;
 }

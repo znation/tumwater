@@ -73,10 +73,20 @@ export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** The first line of `body` whose trimmed form satisfies `pred`, trimmed; undefined when no
+ * line does. The one home of the split-trim-find idiom; firstTrimmedLineStartingWith, the
+ * backlog's needsReviewNote and firstBodySuffix build on it. */
+export function firstTrimmedLineMatching(
+  body: string,
+  pred: (trimmedLine: string) => boolean,
+): string | undefined {
+  return body.split("\n").map((l) => l.trim()).find(pred);
+}
+
 /** The first line of `body` that begins with `prefix` once trimmed, trimmed; undefined when no
  * line does. Used by the backlog's hold-note text and the answered-question preview. */
 export function firstTrimmedLineStartingWith(body: string, prefix: string): string | undefined {
-  return body.split("\n").map((l) => l.trim()).find((l) => l.startsWith(prefix));
+  return firstTrimmedLineMatching(body, (l) => l.startsWith(prefix));
 }
 
 /** The error message's " (got …)" value suffix, spelled one way everywhere: JSON.stringify for

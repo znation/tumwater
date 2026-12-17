@@ -11,7 +11,7 @@
 import path from "node:path";
 import { statOrNull } from "../files/files.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
-import { firstTrimmedLineStartingWith } from "../text/text.js";
+import { firstTrimmedLineMatching, firstTrimmedLineStartingWith } from "../text/text.js";
 import { isNeedsReviewNoteLine, withDirectorHold, BUGFIX_WAIT_QUIET_DAYS } from "../roles/role-guidance.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { roleLabel } from "../roles/role-labels.js";
@@ -77,10 +77,7 @@ export function refusalNote(body: string): string | null {
  * exactly as a bold one; the note is returned with the optional leading `**` and the first
  * closing `**` removed. Null when `body` has no Needs-review note line. */
 export function needsReviewNote(body: string): string | null {
-  const line = body
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => isNeedsReviewNoteLine(l));
+  const line = firstTrimmedLineMatching(body, isNeedsReviewNoteLine);
   return line === undefined ? null : line.replace(/^\*\*/, "").replace("**", "");
 }
 
