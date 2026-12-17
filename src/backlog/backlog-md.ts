@@ -2,8 +2,10 @@ import { daysBetween } from "../text/datetime.js";
 import { trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 
 /** The pure markdown layer of the backlog parsers: fence-aware reading of PLANS.md / BUGS.md /
- * QUESTIONS.md text, with no filesystem access — every function here takes the markdown text as
- * an argument. Split from src/backlog/backlog.ts, which keeps the stat-cached file readers
+ * QUESTIONS.md text, with no filesystem access — no function here reads a file: the parsers take
+ * the markdown text or a line of it, finishedArchiveOf maps a file's name to its archive row,
+ * and fenceTracker builds the shared fence state machine. Split from src/backlog/backlog.ts,
+ * which keeps the stat-cached file readers
  * (sectionEntries, the root-based plannedPlans/openBugs/openQuestions family, and the
  * Done/Fixed date scan): consumers who only parse markdown (backlog-question-answer.ts's
  * QUESTIONS.md walks, backlog-write.ts's section appends, backlog-structure.ts's stranding checks)

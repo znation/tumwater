@@ -43,9 +43,10 @@ function activeIo(): CliIo | undefined {
   return storage.getStore();
 }
 
-/** The raw stdout write every helper below funnels through: one `write(text + "\n")`, so the
- * trailing newline and write target cannot drift per call site and the one boundary that
- * sanitizes (say) and the ones that must not (the JSON writers) share it. */
+/** The raw stdout write the line-writing stdout helpers (say, sayJson, sayJsonLine) funnel
+ * through: one `write(text + "\n")`, so the trailing newline and write target cannot drift per
+ * call site and the one boundary that sanitizes (say) and the ones that must not (the JSON
+ * writers) share it. rawOut, the stderr writers, and fail write directly instead. */
 function writeLine(text: string): void {
   const io = activeIo();
   if (io !== undefined) io.out(text + "\n");

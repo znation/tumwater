@@ -6,12 +6,14 @@ import { pad2 } from "../text/datetime.js";
 
 /** The in-flight run's PROGRESS display model (split from status-model.ts, which keeps the
  * role-phase ladder, the merge cells, and the row derivations): how an in-flight run renders
- * its live detail — elapsed, turn, context, current tool, stall — derived from the live log
- * tail (progress-data.ts) and shared by BOTH observer surfaces: the terminal table
- * (status-render.ts's state cell) and the JSON/GUI payload (status-payload.ts), plus the
- * phase ladder's in-flight branches (status-model.ts's rolePhase), so the three cannot
- * drift apart. This is the disk-reading half: every helper here reads (or accepts a caller's
- * precomputed) live log tail, while status-model.ts derives labels from the snapshot. */
+ * its live detail — elapsed, turn, context, current tool, stall — elapsed off the run's state,
+ * the rest off the live log tail (progress-data.ts), shared by BOTH observer surfaces: the
+ * terminal table (status-render.ts's state cell) and the JSON/GUI payload (status-payload.ts),
+ * plus the phase ladder's in-flight branches (status-model.ts's rolePhase), so the three cannot
+ * drift apart. This is the disk-reading half: the tail helpers (runProgress, workingDetail,
+ * inFlightDetail) read the live log tail or take a caller's precomputed one, while duration,
+ * inFlightLabel, progressKind, and the STALL pair are pure — state or wording only — and
+ * status-model.ts derives labels from the snapshot. */
 
 /** Seconds/minutes/hours elapsed formatting shared by the progress helpers and the phase
  * ladder's elapsed branches (rolePhase's merge and parked branches). The hours bucket
