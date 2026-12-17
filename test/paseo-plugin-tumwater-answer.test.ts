@@ -13,7 +13,7 @@ import {
   runTumwaterPaseoWith,
   type TumwaterExec,
 } from "../paseo-plugin/server/tumwater-answer.js";
-import { TUMWATER_CONTRACT } from "../paseo-plugin/shared/contract.js";
+import { TUMWATER_CONTRACT, TUMWATER_FLOOR } from "../paseo-plugin/shared/contract.js";
 
 /** A fake exec that resolves the given stdout, recording the argv it was called with. */
 function okExec(stdout: string): { exec: TumwaterExec; calls: string[][] } {
@@ -103,7 +103,7 @@ test("runTumwaterPaseoWith: a successful run that printed no JSON says the insta
   const answer = await runTumwaterPaseoWith(okExec("Hello from tumwater").exec, ["paseo", "status"]);
   assert.deepEqual(answer, {
     ok: false,
-    message: `tumwater paseo paseo status --contract ${TUMWATER_CONTRACT} printed no JSON — the install may be too old for the \`paseo\` command; update tumwater`,
+    message: `tumwater paseo paseo status --contract ${TUMWATER_CONTRACT} printed no JSON — the install may be older than tumwater ${TUMWATER_FLOOR}, the first with the \`paseo\` command; update tumwater`,
   });
 });
 

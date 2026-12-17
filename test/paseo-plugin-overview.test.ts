@@ -26,6 +26,7 @@ import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
 import { PASEO_CONTROL_ACTIONS } from "../src/paseo/paseo-control.js";
 import { buildStatusRow } from "../src/paseo/paseo-status.js";
 import { statusFacts } from "./helpers/paseo-status-facts.js";
+import { TUMWATER_FLOOR } from "../paseo-plugin/shared/contract.js";
 import { NOTIFY_EVENT_TYPES } from "../src/events/event-notify.js";
 import {
   PASEO_NOTIFY_TEST_EVENT_TYPE,
@@ -123,6 +124,21 @@ test("the doc's Paseo floor equals the manifest's requirements.paseo", () => {
   );
   const claim = quotedClaim(OVERVIEW, "the floor sentence", /Paseo (\S+) or later/u);
   assert.equal(claim[1], requirement[1]);
+});
+
+// --- the tumwater floor ---
+
+test("OVERVIEW.md and README.md name the tumwater floor the plugin's contract needs", () => {
+  const overview = quotedClaim(OVERVIEW, "the tumwater floor sentence", /Tumwater (\S+) or later/u);
+  assert.equal(overview[1], TUMWATER_FLOOR);
+  const readme = quotedClaim(collapsedDocText(`${PLUGIN}/README.md`), "the README's tumwater floor", /tumwater (\d\S*) or later/u);
+  assert.equal(readme[1], TUMWATER_FLOOR);
+  // The floor is a release that exists: never above the version main carries.
+  const main = (JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as { version: string }).version;
+  const parts = (v: string): number[] => v.split(".").map(Number);
+  const [floor, current] = [parts(TUMWATER_FLOOR), parts(main)];
+  const cmp = floor.map((n, i) => n - (current[i] ?? 0)).find((d) => d !== 0) ?? 0;
+  assert.ok(cmp <= 0, `the floor ${TUMWATER_FLOOR} is above main's version ${main}`);
 });
 
 // --- the workspace-row state words ---

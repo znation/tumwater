@@ -7,9 +7,9 @@ and hands the team's repository to every other agent Paseo opens on it.
 
 ## Setup
 
-- Tumwater is installed on the host that runs the Paseo daemon, and the `tumwater` command is on
-  that host's PATH. A daemon started from the desktop app can search a shorter PATH than a
-  terminal does.
+- Tumwater 0.16.0 or later is installed on the host that runs the Paseo daemon, and the
+  `tumwater` command is on that host's PATH. A daemon started from the desktop app can search a
+  shorter PATH than a terminal does.
 - The repository a Tumwater agent opens on has a `tumwater.json` — the team's config, written by
   `tumwater init` in that checkout.
 - Accounts with the model providers the team's roles use, configured for tumwater.

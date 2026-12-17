@@ -6,7 +6,7 @@
  * are the contract: a caller shows them to the user verbatim (a hook log line, a card), and the
  * missing-binary sentence names the exact install command the README tells users to run. */
 
-import { TUMWATER_CONTRACT } from "../shared/contract.js";
+import { TUMWATER_CONTRACT, TUMWATER_FLOOR } from "../shared/contract.js";
 
 /** A parsed answer, or the sentence to show the user when there is none. */
 export type TumwaterAnswer = { ok: true; value: unknown } | { ok: false; message: string };
@@ -47,7 +47,7 @@ export async function runTumwaterPaseoWith(
   } catch {
     return {
       ok: false,
-      message: `tumwater paseo ${joinArgs(argv)} printed no JSON — the install may be too old for the \`paseo\` command; update tumwater`,
+      message: `tumwater paseo ${joinArgs(argv)} printed no JSON — the install may be older than tumwater ${TUMWATER_FLOOR}, the first with the \`paseo\` command; update tumwater`,
     };
   }
 }
