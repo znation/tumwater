@@ -783,6 +783,39 @@ test("a scan whose previous ledger holds a non-list closedRows or upstreamClosed
   }
 });
 
+test("a scan whose previous ledger holds a non-list open still writes its scan", async () => {
+  // `open` is the one row list every reader indexes as the list itself (the verdict paths' find,
+  // the queue's walk, the close pass, the carry-forward below), so readGithubIssues screens its
+  // shape to the empty list. Unscreened, the failed-listing branch carries the garbage forward
+  // and the eviction step's `.map` throws, stopping the scan from writing the ledger for good.
+  const { dir, config, cleanup } = githubRepo({});
+  try {
+    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
+    fs.writeFileSync(
+      githubIssuesPath(dir),
+      JSON.stringify({
+        repo: "o/r",
+        branch: "main",
+        checkedAt: 1_000,
+        gh: "ok",
+        open: "not-a-list",
+        closedRows: [row8(1_000)],
+      }),
+    );
+    const ledger = await scanGithubIssues(dir, config, fakeGh({ apiFail: true }).probe, 2_000);
+    assert.equal(ledger?.gh, "error", "the failed listing is recorded as before");
+    assert.deepEqual(ledger?.open, [], "the garbage open reads as empty and the scan writes it back empty");
+    assert.deepEqual(readLedgerFile(dir).open, [], "and the file holds the empty list");
+    assert.deepEqual(
+      readLedgerFile(dir).closedRows,
+      [row8(1_000)],
+      "the carried closed rows survive the screened read",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
 /** A closed row as the closer writes it, for the scan's own tests. */
 function row7(at: number): GithubIssueRow {
   return ledgerRow(7, { author: "someone", mirrored: true, updatedAt: new Date(at).toISOString() });

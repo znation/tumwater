@@ -273,13 +273,18 @@ const ROW_LIST_KEYS = ["open", "closedRows", "upstreamClosed"] as const;
  * row list holding a row the declared shape rejects has that row dropped here, at the one read
  * every reader shares, so a hand-edited or foreign-generation entry costs the mirror one issue
  * instead of throwing a `TypeError` out of `tumwater status`, `tumwater issues`, the dashboard's
- * `GET /api/issues` and
- * the queue/close polls. A ledger holding no `open` list at all is returned as read: its reader
- * decides (`isFoldableLedger` reads it as no data, `issueRows` as an empty mirror). */
+ * `GET /api/issues` and the queue/close polls. A ledger whose `open` is absent or no list at
+ * all reads with `open` as the empty list: every reader indexes it as the list, so the screening
+ * is the readers' safety, and the next scan's write replaces it. A read never heals the file. */
 export function readGithubIssues(root: string): GithubIssuesLedger | null {
   const ledger = readJsonFile<GithubIssuesLedger>(githubIssuesPath(root));
   if (ledger === null) return null;
   let cleaned: GithubIssuesLedger | null = null;
+  // `open` is the one row list every reader indexes as the list itself — the verdict paths'
+  // find, the queue's walk, the close pass, the scan's carry-forward — so a non-list (or absent)
+  // one reads as empty: the mirror costs its open rows and nothing more. The other two lists
+  // keep their per-reader Array.isArray guards and are left as they are on disk.
+  if (!Array.isArray(ledger.open)) (cleaned ??= { ...ledger }).open = [];
   // Every row list passes the same guard, so a hand-edited `closedRows` costs the read a closed
   // row exactly as a hand-edited `open` costs it an open one — one loop, so the lists cannot
   // drift on which rows survive the read.
@@ -352,9 +357,10 @@ export function githubCloseForStatus(
 // write invalidates via dev/ino/mtime/size; bounded inside cachedByStat.
 const ledgerCache = new Map<string, StatKeyedValue<GithubIssuesLedger>>();
 
-/** Does this read carry what the fold reads? `readJsonFile` only checks "a plain object", so a
- * hand-edited or foreign-generation ledger can lack `open` (or hold a non-list), and the fold's
- * `open.filter` would throw out of the snapshot into the dashboard's 500. Every entry in the
+/** Does this read carry what the fold reads? `readGithubIssues` screens `open` to the list and
+ * every entry's shape, so what a hand-edited ledger can still hold wrong is a missing `repo` or
+ * `checkedAt`; the `Array.isArray` check below keeps the fold's `open.filter` from throwing if
+ * that screen ever drifts. Every entry in the
  * list is already screened by `readGithubIssues`'s `isGithubIssueRow` before this runs, so the
  * fold's `trusted`/`mirrored` reads are safe from this read on. A ledger that fails the shape
  * reads as no data — the same policy as `isRemoteCiEntry`/`isParityEntry`. */

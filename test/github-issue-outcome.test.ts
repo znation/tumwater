@@ -7,6 +7,7 @@ import { readEvents } from "../src/events/event-read.js";
 import { recordIssueOutcome, releaseIssueRetryHold } from "../src/github/issue-outcome.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { ISSUE_RETRY_HOLD_MS, readGithubIssues, writeGithubIssues, type GithubIssuesLedger } from "../src/github/github-issues-state.js";
+import { githubIssuesPath } from "../src/paths.js";
 
 const UPDATED_AT = "2026-11-01T00:00:00Z";
 
@@ -146,6 +147,27 @@ test("a verdict on an issue that is not open records nothing", async () => {
     await recordIssueOutcome(repo.dir, { issue: 99, declined: "not mine" }, "main", "director", 4000);
     const ledger = readGithubIssues(repo.dir);
     assert.equal(ledger?.declined, undefined);
+    assert.equal(readEvents(repo.dir).filter((e) => e.type === "github_issue_declined").length, 0);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("a verdict on a hand-edited ledger whose open list is gone records nothing", async () => {
+  // A hand-edited or foreign-generation ledger can hold a non-list under `open`. The verdict
+  // paths index it as the list (`current.open.find`), so the read boundary screens its shape:
+  // the mirror costs its open rows and nothing more, and the next scan's write replaces them.
+  const repo = repoWithLedger();
+  try {
+    fs.writeFileSync(
+      githubIssuesPath(repo.dir),
+      JSON.stringify({ repo: "o/r", branch: "main", checkedAt: 1, gh: "ok", open: "not-a-list" }),
+    );
+    await recordIssueOutcome(repo.dir, { issue: 12, declined: "duplicate of #9" }, "main", "director", 1000);
+    const raw = JSON.parse(fs.readFileSync(githubIssuesPath(repo.dir), "utf8")) as Record<string, unknown>;
+    assert.equal(raw.declined, undefined, "no verdict record lands on a ledger it cannot read");
+    assert.equal(raw.open, "not-a-list", "the read does not heal the file; the next scan's write does");
+    assert.deepEqual(readGithubIssues(repo.dir)?.open, [], "the read screens the non-list to empty");
     assert.equal(readEvents(repo.dir).filter((e) => e.type === "github_issue_declined").length, 0);
   } finally {
     repo.cleanup();
