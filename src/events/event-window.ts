@@ -367,28 +367,27 @@ export function readEventsSinceJoined(
   const joinCutoff = now - (sinceMs + joinBackslackMs);
   const window = readWindowEvents(root, dayKey(joinCutoff));
   const join = joinWindowEvents(joinCutoff, window);
-  const events = narrowWindowEvents(join.events, cutoff);
+  const events = eventsFromCutoff(join.events, cutoff);
   const covered = windowCoveredByWideScan(window, cutoff);
   return { cutoff, events, join, covered };
 }
 
 /** The join window's view: the wide day-key read's events filtered to the (wider) join cutoff,
- * returned beside that cutoff so the caller's `join` field is one name. The filter keeps
- * exactly the events whose numeric timestamp reaches the join cutoff — the pull-back that keeps
- * a cutoff-spanning run's queued verdict resolvable. */
+ * returned beside that cutoff so the caller's `join` field is one name — the pull-back that
+ * keeps a cutoff-spanning run's queued verdict resolvable. */
 function joinWindowEvents(
   joinCutoff: number,
   window: EventWindow,
 ): { cutoff: number; events: HarnessEvent[] } {
-  const joinEvents = window.events.filter((e) => typeof e.ts === "number" && e.ts >= joinCutoff);
-  return { cutoff: joinCutoff, events: joinEvents };
+  return { cutoff: joinCutoff, events: eventsFromCutoff(window.events, joinCutoff) };
 }
 
-/** The rows' view: the wide day-key read filtered to the narrow cutoff instant — every
- * such event's day key is >= the narrow day key (day keys are monotone in ts), so the
- * wide read's day filter cannot have dropped one the narrow read would hold. */
-function narrowWindowEvents(joinEvents: HarnessEvent[], cutoff: number): HarnessEvent[] {
-  return joinEvents.filter((e) => typeof e.ts === "number" && e.ts >= cutoff);
+/** The events whose `ts` is a number at or after `cutoff`, in log order — one home of the
+ * filter every window view applies to its read (the join view, the rows view, and
+ * readEventsSince's own), so the torn-line guard cannot drift between them: a line whose
+ * stamp never landed carries no numeric ts and is dropped. */
+function eventsFromCutoff(events: readonly HarnessEvent[], cutoff: number): HarnessEvent[] {
+  return events.filter((e) => typeof e.ts === "number" && e.ts >= cutoff);
 }
 
 /** Coverage of the NARROW window, decided from the one wide scan. The narrow day's local
@@ -440,7 +439,7 @@ export function readEventsSince(
 ): { cutoff: number; events: HarnessEvent[]; covered: boolean } {
   const cutoff = Date.now() - sinceMs;
   const window = readWindowEvents(root, dayKey(cutoff));
-  const events = window.events.filter((e) => typeof e.ts === "number" && e.ts >= cutoff);
+  const events = eventsFromCutoff(window.events, cutoff);
   return { cutoff, events, covered: eventWindowCovers(window, cutoff) };
 }
 
