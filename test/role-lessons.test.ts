@@ -570,6 +570,27 @@ test("parseTeamLessonsFile refuses an id reused across sections", () => {
   assert.throws(() => parseTeamLessonsFile(text), /reused across the file/);
 });
 
+test("parseTeamLessonsFile refuses a lesson line that is not in the stored form, in the shared parser's words", () => {
+  // Both stores' line reads now go through role-notes-write.ts's parseLessonLine: pin the team
+  // store's refusal byte for byte, so a drift in the shared read fails here too, not only in the
+  // per-role store's pinned copies.
+  const text = "<!-- next: L1 -->\nnot a lesson line\n";
+  assert.throws(
+    () => parseTeamLessonsFile(text),
+    /^Error: a lessons line must be "- L<n> \(YYYY-MM-DD\): text" \(got not a lesson line\)$/,
+  );
+});
+
+test("parseTeamLessonsFile refuses a lesson line whose id digits are past the safe-integer range", () => {
+  // The same shared refusal the per-role store's test pins: a 22-digit id run coerces to 1e21,
+  // which the render round-trip would rewrite as "L1e+21" — bricked on the next write.
+  const text = "<!-- next: L1 -->\n- L1000000000000000000000 (2026-12-16): a\n";
+  assert.throws(
+    () => parseTeamLessonsFile(text),
+    /^Error: a lessons id is not a whole number this size can hold \(got L1000000000000000000000\) — fix or clear the lessons file$/,
+  );
+});
+
 test("parseTeamLessonsFile refuses a blank line inside a section", () => {
   // A blank line may precede a heading and nowhere else: the one inside the feature section fails.
   const text = "<!-- next: L3 -->\n\n## feature\n- L1 (2026-12-16): a\n\n- L2 (2026-12-16): b\n";
