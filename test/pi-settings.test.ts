@@ -106,3 +106,40 @@ test("a project .pi/settings.json that names a default key makes the read null",
   fs.writeFileSync(path.join(benignRoot, ".pi", "settings.json"), JSON.stringify({ theme: "dark" }));
   assert.deepEqual(readPiDefaultModel(settings, benignRoot), { provider: "prov", model: "org/m:route" });
 });
+
+test("a project override appearing after a cached read takes effect on the next read", () => {
+  const settings = writeSettings(tmpdir("pi-live-override-settings-"), {
+    defaultProvider: "prov",
+    defaultModel: "org/m:route",
+  });
+  const project = tmpdir("pi-live-override-project-");
+  // First read: no project override, so the saved pair is what the cache now holds.
+  assert.deepEqual(readPiDefaultModel(settings, project), { provider: "prov", model: "org/m:route" });
+  // The operator adds a project-local override naming a default key while settings.json itself
+  // is untouched: pi's final choice now depends on whether it trusts the project, so the next
+  // read must be null — a cache that folded the override into the settings-keyed load would
+  // keep serving the stale pair (the GUI server polls status in one long-lived process).
+  fs.mkdirSync(path.join(project, ".pi"), { recursive: true });
+  fs.writeFileSync(path.join(project, ".pi", "settings.json"), JSON.stringify({ defaultModel: "other/model" }));
+  assert.equal(readPiDefaultModel(settings, project), null);
+  // Removing the override flips the result back on the next read, again without settings.json
+  // changing.
+  fs.rmSync(path.join(project, ".pi", "settings.json"));
+  assert.deepEqual(readPiDefaultModel(settings, project), { provider: "prov", model: "org/m:route" });
+});
+
+test("two project roots sharing one settings.json do not collide in the cache", () => {
+  const settings = writeSettings(tmpdir("pi-shared-settings-"), {
+    defaultProvider: "prov",
+    defaultModel: "org/m:route",
+  });
+  const overridden = tmpdir("pi-shared-overridden-");
+  fs.mkdirSync(path.join(overridden, ".pi"), { recursive: true });
+  fs.writeFileSync(path.join(overridden, ".pi", "settings.json"), JSON.stringify({ defaultModel: "other/model" }));
+  const plain = tmpdir("pi-shared-plain-");
+  // The override-less root reads first and caches the pair under the shared settings path…
+  assert.deepEqual(readPiDefaultModel(settings, plain), { provider: "prov", model: "org/m:route" });
+  // …so the overridden root must still judge its OWN override: null, not the cached pair.
+  assert.equal(readPiDefaultModel(settings, overridden), null);
+  assert.deepEqual(readPiDefaultModel(settings, plain), { provider: "prov", model: "org/m:route" });
+});

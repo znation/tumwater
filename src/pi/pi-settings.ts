@@ -26,7 +26,9 @@ export function piSettingsPath(modelsPath: string): string {
  * stat per poll instead of a re-read plus JSON.parse. Any write invalidates via
  * dev/ino/mtime/size (stat-cache.cachedByStat, same freshness check as the other polled files);
  * a missing or malformed file yields null and is not cached, so a mid-edit broken file recovers
- * on the next poll exactly like before. */
+ * on the next poll exactly like before. The cached value is derived from settings.json alone —
+ * the project-local override is judged per call in readPiDefaultModel, so the cache key is
+ * exactly the value's only dependency. */
 const settingsCache = new Map<string, StatKeyedValue<ModelSelector>>();
 
 /** The keys of pi's settings.json that decide the saved default (findInitialModel's inputs):
@@ -56,13 +58,20 @@ export function readPiDefaultModel(
   settingsPath: string,
   projectRoot: string,
 ): ModelSelector | null {
-  return cachedByStat(
+  const base = cachedByStat(
     settingsCache,
-    settingsPath, // Keyed by path so distinct roots and test files never collide.
+    settingsPath, // Keyed by path so distinct settings files and test fixtures never collide.
     settingsPath,
-    () => readPiDefaultModelUncached(settingsPath, projectRoot),
+    () => savedDefaultFromSettings(settingsPath),
     (defaultModel) => ({ ...defaultModel }),
   );
+  if (base === null) return null;
+  // The project override is judged per call, not inside the cached load: it depends on
+  // projectRoot, not the settings path. Folding it into the load would serve a stale result
+  // across a project-local edit (the GUI server polls status in one long-lived process, and
+  // the stat key watches only settings.json) and would collide across roots sharing one pi
+  // dir — an override-less root's cached pair answering an overridden root.
+  return projectOverridesSavedDefault(projectRoot) ? null : base;
 }
 
 /** The saved default pair, or null when either half is missing or empty — pi uses a saved
@@ -116,10 +125,11 @@ export function readPiThinkingLevel(settingsPath: string, key: string): string |
   return doc ? savedThinkingLevel(doc, key) : undefined;
 }
 
-function readPiDefaultModelUncached(
-  settingsPath: string,
-  projectRoot: string,
-): ModelSelector | null {
+/** The saved default as settings.json alone shapes it — the pair, the scoped-model refusal and
+ * the thinking level — or null when none of it is knowable. The project-local override is NOT
+ * consulted here: it depends on projectRoot, so readPiDefaultModel judges it per call, keeping
+ * this cached value a pure function of settingsPath. */
+function savedDefaultFromSettings(settingsPath: string): ModelSelector | null {
   // readJsonFile is the shared "missing or torn reads as no data" policy for a JSON object
   // file; the nested shapes get the same isJsonObject guard.
   const doc = readJsonFile<Record<string, unknown>>(settingsPath);
@@ -127,7 +137,6 @@ function readPiDefaultModelUncached(
   const pair = savedDefaultPair(doc);
   if (!pair) return null;
   if (startsWithScopedModels(doc)) return null;
-  if (projectOverridesSavedDefault(projectRoot)) return null;
   const thinking = savedThinkingLevel(doc, `${pair.provider}/${pair.model}`);
   return thinking !== undefined
     ? { provider: pair.provider, model: pair.model, thinking }
