@@ -1110,7 +1110,8 @@ ends the run `aborted` with the `image-reroute`
 resume cause and records a one-shot `RunnerState.imageReroute` marker naming the target model and backend
 and the image. The next run starts directly on the target in a FRESH session over the kept
 worktree — never `--continue` — carrying the handoff note that names the prior model and the
-image, and its `run_start` is stamped `reroute: "image"`. A run that already started on the
+image (the path collapsed to one line, so a newline it carries cannot break the note into fresh
+prompt lines), and its `run_start` is stamped `reroute: "image"`. A run that already started on the
 target (`imageRerouteActive` true, the marker consumed at its start) does not reroute again: a
 second blind read fails it. The marker is one-shot for the director too: a rerouted director
 prompt runs fresh on the target and is delivered exactly once, then the director is back on its
@@ -1127,7 +1128,8 @@ note), `src/events/event-format-image-restart.ts` (the `image_reroute` and image
 **Pinned by.** `test/run-verdict.test.ts` — the reroute verdict tests (target + one-hop);
 `test/runner-2.test.ts` — "a blind read on a text-only role reroutes to the vision target, then
 back to its own tier" and "a rerouted director prompt runs fresh on the vision target and is
-delivered once"; `test/prompt-followup.test.ts` — the handoff-note test;
+delivered once"; `test/prompt-followup.test.ts` — "buildHandoffPrompt collapses a newline-carrying
+image path onto one line" and the handoff-note test;
 `test/event-format.test.ts` — the `image_reroute` and image-reroute resume rendering tests.
 
 ## Self-redeploy runs only verified code

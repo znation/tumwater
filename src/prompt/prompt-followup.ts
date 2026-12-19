@@ -1,5 +1,6 @@
 import { contextBudgetRule } from "./prompt.js";
 import { dialectFor } from "./dialect.js";
+import { collapseWhitespace } from "../text/text.js";
 import { NOTHING_TO_DO, REPLY_ENDINGS, SUMMARY_BLOCK } from "../verdict/reply-contract.js";
 
 /** The prompts that pick a pi session back up where prompt.ts's builders start one: the resume
@@ -133,12 +134,17 @@ export function buildHandoffPrompt(
 could finish; its uncommitted edits are in your worktree — review \`git diff\`, then finish or
 discard them. This run starts on the model job the daily budget left you.`;
       break;
-    case "image-reroute":
+    case "image-reroute": {
+      // The path is the read call's own argument — model-written, and it can carry newlines:
+      // collapse it to one line so injected text cannot break the note's sentence into fresh
+      // prompt lines in the next run (a whitespace-only path falls back to "an image").
+      const blindPath = collapseWhitespace(imageReroute?.path ?? "") || "an image";
       note = `An earlier run of the "${roleId}" role on ${imageReroute?.from ?? "another model"} stopped
-when it read ${imageReroute?.path ?? "an image"}, because that model cannot read images; its
+when it read ${blindPath}, because that model cannot read images; its
 uncommitted edits are in your worktree — review \`git diff\`, then finish or discard them. This
 run is on a model that CAN read images, so read the image again.`;
       break;
+    }
     case "salvaged":
       note = `An earlier run of the "${roleId}" role was cut short before tumwater could save its work;
 its uncommitted edits were recovered and are in your worktree — review \`git status\` and
