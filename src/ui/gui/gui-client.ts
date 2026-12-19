@@ -407,6 +407,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
     if (!box) return;
     Array.from(box.children).forEach((b) => b.classList.toggle("active", String(b.dataset[attr]) === String(current)));
   }
+  // viewer-prefs:start
   // Per-viewer preferences (theme, open backlog tab, filters): best effort, never required.
   function store(key, value) {
     try { localStorage.setItem("tumwater-" + key, value); } catch { /* storage unavailable */ }
@@ -414,6 +415,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
   function recall(key) {
     try { return localStorage.getItem("tumwater-" + key); } catch { return null; }
   }
+  // viewer-prefs:end
   // show-flash:start
   let flashTimer = null;
   function showFlash(msg) {
