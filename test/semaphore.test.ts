@@ -319,6 +319,49 @@ test("the verify and merge tiers ignore the reserve", async () => {
   assert.equal(verifyGranted, true, "a negative-tier (verify/merge) acquirer is never held by the reserve");
 });
 
+test("canLeaseAtOnce reports false when the floor's waiter, a queued tier, or the reserve takes the headroom", async () => {
+  // merge-drain's waiting hook fires on false: it must agree with acquireLease's own decision.
+  // Three ways a lease would park, each from the module's contract, on fresh semaphores.
+
+  // The reserve: cap 2 with one work holder leaves one free permit, and the reserve withholds
+  // it from tier >= 1 — a maintenance arrival parks, a work arrival takes it at once.
+  const reserved = new Semaphore(2);
+  reserved.setReserve(1);
+  const workHolder = await reserved.acquireLease(0);
+  assert.equal(reserved.canLeaseAtOnce(1), false, "in-use == capacity - reserve: tier 1 has no headroom");
+  assert.equal(reserved.canLeaseAtOnce(0), true, "and the reserve never withholds from a work arrival");
+  workHolder.release();
+
+  // A queued tier: the same state plus a tier-1 waiter already parked. A fresh tier-1 arrival
+  // queues behind it (its tier is not greater), and the headroom is gone — it would park too.
+  const queued = new Semaphore(2);
+  queued.setReserve(1);
+  const holder = await queued.acquireLease(0);
+  let maintGranted = false;
+  const maint = queued.acquireLease(1).then((lease) => {
+    maintGranted = true;
+    return lease;
+  });
+  await flushImmediate();
+  assert.equal(maintGranted, false, "the first maintenance waiter parks behind the reserve");
+  assert.equal(queued.canLeaseAtOnce(1), false, "a second tier-1 arrival queues behind it with no headroom left");
+  holder.release();
+  (await maint).release();
+
+  // The floor: cap 1 with the floor open. A work holder owns the only permit and a tier-1
+  // waiter parks, so the floor's waiter leads — the first free permit is its, and a work
+  // arrival would queue behind it rather than take a permit at once.
+  const floored = new Semaphore(1);
+  floored.setFloor(1);
+  const owner = await floored.acquireLease(0);
+  const floorWaiter = floored.acquireLease(1);
+  await flushImmediate();
+  assert.equal(floored.canLeaseAtOnce(0), false, "the floor's waiter takes the next permit ahead of a work arrival");
+  owner.release();
+  (await floorWaiter).release();
+  assert.equal(floored.waiting, 0, "every parked waiter drained");
+});
+
 // --- Tier order and the snapshot's live wait view (the two-hour age bound that used to sit
 // here was subtracted: PLANS.md 2026-12-19, the floor covers what it decided) ---
 
