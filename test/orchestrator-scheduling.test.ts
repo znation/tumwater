@@ -1080,6 +1080,61 @@ test("once mode settles a feature-role runner held by maintenance mode, so the r
   assert.equal(ctx.once.isSettled(feature), true, "the settled runner lets exitReady fire");
 });
 
+test("maintenance mode holds every feature-role instance, bare and numbered, and records the reason; other roles' instances run on", async () => {
+  // The gate's doc comment promises EVERY feature-role instance is declined here — the
+  // numbered instance through baseRoleOf, not only the bare id.
+  const root = tmpdir("tumwater-scheduling-maintenance-instance-");
+  fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);
+  fs.writeFileSync(path.join(root, "BUGS.md"), bugsFile(OPEN_BUG));
+  const config = defaultConfig();
+  const feature = fakeRunner("feature", config);
+  const feature2 = fakeRunner("feature-2", config);
+  const bugfix2 = fakeRunner("bugfix-2", config);
+  const roleProviders = new Map([
+    ["feature", undefined],
+    ["feature-2", undefined],
+    ["bugfix-2", undefined],
+  ]);
+  const ctx = schedulingCtx(root, [feature, feature2, bugfix2], roleProviders);
+  // The mode off (the default): the numbered instance meets no new gate, like the bare id.
+  const off = await reasonsOf(ctx);
+  assert.equal(off.has(feature2), true, "with the mode off a due feature-2 runner runs");
+  assert.equal(off.has(bugfix2), true);
+
+  config.maintenanceMode = true;
+  const on = await reasonsOf(ctx);
+  assert.equal(on.has(feature), false, "the bare feature id is held by the mode");
+  assert.equal(on.has(feature2), false, "the numbered instance is held by the same gate");
+  assert.equal(feature2.state.skipReason, "maintenance-mode");
+  assert.equal(
+    loadRunnerState(root, "feature-2").skipReason,
+    "maintenance-mode",
+    "the instance's recorded reason reaches its own state file",
+  );
+  assert.equal(on.has(bugfix2), true, "bugfix's instance keeps running under the mode");
+  assert.equal(bugfix2.state.skipReason, undefined, "the gate records no reason for a non-feature instance");
+});
+
+test("once mode settles a numbered feature-role instance held by maintenance mode, so the round can end", async () => {
+  // The settle label reads the same predicate as the gate, so a numbered instance settles
+  // like the bare id — an unlabeled arm would leave the once round idle-polling.
+  const root = tmpdir("tumwater-scheduling-once-maintenance-instance-");
+  const config = defaultConfig();
+  config.maintenanceMode = true;
+  const feature2 = fakeRunner("feature-2", config);
+  const ctx = {
+    ...schedulingCtx(root, [feature2], new Map([["feature-2", undefined]])),
+    once: new OnceRound([feature2], true),
+  };
+  await reasonsOf(ctx);
+  assert.equal(
+    ctx.once.reasons.get("feature-2"),
+    "held: maintenance mode",
+    "the instance's hold settles the once round's answer with its own label",
+  );
+  assert.equal(ctx.once.isSettled(feature2), true, "the settled instance lets exitReady fire");
+});
+
 function heldPrimarySetup(prefix: string) {
   const root = tmpdir(prefix);
   fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);
