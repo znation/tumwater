@@ -930,9 +930,10 @@ read behind every listing, count, preview, and deliverability filter — and its
 (the dequeue and the resume reclaim), the cancel/edit/top readers (inbox-cancel.ts's id search,
 inbox-edit.ts's rewrite and body fetch, inbox-top.ts's reorders), and the director migration read
 each queue file through files.ts's readRegularTextIfExists, and the migration lstats each root
-entry before moving it, so a symlink planted in a role's inbox directory reads as absent
-everywhere a real prompt reads: its target's text can never ride into a run prompt, a listing,
-or a rewritten file.
+.md entry before moving it, so a symlink named like a prompt is never moved; an image sibling's
+move is a rename that never follows or reads the entry. A symlink planted in a role's inbox
+directory reads as absent everywhere a real prompt reads: its target's text can never ride into
+a run prompt, a listing, or a rewritten file.
 The two one-shot worktree request readers hold the same line: inbox/director-request.ts's
 `applyDirectorRequest` and config/config-request.ts's `applyConfigRequest` read their staged
 request path (the worktree root's `.tumwater-director-request.md` and
