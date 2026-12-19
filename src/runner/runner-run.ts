@@ -474,9 +474,9 @@ function reviewRunResult(outcome: PostReviewOutcome, aborted: boolean): RunResul
   }
 }
 
-/** The run pipeline's start half: resume-or-fresh policy, then run in the director's own
- * worktree or on a leased pool slot. Returns the setup's outcome; a null plan means nothing to
- * run. */
+/** The run pipeline's start half: resume-or-fresh policy, then run on a leased pool slot — the
+ * director included since Director counts part 4/6. Returns the setup's outcome; a null plan
+ * means nothing to run. */
 export async function runOncePhase(
   ctx: RunnerRunContext,
   cfg: ResolvedModelConfig,
