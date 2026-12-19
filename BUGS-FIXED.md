@@ -5,6 +5,43 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The no-decision sweep's count gate strands a question the run added when a concurrent merge ties the open-question counts, or a run answers one question and asks another (found by the bugfix role 2026-12-19) — fixed 2026-12-19 by the bugfix role
+**Validation gap:** none — the new regression tests reproduced both tie scenarios deterministically (null before the fix, queued after), and the file's pre-existing count tests kept passing through the change; nothing was missing to confirm it.
+
+Symptom: src/inbox/no-decision-sweep.ts's `queueSweepIfQuestionsAdded` gated on open-question
+COUNTS — `if (wtTitles.length <= mainTitles.length) return null` — before computing the
+title-based `added` list two lines below. Main's copy is read through `git show` at verdict time
+(run-verdict.ts's `queueNoDecisionSweep` runs before every staging path), so main moves while a
+run works. Two tie scenarios strand a genuine addition: (1) a concurrent merge lands a question
+on main while the run adds one of its own — both copies count two, the gate ties, and the run's
+question never queues a director sweep prompt; (2) a run answers one open question and asks
+another — the counts tie at the prior number while the worktree's copy carries a real addition.
+In no-decision mode the director answers only what a sweep prompt names, so a stranded question
+waits indefinitely for an operator prompt the mode exists to avoid.
+
+Reproduce: the two new tests in test/no-decision-sweep.test.ts. Each seeds main with
+ONE_QUESTION, then builds the tie: the first commits a second question on main (the concurrent
+merge) and writes the worktree's copy with the first question plus a third (counts tie 2=2);
+the second moves main's question under `## Answered` and posts a new one (counts tie 1=1). Both
+returned `null` against the pre-fix gate; the prompt named neither the added title nor, in the
+fixed version, either copy-only question.
+
+Suspected cause: the count comparison was a cheap proxy for "the run added a question", and the
+common cases (an untouched worktree, a stale worktree below main's count) made counts and titles
+agree — no test covered a tie carrying a genuine addition, so the pre-gate's veto went unpinned.
+
+Fix: the gate reads the titles. `added` (the worktree's titles main's copy does not carry)
+decides, and null returns only when no title is new AND the count did not rise — keeping the
+degenerate duplicate-title fallback (a count raised with no new title still queues, naming the
+worktree's titles) and every pre-existing count behavior: untouched and below-main worktrees
+still queue nothing. The prompt names exactly the added titles in both tie scenarios. The
+function doc, run-verdict.ts's caller comment, and docs/config.md's `autoDecide` row (which
+described the count wording) were reworded to the title gate. The plan's wording ("more open
+questions than main's copy", PLANS-DONE's No-decision part 3/3) described the count
+implementation; the title gate serves the entry's stated goal — a question a run adds always
+reaches the director — and the file's pinned count tests all still pass, with the two new ones
+observed red against the pre-fix gate and green after.
+
 ### post-merge review of 80bd42a6 never reached a verdict (found by the review role 2026-12-19) — fixed 2026-12-19 by the bugfix role
 
 The post-merge review of commit `80bd42a673ff5a17f21b368a49b70368ca2629c6` (Reword four stale src/config series-status comments; add a phrase-scan guard) never reached a verdict: fix did not merge: withdrawn. The reviewer's finding on the reviewed change: Comment rewords verified accurate against src/scheduling/skip.ts, src/prompt/prompt.ts, and src/inbox/no-decision-sweep.ts; the unchanged fifth comment is accurate as claimed.; The new scan's patterns match no other tree text, its classifier and unit tests are correct by hand-trace, and its POLICY_SCANS/pin/INV-DB1 registration is consistent.; The one defect — an open BUGS entry whose symptom was already fixed by the change's own parent commit — is repaired in the worktree: entry removed, archive sentence corrected.. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.

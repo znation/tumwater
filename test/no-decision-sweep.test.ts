@@ -15,9 +15,10 @@ import {
 } from "./fixtures/repo-fixtures.js";
 
 /** Unit coverage for src/inbox/no-decision-sweep.ts (PLANS.md's No-decision mode part 3/3): a
- * finished role run that left more open questions in its worktree's QUESTIONS.md than main's
- * committed copy queues exactly one director prompt to answer them — never with autoDecide off,
- * never on equal or lower counts, and never for the director role itself (excluded at the
+ * finished role run that left an open question in its worktree's QUESTIONS.md that main's
+ * committed copy does not carry queues exactly one director prompt to answer them — never with
+ * autoDecide off, never when every open title main's copy already carries (the count-up-only
+ * duplicate-title fallback excepted), and never for the director role itself (excluded at the
  * run-verdict.ts call site). */
 
 /** A QUESTIONS.md body with one open question under `## Open` — the shape a role run leaves
@@ -142,6 +143,90 @@ test("a worktree below main's count queues nothing", async () => {
 
   assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root)), null);
   assert.equal(inboxSize(root, "director"), 0);
+});
+
+test("a concurrent merge to main never strands the question the run itself added", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  // The worktree synced to main when the widget question was the only open one; a concurrent
+  // merge then landed a second question on main while the run worked, and the run's own
+  // uncommitted edit added a third. At verdict time both copies carry two open questions —
+  // the counts tie — and the run's question must still reach the director.
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), ONE_QUESTION);
+  commitIn(root, "seed the widget question on main");
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    `# Questions
+
+## Open
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The options and the asker's recommendation.
+
+### Should the dashboard name the busy roles? (asked 2026-12-19 by the perf role)
+Its own options and recommendation.
+
+## Answered
+
+_None yet._
+`,
+  );
+  commitIn(root, "the concurrent merge raises main's count");
+  fs.writeFileSync(
+    path.join(wt, "QUESTIONS.md"),
+    `# Questions
+
+## Open
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The options and the asker's recommendation.
+
+### Should the roster name the retired slots? (asked 2026-12-19 by the bugfix role)
+The run's own question, added while main moved underneath it.
+
+## Answered
+
+_None yet._
+`,
+  );
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true }, "the tie never strands the run's question");
+  const text = queuedRolePrompts(root, "director")[0]!;
+  assert.ok(
+    text.includes("Should the roster name the retired slots?"),
+    "the question the run added is named",
+  );
+  assert.ok(!text.includes("widget ship blue"), "main's own question is not named as new");
+  assert.ok(!text.includes("dashboard name the busy roles"), "the concurrent question is not named");
+});
+
+test("a run that answers one question and asks another still sweeps the new one", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  // Main carries the widget question; the run moves it under ## Answered and posts a new one,
+  // so the counts tie at one while the worktree's copy carries a genuine addition.
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), ONE_QUESTION);
+  commitIn(root, "seed the widget question on main");
+  fs.writeFileSync(
+    path.join(wt, "QUESTIONS.md"),
+    `# Questions
+
+## Open
+
+### Should the roster name the retired slots? (asked 2026-12-19 by the bugfix role)
+The run's own new question.
+
+## Answered
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The run answered it under no-decision mode.
+`,
+  );
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true }, "the tie never strands the new question");
+  const text = queuedRolePrompts(root, "director")[0]!;
+  assert.ok(text.includes("Should the roster name the retired slots?"), "the new question is named");
+  assert.ok(!text.includes("widget ship blue"), "the answered question is not named as new");
 });
 
 test("a missing main copy counts zero and still sweeps the worktree's question", async () => {

@@ -40,9 +40,10 @@ const SWEEP_FRAMING_OVERHEAD = SWEEP_PREAMBLE.length + SWEEP_ASK.length + 4;
  * tests drive it with a fake queue, the same seam director-request.ts uses. */
 type QueueFn = typeof submitRolePrompt;
 
-/** Queue one director prompt when a finished run's worktree left more open questions in its
- * QUESTIONS.md than main's committed copy. Returns null when `autoDecide` is not true or the
- * counts do not say a question was added — the common case for every run that touched nothing.
+/** Queue one director prompt when a finished run's worktree left an open question in its
+ * QUESTIONS.md that main's committed copy does not carry. Returns null when `autoDecide` is not
+ * true or no title says a question was added — the common case for every run that touched
+ * nothing.
  * Otherwise the new questions' titles (the worktree's titles main's copy does not carry, an
  * ellipsized title list under DIRECTOR_PROMPT_MAX_CHARS with the visible over-cap note) are
  * composed into the fixed framing and queued, and the result is `{ queued: true }`, or
@@ -71,14 +72,16 @@ export async function queueSweepIfQuestionsAdded(
   // sweeps the worktree's questions.
   const mainText = (await gitTry(wt, "show", `${mainBranch}:QUESTIONS.md`)) ?? "";
   const mainTitles = openQuestionsFromText(mainText);
-  if (wtTitles.length <= mainTitles.length) return null;
-  // The new questions: the worktree's titles main's copy does not carry. The degenerate
-  // fallback (all of the worktree's titles) covers a count up with no new title — a duplicate
-  // title on both sides — so the prompt still names what to answer.
+  // The gate reads the titles, not the counts: a title main's copy does not carry was added by
+  // this run's edits even when a concurrent merge raised main's count to tie it (the worktree
+  // never re-syncs mid-run), or the run answered one question and asked another, which ties too.
+  // The degenerate fallback (all of the worktree's titles) covers a count up with no new title —
+  // a duplicate title on both sides — so the prompt still names what to answer.
   const mainSet = new Set(mainTitles);
-  let added = wtTitles.filter((title) => !mainSet.has(title));
-  if (added.length === 0) added = wtTitles;
-  const body = added.map((title) => `- ${title}`).join("\n");
+  const added = wtTitles.filter((title) => !mainSet.has(title));
+  if (added.length === 0 && wtTitles.length <= mainTitles.length) return null;
+  const named = added.length === 0 ? wtTitles : added;
+  const body = named.map((title) => `- ${title}`).join("\n");
   try {
     queue(
       root,

@@ -142,8 +142,8 @@ function consumeDirectorRequest(ctx: RunVerdictContext): void {
 }
 
 /** Queue the no-decision question sweep (PLANS.md's No-decision mode part 3/3): with autoDecide
- * on, a finished role run that left more open questions in its worktree's QUESTIONS.md than
- * main's copy queues one director prompt to answer them — here, after the abort return and
+ * on, a finished role run that left a question in its worktree's QUESTIONS.md that main's copy
+ * does not carry queues one director prompt to answer them — here, after the abort return and
  * before every staging path, beside the two request consumers, so the prompt is queued whether
  * the run stages or not. The director role never sweeps: its answer run only moves entries out
  * of `## Open` (so its own count never exceeds main's), and a director run that files a
