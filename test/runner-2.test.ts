@@ -591,6 +591,40 @@ test("a rerouted director prompt runs fresh on the vision target and is delivere
   assert.equal(String(back.model), "local/text");
 });
 
+// The blocked half of the attachment preflight (INV-J2): in a pi dir where no model reads
+// images, a queued `[image attached: …]` prompt ends the run error BEFORE any pi spawns, and
+// the lastError names the fix — the same clause the submit-time refusal (imagePromptGuidance)
+// carries, so the two surfaces tell the operator the same remedy.
+test("a queued image attachment with no vision target errors the run and names the fix", async () => {
+  const repo = await initializedRepo();
+  // Only a text-only model in the pi dir — no image-capable peer tier can be a reroute
+  // target, so the preflight has nowhere to hop and must block.
+  const agentDir = process.env.PI_CODING_AGENT_DIR ?? "";
+  fs.mkdirSync(agentDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(agentDir, "models.json"),
+    JSON.stringify({ providers: { local: { models: [{ id: "text" }] } } }),
+  );
+
+  const config = defaultConfig();
+  // defaultConfig returns a ResolvedModelConfig whose `model` is narrowed to string; a map
+  // form is valid config the loaded runtime reads, so cast at the boundary.
+  (config as { model: string | Record<string, string> }).model = { default: "local/text" };
+  const runner = makeRoleRunner(repo, "feature", config);
+  // The queued text carries the `[image attached: …]` line a real image submit composes.
+  enqueueRolePrompt(repo, "feature", "look at this\n\n[image attached: /x/shot.png]");
+
+  // The preflight must end the run before any pi spawns: a script that exits nonzero fails a
+  // run a different way if it IS called, and the lastError assertion tells the two apart.
+  await withPi(`echo "pi must not run" >&2; exit 9`, async () => {
+    const outcome = await runner.run();
+    assert.equal(outcome.result, "error", "with no vision target the run ends error");
+    const err = runner.state.lastError ?? "";
+    assert.match(err, /attaches an image, but no configured tier can read it/);
+    assert.match(err, /declare image input on a vision model in pi's models\.json, or point a tier at one/);
+  });
+});
+
 // A write that lands in the primary checkout never reaches the worktree's commit; without a
 // warning the run reads as no_change and the work is orphaned (BUGS.md, 2026-10-20).
 test("a run that writes into the primary checkout warns and names the stray path", async () => {

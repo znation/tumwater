@@ -174,8 +174,10 @@ function resolveRunConfig(
           });
         } else {
           preflightBlocked = true;
+          // The fix clause mirrors the submit-time refusal's (imagePromptGuidance) —
+          // lastError is all the operator sees of why the run errored, so it names the remedy.
           s.lastError =
-            `an inbox message for ${ctx.role} attaches an image, but no configured tier can read it`;
+            `an inbox message for ${ctx.role} attaches an image, but no configured tier can read it — declare image input on a vision model in pi's models.json, or point a tier at one`;
         }
       }
     }
