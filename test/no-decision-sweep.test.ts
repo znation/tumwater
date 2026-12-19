@@ -11,6 +11,7 @@ import {
   commitIn,
   initializedWorktree,
   skipIfRoot,
+  tmpdir,
 } from "./fixtures/repo-fixtures.js";
 
 /** Unit coverage for src/inbox/no-decision-sweep.ts (PLANS.md's No-decision mode part 3/3): a
@@ -115,6 +116,25 @@ test("a missing or unreadable worktree QUESTIONS.md queues nothing", async (t) =
     fs.chmodSync(file, 0o644);
   }
   assert.equal(inboxSize(root, "director"), 0);
+});
+
+test("a symlinked worktree QUESTIONS.md never sweeps an outside file's questions", async (t) => {
+  if (skipIfRoot(t)) return;
+  const { root, wt } = await initializedWorktree("improve");
+  // An outside file the worktree's path points at: a run that swapped its QUESTIONS.md for a
+  // symlink must not pull the outside file's open questions into the director's sweep prompt
+  // (the lstat-guarded read, INV-G3's prompt-input policy).
+  const outsideDir = tmpdir();
+  const outsideFile = path.join(outsideDir, "QUESTIONS.md");
+  fs.writeFileSync(outsideFile, ONE_QUESTION);
+  fs.rmSync(path.join(wt, "QUESTIONS.md")); // The fixture's committed copy yields to the symlink.
+  fs.symlinkSync(outsideFile, path.join(wt, "QUESTIONS.md"));
+
+  // The outside file holds one open question and main's copy holds none, so an unguarded read
+  // would queue; the symlink reads as absent and nothing queues.
+  assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root)), null);
+  assert.equal(inboxSize(root, "director"), 0, "the symlinked read queued nothing");
+  assert.ok(!queuedRolePrompts(root, "director").some((text) => text.includes("Should the widget ship blue?")));
 });
 
 test("a many-titles body truncates under the cap with the visible over-cap note", async () => {

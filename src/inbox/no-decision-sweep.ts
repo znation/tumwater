@@ -12,7 +12,7 @@
  * self-requeue: the director's inbox gate runs it immediately, subject to min-run-interval. */
 import path from "node:path";
 import type { TumwaterConfig } from "../config/config-schema.js";
-import { readTextOrNull } from "../files/files.js";
+import { readRegularTextOrNull } from "../files/files.js";
 import { gitTry } from "../git/git-run.js";
 import { openQuestionsFromText } from "../backlog/backlog.js";
 import { submitRolePrompt } from "./inbox-submit.js";
@@ -50,8 +50,12 @@ type QueueFn = typeof submitRolePrompt;
  *
  * Both counts go through one fence-aware `## Open` parse (backlog.ts's openQuestionsFromText,
  * the same parse the on-disk readers use). Main's copy is read through the harness's git
- * (`git show <mainBranch>:QUESTIONS.md`); an unreadable or missing main copy counts 0, as does
- * a missing or unreadable worktree file — a run whose QUESTIONS.md vanished never queues. */
+ * (`git show <mainBranch>:QUESTIONS.md`); an unreadable or missing main copy counts 0, and the
+ * worktree's copy reads through the lstat-guarded reader (INV-G3's prompt-input policy, the
+ * same one cachedTextByStat applies to every other QUESTIONS.md read): a missing, unreadable,
+ * or symlinked worktree file reads as absent, so a run whose QUESTIONS.md vanished or was
+ * swapped for a symlink pointing outside the worktree never queues — an outside file's
+ * questions never ride the sweep prompt into the director. */
 export async function queueSweepIfQuestionsAdded(
   root: string,
   wt: string,
@@ -61,7 +65,7 @@ export async function queueSweepIfQuestionsAdded(
 ): Promise<{ queued: true } | { error: string } | null> {
   if (!config.autoDecide) return null;
   // The worktree's copy: the run's own QUESTIONS.md edit, uncommitted at verdict time.
-  const wtTitles = openQuestionsFromText(readTextOrNull(path.join(wt, "QUESTIONS.md")) ?? "");
+  const wtTitles = openQuestionsFromText(readRegularTextOrNull(path.join(wt, "QUESTIONS.md")) ?? "");
   // Main's committed copy through the harness's git: null (unreadable, missing branch, or no
   // such file on main) reads as no questions, so a repo whose main lacks the file still
   // sweeps the worktree's questions.
