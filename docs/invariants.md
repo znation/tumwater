@@ -6903,7 +6903,9 @@ and team pause (`paused`), the role's daily cap (`cap paused`), the maintenance 
 (`held: maintenance quota <used>/<allowance>`), the bootstrap hold (`held: bootstrap`), the budget
 pause (`budget paused`), the quiet window (`held: quiet hours`), and the team-failure hold
 (`held: provider failure`, covering a provider storm, a model-load pair hold, and the director's
-subscription-window hold). Per-role holds take their label in the gate order, so the reason a
+subscription-window hold). The maintenance-mode gate that follows `heldFromStarting` — the mode's
+hold on every feature-role start — takes `held: maintenance mode`, last in the label order exactly
+as the gate runs last. Per-role holds take their label in the gate order, so the reason a
 `--json` consumer reads names the hold that declined the run first, and only the pauses
 `tumwater resume` actually lifts keep bare `paused`. Whenever a pause, a quiet window (the
 team's or the role's own) and a budget pause stand at once, their label takes that order —
@@ -6917,12 +6919,13 @@ its runner unsettled, and the round idle-polls while the hold stands: a starting
 run before the due check, so no deferral episode opens and no cap times the wait out — the round
 ends only once the hold itself lifts, or never on a full volume.
 
-**Binds.** `src/scheduling/skip.ts` (`onceHoldLabel`, `heldFromStarting`, `settleOncePaused`),
-`src/scheduling/once-round.ts` (`exitReady`, `isSettled`), `src/ui/status-model.ts` (`heldPhase`,
-which the team-gate label order mirrors).
+**Binds.** `src/scheduling/skip.ts` (`onceHoldLabel`, `heldFromStarting`, `settleOncePaused`,
+`skipRunner`'s maintenance-mode gate), `src/scheduling/once-round.ts` (`exitReady`, `isSettled`),
+`src/ui/status-model.ts` (`heldPhase`, which the team-gate label order mirrors).
 
 **Pinned by.** `test/orchestrator-scheduling.test.ts` — "once-mode settles each starting hold with
-its own label, so a held role never reads as paused".
+its own label, so a held role never reads as paused" and "once mode settles a feature-role runner
+held by maintenance mode, so the round can end".
 
 ## Salvaged patches for the operator: the list, the read and the two actions state one position on every surface
 

@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Maintenance mode, part 2/3: the scheduling poll holds every feature-role start while `maintenanceMode` is on — a new feature run is declined with a recorded "maintenance-mode" skip reason and a dashboard cell naming the mode, while bugfix, plan and every other role keep running (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/scheduling/skip.ts src/runner/runner-state-types.ts src/ui/status-model.ts and their tests) — done 2026-12-19 by the feature role
+
+**Goal.** Issue #11 asks that maintenance mode mean "no new feature development, presumably not
+running the feature role(s)". This part makes the setting bind: while `maintenanceMode` is true,
+the scheduling poll declines every start of a feature-role runner — each instance, keyed on
+`baseRoleOf(runner.role) === "feature"` — while bugfix, plan, the director and the maintenance
+roles are unaffected, and the decline is observable: the runner carries a skip reason the
+dashboard renders as a maintenance cell, instead of reading "due — starts on the next poll". The
+hold is a start gate like every hold beside it: in-flight feature runs finish, and an idle
+instance's claim on a planned entry is released by the existing stale-claim machinery
+(src/scheduling/claims.ts's CLAIM_IDLE_MAX_MS path), so entries wait in `## Planned` until the
+mode turns off.
+
+**Approach.**
+- src/scheduling/skip.ts: a new gate in `skipRunner` right after the `heldFromStarting` check:
+  when `runner.config.maintenanceMode === true` and `baseRoleOf(runner.role) === "feature"`
+  (baseRoleOf from src/roles/runner-ids.ts), record `noteSkip(root, runner, "maintenance-mode")`
+  and return `{ skip: true }`. Unconditional — no demand exemption: the mode is the operator's
+  standing project stance, and the operator forces a feature run by turning it off (the per-role
+  pause gate beside it exempts nothing either). The owed-review check stays ahead of the gate — a
+  review finishes committed work, as a merge does, so it starts under the hold like it does under
+  every other start hold.
+- src/runner/runner-state-types.ts: `"maintenance-mode"` into the SkipReason union and the
+  SKIP_REASONS list (the doc comment's "nine reasons" becomes ten). runner-state-load.ts's
+  healVocabulary reads SKIP_REASONS, so load-time healing covers the new reason with no change
+  there — the implementer confirms.
+- src/ui/status-model.ts: a case for `"maintenance-mode"` in roleRowCells's skipReason switch,
+  e.g. `idle: maintenance mode is on — feature work waits`. The switch's neighbor "waiting:
+  maintenance allowance spent this poll" (maintenance-due-cap) keeps its wording; the two
+  vocabularies stay distinguishable.
+- tests: a scheduling-skip test with the flag on and off (a due feature runner is declined and
+  the reason recorded; a bugfix or plan runner is due unchanged; flag unset declines nothing),
+  and test/status-model.test.ts's cell pin gains the new case. docs/invariants.md: check the
+  sections citing status-model's roleRowCells/heldPhase before changing the cell vocabulary, and
+  update it in the same commit if a guarantee moves.
+
+**Acceptance criteria.**
+- With `maintenanceMode` unset or false, a due feature runner meets no new gate — the poll behaves
+  exactly as today.
+- With `maintenanceMode` true, a due feature runner returns skip with `maintenance-mode` recorded
+  in its state, and the status model renders the maintenance cell for that reason; bugfix, plan,
+  director and maintenance-role runners are unaffected by the flag.
+- The gate records no reason for a non-feature role, and the owed-review path still runs ahead of
+  it (a feature-role runner owed a review still claims the review).
+- A persisted state carrying `skipReason: "maintenance-mode"` loads intact (healVocabulary keeps
+  it); a reason outside the list is still dropped.
+
+**Out of scope.** The plan-role prompt block (part 3/3), the Settings row (part 1/3), and any
+change to claim release or to the maintenance allowance (`maintenancePerWorkMerge`) vocabulary
+this reason must not be confused with.
+
+**Built 2026-12-19 by the feature role.** Two points beyond the plan's letter, both inside the files-touched scope. (1) The once-mode settle arm: the gate declines the start before the due check, so — per INV-DF1, every arm of the pass's starting-hold run carries a once-mode settle label — it needed a onceHoldLabel arm ("held: maintenance mode", last in the label order mirroring the gate's place after heldFromStarting), without which the runner stayed unsettled and a `tumwater run --once` round idle-polled for as long as the mode stood; INV-DF1's Guarantee, Binds and Pinned by moved with it in docs/invariants.md, which the entry directs when a guarantee moves. (2) The plan wrote `runner.config.maintenanceMode === true`; lint's no-unnecessary-boolean-literal-compare refuses the literal compare on the boolean-typed key, so the gate tests the key truthily — equivalent, the schema type and validateConfig both guarantee a boolean. test/runner-state.test.ts is one file beyond the list: healVocabulary's pin now keeps the new reason, the acceptance criterion's load-intact clause. The entry's other anchors held as written: the gate sits right after heldFromStarting with the owed-review check ahead of it, and the SkipReason union, SKIP_REASONS and status-model's switch each took the new reason (the doc comment's "nine reasons" became ten).
+
 ### Maintenance mode, part 3/3: the plan role's prompt carries a maintenance-mode block — it writes plans for internal-facing work and improvements to existing features only, and never writes a new plan for a new user-facing feature (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/prompt/prompt.ts and its tests) — done 2026-12-19 by the feature role
 
 **Goal.** Issue #11 asks that in maintenance mode "the plan role run, but not plan new features,

@@ -243,6 +243,8 @@ test("loadRunnerState drops an unknown skipReason and keeps a known one", () => 
   assert.equal(loadRunnerState(dir, "clean").skipReason, undefined);
   fs.writeFileSync(file, JSON.stringify({ role: "clean", skipReason: "claim-hold" }));
   assert.equal(loadRunnerState(dir, "clean").skipReason, "claim-hold");
+  fs.writeFileSync(file, JSON.stringify({ role: "clean", skipReason: "maintenance-mode" }));
+  assert.equal(loadRunnerState(dir, "clean").skipReason, "maintenance-mode");
 });
 
 test("loadRunnerState drops a persisted claim whose file is not a backlog file", () => {

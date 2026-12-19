@@ -998,6 +998,88 @@ test("the allowance's in-flight headroom starts at most one of two due maintenan
   assert.equal(secondReasons.has(runners[1]!), true, "the second role starts one run later");
 });
 
+// Maintenance mode (GitHub issue #11, part 2/3): the setting binds — the scheduling poll
+// declines every start of a feature-role runner while it is on, the decline is observable as a
+// recorded skip reason, and every other role's start is untouched.
+
+test("maintenance mode holds every feature-role start and records the reason; other roles run on", async () => {
+  const root = tmpdir("tumwater-scheduling-maintenance-mode-");
+  fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);
+  fs.writeFileSync(path.join(root, "BUGS.md"), bugsFile(OPEN_BUG));
+  const config = defaultConfig();
+  const feature = fakeRunner("feature", config);
+  const bugfix = fakeRunner("bugfix", config);
+  const plan = fakeRunner("plan", config);
+  const roleProviders = new Map([
+    ["feature", undefined],
+    ["bugfix", undefined],
+    ["plan", undefined],
+  ]);
+  const ctx = schedulingCtx(root, [feature, bugfix, plan], roleProviders);
+  // The mode off (the default): the poll behaves exactly as today — a due feature runner
+  // meets no new gate.
+  const off = await reasonsOf(ctx);
+  assert.equal(off.has(feature), true, "with the mode off a due feature runner runs");
+  assert.equal(off.has(bugfix), true);
+  assert.equal(off.has(plan), true);
+
+  // The mode on: the feature-role start is declined with the recorded reason, persisted so
+  // the dashboard cell names it; bugfix and plan keep running, and the gate records no
+  // reason for them.
+  config.maintenanceMode = true;
+  const on = await reasonsOf(ctx);
+  assert.equal(on.has(feature), false, "maintenance mode holds the feature-role start");
+  assert.equal(feature.state.skipReason, "maintenance-mode");
+  assert.equal(
+    loadRunnerState(root, "feature").skipReason,
+    "maintenance-mode",
+    "the recorded reason reaches the state file, and healVocabulary keeps it",
+  );
+  assert.equal(on.has(bugfix), true, "bugfix keeps running under the mode");
+  assert.equal(on.has(plan), true, "plan keeps running under the mode");
+  assert.equal(bugfix.state.skipReason, undefined, "the gate records no reason for a non-feature role");
+  assert.equal(plan.state.skipReason, undefined);
+});
+
+test("a feature-role runner owed a review still claims it under maintenance mode", async () => {
+  // The owed-review check sits ahead of every starting hold: a review finishes committed work,
+  // as a merge does, so the mode's hold on new feature work does not park it.
+  const root = tmpdir("tumwater-scheduling-maintenance-review-");
+  const config = defaultConfig();
+  config.maintenanceMode = true;
+  const feature = fakeRunner("feature", config);
+  // The authoring clock would hold it: its run just ended and its next run is far off.
+  feature.state.lastRunEndedAt = T0 + 10_000;
+  feature.state.nextRunAt = T0 + HOUR;
+  addPostReview(root, { commit: "abc1234", role: "feature", summary: "add x" });
+  const { reasons } = await pollRunnerReasons(
+    schedulingCtx(root, [feature], new Map([["feature", undefined]])),
+  );
+  assert.equal(reasons.get(feature), "review", "the owed review starts under the mode's hold");
+  assert.deepEqual(feature.state.reviewClaim, { commit: "abc1234", role: "feature", at: T0 + 10_000 });
+});
+
+test("once mode settles a feature-role runner held by maintenance mode, so the round can end", async () => {
+  // The gate declines the start before the due check, so like every starting hold it carries a
+  // once-mode settle label: without it the runner stays unsettled and exitReady never fires,
+  // and a --once round idle-polls for as long as the mode stands.
+  const root = tmpdir("tumwater-scheduling-once-maintenance-mode-");
+  const config = defaultConfig();
+  config.maintenanceMode = true;
+  const feature = fakeRunner("feature", config);
+  const ctx = {
+    ...schedulingCtx(root, [feature], new Map([["feature", undefined]])),
+    once: new OnceRound([feature], true),
+  };
+  await reasonsOf(ctx);
+  assert.equal(
+    ctx.once.reasons.get("feature"),
+    "held: maintenance mode",
+    "the mode's hold settles the once round's answer with its own label",
+  );
+  assert.equal(ctx.once.isSettled(feature), true, "the settled runner lets exitReady fire");
+});
+
 function heldPrimarySetup(prefix: string) {
   const root = tmpdir(prefix);
   fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);

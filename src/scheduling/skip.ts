@@ -61,6 +61,20 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
   // poll and the round never ended.
   if (once.active && !runner.state.running && once.isSettled(runner)) return { skip: true };
   if (heldFromStarting(scope, runner, demand)) return { skip: true };
+  // Maintenance mode (GitHub issue #11, part 2/3): the operator's standing project stance — on,
+  // no new feature development — so every feature-role instance is declined here, each with the
+  // recorded reason its dashboard cell names, while bugfix, plan, the director and the
+  // maintenance roles keep running. Unconditional, like the pause gates inside
+  // heldFromStarting: no demand exemption — the operator forces a feature run by turning the
+  // mode off. In-flight feature runs finish, and an idle instance's claim on a planned entry is
+  // released by the stale-claim machinery (src/scheduling/claims.ts), so entries wait in ##
+  // Planned until the mode turns off. The owed review above stays ahead of it — a review
+  // finishes committed work, as a merge does; once mode settles the hold through the
+  // `held: maintenance mode` arm of onceHoldLabel, so a --once round can end while it stands.
+  if (runner.config.maintenanceMode && baseRoleOf(runner.role) === "feature") {
+    noteSkip(root, runner, "maintenance-mode");
+    return { skip: true };
+  }
   // The role's OWN queue decides inbox due-ness: the director counts its historical
   // inbox, every other role its per-role queue (tumwater prompt --role <id>) — so a
   // queued prompt makes its role due by itself, no wake marker needed (isEligible).
@@ -185,6 +199,11 @@ function onceHoldLabel(scope: SchedulingScope, runner: RoleRunner, demand: boole
   )) {
     return "held: provider failure";
   }
+  // The maintenance-mode gate that follows heldFromStarting runs last, so its label does too:
+  // a feature-role start declined by the mode settles the once round's answer like every hold
+  // beside it — an unlabeled arm leaves the runner unsettled and the round idle-polling.
+  if (runner.config.maintenanceMode && baseRoleOf(runner.role) === "feature")
+    return "held: maintenance mode";
   return undefined;
 }
 

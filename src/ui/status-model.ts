@@ -287,6 +287,9 @@ export function rolePhase(
         case "maintenance-due-cap":
           cell = "waiting: maintenance allowance spent this poll";
           break;
+        case "maintenance-mode":
+          cell = "idle: maintenance mode is on — feature work waits";
+          break;
         case "yield-gap":
           cell = `idle: waiting out its yield gap ×${yieldMultiplierFor(s)}`;
           break;

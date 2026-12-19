@@ -52,57 +52,6 @@ director holding one of the `maxConcurrent` permits, it fits in the pool, which 
 
 **Out of scope.** Resuming a director run (it still never resumes).
 
-### Maintenance mode, part 2/3: the scheduling poll holds every feature-role start while `maintenanceMode` is on — a new feature run is declined with a recorded "maintenance-mode" skip reason and a dashboard cell naming the mode, while bugfix, plan and every other role keep running (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/scheduling/skip.ts src/runner/runner-state-types.ts src/ui/status-model.ts and their tests)
-
-**Goal.** Issue #11 asks that maintenance mode mean "no new feature development, presumably not
-running the feature role(s)". This part makes the setting bind: while `maintenanceMode` is true,
-the scheduling poll declines every start of a feature-role runner — each instance, keyed on
-`baseRoleOf(runner.role) === "feature"` — while bugfix, plan, the director and the maintenance
-roles are unaffected, and the decline is observable: the runner carries a skip reason the
-dashboard renders as a maintenance cell, instead of reading "due — starts on the next poll". The
-hold is a start gate like every hold beside it: in-flight feature runs finish, and an idle
-instance's claim on a planned entry is released by the existing stale-claim machinery
-(src/scheduling/claims.ts's CLAIM_IDLE_MAX_MS path), so entries wait in `## Planned` until the
-mode turns off.
-
-**Approach.**
-- src/scheduling/skip.ts: a new gate in `skipRunner` right after the `heldFromStarting` check:
-  when `runner.config.maintenanceMode === true` and `baseRoleOf(runner.role) === "feature"`
-  (baseRoleOf from src/roles/runner-ids.ts), record `noteSkip(root, runner, "maintenance-mode")`
-  and return `{ skip: true }`. Unconditional — no demand exemption: the mode is the operator's
-  standing project stance, and the operator forces a feature run by turning it off (the per-role
-  pause gate beside it exempts nothing either). The owed-review check stays ahead of the gate — a
-  review finishes committed work, as a merge does, so it starts under the hold like it does under
-  every other start hold.
-- src/runner/runner-state-types.ts: `"maintenance-mode"` into the SkipReason union and the
-  SKIP_REASONS list (the doc comment's "nine reasons" becomes ten). runner-state-load.ts's
-  healVocabulary reads SKIP_REASONS, so load-time healing covers the new reason with no change
-  there — the implementer confirms.
-- src/ui/status-model.ts: a case for `"maintenance-mode"` in roleRowCells's skipReason switch,
-  e.g. `idle: maintenance mode is on — feature work waits`. The switch's neighbor "waiting:
-  maintenance allowance spent this poll" (maintenance-due-cap) keeps its wording; the two
-  vocabularies stay distinguishable.
-- tests: a scheduling-skip test with the flag on and off (a due feature runner is declined and
-  the reason recorded; a bugfix or plan runner is due unchanged; flag unset declines nothing),
-  and test/status-model.test.ts's cell pin gains the new case. docs/invariants.md: check the
-  sections citing status-model's roleRowCells/heldPhase before changing the cell vocabulary, and
-  update it in the same commit if a guarantee moves.
-
-**Acceptance criteria.**
-- With `maintenanceMode` unset or false, a due feature runner meets no new gate — the poll behaves
-  exactly as today.
-- With `maintenanceMode` true, a due feature runner returns skip with `maintenance-mode` recorded
-  in its state, and the status model renders the maintenance cell for that reason; bugfix, plan,
-  director and maintenance-role runners are unaffected by the flag.
-- The gate records no reason for a non-feature role, and the owed-review path still runs ahead of
-  it (a feature-role runner owed a review still claims the review).
-- A persisted state carrying `skipReason: "maintenance-mode"` loads intact (healVocabulary keeps
-  it); a reason outside the list is still dropped.
-
-**Out of scope.** The plan-role prompt block (part 3/3), the Settings row (part 1/3), and any
-change to claim release or to the maintenance allowance (`maintenancePerWorkMerge`) vocabulary
-this reason must not be confused with.
-
 ### Pin the dashboard page's pre-paint theme script to the read side of the tumwater- prefix round trip — the inline `<script>` in the head of src/ui/gui/gui-page.ts's GUI_PAGE (the page's first script block, the only one before the `<style>` tag: `try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}`) — to the contract it implements: a new test lifts the script block out of the served page, runs it in one new Function scope with localStorage and document stand-ins, and fires four arms — the saved-dark arm (getItem answering "tumwater-theme" with "dark" records exactly one getItem with "tumwater-theme" and exactly one setAttribute ("data-theme", "dark") on the documentElement stand-in, the script returning without throwing), the saved-light arm (the recorded setAttribute ("data-theme", "light")), the unrecognized-value arm (getItem answering "solarized" records the getItem and zero setAttribute calls — the attribute stays unset, so the page keeps following the system preference and the boot blob's current-theme read still sees empty), and the throwing-storage arm (a getItem that throws leaves the script completing without throwing and recording zero setAttribute calls) (planned 2026-12-19 by the plan role; standalone — no sibling series; the payload-to-render family's theme-persistence read side, the round trip's last unpinned surface: the landed themetoggle entry pins the write side's listener (store("theme", next)) and the landed viewer-prefs entry pins the wrappers' "tumwater-" prefix and best-effort catch, and both name "the pre-paint script's read side (src/ui/gui/gui-page.ts's inline head script)" an out-of-scope future candidate this entry takes — no test pins the script at all, a test/ grep for "tumwater-theme" and "pre-paint" at main 9799483e2 finding only the two entries' header comments and the viewer-prefs rig's write-side assertions (which pin store/recall in gui-client.ts, not this script), so dropping the "tumwater-" prefix reads a bare "theme" key the write side never writes (the saved theme — the themetoggle's persisted choice — is lost on every reload), dropping the guard applies any stored string as data-theme and breaks the two-valued light/dark attribute the gui-styles.ts palette rules (:root:not([data-theme="light"]) and :root[data-theme="dark"]) and gui-client-boot.ts's current-theme read (getAttribute("data-theme") || matchMedia fallback) rely on, dropping the try/catch turns disabled storage (private mode, quota) into a throw during page parse, and writing any attribute but "data-theme" or targeting anything but document.documentElement deadens the re-apply; this entry's test file is new (test/gui-page-pre-paint-theme.test.ts) and edits no src — it shares no file with the landed viewer-prefs entry's test (test/gui-client-viewer-prefs.test.ts), the two pinning the same verbatim "tumwater-theme" string from opposite ends of the round trip, each reddening independently on a one-sided rename)
 
 **Goal.** Close the theme-persistence round trip's read side. The dashboard's saved theme
