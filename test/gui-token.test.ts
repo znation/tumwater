@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { initProject } from "../src/init/init.js";
 import { inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { postJson, startLocalGui } from "./fixtures/gui-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 
@@ -96,7 +97,7 @@ test("the token gate accepts the credential as a Bearer header or ?token=, then 
     const post = await postJson(base, "/api/prompt?token=s3cret", { text: "hello team" });
     assert.equal(post.status, 200);
     assert.deepEqual(await post.json(), { ok: true });
-    assert.equal(inboxSize(repo), 1, "the prompt actually landed behind the gate");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the prompt actually landed behind the gate");
   } finally {
     server.close();
   }

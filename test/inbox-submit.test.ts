@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dequeuePrompt, inboxSize, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, inboxSize, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { DIRECTOR_PROMPT_MAX_CHARS, imagePromptGuidance, submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
@@ -17,8 +18,8 @@ test("submitPrompt trims, enqueues, and logs a prompt_enqueued event", () => {
   const long = "x".repeat(120);
   const queued = submitPrompt(dir, `  ${long}  `);
   assert.equal(queued, long); // trimmed
-  assert.equal(inboxSize(dir), 1);
-  assert.equal(dequeuePrompt(dir), long);
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 1);
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), long);
   const events = eventsOfType(dir, "prompt_enqueued");
   assert.equal(events.length, 1);
   assert.equal(events[0]?.source, "director");
@@ -40,7 +41,7 @@ test("submitPrompt rejects an over-long prompt before anything is queued or logg
       message.includes("prefill")
     );
   });
-  assert.equal(inboxSize(dir), 0); // rejected before the queue write
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 0); // rejected before the queue write
   assert.equal(
     eventsOfType(dir, "prompt_enqueued").length,
     0, // and before the event log too
@@ -48,7 +49,7 @@ test("submitPrompt rejects an over-long prompt before anything is queued or logg
   // Exactly at the cap is fine — the check is a ceiling, not a floor off by one.
   const queued = submitPrompt(dir, "x".repeat(DIRECTOR_PROMPT_MAX_CHARS));
   assert.equal(queued.length, DIRECTOR_PROMPT_MAX_CHARS);
-  assert.equal(inboxSize(dir), 1);
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 1);
 });
 
 test("submitPrompt's event preview never carries a lone surrogate", () => {

@@ -3,6 +3,7 @@ import { legacyMigrateLandQueueDir } from "../merge/merge-queue.js";
 import fs from "node:fs";
 import { deleteRefIfAt, refSha, refsUnder, setRef } from "../git/git.js";
 import { mergeRefName, legacyLandingStatePath } from "../paths.js";
+import { migrateRootInboxPrompts } from "../inbox/inbox.js";
 import { migrateLegacyRoleIds } from "../roles/legacy-role-migration.js";
 import { registerStartupMigration, type MigrationNotes } from "./startup-migrations.js";
 
@@ -44,5 +45,10 @@ registerStartupMigration({
   },
 });
 registerStartupMigration({ name: "legacyRoleIds", run: (root) => migrateLegacyRoleIds(root) });
+// The director's queue leaves the inbox root for inbox/director/ (plans/director-counts.md
+// 6/6): root-level prompts an older build queued move here once, at startup. The poll loop
+// re-runs it every poll (src/orchestrator/orchestrator-poll.ts), so this step only covers the
+// window before the first poll.
+registerStartupMigration({ name: "directorInbox", run: async (root) => migrateRootInboxPrompts(root) });
 
 export { runStartupMigrations, runStartupMigrationsIfIdle } from "./startup-migrations.js";

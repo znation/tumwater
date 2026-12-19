@@ -13,7 +13,8 @@ import { defaultConfig } from "../src/config/config.js";
 import { readEvents } from "../src/events/event-read.js";
 import { refSha } from "../src/git/git.js";
 import { queueDepth } from "../src/merge/merge-queue.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { mergeRefName, sessionDir } from "../src/paths.js";
 import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
 import { makeRoleRunner, waitForRoleFile } from "./fixtures/runner-fixtures.js";
@@ -553,7 +554,7 @@ test("a rerouted director prompt runs fresh on the vision target and is delivere
   ].join("\n");
 
   const runner = makeRoleRunner(repo, "director", config);
-  enqueuePrompt(repo, "read the attached image");
+  enqueueRolePrompt(repo, DIRECTOR_ROLE, "read the attached image");
 
   // Run 1: the director's blind read ends aborted/`image-reroute` and records the one-shot
   // marker; the director never resumes, so the prompt re-queues to run fresh next run.
@@ -579,7 +580,7 @@ test("a rerouted director prompt runs fresh on the vision target and is delivere
   // Run 3: with a NEW queued prompt and the one-shot marker cleared, the director is back on
   // its own text-only tier — no reroute stamp, own model (without the clearing fix the marker
   // would persist and this run would re-route onto the vision target).
-  enqueuePrompt(repo, "a follow-up director prompt");
+  enqueueRolePrompt(repo, DIRECTOR_ROLE, "a follow-up director prompt");
   await withPi(settlePi, async () => {
     const outcome = await runner.run();
     assert.equal(outcome.result, "no_change");

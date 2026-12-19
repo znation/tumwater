@@ -8,7 +8,7 @@ import { assembleRunPrompt } from "../src/run/run-prompt.js";
 import { defaultConfig } from "../src/config/config.js";
 import { customRole, DIRECTOR_ROLE, ROLES, roleById } from "../src/roles/roles.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 // The `<team>` block (Team context, part 1/2): its rendering from a literal roster, the duty each
@@ -114,7 +114,7 @@ test("a run's team block omits a disabled role and marks its own base role for a
 test("the director's prompt carries the team block and drops the specialist-roles sentence", () => {
   const dir = tmpdir();
   fs.writeFileSync(path.join(dir, "README.md"), "# proj\n");
-  enqueuePrompt(dir, "prefer small plans");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "prefer small plans");
   const config = defaultConfig();
   const result = assembleRunPrompt({
     root: dir,

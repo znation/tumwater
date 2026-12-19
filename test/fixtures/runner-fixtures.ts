@@ -21,7 +21,7 @@ import { readSlotsState, updateSlotsState } from "../../src/git/slots-state.js";
 import { mergeRefName, worktreePath } from "../../src/paths.js";
 import { headMerge, queueDepth } from "../../src/merge/merge-queue.js";
 import { refSha } from "../../src/git/git.js";
-import { enqueuePrompt, inboxSize } from "../../src/inbox/inbox.js";
+import { enqueueRolePrompt, inboxSize } from "../../src/inbox/inbox.js";
 import { mergeHead } from "./orchestrator-fixtures.js";
 import { declareCheck, parkUntil } from "./merger-fixtures.js";
 import { withPi } from "../fakes/fake-pi.js";
@@ -88,7 +88,7 @@ export async function runAbortedDirectorMerge(repo: string): Promise<void> {
     async () => {
       const controller = new AbortController();
       try {
-        enqueuePrompt(repo, "ship the hello file");
+        enqueueRolePrompt(repo, DIRECTOR_ROLE, "ship the hello file");
         const runner = makeRoleRunner(repo, "director");
         const outcome = await runner.run();
         assert.equal(outcome.result, "queued", "the run ends at the pin; the gate is the merge's");
@@ -109,7 +109,7 @@ export async function runAbortedDirectorMerge(repo: string): Promise<void> {
         assert.ok(pinned.length === 40, "the pin survived the aborted merge");
         assert.ok(!fs.existsSync(path.join(repo, "hello.txt")), "nothing merged on main");
         assert.equal(queueDepth(repo), 0, "the entry is dropped after the aborted merge");
-        assert.equal(inboxSize(repo), 0);
+        assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0);
         const s = loadRunnerState(repo, "director");
         assert.equal(s.lastResult, "aborted");
         assert.ok(!s.resumePending, "the director never resumes an author session");

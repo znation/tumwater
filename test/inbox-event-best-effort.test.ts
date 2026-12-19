@@ -17,7 +17,8 @@ import { unwritableEvents } from "./fixtures/log-fixtures.js";
 import { submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
 import { cancelRolePrompt } from "../src/inbox/inbox-cancel.js";
 import { editRolePrompt } from "../src/inbox/inbox-edit.js";
-import { enqueueRolePrompt, inboxSize, queuedPrompts, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, inboxSize, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const png = (): { name: string; dataBase64: string } => ({ name: "shot.png", dataBase64: PNG.toString("base64") });
@@ -27,7 +28,7 @@ test("submitPrompt queues the prompt and reports success when the events feed is
   unwritableEvents(root);
   const queued = submitPrompt(root, "handle the failing build");
   assert.equal(queued, "handle the failing build");
-  assert.deepEqual(queuedPrompts(root), ["handle the failing build"]); // the durable effect landed
+  assert.deepEqual(queuedRolePrompts(root, DIRECTOR_ROLE), ["handle the failing build"]); // the durable effect landed
 });
 
 test("submitRolePrompt's image path queues the prompt when the events feed is unwritable", () => {

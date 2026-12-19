@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DIRECTOR_ROLE } from "./roles/roles.js";
 import { isDirectory, walkUp } from "./files/files.js";
 import { shortSha } from "./text/format.js";
 import { commonGitDir } from "./git/git.js";
@@ -671,11 +670,12 @@ export function inboxDir(root: string): string {
   return path.join(tumwaterDir(root), "inbox");
 }
 
-/** The queue directory one role's prompts wait in (inbox.ts): the director keeps its historical
- * queue at the inbox root so existing inboxes stay readable, and every other role gets a
- * per-role subdirectory — `tumwater prompt --role <id>` writes where only that role reads. */
+/** The queue directory one role's prompts wait in (inbox.ts): every role — the director
+ * included — gets a per-role subdirectory, so `tumwater prompt --role <id>` writes where only
+ * that role reads. The director's historical root-level queue is migrated into
+ * `inbox/director/` at startup and every poll (src/inbox/inbox.ts's migrateRootInboxPrompts). */
 export function roleInboxDir(root: string, role: string): string {
-  return role === DIRECTOR_ROLE ? inboxDir(root) : path.join(inboxDir(root), role);
+  return path.join(inboxDir(root), role);
 }
 
 /** The durable merge queue (src/merge/merge-queue.ts): a changed run's pinned commit waits here

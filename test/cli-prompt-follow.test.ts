@@ -2,7 +2,8 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { initProject } from "../src/init/init.js";
-import { dequeuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
@@ -72,7 +73,7 @@ test("prompt --list -f shows a prompt enqueued or dequeued between ticks, renumb
       // first is dequeued. The next frame must show the enqueue and be missing the dequeue —
       // numbered as a fresh --list would number them.
       submitPrompt(repo, "late task");
-      assert.equal(dequeuePrompt(repo), "director task", "the dequeued prompt is the first one");
+      assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "director task", "the dequeued prompt is the first one");
       h.step(5); // retired-name-ok: node:test mock clock
       const second = h.cap.out().split(/\n\n/).filter(Boolean).pop() as string;
       assert.ok(second.includes("late task"), "the repainted frame carries the enqueue");
@@ -172,13 +173,13 @@ test("prompt -f enqueues -f as prompt content; prompt --follow without --list is
   const r = await cli(repo, "prompt", "-f", "follow me");
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /added to the director's inbox/);
-  assert.equal(dequeuePrompt(repo), "-f follow me");
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "-f follow me");
 
   // The long form outside --list names the missing --list instead of queuing text.
   const bad = await cli(repo, "prompt", "--follow", "text");
   assert.equal(bad.code, 1, bad.stdout);
   assert.match(bad.stderr, /--follow only applies to --list/);
-  assert.equal(inboxSize(repo), 0, "nothing was queued by the refusal");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "nothing was queued by the refusal");
 });
 
 test("prompt --list without a follow flag prints exactly the one-shot list", async () => {

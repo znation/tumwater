@@ -13,7 +13,8 @@ import { dayKey } from "../src/text/datetime.js";
 import { projectCapHit } from "../src/budget/budget.js";
 import { rolePayload } from "../src/roles/role-view.js";
 import { renderRoleMarkdown } from "../src/roles/role-render.js";
-import { enqueuePrompt, enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { contextBudgetRule } from "../src/prompt/prompt.js";
 import { PI_DIALECT } from "../src/prompt/dialect.js";
 import { pausedRolesPath, roleLessonsPath, roleNotesPath } from "../src/paths.js";
@@ -267,7 +268,7 @@ test("the director is special-cased: no find text, and its inbox is its queue", 
   assert.equal(idle.find, null);
   assert.equal(idle.inboxCount, 0);
   assert.equal(idle.nextPrompt, null); // empty inbox: nothing to run, like the run itself
-  enqueuePrompt(dir, "add a changelog");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "add a changelog");
   const busy = rolePayload(dir, "director", NO_MODELS);
   assert.equal(busy.inboxCount, 1);
   assert.match(busy.nextPrompt ?? "", /"director" role/);

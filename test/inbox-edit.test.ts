@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { editListedPrompt, editQueuedFile, editRolePrompt, readQueuedPromptBody } from "../src/inbox/inbox-edit.js";
-import { enqueuePrompt, enqueueRolePrompt, queuedFiles, queuedRolePromptRecords, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, queuedFiles, queuedRolePromptRecords, queuedRolePrompts } from "../src/inbox/inbox.js";
 import { cancelListedPrompt } from "../src/inbox/inbox-cancel.js";
 import { DIRECTOR_PROMPT_MAX_CHARS, submitRolePrompt } from "../src/inbox/inbox-submit.js";
 import { imageReferencePaths } from "../src/inbox/inbox-attachments.js";
@@ -106,7 +106,7 @@ test("editRolePrompt keeps a non-deferred prompt marker-free even when the new t
 
 test("editRolePrompt errors on out-of-range positions without touching any file", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "alpha");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "alpha");
   for (const pos of [0, -1, 2, 99]) {
     assert.throws(() => editRolePrompt(root, DIRECTOR_ROLE, pos, "new"), /no prompt at position/);
   }
@@ -116,7 +116,7 @@ test("editRolePrompt errors on out-of-range positions without touching any file"
 
 test("editRolePrompt refuses an over-cap replacement, like every enqueue path", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "short enough");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "short enough");
 
   // The edited text rides into the target run's prefill exactly like a queued prompt, so
   // the submission cap applies: an edit must not smuggle in the megabyte a submit rejects.
@@ -131,7 +131,7 @@ test("editRolePrompt refuses an over-cap replacement, like every enqueue path", 
 
 test("editRolePrompt measures and stores one text, so padding cannot smuggle an over-cap edit", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "short enough");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "short enough");
 
   // The cap probe trims, but the write did not: a body at exactly the cap, padded with
   // whitespace the probe discards, was measured as fitting and stored whole — an over-cap
@@ -146,7 +146,7 @@ test("editRolePrompt measures and stores one text, so padding cannot smuggle an 
 
 test("editRolePrompt returns gone when the file disappears between listing and reading", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "raced");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "raced");
 
   // The director dequeued it concurrently: readFileSync hits ENOENT before any write is
   // even attempted — the race the edit shares with takeCancelledPrompt.
@@ -159,7 +159,7 @@ test("editRolePrompt returns gone when the file disappears between listing and r
 
 test("editRolePrompt rethrows EACCES (a permission failure is not a race)", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "locked");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "locked");
   withThrowingFs("readFileSync", errnoError("EACCES"), () => {
     assert.throws(() => editRolePrompt(root, DIRECTOR_ROLE, 1, "new"), /EACCES|permission/);
   });
@@ -167,7 +167,7 @@ test("editRolePrompt rethrows EACCES (a permission failure is not a race)", () =
 
 test("editListedPrompt resolves the --list numbering like cancel: one hit, ambiguity, miss", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "for the director");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "for the director");
 
   // No --role, position 1: only the director's queue is long enough, so the edit lands
   // there — the outcome names the role.

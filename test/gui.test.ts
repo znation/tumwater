@@ -8,7 +8,7 @@ import { lanAddresses } from "../src/gui/gui-command.js";
 import { guiBindHost, startGui } from "../src/gui/gui-server.js";
 import { statusPayload } from "../src/ui/status-payload.js";
 import { initProject } from "../src/init/init.js";
-import { enqueuePrompt, enqueueRolePrompt, inboxSize, dequeueRolePrompt, queuedFiles, queuedRolePromptRecords, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, inboxSize, dequeueRolePrompt, queuedFiles, queuedRolePromptRecords, queuedRolePrompts } from "../src/inbox/inbox.js";
 import { roleInboxDir } from "../src/paths.js";
 import { abortRequestPath } from "../src/paths.js";
 import { orchestratorStatePath } from "../src/paths.js";
@@ -173,7 +173,7 @@ test("gui serves the dashboard, status JSON, and accepts prompts", async () => {
 
     const post = await postJson(base, "/api/prompt", { text: "hello from the browser" });
     assert.equal(post.status, 200);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
 
     const bad = await postJson(base, "/api/prompt", { text: "  " });
     assert.equal(bad.status, 400);
@@ -194,7 +194,7 @@ test("gui serves the dashboard, status JSON, and accepts prompts", async () => {
     const nonStringText = await fetch(base + "/api/prompt", { method: "POST", body: '{"text": 42}' });
     assert.equal(nonStringText.status, 400);
     assert.match(((await nonStringText.json()) as { error: string }).error, /must be a string \(got 42\)/);
-    assert.equal(inboxSize(repo), 1, "rejected bodies queue nothing");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "rejected bodies queue nothing");
 
     const nope = await fetch(base + "/nope");
     assert.equal(nope.status, 404);
@@ -244,7 +244,7 @@ test("gui /api/prompt and /api/prompt-role accept a deferral the queues hold unt
   try {
     const later = await postJson(base, "/api/prompt", { text: "later", defer: "45m" });
     assert.equal(later.status, 200);
-    assert.equal(inboxSize(repo), 0, "a deferred prompt is not yet deliverable");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "a deferred prompt is not yet deliverable");
     assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), null, "a deferred prompt cannot be dequeued");
     const record = queuedRolePromptRecords(repo, DIRECTOR_ROLE)[0]!;
     assert.ok(record.notBeforeMs !== null && record.notBeforeMs > Date.now(), "the not-before mark is in the future");
@@ -258,7 +258,7 @@ test("gui /api/prompt and /api/prompt-role accept a deferral the queues hold unt
     const over = await postJson(base, "/api/prompt", { text: "later", defer: "100d" });
     assert.equal(over.status, 400);
     assert.match(((await over.json()) as { error: string }).error, /defer is capped at 90d/);
-    assert.equal(inboxSize(repo), 0, "rejected deferrals queue nothing");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "rejected deferrals queue nothing");
 
     const roleLater = await postJson(base, "/api/prompt-role", { role: "feature", text: "later", defer: "45m" });
     assert.equal(roleLater.status, 200);
@@ -267,7 +267,7 @@ test("gui /api/prompt and /api/prompt-role accept a deferral the queues hold unt
     // An absent defer still queues a deliverable prompt.
     const now = await postJson(base, "/api/prompt", { text: "now" });
     assert.equal(now.status, 200);
-    assert.equal(inboxSize(repo), 1, "an absent defer queues a deliverable prompt");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "an absent defer queues a deliverable prompt");
   } finally {
     server.close();
   }
@@ -534,8 +534,8 @@ test("gui /api/backlog-match lists the indexes whose heading or body matches", a
     // Queued messages match on full text, past the 80-character preview; director first.
     const pad = "x".repeat(90);
     const roleFile = enqueueRolePrompt(repo, "feature", `${pad} Zebra role`);
-    const dirFile = enqueuePrompt(repo, `${pad} zebra director`);
-    enqueuePrompt(repo, `${pad} nothing here`);
+    const dirFile = enqueueRolePrompt(repo, DIRECTOR_ROLE, `${pad} zebra director`);
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, `${pad} nothing here`);
     const q = await getJson<{ queued: unknown }>(base, "/api/backlog-match?grep=ZEBRA");
     assert.deepEqual(q.queued, [{ role: "director", file: path.basename(dirFile) }, { role: "feature", file: path.basename(roleFile) }]);
     for (const url of ["/api/backlog-match?grep=%20", "/api/backlog-match"]) {

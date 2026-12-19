@@ -14,7 +14,8 @@ import { saveConfig } from "../src/config/config.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { snapshot } from "../src/status/status-data.js";
 import { initProject } from "../src/init/init.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { readEvents } from "../src/events/event-read.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -72,7 +73,7 @@ test("a reached daily cap pauses role runs but not the director; raising the cap
     assert.equal(loadRunnerState(repo, "clean").runs, 1, "a budget-paused role starts no new runs");
 
     // The director is exempt: a queued human prompt still runs while the team is paused.
-    enqueuePrompt(repo, "steer me while the team is paused");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me while the team is paused");
     await awaitSettledRun(repo, "director", 1, "the director to run while budget-paused");
     assert.equal(loadRunnerState(repo, "clean").runs, 1, "still paused after the director's run");
 
@@ -286,7 +287,7 @@ test("a reached cap switches roles to the free fallback model instead of stoppin
 
     // The director is outside the gate in both directions: an explicit human prompt outranks
     // the autonomous-spend cap, so it keeps the budgeted model.
-    enqueuePrompt(repo, "steer me after the budget is spent");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me after the budget is spent");
     await awaitSettledRun(repo, "director", 1, "the director to run after the switch");
     assert.match(
       runs().find((l) => l.includes("session=tumwater-director-1")) ?? "",

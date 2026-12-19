@@ -8,7 +8,8 @@ import {
   requestPrinciplesConsolidation,
 } from "../src/prompt/principles-consolidation.js";
 import { PRINCIPLES_MAX_CHARS } from "../src/prompt/principles.js";
-import { queuedPrompts } from "../src/inbox/inbox.js";
+import { queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 
 // The over-cap consolidation request (src/prompt/principles-consolidation.ts): the orchestrator
@@ -26,13 +27,13 @@ test("an over-cap PRINCIPLES.md with a real queue queues exactly one director pr
   overCap(root);
   const first = await requestPrinciplesConsolidation(root);
   assert.equal(first.requested, true, "the first over-cap poll requests the consolidation");
-  const queued = queuedPrompts(root);
+  const queued = queuedRolePrompts(root, DIRECTOR_ROLE);
   assert.equal(queued.length, 1, "exactly one director prompt is enqueued");
   assert.ok(queued[0]!.startsWith(PRINCIPLES_CONSOLIDATION_LEAD), "the queued prompt leads with the marker");
   // One assignment per over-cap episode: a second poll while it is still queued queues nothing.
   const second = await requestPrinciplesConsolidation(root);
   assert.equal(second.requested, false, "a second call while the prompt is queued queues nothing");
-  assert.equal(queuedPrompts(root).length, 1, "still exactly one in the queue");
+  assert.equal(queuedRolePrompts(root, DIRECTOR_ROLE).length, 1, "still exactly one in the queue");
 });
 
 test("a busy director and a held director pin each queue nothing", async () => {
@@ -40,10 +41,10 @@ test("a busy director and a held director pin each queue nothing", async () => {
   overCap(root);
   const busy = await requestPrinciplesConsolidation(root, { directorBusy: true });
   assert.equal(busy.requested, false, "a director already running queues nothing");
-  assert.equal(queuedPrompts(root).length, 0);
+  assert.equal(queuedRolePrompts(root, DIRECTOR_ROLE).length, 0);
   const pinned = await requestPrinciplesConsolidation(root, { hasPin: async () => true });
   assert.equal(pinned.requested, false, "a held (unmerged) director pin queues nothing");
-  assert.equal(queuedPrompts(root).length, 0);
+  assert.equal(queuedRolePrompts(root, DIRECTOR_ROLE).length, 0);
 });
 
 test("an under-cap file and a missing file queue nothing", async () => {
@@ -51,7 +52,7 @@ test("an under-cap file and a missing file queue nothing", async () => {
   fs.writeFileSync(path.join(under, "PRINCIPLES.md"), "x".repeat(100));
   const underRes = await requestPrinciplesConsolidation(under);
   assert.equal(underRes.requested, false, "a file at or under the cap queues nothing");
-  assert.equal(queuedPrompts(under).length, 0);
+  assert.equal(queuedRolePrompts(under, DIRECTOR_ROLE).length, 0);
 
   const missing = makeRepo(); // no PRINCIPLES.md at all
   const missingRes = await requestPrinciplesConsolidation(missing);

@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { saveConfig } from "../src/config/config.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { initProject } from "../src/init/init.js";
 import { readEvents } from "../src/events/event-read.js";
 import { awaitSettledRun, FAST_POLL_MS, fastConfig, readSamples, startLiveOrchestrator, stopOrchestrator } from "./fixtures/orchestrator-fixtures.js";
@@ -193,7 +194,7 @@ test("the director's run starts immediately while every maxConcurrent slot is bu
     // clean's startup run grabs the only permit and holds it for ~5s; the queued prompt is
     // consumed while that run is still in progress.
     await waitFor(() => readSamples(runDir)[0] === 1, "clean's startup run holding the slot");
-    enqueuePrompt(repo, "steer me while clean holds the slot");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me while clean holds the slot");
     await awaitSettledRun(repo, "director", 1, "the director's run to finish");
     const order = readOrder(runDir);
     const samples = readSamples(runDir);

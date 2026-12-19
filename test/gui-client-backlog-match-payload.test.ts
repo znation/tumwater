@@ -18,7 +18,8 @@ import { clientScope, iconStub, noopStore } from "./helpers/gui-client-scope.js"
 import { handleBacklogMatch } from "../src/gui/gui-backlog-endpoints.js";
 import { statusPayload } from "../src/ui/status-payload.js";
 import { initProject } from "../src/init/init.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { makeRepo, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { flushImmediate } from "./helpers/wait.js";
@@ -125,7 +126,7 @@ test("the Backlog card's Search paints the served /api/backlog-match document in
       ].join("\n\n"),
     },
   ]);
-  const dirFile = enqueuePrompt(root, QUEUE_TEXT);
+  const dirFile = enqueueRolePrompt(root, DIRECTOR_ROLE, QUEUE_TEXT);
 
   // --- Serve both documents over the same repo: the status document GET /api/status sends and
   // the match document handleBacklogMatch answers for the needle (and for a no-match needle).

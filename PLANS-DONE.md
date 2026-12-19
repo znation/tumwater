@@ -5,6 +5,37 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Director counts, part 6/6: the director's queue moves to `inbox/director/` like every role's, retiring the root-queue wrappers (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; standalone: no requires; touches src/paths.ts src/inbox/inbox.ts src/run/run-prompt.ts src/runner/runner-run.ts src/prompt/director-slot.ts src/github/issue-scan.ts and their tests) — done 2026-12-19 by the feature role
+
+**Goal.** `roleInboxDir` (src/paths.ts) keeps the director's queue at the inbox root "so existing
+inboxes stay readable", and every other role gets a subdirectory. That costs a special case
+there plus five director-only wrappers in src/inbox/inbox.ts (`enqueuePrompt`,
+`dequeuePromptEntry`, `dequeuePrompt`, `queuedPrompts`, `peekPrompt`) and their seven call sites
+in src.
+
+**Approach.**
+- `roleInboxDir` returns `path.join(inboxDir(root), role)` for every role.
+- A migration in src/inbox/inbox.ts moves every root-level queued `.md` file, with its same-stem
+  attachment siblings, into `inbox/director/`, keeping file names and so queue order. It is cheap,
+  idempotent and race-safe through `takeQueuedFile`'s rename policy. It runs at orchestrator
+  startup and on every poll before the queue counts are read, so a prompt an older installed CLI
+  still drops at the root is picked up on the next poll instead of being stranded.
+- Delete the five wrappers. Their call sites use the per-role functions with `DIRECTOR_ROLE`:
+  run-prompt.ts, runner-run.ts's peek (which then needs no role branch), director-slot.ts and
+  issue-scan.ts. `inboxSize`'s `role` parameter loses its director default.
+
+**Acceptance criteria.**
+- Given two prompts and one attachment at the inbox root, one poll leaves them under
+  `inbox/director/` with the same names and order, and the next director run takes the older
+  prompt first.
+- A prompt written to the inbox root after startup is under `inbox/director/` after the next poll.
+- `tumwater prompt` (no `--role`), `prompt --list`, `--cancel`, `--edit` and `--top` act on
+  `inbox/director/`.
+- None of the five wrapper names remains exported from src/inbox/inbox.ts, and `roleInboxDir`
+  names no role.
+
+**Out of scope.** The prompt file format and the not-before markers.
+
 ### Pin the run-act region's act "view" branch and the view-routing region's pendingDoctorScroll consumption to the Open Health check round-trip they implement — gui-client-run-act.ts's `if (act === "view")` branch (the band control's `pendingDoctorScroll = true` for arg "settings", `location.hash = arg` for every arg) and gui-client-boot.ts's switchView consumption arm (`pendingDoctorScroll && v === "settings" && $("doctorcard")` — reset the flag, one scrollIntoView({ behavior: "smooth", block: "start" }) on #doctorcard) — to the round-trip they implement: a new test loads the served script's view-routing and run-act regions into one clientScope and fires the control through them — the health-check arm (runAct("view", "settings") records location.hash "settings", the route() that follows shows the Settings pane, records each of its seven fetchers once and records exactly one scrollIntoView with the smooth/start options on #doctorcard), the consumed-once arm (a second settings route records no further scroll), the other-views arm (runAct("view", "history") then route() fetches history and records no scroll anywhere), and the plain-settings arm (switchView("settings") with no band control behind it records no scroll) (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's boot-blob surface, the view branch the landed delegation entry scoped out: its out-of-scope note named `act === "view"`'s `pendingDoctorScroll = true` assignment "boot-region state a run-act-only rig cannot observe (clientScope binds injected keys as parameters, and the assignment rebinds the parameter unobservably)" — this entry answers that obstacle by not injecting the flag at all: both regions load into one scope, where the view-routing region's own `let pendingDoctorScroll` is shared state runAct assigns and switchView reads, the two regions' top-level declarations are disjoint and the run-act region's only load-time statement is a string const — test-only, creates test/gui-client-boot-viewscroll.test.ts, edits no src (both regions are already marked) and shares no file with the just-landed showFlash or cap-editor entries) — done 2026-12-17 by the feature role
 
 **Goal.** The team band's "Open Health check" control (src/ui/gui/gui-client-team.ts's Doctor control — `data-act='view' data-arg='settings'`) is the one band control whose act is not a plain delegation: runAct's view branch sets boot-region state (`pendingDoctorScroll = true`) before writing `location.hash`, and switchView's consumption arm turns that flag into the one scroll that brings #doctorcard (the Settings view's Health card, painted by buildSettingsView inside fetchSettings) into view — then resets it, so a normal Settings tab visit never moves the page. The landed delegation entry pinned the four plain-delegation branches (role/close/budget/copy) and scoped this branch out because a run-act-only rig cannot observe the flag — clientScope binds injected keys as the rig function's parameters, so injecting `pendingDoctorScroll` would make runAct's assignment rebind a parameter the assertions never see. The control's round-trip is therefore unpinned: dropping `pendingDoctorScroll = true` leaves the control navigating to Settings without scrolling; dropping the flag reset scrolls on every later Settings visit; dropping the `v === "settings"` condition scrolls the History view too; changing the scroll options object changes how the card lands.

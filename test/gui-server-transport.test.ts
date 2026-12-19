@@ -4,7 +4,8 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
-import { dequeuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { bufferedBodyBytes, MAX_BODY_BYTES } from "../src/gui/gui-http-body.js";
 import { loopbackHostAllowed, startGui } from "../src/gui/gui-server.js";
@@ -35,7 +36,7 @@ test("gui rejects oversized prompt bodies with 413 instead of buffering them unb
     // The server stays healthy afterwards and still accepts normal prompts.
     const ok = await postJson(base, "/api/prompt", { text: "still alive" });
     assert.equal(ok.status, 200);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
   } finally {
     server.close();
   }
@@ -56,7 +57,7 @@ test("gui rejects a cross-origin POST with 403 while same-origin and Origin-less
     });
     assert.equal(evil.status, 403);
     assert.match(await evil.text(), /cross-origin/);
-    assert.equal(inboxSize(repo), 0);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0);
 
     // `Origin: null` (sandboxed frames, data: redirects) is the hostile shape too.
     const nulled = await fetch(base + "/api/prompt", {
@@ -65,17 +66,17 @@ test("gui rejects a cross-origin POST with 403 while same-origin and Origin-less
       body: JSON.stringify({ text: "nulled origin" }),
     });
     assert.equal(nulled.status, 403);
-    assert.equal(inboxSize(repo), 0);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0);
 
     // The dashboard's own POSTs carry this server's host as their Origin — allowed.
     const same = await postJson(base, "/api/prompt", { text: "from the dashboard" }, { origin: base });
     assert.equal(same.status, 200);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
 
     // Non-browser clients (curl, scripts, the tests above) send no Origin — allowed.
     const bare = await postJson(base, "/api/prompt", { text: "from a script" });
     assert.equal(bare.status, 200);
-    assert.equal(inboxSize(repo), 2);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 2);
   } finally {
     server.close();
   }
@@ -126,12 +127,12 @@ test("gui refuses a POST whose Origin header does not parse as a URL", async () 
     });
     assert.equal(malformed.status, 403);
     assert.match(await malformed.text(), /cross-origin/);
-    assert.equal(inboxSize(repo), 0);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0);
 
     // The server stays healthy and still accepts a normal prompt afterwards.
     const ok = await postJson(base, "/api/prompt", { text: "still alive" });
     assert.equal(ok.status, 200);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
   } finally {
     server.close();
   }
@@ -168,7 +169,7 @@ test("gui refuses a DNS-rebinding Host on a loopback-bound server, on reads and 
         body,
     );
     assert.match(rebound, /^HTTP\/1\.1 403/, `expected 403, got: ${rebound.split("\r\n")[0]}`);
-    assert.equal(inboxSize(repo), 0, "the rebound prompt queued nothing");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the rebound prompt queued nothing");
 
     // A rebound GET reads the same data the state-changing POST could write, so the gate
     // covers every method, not just POST.
@@ -179,7 +180,7 @@ test("gui refuses a DNS-rebinding Host on a loopback-bound server, on reads and 
     // access is locked out.
     const ok = await postJson(base, "/api/prompt", { text: "from the dashboard" });
     assert.equal(ok.status, 200);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
   } finally {
     server.close();
   }
@@ -204,7 +205,7 @@ test("gui answers 400 for an over-long prompt and queues nothing", async () => {
     assert.equal(res.status, 400);
     const body = (await res.json()) as { error: string };
     assert.match(body.error, new RegExp(`${DIRECTOR_PROMPT_MAX_CHARS + 1} chars`));
-    assert.equal(inboxSize(repo), 0, "the rejected prompt queued nothing");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the rejected prompt queued nothing");
   } finally {
     server.close();
   }
@@ -230,7 +231,7 @@ test("gui answers JSON 500 when a handler throws unexpectedly and keeps serving"
     assert.equal(res.status, 500);
     const body = (await res.json()) as { error: string };
     assert.match(body.error, /EACCES|permission denied/);
-    assert.equal(inboxSize(repo), 0, "the failed prompt queued nothing");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the failed prompt queued nothing");
 
     // The server survived the bad request and still serves.
     const status = await fetch(base + "/api/status");
@@ -284,7 +285,7 @@ test("multi-byte UTF-8 characters straddling chunk boundaries arrive intact", as
     await sleep(200);
 
     assert.match(response, /^HTTP\/1\.1 200/, `expected 200, got: ${response.split("\r\n")[0]}`);
-    const queued = dequeuePrompt(repo);
+    const queued = dequeueRolePrompt(repo, DIRECTOR_ROLE);
     assert.equal(queued, text, "the prompt arrives byte-for-byte intact");
     socket.destroy();
   } finally {
@@ -457,14 +458,14 @@ test("gui survives a client that disconnects mid-upload and keeps serving", asyn
     await sleep(200);
 
     // The aborted upload queued nothing — a partial body must never become a prompt.
-    assert.equal(inboxSize(repo), 0, "the aborted upload queued no prompt");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the aborted upload queued no prompt");
 
     // The dashboard survived the dropped connection and still serves: status answers and a
     // fresh, complete prompt is accepted end to end.
     assert.equal((await fetch(base + "/api/status")).status, 200);
     const res = await postJson(base, "/api/prompt", { text: "sent after the abort" });
     assert.equal(res.status, 200);
-    assert.equal(dequeuePrompt(repo), "sent after the abort");
+    assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "sent after the abort");
   } finally {
     server.close();
   }
@@ -551,7 +552,7 @@ test("gui releases a stalled request instead of pinning its handler's socket", a
     // The server stays healthy afterwards.
     const ok = await postJson(`http://127.0.0.1:${bodyAddr.port}`, "/api/prompt", { text: "still alive" });
     assert.equal(ok.status, 200);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
   } finally {
     bodyServer.close();
   }

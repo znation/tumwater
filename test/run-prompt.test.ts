@@ -10,7 +10,7 @@ import { defaultConfig } from "../src/config/config.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
 import { DIRECTOR_ROLE, roleById, allRoleIds } from "../src/roles/roles.js";
 import { briefTemplate, readmeTemplate } from "../src/brief/brief.js";
-import { enqueuePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { readEventsSince } from "../src/events/event-window.js";
 import { qaCoveragePath, roleNotesPath, roleLessonsPath, feedbackFilingsPath, teamLessonsPath } from "../src/paths.js";
@@ -135,7 +135,7 @@ test("a director with an empty inbox has nothing to run", () => {
 
 test("a director's prompt is built from the dequeued request, returned as userPrompt", () => {
   const dir = root();
-  enqueuePrompt(dir, "prefer no third-party deps");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "prefer no third-party deps");
   const result = promptFor(dir, DIRECTOR_ROLE);
   assert.ok(result);
   assert.equal(result.userPrompt, "prefer no third-party deps");
@@ -145,7 +145,7 @@ test("a director's prompt is built from the dequeued request, returned as userPr
 
 test("a director's standing rejection leads its prompt before the request and the charter", () => {
   const dir = root();
-  enqueuePrompt(dir, "prefer no third-party deps");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "prefer no third-party deps");
   const result = promptFor(dir, DIRECTOR_ROLE, {
     state: { lastReview: { verdict: "reject", reasons: ["violates zero-deps"], at: 1 } },
   });
@@ -162,7 +162,7 @@ test("a director's standing rejection leads its prompt before the request and th
 
 test("a director run receives its roles.director.instructions override", () => {
   const dir = root();
-  enqueuePrompt(dir, "add dark mode");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "add dark mode");
   const config = defaultConfig();
   config.roles[DIRECTOR_ROLE] = { ...config.roles[DIRECTOR_ROLE], enabled: true, instructions: "Prefer vitest." };
   const result = promptFor(dir, DIRECTOR_ROLE, { config });
@@ -172,7 +172,7 @@ test("a director run receives its roles.director.instructions override", () => {
 
 test("a director's instructions override rides the preview peek without consuming the inbox", () => {
   const dir = root();
-  enqueuePrompt(dir, "add dark mode");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "add dark mode");
   const config = defaultConfig();
   config.roles[DIRECTOR_ROLE] = { ...config.roles[DIRECTOR_ROLE], enabled: true, instructions: "Prefer vitest." };
   const input = { root: dir, config, role: DIRECTOR_ROLE, state: state({ role: DIRECTOR_ROLE }) };
@@ -307,7 +307,7 @@ test("a LESSONS.md at the repo root rides into the run prompt as a team-lessons 
 
 test("the director prompt carries the team-lessons block too", () => {
   const dir = root();
-  enqueuePrompt(dir, "prefer no third-party deps");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "prefer no third-party deps");
   fs.writeFileSync(path.join(dir, "LESSONS.md"), TEAM_LESSONS);
   const result = promptFor(dir, DIRECTOR_ROLE);
   assert.ok(result);
@@ -370,7 +370,7 @@ test("a feature-2 run's team-lessons block carries the all-roles lessons and the
 
 test("the director prompt carries the director section under its For-the-director line", () => {
   const dir = root();
-  enqueuePrompt(dir, "prefer no third-party deps");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "prefer no third-party deps");
   fs.writeFileSync(
     path.join(dir, "LESSONS.md"),
     [
@@ -636,7 +636,7 @@ test("a role run prompt whose lessons name a planned part gets the live backlog 
   assert.match(withLesson.prompt, /- Codex backend, part 2b\/9 — needs review\b/);
 
   // The director never reads the lessons path, so it carries no block.
-  enqueuePrompt(dir, "what should we build next");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "what should we build next");
   const director = promptFor(dir, DIRECTOR_ROLE);
   assert.ok(director);
   assert.ok(!director.prompt.includes("What the backlog says now"), "director carries no backlog block");
@@ -723,7 +723,7 @@ test("a run whose notes name a planned part gets the live backlog block; the dir
   fs.writeFileSync(notes, "where things live, what was ruled out\n");
   assert.ok(!promptFor(dir, "coverage")!.prompt.includes("What the backlog says now"));
   // The director never carries notes, so it never carries the block either.
-  enqueuePrompt(dir, "what should we build next");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "what should we build next");
   const director = promptFor(dir, DIRECTOR_ROLE);
   assert.ok(director);
   assert.ok(!director.prompt.includes("What the backlog says now"), "director carries no backlog block");
@@ -732,7 +732,7 @@ test("a run whose notes name a planned part gets the live backlog block; the dir
 test("a director prompt carries the same <backlog-index> block", () => {
   const dir = root();
   fs.writeFileSync(path.join(dir, "BUGS.md"), "# Bugs\n## Open\n### Real bug\nRepro.\n## Fixed\n_None._\n");
-  enqueuePrompt(dir, "what should we build next");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "what should we build next");
   const result = promptFor(dir, DIRECTOR_ROLE);
   assert.ok(result);
   assert.match(result.prompt, /<backlog-index>/);
@@ -1369,7 +1369,7 @@ test("the <pending-plans> block rides in the plan prompt only, and names the unm
 
 test("a director preview peeks its inbox and an empty inbox still assembles to null", () => {
   const dir = root();
-  enqueuePrompt(dir, "add a changelog");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "add a changelog");
   const input = { root: dir, config: defaultConfig(), role: DIRECTOR_ROLE, state: state({ role: DIRECTOR_ROLE }) };
   const preview = assembleRunPrompt({ ...input, preview: true });
   assert.ok(preview);
@@ -1449,7 +1449,7 @@ test("a run's queued request counts as unassigned, so it keeps the backlog index
 
 test("a director run reads the brief file instead of carrying the brief", () => {
   const dir = root();
-  enqueuePrompt(dir, "what should we build next");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "what should we build next");
   const result = assembleRunPrompt({ root: dir, config: defaultConfig(), role: DIRECTOR_ROLE, state: state({ role: DIRECTOR_ROLE }), preview: true });
   assert.ok(result);
   assert.doesNotMatch(result.prompt, /<project-prompt>|Build a tiny thing/);

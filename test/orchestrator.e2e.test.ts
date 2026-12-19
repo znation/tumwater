@@ -17,7 +17,8 @@ import { runTimedRoleRun, sleepInterruptible } from "../src/run/run-timing.js";
 import { DEFER_MAX_MS } from "../src/scheduling/scheduling.js";
 import { defaultConfig, loadConfig, saveConfig } from "../src/config/config.js";
 import { initProject } from "../src/init/init.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { submitRolePrompt } from "../src/inbox/inbox-submit.js";
 import { readEvents } from "../src/events/event-read.js";
 import { freshRunnerState, saveRunnerState, zeroCounters } from "../src/runner/runner-state.js";
@@ -298,7 +299,7 @@ test("a main move and a queued prompt each log exactly one wake event with their
     await awaitSettledRun(repo, "clean", 2, "the woken run to finish");
 
     // A queued prompt wakes the idle director the same way (reason: inbox).
-    enqueuePrompt(repo, "wake me up");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "wake me up");
     await waitFor(
       () => readEvents(repo).some((e) => e.type === "wake" && e.reason === "inbox"),
       "a wake event for the queued prompt",

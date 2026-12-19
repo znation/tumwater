@@ -34,9 +34,10 @@ import { spawnSync } from "node:child_process";
 import { initProject } from "../src/init/init.js";
 import { CLI, cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
-import { dequeuePrompt, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { loadConfig, saveConfig } from "../src/config/config.js";
-import { inboxDir } from "../src/paths.js";
+import { roleInboxDir } from "../src/paths.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { cliDocRowSegment, quotedClaim, quotedFieldList } from "./helpers/doc-claims.js";
@@ -261,14 +262,14 @@ test("--file reads the text from a file, and - reads stdin", async () => {
   let r = await cli(repo, "prompt", "--file", file);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /added to the director's inbox/);
-  assert.equal(dequeuePrompt(repo), "read me from the file");
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "read me from the file");
 
   const stdin = spawnSync(process.execPath, [CLI, "prompt", "--file", "-"], {
     cwd: repo, timeout: 20_000, input: "hi from stdin\n", encoding: "utf8",
   });
   assert.equal(stdin.status, 0, stdin.stderr);
   assert.match(stdin.stdout, /added to the director's inbox/);
-  assert.equal(dequeuePrompt(repo), "hi from stdin");
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "hi from stdin");
 });
 
 test("--at queues the four row shapes with their delivery prose, caps past 90d, and `now` delivers at once", async () => {
@@ -482,7 +483,7 @@ test("a prompt dequeued between resolution and the write is a clean gone: the ac
   // A dangling symlink is the deterministic stand-in for the race (the --cancel race test's
   // build): the position resolves but reading the file hits ENOENT.
   submitPrompt(repo, "alpha");
-  const raced = path.join(inboxDir(repo), "9999999999999-000001.md");
+  const raced = path.join(roleInboxDir(repo, DIRECTOR_ROLE), "9999999999999-000001.md");
   fs.symlinkSync(path.join(repo, "no-such-prompt.md"), raced);
 
   const r = await cli(repo, "prompt", "--cancel", "2", "--json");

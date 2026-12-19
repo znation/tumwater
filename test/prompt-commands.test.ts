@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { helpTopic } from "../src/cli/cli-help.js";
-import { enqueueRolePrompt, inboxSize, dequeuePrompt, dequeueRolePrompt, listWideScope, queuedListRows, queuedRolePrompts, renderQueuedList } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, inboxSize, dequeueRolePrompt, listWideScope, queuedListRows, queuedRolePrompts, renderQueuedList } from "../src/inbox/inbox.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { notBeforeMs } from "../src/inbox/prompt-not-before.js";
 import { imageReferencePaths } from "../src/inbox/inbox-attachments.js";
@@ -249,7 +249,7 @@ test("prompt --top without --role resolves across the listed sections and names 
   const { stdout } = await expectOk(() => cmdPrompt(root, ["--top", "2"]));
   assert.equal(stdout, "topped (director): two\n");
   // The moved prompt is now the head of its role's queue; the other queue is untouched.
-  assert.deepEqual([dequeuePrompt(root), dequeuePrompt(root)], ["two", "one"]);
+  assert.deepEqual([dequeueRolePrompt(root, DIRECTOR_ROLE), dequeueRolePrompt(root, DIRECTOR_ROLE)], ["two", "one"]);
   assert.equal(inboxSize(root, "clean"), 1);
 });
 
@@ -288,11 +288,11 @@ test("prompt --file queues the file's contents verbatim for the director", async
   fs.writeFileSync(file, "Refactor the parser.\nWith care.\n");
   const { stdout } = await expectOk(() => cmdPrompt(root, ["--file", file]));
   assert.match(stdout, /added to the director's inbox/);
-  assert.equal(inboxSize(root), 1);
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 1);
   // The parser hands the file's contents to the enqueue path whole; the queue layer's
   // pre-existing trim (inbox-submit.ts) strips the trailing newline, so the queued text is
   // the file's content trimmed at the edges.
-  assert.equal(dequeuePrompt(root), "Refactor the parser.\nWith care.");
+  assert.equal(dequeueRolePrompt(root, DIRECTOR_ROLE), "Refactor the parser.\nWith care.");
 });
 test("prompt --at 90m queues a prompt whose marker decodes to now+90m", async (t) => {
   const root = makeRoot();
@@ -304,7 +304,7 @@ test("prompt --at 90m queues a prompt whose marker decodes to now+90m", async (t
   const text = fs.readFileSync(path.join(dirOf(root, DIRECTOR_ROLE), file ?? ""), "utf8");
   assert.equal(notBeforeMs(text), Date.now() + 90 * 60_000);
   // The store's deliverability filter sees it as not yet deliverable.
-  assert.equal(inboxSize(root), 0);
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 0);
 });
 
 test("prompt --at composes with --role and defers that role's queue", async (t) => {
@@ -357,7 +357,7 @@ test("prompt --at is refused in the read-only and destructive modes", async () =
   assert.match(bad, /--at needs a duration like 45s, 90m, 1h30m, or 2d/);
   const zero = await expectFailAsync(() => cmdPrompt(root, ["--at", "0m", "hello"]));
   assert.match(zero, /--at needs a duration like 45s, 90m, 1h30m, or 2d/);
-  assert.equal(inboxSize(root), 0, "nothing was queued by the refused shapes");
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 0, "nothing was queued by the refused shapes");
 });
 
 test("prompt --edit --role rewrites the entry in place and keeps its list position and stamp", async () => {
@@ -640,7 +640,7 @@ test("prompt --attach repeats up to 4 and fails the fifth with the count-cap mes
     cmdPrompt(root, ["--attach", paths[0] as string, "--attach", paths[1] as string, "--attach", paths[2] as string, "--attach", paths[3] as string, "--attach", fifth, "note"]),
   );
   assert.match(over, /at most 4 images per prompt \(got 5\)/);
-  assert.equal(inboxSize(root), 1, "only the earlier successful enqueue is in the queue");
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 1, "only the earlier successful enqueue is in the queue");
 });
 
 test("prompt --attach fails on a nonexistent path, an unsupported extension, and an oversized image — queue untouched", async () => {
@@ -661,7 +661,7 @@ test("prompt --attach fails on a nonexistent path, an unsupported extension, and
   fs.mkdirSync(dir);
   const dirFail = await expectFailAsync(() => cmdPrompt(root, ["--attach", dir, "hello"]));
   assert.match(dirFail, /is not a regular file/);
-  assert.equal(inboxSize(root), 0, "none of the refused shapes queued anything");
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 0, "none of the refused shapes queued anything");
 });
 
 test("prompt --attach refuses the path list's cheap rules before reading any file", async () => {
@@ -675,7 +675,7 @@ test("prompt --attach refuses the path list's cheap rules before reading any fil
   // stat and the read, so the missing file is never named.
   const ext = await expectFailAsync(() => cmdPrompt(root, ["--attach", path.join(root, "nope.txt"), "note"]));
   assert.match(ext, /unsupported image type "\*\.txt"/);
-  assert.equal(inboxSize(root), 0, "nothing was queued");
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 0, "nothing was queued");
 });
 
 test("prompt --edit --attach appends the new image after the carried one, keeping position and stamp", async () => {

@@ -212,37 +212,6 @@ differences become inputs and a property, so there is one chain.
 **Out of scope.** The gate exemptions (pause, quiet hours, budget, holds) in skip.ts, which stay
 the director's on purpose.
 
-### Director counts, part 6/6: the director's queue moves to `inbox/director/` like every role's, retiring the root-queue wrappers (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; standalone: no requires; touches src/paths.ts src/inbox/inbox.ts src/run/run-prompt.ts src/runner/runner-run.ts src/prompt/director-slot.ts src/github/issue-scan.ts and their tests)
-
-**Goal.** `roleInboxDir` (src/paths.ts) keeps the director's queue at the inbox root "so existing
-inboxes stay readable", and every other role gets a subdirectory. That costs a special case
-there plus five director-only wrappers in src/inbox/inbox.ts (`enqueuePrompt`,
-`dequeuePromptEntry`, `dequeuePrompt`, `queuedPrompts`, `peekPrompt`) and their seven call sites
-in src.
-
-**Approach.**
-- `roleInboxDir` returns `path.join(inboxDir(root), role)` for every role.
-- A migration in src/inbox/inbox.ts moves every root-level queued `.md` file, with its same-stem
-  attachment siblings, into `inbox/director/`, keeping file names and so queue order. It is cheap,
-  idempotent and race-safe through `takeQueuedFile`'s rename policy. It runs at orchestrator
-  startup and on every poll before the queue counts are read, so a prompt an older installed CLI
-  still drops at the root is picked up on the next poll instead of being stranded.
-- Delete the five wrappers. Their call sites use the per-role functions with `DIRECTOR_ROLE`:
-  run-prompt.ts, runner-run.ts's peek (which then needs no role branch), director-slot.ts and
-  issue-scan.ts. `inboxSize`'s `role` parameter loses its director default.
-
-**Acceptance criteria.**
-- Given two prompts and one attachment at the inbox root, one poll leaves them under
-  `inbox/director/` with the same names and order, and the next director run takes the older
-  prompt first.
-- A prompt written to the inbox root after startup is under `inbox/director/` after the next poll.
-- `tumwater prompt` (no `--role`), `prompt --list`, `--cancel`, `--edit` and `--top` act on
-  `inbox/director/`.
-- None of the five wrapper names remains exported from src/inbox/inbox.ts, and `roleInboxDir`
-  names no role.
-
-**Out of scope.** The prompt file format and the not-before markers.
-
 ### No-decision mode, part 1/3: the `autoDecide` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the no-decision mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #10; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-write.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests)
 
 **Goal.** GitHub issue #10 asks for a no-decision mode: a setting, persisted in the config and

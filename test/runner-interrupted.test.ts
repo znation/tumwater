@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { defaultConfig } from "../src/config/config.js";
-import { dequeuePrompt, enqueuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { ISSUE_RETRY_HOLD_MS, readGithubIssues, writeGithubIssues } from "../src/github/github-issues-state.js";
 import { piLogPath, rejectedRefName, sessionDir, mergeRefName } from "../src/paths.js";
@@ -202,11 +203,11 @@ test("a checkpoint-aborted director run on an issue prompt returns it and shorte
     `printf '%s\n' '${abortedTurn}'\n` +
       `printf '%s\n' '${JSON.stringify({ type: "compaction_start", reason: "manual" })}'`,
     async () => {
-      enqueuePrompt(repo, prompt);
+      enqueueRolePrompt(repo, DIRECTOR_ROLE, prompt);
       const runner = makeRoleRunner(repo, "director");
       assert.equal((await runner.run()).result, "no_change");
-      assert.equal(inboxSize(repo), 1, "the unfulfilled issue prompt is back in the inbox");
-      assert.equal(dequeuePrompt(repo), prompt, "and it is the same prompt, rerun fresh");
+      assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the unfulfilled issue prompt is back in the inbox");
+      assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), prompt, "and it is the same prompt, rerun fresh");
       assert.ok(!runner.state.resumePending, "an uncompacted session is never resumed");
       // The mirror's hold restarts at the release and shortens to one retry interval: not the
       // 24 h default, and not immediately either — the returned prompt is being retried, so
@@ -267,7 +268,7 @@ test("a director run that commits without an ISSUE line keeps the mirror's timed
     `echo entry > entry.txt`,
   ].join("\n");
   await withPi(script, async () => {
-    enqueuePrompt(repo, "GitHub issue #12 on o/r is open and no backlog entry mirrors it");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "GitHub issue #12 on o/r is open and no backlog entry mirrors it");
     const runner = makeRoleRunner(repo, "director");
     assert.equal((await runner.run()).result, "queued", "the run pinned a change");
     const held = readGithubIssues(repo)?.queued?.["12"];
@@ -284,11 +285,11 @@ test("a director run that commits without an ISSUE line keeps the mirror's timed
 test("a cut-off director run re-queues the user prompt instead of resuming", async () => {
   const repo = await initializedRepo();
   await withPi(`printf '%s\n' '${thinkingOnlyLine("was routing the request", { output: 16 })}'`, async () => {
-    enqueuePrompt(repo, "add a widget");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "add a widget");
     const runner = makeRoleRunner(repo, "director");
     assert.equal((await runner.run()).result, "no_change");
-    assert.equal(inboxSize(repo), 1, "the truncated prompt was not fulfilled: back in the inbox");
-    assert.equal(dequeuePrompt(repo), "add a widget");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the truncated prompt was not fulfilled: back in the inbox");
+    assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "add a widget");
     assert.ok(!runner.state.resumePending, "the director reruns the prompt fresh");
   });
 });

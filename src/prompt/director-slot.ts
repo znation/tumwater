@@ -1,4 +1,4 @@
-import { queuedPrompts } from "../inbox/inbox.js";
+import { queuedRolePrompts } from "../inbox/inbox.js";
 import { submitPrompt } from "../inbox/inbox-submit.js";
 import { hasUnmergedPin } from "../runner/runner-leftover.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -28,7 +28,7 @@ export async function directorIdleSlot(
   lead: string,
   seams: DirectorRequestSeams,
 ): Promise<boolean> {
-  if (queuedPrompts(root).some((p) => p.startsWith(lead))) return false;
+  if (queuedRolePrompts(root, DIRECTOR_ROLE).some((p) => p.startsWith(lead))) return false;
   if (seams.directorBusy) return false;
   const hasPin = seams.hasPin ?? hasUnmergedPin;
   return !(await hasPin(root, DIRECTOR_ROLE));

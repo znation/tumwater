@@ -7,7 +7,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { readEvents } from "../src/events/event-read.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { setConfigKey } from "../src/config/config-write.js";
@@ -51,7 +52,7 @@ test("quiet hours block role runs while the director runs; emptying the window u
     assert.equal(loadRunnerState(repo, "clean").runs, 0, "a quiet-hours role starts no runs");
 
     // The director is exempt: a queued human prompt still runs during the window.
-    enqueuePrompt(repo, "steer me during quiet hours");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me during quiet hours");
     await awaitSettledRun(repo, "director", 1, "the director to run during quiet hours");
     assert.equal(loadRunnerState(repo, "clean").runs, 0, "still quiet after the director's run");
 

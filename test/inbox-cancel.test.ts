@@ -12,7 +12,8 @@ import {
   queueFileNameProblem,
   resolveListedQueue,
 } from "../src/inbox/inbox-cancel.js";
-import { enqueuePrompt, enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 
 /** src/inbox/inbox-cancel.ts's own tests: the cancel half of the prompt queues, which the
  * split-out module keeps together — the protected file-addressed guard
@@ -87,9 +88,9 @@ test("listedQueueOutcome forwards a found resolution to the action and passes mi
 
 test("cancelPrompt removes the Nth queued prompt and reports its text", () => {
   const root = tmpdir();
-  enqueuePrompt(root, "alpha");
-  enqueuePrompt(root, "beta");
-  enqueuePrompt(root, "gamma");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "alpha");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "beta");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "gamma");
 
   assert.deepEqual(cancelPrompt(root, 2), { status: "cancelled", text: "beta" });
   // Siblings keep their relative positions.

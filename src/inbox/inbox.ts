@@ -1,8 +1,10 @@
+import fs from "node:fs";
 import path from "node:path";
 import { dirEntryNames, ensureParentDir, readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { listQueueFiles, queueFileName, queueFileStamp, queueFileStamps, removeQueueFile } from "../files/file-queue.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
-import { roleInboxDir } from "../paths.js";
+import { errCode } from "../errno.js";
+import { inboxDir, roleInboxDir } from "../paths.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { knownRoleIdsCached } from "../config/config.js";
@@ -10,12 +12,13 @@ import { humanAgo, humanSeconds, secondsUntil } from "../text/datetime.js";
 import { validPositionRange } from "../text/phrases.js";
 import { errorMessage, truncate } from "../text/text.js";
 import { warnEvent } from "../events/events.js";
-import { isPromptImageSibling } from "./inbox-attachments.js";
+import { imageReferencePaths, isPromptImageSibling } from "./inbox-attachments.js";
 
 /** File-based queues of user prompts. Any process can enqueue; the orchestrator pops. Ordering
- * comes from the timestamped filenames. The director's queue is the historical one at the inbox
- * root; every other role has its own subdirectory (roleInboxDir), so `tumwater prompt --role <id>`
- * queues a request only that role's next run sees.
+ * comes from the timestamped filenames. Every role — the director included — has its own
+ * subdirectory (roleInboxDir), so `tumwater prompt --role <id>` queues a request only that
+ * role's next run sees; the director's historical root-level queue migrates into
+ * `inbox/director/` (migrateRootInboxPrompts below).
  *
  * This module is the store: enqueueing, listing, peeking, and dequeuing, plus the shared
  * takeQueuedFile race policy. The cancel half — position-, list-, and file-addressed removal
@@ -132,12 +135,12 @@ export function queuedFileAtPosition(root: string, role: string, position: numbe
 
 /** Number of prompts currently queued for one role and deliverable now — a directory listing
  * plus, per file, one stat-cached content read (the prompt cache below; an unchanged file
- * costs one stat). Defaults to the director's queue; a role argument counts that role's own
- * per-role queue (scheduling passes it so a queued prompt makes its role due by itself).
- * A prompt deferred by the not-before marker (its time still in the future) stays excluded,
- * so a deferred prompt alone never makes its role due; once due, the marker falls out of the
- * count naturally. A missing inbox dir reads as 0, like queuedPrompts and dequeuePrompt. */
-export function inboxSize(root: string, role: string = DIRECTOR_ROLE): number {
+ * costs one stat). Scheduling passes the role so a queued prompt makes its role due by
+ * itself. A prompt deferred by the not-before marker (its time still in the future) stays
+ * excluded, so a deferred prompt alone never makes its role due; once due, the marker falls
+ * out of the count naturally. A missing inbox dir reads as 0, like queuedRolePrompts and
+ * dequeueRolePrompt. */
+export function inboxSize(root: string, role: string): number {
   return deliverablePromptCount(root, role);
 }
 
@@ -170,8 +173,8 @@ export function deliverablePromptStamps(root: string, role: string, now: number)
 
 // Per-poll prompt-content cache (stat-cache.cachedByStat): both dashboards poll snapshot() every
 // second and read every queued prompt in full — to show an 80-char preview — but each file is
-// written once by enqueuePrompt and only deleted on dequeue/cancel, never rewritten. Serve an
-// unchanged file from the stat-keyed cache: one stat per file per poll instead of re-reading a
+// written once by enqueueRolePrompt and only deleted on dequeue/cancel, never rewritten. Serve
+// an unchanged file from the stat-keyed cache: one stat per file per poll instead of re-reading a
 // (possibly long) prompt in its entirety every second until the director consumes it. Capped
 // inside cachedByStat so many short-lived roots in tests cannot grow it unbounded.
 const promptCache = new Map<string, StatKeyedValue<string>>();
@@ -429,6 +432,108 @@ export function removeSameStemSiblings(root: string, role: string, file: string)
   }
 }
 
+/** What one migration pass did: what it moved, what it kept (a name the target already
+ * holds), and what failed for the next pass to retry. The shape a startup-migration step's
+ * notes carry, spelled here so the store module imports no orchestrator type. */
+interface MigrationPassNotes {
+  moved: string[];
+  kept: string[];
+  failed: string[];
+}
+
+/** The director-queue migration (plans/director-counts.md 6/6): the director's queue used to be
+ * the inbox root itself; every role now waits in its own subdirectory (roleInboxDir), and this
+ * pass moves the root's historical prompts into `inbox/director/`. Each root-level queued `.md`
+ * file moves with its same-stem image siblings, keeping its name and so the queue's order, and
+ * the moved prompt's `[image attached: …]` lines are rebased onto the attachments' new paths,
+ * so a moved prompt still carries reachable images. Cheap and idempotent — a root with nothing
+ * to move reads as empty notes — and race-safe through takeQueuedFile's policy: a file that
+ * vanishes mid-pass (a dequeue or a cancel won it) is skipped, never thrown, and a name the
+ * target directory already holds stays at the root rather than being overwritten. The
+ * orchestrator runs it at startup (src/orchestrator/startup-migration-steps.ts) and at the top
+ * of every poll (src/orchestrator/orchestrator-poll.ts), so a prompt an older installed CLI
+ * still drops at the root joins the queue on the next poll instead of stranding there. It never
+ * throws: a failed entry is named in `failed` for the next pass to retry. */
+export function migrateRootInboxPrompts(root: string): MigrationPassNotes {
+  const notes: MigrationPassNotes = { moved: [], kept: [], failed: [] };
+  const dir = inboxDir(root);
+  const target = roleInboxDir(root, DIRECTOR_ROLE);
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch (err) {
+    if (errCode(err) === "ENOENT") return notes; // No inbox directory yet — nothing to migrate.
+    notes.failed.push(`the inbox root is unreadable: ${errorMessage(err)}`);
+    return notes;
+  }
+  for (const name of entries.filter((entry) => entry.endsWith(".md")).sort()) {
+    const from = path.join(dir, name);
+    try {
+      if (!fs.statSync(from).isFile()) continue; // A directory named like a prompt is not one.
+    } catch {
+      continue; // Vanished before the stat.
+    }
+    const stem = name.slice(0, -".md".length);
+    if (!moveMigratedFile(from, path.join(target, name), notes)) continue;
+    notes.moved.push(`moved ${name} into the director inbox`);
+    // The image siblings travel with the prompt; each keeps its name in the new directory.
+    for (const sibling of entries.filter((entry) => isPromptImageSibling(stem, entry))) {
+      moveMigratedFile(path.join(dir, sibling), path.join(target, sibling), notes);
+    }
+    rebaseMigratedImageReferences(path.join(target, name), dir, notes);
+  }
+  return notes;
+}
+
+/** Move one file of a migrating prompt into the director inbox directory, keeping its name.
+ * A name the target already holds is kept at the root rather than overwritten; a file that
+ * vanished mid-pass (a dequeue or a cancel won it) is skipped. Returns whether the file moved;
+ * a non-ENOENT failure is named in the notes for the next pass to retry. */
+function moveMigratedFile(from: string, to: string, notes: MigrationPassNotes): boolean {
+  const name = path.basename(from);
+  try {
+    if (fs.existsSync(to)) {
+      notes.kept.push(`kept ${name}: ${path.dirname(to)} already holds it`);
+      return false;
+    }
+    ensureParentDir(to);
+    fs.renameSync(from, to);
+    return true;
+  } catch (err) {
+    if (errCode(err) !== "ENOENT") notes.failed.push(`${name}: ${errorMessage(err)}`);
+    return false;
+  }
+}
+
+/** Rebase a migrated prompt's `[image attached: …]` lines onto its new directory: a reference
+ * naming a same-stem image sibling of the queue file at the inbox root now names that sibling
+ * under `inbox/director/`. Only lines the writer's shape marks as references, and only siblings
+ * that actually reached the target directory, are rebased — a hand-typed reference pointing
+ * elsewhere is content, and a sibling that could not move leaves its line naming the root path
+ * where the file still is. The rewrite is one atomic write, and only when a line changed; a
+ * prompt whose file vanished mid-pass reads as null and is left alone. */
+function rebaseMigratedImageReferences(movedFile: string, fromDir: string, notes: MigrationPassNotes): void {
+  const text = readTextIfExists(movedFile);
+  if (text === null) return; // The prompt vanished mid-pass — nothing left to rebase.
+  const toDir = path.dirname(movedFile);
+  const stem = path.basename(movedFile, ".md");
+  const rootDir = path.resolve(fromDir);
+  let out = text;
+  for (const referenced of imageReferencePaths(text)) {
+    const resolved = path.resolve(referenced);
+    if (path.dirname(resolved) !== rootDir || !isPromptImageSibling(stem, path.basename(resolved))) continue;
+    const moved = path.join(toDir, path.basename(resolved));
+    if (!fs.existsSync(moved)) continue; // The sibling stayed at the root; the line still names it.
+    out = out.replace(referenced, moved);
+  }
+  if (out === text) return;
+  try {
+    writeTextAtomic(movedFile, out);
+  } catch (err) {
+    notes.failed.push(`${path.basename(movedFile)}: image references could not be rebased: ${errorMessage(err)}`);
+  }
+}
+
 /** Remove and return the oldest queued prompt, or null when empty — including when a
  * concurrent `tumwater prompt --cancel` removes it between listing and reading (or between
  * reading and removal): the module's race policy is that a vanished file is skipped rather
@@ -462,36 +567,6 @@ export function dequeueRolePrompt(root: string, role: string): string | null {
  * A missing queue directory reads as null, like dequeueRolePrompt. */
 export function peekRolePrompt(root: string, role: string): string | null {
   return queuedRolePrompts(root, role)[0] ?? null;
-}
-
-/** The oldest prompt queued for the director, unread and unconsumed; see peekRolePrompt. */
-export function peekPrompt(root: string): string | null {
-  return peekRolePrompt(root, DIRECTOR_ROLE);
-}
-
-// --- Director special cases: the director's queue IS the historical inbox root, so these thin
-// wrappers keep every existing caller (the status dashboards, the GUI server, PendingPrompt's
-// re-queue, the pre-1/2 CLI) working unchanged, with no queue format migration.
-
-/** Append a prompt to the director's queue; see enqueueRolePrompt. */
-export function enqueuePrompt(root: string, prompt: string): string {
-  return enqueueRolePrompt(root, DIRECTOR_ROLE, prompt);
-}
-
-/** Remove and return the oldest prompt queued for the director, with its queue file; see
- * dequeueRolePromptEntry. */
-export function dequeuePromptEntry(root: string): { text: string; file: string; promptId: string } | null {
-  return dequeueRolePromptEntry(root, DIRECTOR_ROLE);
-}
-
-/** Remove and return the oldest prompt queued for the director; see dequeueRolePrompt. */
-export function dequeuePrompt(root: string): string | null {
-  return dequeueRolePromptEntry(root, DIRECTOR_ROLE)?.text ?? null;
-}
-
-/** Full text of every prompt queued for the director; see queuedRolePrompts. */
-export function queuedPrompts(root: string): string[] {
-  return queuedRolePrompts(root, DIRECTOR_ROLE);
 }
 
 /** Deferred prompts queued for one role whose not-before time is still in the future (now),

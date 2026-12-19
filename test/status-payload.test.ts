@@ -16,7 +16,8 @@ import { checkOrphans, findOrphans } from "../src/doctor/doctor-orphans.js";
 import { writeOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
 import { enqueueMerge } from "../src/merge/merge-queue.js";
 import { initProject } from "../src/init/init.js";
-import { dequeuePrompt } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { submitPrompt } from "../src/inbox/inbox-submit.js";
 import { requestWake } from "../src/operator/operator-intent.js";
 import { renderStatus } from "../src/ui/status-render.js";
@@ -511,7 +512,7 @@ test("status payload carries queued prompt previews, fresh per poll", async () =
   assert.ok(preview.length <= 80 && preview.endsWith("…"), `preview truncated: ${JSON.stringify(preview)}`);
 
   // Fresh per poll: the director consuming one drops it from the next payload.
-  dequeuePrompt(repo);
+  dequeueRolePrompt(repo, DIRECTOR_ROLE);
   payload = (await statusPayload(repo)) as { inbox: number; inboxPrompts: string[] };
   assert.equal(payload.inbox, 1);
   assert.deepEqual(payload.inboxPrompts, [preview]);

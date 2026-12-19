@@ -4,11 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadConfig, saveConfig } from "../src/config/config.js";
 import { initProject } from "../src/init/init.js";
-import { dequeuePrompt, inboxSize, queuedPrompts, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, inboxSize, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
 import { queueFileStamp } from "../src/files/file-queue.js";
 import { truncate } from "../src/text/text.js";
-import { inboxDir, roleInboxDir } from "../src/paths.js";
+import { roleInboxDir } from "../src/paths.js";
 import { makeRepo, tmpdir, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { cli, cliWithEnv, CLI } from "./helpers/cli-harness.js";
 import { spawnSync } from "node:child_process";
@@ -28,8 +29,8 @@ test("prompt queues for the director and logs an event; empty text fails", async
   r = await cli(repo, "prompt", "add dark mode");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /added to the director's inbox/);
-  assert.equal(inboxSize(repo), 1);
-  assert.equal(dequeuePrompt(repo), "add dark mode");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "add dark mode");
 
   // The queueing is visible in `logs`.
   r = await cli(repo, "logs", "-n", "5");
@@ -172,7 +173,7 @@ test("prompt --cancel fails on out-of-range or non-numeric positions without sid
   assert.equal(r.code, 1);
   assert.match(r.stderr, /--cancel needs a position number/);
 
-  assert.equal(inboxSize(repo), 1, "nothing touched on failure");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "nothing touched on failure");
 });
 
 // The read-only list mode follows parseRoleScope's broken-config policy (the same one
@@ -201,7 +202,7 @@ test("prompt --list survives a broken tumwater.json; named-role writes still fai
   r = await cli(repo, "prompt", "--role", "qa", "ship it");
   assert.equal(r.code, 1);
   assert.match(r.stderr, /not valid JSON/);
-  assert.equal(inboxSize(repo), 1, "the broken config let nothing be written");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the broken config let nothing be written");
 
   // No --role: the director queue needs no config read, so steering still works.
   r = await cli(repo, "prompt", "steer the director");
@@ -237,7 +238,7 @@ test("prompt --cancel without --role cancels the entry --list shows, whichever r
   assert.equal(r.code, 1);
   assert.match(r.stderr, /position 1 is in more than one role's inbox \(director, qa\)/);
   assert.match(r.stderr, /--role/);
-  assert.deepEqual(queuedPrompts(repo), ["director task"]);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["director task"]);
   assert.deepEqual(queuedRolePrompts(repo, "qa"), ["qa task two"]);
 
   // The documented --role form still wins outright, and the director stays the bare default
@@ -259,7 +260,7 @@ test("prompt --cancel reports a concurrently dequeued prompt as gone and exits c
   // the director dequeues it between listing and removal. Its name sorts after real prompts,
   // so it occupies position 2.
   submitPrompt(repo, "alpha");
-  const raced = path.join(inboxDir(repo), `9999999999999-000001-${process.pid}.md`);
+  const raced = path.join(roleInboxDir(repo, DIRECTOR_ROLE), `9999999999999-000001-${process.pid}.md`);
   fs.symlinkSync(path.join(repo, "no-such-prompt.md"), raced);
 
   // A concurrent dequeue is a normal race, not an error: exit 0 with the explanation.
@@ -311,7 +312,7 @@ test("prompt --list and --cancel reject duplicates, combinations, and stray posi
   assert.match(r.stderr, /unexpected argument "extra" — with --cancel there is no prompt text/);
 
   // The failures are parse-time: nothing reaches the inbox.
-  assert.equal(inboxSize(repo), 0, "nothing enqueued on failure");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "nothing enqueued on failure");
 });
 
 // --- prompt --role: per-role queues from the CLI ---
@@ -327,7 +328,7 @@ test("prompt --role queues for one role only, wakes it, and validates the role",
   assert.match(r.stdout, /added to qa's inbox/);
   assert.match(r.stdout, /wake requested for qa/);
   assert.deepEqual(queuedRolePrompts(repo, "qa"), ["check the flow"]);
-  assert.equal(inboxSize(repo), 0);
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0);
   assert.deepEqual(queuedRolePrompts(repo, "director"), []);
 
   // An unknown role fails naming the valid ids — the same message every other --role
@@ -341,7 +342,7 @@ test("prompt --role queues for one role only, wakes it, and validates the role",
   r = await cli(repo, "prompt", "--role", "director", "route this");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /added to the director's inbox/);
-  assert.equal(dequeuePrompt(repo), "route this");
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "route this");
 });
 
 test("prompt --list groups queues by role and --cancel removes from the named role's queue", async () => {
@@ -373,7 +374,7 @@ test("prompt --list groups queues by role and --cancel removes from the named ro
   assert.match(r.stdout, /cancelled: qa task one/);
   assert.deepEqual(queuedRolePrompts(repo, "qa"), ["qa task two"]);
   assert.deepEqual(queuedRolePrompts(repo, "readme"), ["docs task"]);
-  assert.deepEqual(queuedPrompts(repo), ["director task"]);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["director task"]);
 });
 
 test("prompt --cancel --role fails on an out-of-range position with the role's count and no side effects", async () => {
@@ -485,7 +486,7 @@ test("prompt --top resolves a bad position and a list-wide miss/ambiguity exactl
   assert.equal(r.code, 1);
   assert.match(r.stderr, /position 1 is in more than one role's inbox \(director, qa\)/);
   assert.match(r.stderr, /--role/);
-  assert.deepEqual(queuedPrompts(repo), ["only"]);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["only"]);
   assert.deepEqual(queuedRolePrompts(repo, "qa"), ["qa first"]);
 
   // A role-scoped out-of-range reports the role's own count.
@@ -535,7 +536,7 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   // come from the queue directories themselves, so the payload cannot drift from the names.
   const fileNames = (dir: string) =>
     fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
-  const dirFiles = fileNames(inboxDir(repo));
+  const dirFiles = fileNames(roleInboxDir(repo, DIRECTOR_ROLE));
   const [dirStamp] = dirFiles.map(queueFileStamp);
   const qaFiles = fileNames(roleInboxDir(repo, "qa"));
   const qaStamps = qaFiles.map(queueFileStamp);
@@ -582,7 +583,7 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   r = await cli(repo, "prompt", "hello", "--json");
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), { command: "prompt", role: "director", status: "queued" });
-  assert.deepEqual(queuedPrompts(repo), ["director task", "hello"]);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["director task", "hello"]);
   assert.deepEqual(queuedRolePrompts(repo, "qa"), ["qa task one", "qa task two"]);
 
   // --role --json: the named role is the target, and the queued text holds.
@@ -595,7 +596,7 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   assert.equal(r.code, 1);
   assert.match(r.stderr, /position 1 is in more than one role's inbox/);
   assert.match(r.stderr, /name one with --role <id>/);
-  assert.deepEqual(queuedPrompts(repo), ["director task", "hello"]);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["director task", "hello"]);
   assert.deepEqual(queuedRolePrompts(repo, "qa"), ["qa task one", "qa task two", "check"]);
 
   // A duplicate fails like --list does (the shared once-check).
@@ -825,14 +826,14 @@ test("prompt --list shows each prompt's age; a hand-placed file shows none", asy
   r = await cli(repo, "prompt", "--list", "--json");
   assert.equal(r.code, 0, r.stderr);
   const payload = JSON.parse(r.stdout);
-  const files = fs.readdirSync(inboxDir(repo)).filter((f) => f.endsWith(".md"));
+  const files = fs.readdirSync(roleInboxDir(repo, DIRECTOR_ROLE)).filter((f) => f.endsWith(".md"));
   assert.equal(files.length, 1);
   const stamped = queueFileStamp(files[0]!);
   assert.equal(payload.prompts[0].queuedAtMs, stamped);
 
   // A hand-placed name has no stamp under the convention: no suffix in prose, null in JSON,
   // and the per-role position numbering --cancel consumes is untouched.
-  fs.writeFileSync(path.join(inboxDir(repo), "hand-placed.md"), "by hand");
+  fs.writeFileSync(path.join(roleInboxDir(repo, DIRECTOR_ROLE), "hand-placed.md"), "by hand");
   r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
@@ -864,7 +865,7 @@ test("prompt --file - reads the prompt from stdin", async () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /added to the director's inbox/);
   // The queue layer's pre-existing trim (inbox-submit.ts) strips the trailing newline.
-  assert.equal(dequeuePrompt(repo), "hi from stdin");
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "hi from stdin");
 });
 
 test("prompt --list --grep keeps matching prompts under their unfiltered numbers", async () => {
@@ -946,7 +947,7 @@ test("prompt --list --grep rejects a missing value, a repeat, and non-list modes
     assert.equal(r.code, 1);
     assert.match(r.stderr, /--grep only applies to --list/);
   }
-  assert.equal(inboxSize(repo), 0);
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0);
   r = await cli(repo, "prompt", "--list", "--grep=x");
   assert.equal(r.code, 1);
 });

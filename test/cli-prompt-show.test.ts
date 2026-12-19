@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
-import { inboxDir } from "../src/paths.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
+import { roleInboxDir } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 
@@ -129,7 +130,7 @@ test("prompt --show reports a concurrently dequeued prompt as gone and exits cle
   // race test builds it: readdir lists it (so the position resolves) but reading the file hits
   // ENOENT (a concurrent dequeue), so the row reads gone and the verb exits clean.
   submitPrompt(repo, "alpha");
-  const raced = path.join(inboxDir(repo), `9999999999999-000001-${process.pid}.md`);
+  const raced = path.join(roleInboxDir(repo, DIRECTOR_ROLE), `9999999999999-000001-${process.pid}.md`);
   fs.symlinkSync(path.join(repo, "no-such-prompt.md"), raced);
 
   const r = await cli(repo, "prompt", "--show", "2");

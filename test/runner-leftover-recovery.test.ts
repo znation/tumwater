@@ -13,7 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { MERGE_CONFLICT_LIMIT } from "../src/runner/runner-leftover.js";
 import { defaultConfig } from "../src/config/config.js";
-import { dequeuePrompt, enqueuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { readEvents } from "../src/events/event-read.js";
 import { setRef, refSha } from "../src/git/git.js";
 import { mergeRefName } from "../src/paths.js";
@@ -238,7 +239,7 @@ test("a director run with queued prompt and an under-cap pin declines to dequeue
   const sha = await pinLeftover(repo, "crash.txt", "interrupted work\n", "interrupted director commit", "director");
   const ran = path.join(tmpdir(), "ran");
   await withPi(`touch "${ran}"; printf '%s\\n' '${assistantLine("TUMWATER_NOTHING_TO_DO")}'`, async () => {
-    enqueuePrompt(repo, "important request");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "important request");
     const runner = makeRoleRunner(repo, "director");
     const outcome = await runner.run();
     assert.equal(outcome.result, "queued", "the director's leftover was pinned");
@@ -248,8 +249,8 @@ test("a director run with queued prompt and an under-cap pin declines to dequeue
     // instead of a dequeue/requeue churn starving it while the pin cannot clear. The old code
     // dequeued it (and logged a prompt_taken) before the ending recovery re-queued it.
     assert.equal(eventsOfType(repo, "prompt_taken").length, 0, "the prompt is never dequeued");
-    assert.equal(inboxSize(repo), 1, "the queued prompt stays in the inbox");
-    assert.equal(dequeuePrompt(repo), "important request", "the prompt is untouched and still first");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the queued prompt stays in the inbox");
+    assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "important request", "the prompt is untouched and still first");
   });
 });
 

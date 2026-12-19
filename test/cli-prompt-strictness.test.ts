@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initProject } from "../src/init/init.js";
-import { dequeuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 
@@ -21,7 +22,7 @@ test("prompt rejects unknown double-dash flags instead of baking them into conte
   assert.equal(r.code, 1);
   assert.match(r.stderr, /unknown argument: --foo/);
   assert.match(r.stderr, /--list, --json, -f\/--follow, --cancel <n>/);
-  assert.equal(inboxSize(repo), 0, "the flag was not baked into queued content");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the flag was not baked into queued content");
 });
 
 test("prompt keeps single-dash positionals as prompt content", async () => {
@@ -33,7 +34,7 @@ test("prompt keeps single-dash positionals as prompt content", async () => {
   const r = await cli(repo, "prompt", "-x");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /added to the director's inbox/);
-  assert.equal(dequeuePrompt(repo), "-x");
+  assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "-x");
 });
 
 test("prompt --at without a value fails with parseDurationFlag's message", async () => {
@@ -44,7 +45,7 @@ test("prompt --at without a value fails with parseDurationFlag's message", async
   const r = await cli(repo, "prompt", "--at");
   assert.equal(r.code, 1);
   assert.match(r.stderr, /--at needs a value/);
-  assert.equal(inboxSize(repo), 0, "the flag pair was not baked into queued content");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the flag pair was not baked into queued content");
 });
 
 test("prompt --attach refuses a flag-looking value instead of taking it as the path", async () => {
@@ -56,7 +57,7 @@ test("prompt --attach refuses a flag-looking value instead of taking it as the p
   const r = await cli(repo, "prompt", "--attach", "--role", "qa", "fix the layout");
   assert.equal(r.code, 1);
   assert.match(r.stderr, /--attach needs a value \(the next token "--role" is a flag, not a value\)/);
-  assert.equal(inboxSize(repo), 0, "the flag pair was not baked into queued content");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the flag pair was not baked into queued content");
 });
 
 // --top's strictness surface, mirroring --cancel's: it is a position mode, so it refuses the
@@ -105,7 +106,7 @@ test("prompt --top refuses the other modes, the queue-only flags, and stray text
   assert.equal(enqueue.code, 0, enqueue.stderr);
   assert.match(enqueue.stdout, /"status":\s*"queued"/);
 
-  assert.equal(inboxSize(repo), 1, "the --json enqueue form queues the prompt");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the --json enqueue form queues the prompt");
 });
 
 // --bottom's strictness surface, the --top mirror: a position mode, so it refuses the other queue
@@ -186,5 +187,5 @@ test("prompt --show refuses the sibling modes, the queue-only and list-only flag
   assert.equal(r.code, 1);
   assert.match(r.stderr, /with --show there is no prompt text/);
 
-  assert.equal(inboxSize(repo), 0, "nothing enqueued on failure");
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "nothing enqueued on failure");
 });

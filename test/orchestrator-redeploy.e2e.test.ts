@@ -16,7 +16,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadConfig, saveConfig } from "../src/config/config.js";
 import { initProject } from "../src/init/init.js";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { readEvents } from "../src/events/event-read.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -36,7 +37,7 @@ test("a stale self-hosted build drains the team, swaps, and returns restart", as
   const { redeployer, swaps } = scriptedRedeployer(repo);
   // A prompt for the director sits in the inbox: while a restart is pending nothing new starts
   // — director included — so it must still be queued when the process hands over.
-  enqueuePrompt(repo, "hello director");
+  enqueueRolePrompt(repo, DIRECTOR_ROLE, "hello director");
   const { run, stop } = startRedeployRun(repo, redeployer, { timeoutMs: 15_000 });
   try {
     const exit = await run;
@@ -211,7 +212,7 @@ test("an in-flight director run is waited for, not aborted, when the drain windo
   const marker = path.join(worktreePath(repo, "director"), "started.txt");
   const restore = fakePi(`touch started.txt\nsleep 2\nprintf '%s\\n' '${assistantLine("TUMWATER_NOTHING_TO_DO")}'`);
   const { redeployer, swaps } = scriptedRedeployer(repo, { drainMaxMs: 500, stale: () => fs.existsSync(marker) });
-  enqueuePrompt(repo, "a long human prompt");
+  enqueueRolePrompt(repo, DIRECTOR_ROLE, "a long human prompt");
   const { run, stop } = startRedeployRun(repo, redeployer, { timeoutMs: 15_000 });
   try {
     await waitFor(() => fs.existsSync(marker), "the director run to start");

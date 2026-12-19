@@ -8,7 +8,8 @@ import {
   checkDeclarationPrompt,
   requestCheckDeclaration,
 } from "../src/prompt/check-declaration-request.js";
-import { queuedPrompts } from "../src/inbox/inbox.js";
+import { queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { checkDeclarationStatePath } from "../src/paths.js";
 import { defaultConfig } from "../src/config/config.js";
 import { makeRepo, skipIfRoot } from "./fixtures/repo-fixtures.js";
@@ -39,12 +40,12 @@ test("a project with no declared check queues the director one declaration promp
   const root = makeRepo();
   const first = await requestCheckDeclaration(root, defaultConfig(), { mainHead: "a", now: T, hasPin: async () => false });
   assert.equal(first.requested, true, "the first call requests the declaration");
-  const queued = queuedPrompts(root);
+  const queued = queuedRolePrompts(root, DIRECTOR_ROLE);
   assert.equal(queued.length, 1, "exactly one director prompt is enqueued");
   assert.ok(queued[0]!.startsWith(CHECK_DECLARATION_LEAD), "the queued prompt leads with the marker");
   const second = await requestCheckDeclaration(root, defaultConfig(), { mainHead: "a", now: T, hasPin: async () => false });
   assert.equal(second.requested, false, "a second call while the prompt is queued requests nothing");
-  assert.equal(queuedPrompts(root).length, 1, "still exactly one in the queue");
+  assert.equal(queuedRolePrompts(root, DIRECTOR_ROLE).length, 1, "still exactly one in the queue");
 });
 
 test("a declared check, from check.command or an npm test script, requests nothing", async () => {
@@ -52,12 +53,12 @@ test("a declared check, from check.command or an npm test script, requests nothi
   const withCommand = { ...defaultConfig(), check: { command: "node -e 0" } };
   const cmdRes = await requestCheckDeclaration(configured, withCommand, { mainHead: "a", now: T, hasPin: async () => false });
   assert.equal(cmdRes.requested, false, "a configured check.command requests nothing");
-  assert.equal(queuedPrompts(configured).length, 0);
+  assert.equal(queuedRolePrompts(configured, DIRECTOR_ROLE).length, 0);
 
   const npm = repoWithNpmTest();
   const npmRes = await requestCheckDeclaration(npm, defaultConfig(), { mainHead: "a", now: T, hasPin: async () => false });
   assert.equal(npmRes.requested, false, "a package.json test script requests nothing");
-  assert.equal(queuedPrompts(npm).length, 0);
+  assert.equal(queuedRolePrompts(npm, DIRECTOR_ROLE).length, 0);
 });
 
 test("a busy director and a held director pin each submit nothing", async () => {

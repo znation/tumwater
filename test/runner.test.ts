@@ -11,7 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { defaultConfig, customRoleNames, loadConfig } from "../src/config/config.js";
-import { enqueuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { configRequestPath, piLogPath, worktreePath } from "../src/paths.js";
 import { readQaCoverage, recordFlow } from "../src/observer/qa-coverage.js";
@@ -510,12 +511,12 @@ test("director skips with an empty inbox and runs a queued prompt", async () => 
   await withPi(script, async () => {
     const runner = makeRoleRunner(repo, "director");
     assert.equal((await runner.run()).result, "skipped");
-    enqueuePrompt(repo, "please add request.txt");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "please add request.txt");
     const outcome = await runner.run();
     assert.equal(outcome.result, "queued");
     assert.equal(await mergeHead(repo, runner, defaultConfig(), "director"), "changed");
     assert.ok(fs.existsSync(path.join(repo, "request.txt")));
-    assert.equal(inboxSize(repo), 0, "a fulfilled prompt is not re-queued");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "a fulfilled prompt is not re-queued");
   });
 });
 
@@ -530,7 +531,7 @@ test("a director run applies a config request without producing a commit", async
   ].join("\n");
   await withPi(script, async () => {
     const runner = makeRoleRunner(repo, "director");
-    enqueuePrompt(repo, "add a role named docs that keeps the examples current");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "add a role named docs that keeps the examples current");
     // The request is not a worktree change: consumed and deleted before the dirty check, the
     // run is a fulfillment with nothing to commit (the orchestrator's reload starts the runner).
     assert.equal((await runner.run()).result, "no_change");
@@ -552,7 +553,7 @@ test("a config request naming a disallowed key applies customRoles and warns nam
   ].join("\n");
   await withPi(script, async () => {
     const runner = makeRoleRunner(repo, "director");
-    enqueuePrompt(repo, "add docs and set the budget to 1");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "add docs and set the budget to 1");
     await runner.run();
     // The good half still applies…
     assert.deepEqual(customRoleNames(loadConfig(repo)), ["docs"]);

@@ -15,7 +15,8 @@ import { initProject } from "../src/init/init.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { mergeQueueDir, mergeStatePath, orchestratorStatePath } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
-import { dequeuePrompt, enqueueRolePrompt, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, enqueueRolePrompt, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { submitPrompt } from "../src/inbox/inbox-submit.js";
 import { enqueueMerge, queuedMergeFiles } from "../src/merge/merge-queue.js";
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
@@ -51,7 +52,7 @@ test("snapshot carries queued director prompts as truncated previews, fresh per 
   // restart, and the director consuming one drops it on the next.
   submitPrompt(repo, "third");
   assert.equal((await snapshot(repo)).inboxPrompts.length, 3);
-  dequeuePrompt(repo);
+  dequeueRolePrompt(repo, DIRECTOR_ROLE);
   snap = await snapshot(repo);
   assert.deepEqual(snap.inboxPrompts, [preview, "third"]);
 });

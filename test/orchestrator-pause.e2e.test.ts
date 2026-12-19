@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { enqueuePrompt } from "../src/inbox/inbox.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
 import { readEvents } from "../src/events/event-read.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { pauseRole, resumeRole } from "../src/team/team-state.js";
@@ -53,7 +53,7 @@ test("a pause marker blocks new role runs for any reason while the director runs
     assert.ok(fs.existsSync(marker), "the pause marker is persistent state, not consumed");
 
     // The director is exempt: a queued human prompt still runs while the team is paused.
-    enqueuePrompt(repo, "steer me while the team is paused");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me while the team is paused");
     await awaitSettledRun(repo, "director", 1, "the director to run while user-paused");
     assert.equal(loadRunnerState(repo, "clean").runs, 1, "still paused after the director's run");
 
@@ -85,7 +85,7 @@ test("starting already paused keeps role runs blocked until resume — no restar
 
   // A queued director prompt runs even on an already-paused team — the exemption holds from
   // the first poll, not just mid-run.
-  enqueuePrompt(repo, "steer me before the team starts");
+  enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me before the team starts");
 
   const orch = startLiveOrchestrator(repo, FAST_POLL_MS);
   try {
@@ -187,7 +187,7 @@ test("a per-role pause gates only that role, holds a named director, and resumes
 
     // The director is NOT exempt from a per-role pause: its queued prompt waits in the inbox.
     pauseRole(repo, DIRECTOR_ROLE);
-    enqueuePrompt(repo, "steer me while the director is paused");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me while the director is paused");
     await sleep(600);
     assert.ok(
       !readEvents(repo).some((e) => e.type === "run_start" && e.source === DIRECTOR_ROLE),

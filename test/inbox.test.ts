@@ -2,18 +2,16 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";import {
-  dequeuePrompt,
   dequeueRolePrompt,
-  enqueuePrompt,
   enqueueRolePrompt,
   inboxSize,
   peekRolePrompt,
-  queuedPrompts,
+  queuedRolePrompts,
   queuedRowsMatching,
   queuedRolePromptEntries,
-  queuedRolePrompts,
-  deferredRolePrompts,
+  deferredRolePrompts
 } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import {
   cancelPrompt,
   cancelQueuedFile,
@@ -42,24 +40,24 @@ function mockTimersForInbox(t: TestContext): { tick: (ms: number) => void } { //
 
 test("inbox is FIFO and dequeues to empty", () => {
   const dir = tmpdir();
-  assert.equal(inboxSize(dir), 0);
-  assert.equal(dequeuePrompt(dir), null);
-  enqueuePrompt(dir, "first");
-  enqueuePrompt(dir, "second");
-  assert.equal(inboxSize(dir), 2);
-  assert.equal(dequeuePrompt(dir), "first");
-  assert.equal(dequeuePrompt(dir), "second");
-  assert.equal(dequeuePrompt(dir), null);
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 0);
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), null);
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "first");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "second");
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 2);
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), "first");
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), "second");
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), null);
 });
 
 test("enqueueRolePrompt writes the queue file atomically — exact content, no tmp remnant", () => {
   const dir = tmpdir();
   enqueueRolePrompt(dir, "feature", "hello");
-  enqueuePrompt(dir, "second");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "second");
   assert.deepEqual(queuedRolePrompts(dir, "feature"), ["hello"]);
-  assert.deepEqual(queuedPrompts(dir), ["second"]);
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["second"]);
   // The tmp+rename write must never leave a *.tmp-* stray behind: a dashboard polling the
-  // queue would otherwise list or read one (queuedPrompts reads every .md file in the dir).
+  // queue would otherwise list or read one (queuedRolePrompts reads every .md file in the dir).
   const strays: string[] = [];
   const walk = (d: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -72,26 +70,26 @@ test("enqueueRolePrompt writes the queue file atomically — exact content, no t
   assert.deepEqual(strays, []);
 });
 
-// --- queuedPrompts / cancelPrompt (director inbox management) ---
+// --- queuedRolePrompts / cancelPrompt (director inbox management) ---
 
-test("queuedPrompts returns full text in execution order; empty or missing inbox reads []", () => {
+test("queuedRolePrompts returns full text in execution order; empty or missing inbox reads []", () => {
   const dir = tmpdir();
-  assert.deepEqual(queuedPrompts(dir), []); // no inbox directory at all
-  enqueuePrompt(dir, "first");
-  enqueuePrompt(dir, "second\nwith a newline");
-  // Full text (not previews), oldest first — the same order dequeuePrompt pops by.
-  assert.deepEqual(queuedPrompts(dir), ["first", "second\nwith a newline"]);
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), []); // no inbox directory at all
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "first");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "second\nwith a newline");
+  // Full text (not previews), oldest first — the same order dequeueRolePrompt pops by.
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["first", "second\nwith a newline"]);
 });
 
 test("cancelPrompt removes by 1-based position and reports the cancelled text", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "alpha");
-  enqueuePrompt(dir, "beta");
-  enqueuePrompt(dir, "gamma");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "alpha");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "beta");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "gamma");
 
   assert.deepEqual(cancelPrompt(dir, 2), { status: "cancelled", text: "beta" });
   // Siblings keep their relative positions.
-  assert.deepEqual(queuedPrompts(dir), ["alpha", "gamma"]);
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["alpha", "gamma"]);
 
   // Exactly one prompt_cancelled event under the director role, like its enqueued sibling.
   const events = eventsOfType(dir, "prompt_cancelled");
@@ -102,7 +100,7 @@ test("cancelPrompt removes by 1-based position and reports the cancelled text", 
 
 test("cancelPrompt's event preview is truncated to 80 chars and surrogate-safe", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, `${"x".repeat(78)}🎉y`); // the emoji straddles code unit 79
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, `${"x".repeat(78)}🎉y`); // the emoji straddles code unit 79
   cancelPrompt(dir, 1);
   const events = eventsOfType(dir, "prompt_cancelled");
   assert.equal(events.length, 1);
@@ -112,11 +110,11 @@ test("cancelPrompt's event preview is truncated to 80 chars and surrogate-safe",
 
 test("cancelPrompt errors on out-of-range positions without touching any file", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "alpha");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "alpha");
   for (const pos of [0, -1, 2, 99]) {
     assert.throws(() => cancelPrompt(dir, pos), /no prompt at position/);
   }
-  assert.deepEqual(queuedPrompts(dir), ["alpha"], "nothing touched on failure");
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["alpha"], "nothing touched on failure");
 });
 
 test("queueFileNameProblem echoes the rejected name and names the accepted shape", () => {
@@ -138,7 +136,7 @@ test("queueFileNameProblem echoes the rejected name and names the accepted shape
 
 test("cancelPrompt returns gone when the file disappears between listing and removal", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "raced");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "raced");
 
   // The director dequeued it concurrently: rmSync hits ENOENT after our read succeeded.
   withThrowingFs("rmSync", errnoError("ENOENT"), () => {
@@ -150,7 +148,7 @@ test("cancelPrompt returns gone when the file disappears between listing and rem
 
 test("cancelPrompt returns gone when the file disappears between listing and reading", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "raced");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "raced");
 
   // The director dequeued it concurrently: readFileSync hits ENOENT before any removal is
   // even attempted — the earlier half of the same race the rmSync test above covers.
@@ -163,7 +161,7 @@ test("cancelPrompt returns gone when the file disappears between listing and rea
 
 test("cancelPrompt rethrows non-ENOENT errors instead of reporting them as gone", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "locked");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "locked");
   const eacces = errnoError("EACCES");
 
   // A permission failure is not a race with the director. Reporting it as "gone" would exit
@@ -183,36 +181,36 @@ test("cancelPrompt rethrows non-ENOENT errors instead of reporting them as gone"
   });
 
   // The prompt is still queued and nothing was logged.
-  assert.deepEqual(queuedPrompts(dir), ["locked"]);
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["locked"]);
   assert.equal(eventsOfType(dir, "prompt_cancelled").length, 0);
 });
 
-test("dequeuePrompt returns null when the file disappears between listing and reading", () => {
+test("dequeueRolePrompt returns null when the file disappears between listing and reading", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "raced");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "raced");
 
   // A concurrent `tumwater prompt --cancel` removed it after the directory was listed:
   // readFileSync hits ENOENT before any removal is even attempted. The director must see an
   // empty inbox (skip its run) instead of failing with a raw ENOENT.
   withThrowingFs("readFileSync", errnoError("ENOENT"), () => {
-    assert.equal(dequeuePrompt(dir), null); // no throw
+    assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), null); // no throw
   });
 });
 
-test("dequeuePrompt returns null when the file disappears between reading and removal", () => {
+test("dequeueRolePrompt returns null when the file disappears between reading and removal", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "raced");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "raced");
 
   // The cancel won after our read: rmSync hits ENOENT. The prompt was cancelled, so it must
   // not be executed — null (skip), never the text we already read.
   withThrowingFs("rmSync", errnoError("ENOENT"), () => {
-    assert.equal(dequeuePrompt(dir), null); // no throw, and the read text is not returned
+    assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), null); // no throw, and the read text is not returned
   });
 });
 
-test("dequeuePrompt rethrows non-ENOENT errors instead of reporting them as an empty queue", () => {
+test("dequeueRolePrompt rethrows non-ENOENT errors instead of reporting them as an empty queue", () => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "locked");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "locked");
   const eacces = errnoError("EACCES");
 
   // A permission failure is not a race with a cancel. Returning null would make the director
@@ -220,25 +218,25 @@ test("dequeuePrompt rethrows non-ENOENT errors instead of reporting them as an e
   // ENOENT specifically, like cancelPrompt's.
   withThrowingFs("readFileSync", eacces, () => {
     assert.throws(
-      () => dequeuePrompt(dir),
+      () => dequeueRolePrompt(dir, DIRECTOR_ROLE),
       (err: unknown) => errCode(err) === "EACCES",
     );
   });
   withThrowingFs("rmSync", eacces, () => {
     assert.throws(
-      () => dequeuePrompt(dir),
+      () => dequeueRolePrompt(dir, DIRECTOR_ROLE),
       (err: unknown) => errCode(err) === "EACCES",
     );
   });
 
   // The prompt is still queued.
-  assert.deepEqual(queuedPrompts(dir), ["locked"]);
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["locked"]);
 });
 
-test("queuedPrompts skips a file that vanishes between listing and reading", (t) => {
+test("queuedRolePrompts skips a file that vanishes between listing and reading", (t) => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "first");
-  const second = enqueuePrompt(dir, "second"); // returns the queued file's path
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "first");
+  const second = enqueueRolePrompt(dir, DIRECTOR_ROLE, "second"); // returns the queued file's path
 
   // A concurrent dequeue removes one file after the directory was listed: a polled snapshot
   // must skip it instead of crashing on the ENOENT.
@@ -248,7 +246,7 @@ test("queuedPrompts skips a file that vanishes between listing and reading", (t)
     return original(...(args as [string | URL, "utf8"]));
   }) as typeof fs.readFileSync);
   try {
-    assert.deepEqual(queuedPrompts(dir), ["first"]);
+    assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["first"]);
   } finally {
     t.mock.restoreAll();
   }
@@ -256,7 +254,7 @@ test("queuedPrompts skips a file that vanishes between listing and reading", (t)
 
 test("cancel survives the queue directory vanishing before the attachment cleanup", (t) => {
   const dir = tmpdir();
-  enqueuePrompt(dir, "raced cleanup");
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "raced cleanup");
 
   // Same race on the cancel path: takeCancelledPrompt rides takeQueuedFile, so the same
   // vanished-directory tolerance applies — the operator sees a clean cancellation, and the
@@ -277,7 +275,7 @@ test("cancel survives the queue directory vanishing before the attachment cleanu
 
 test("cancel keeps the prompt when an attachment sibling cannot be removed", (t) => {
   const dir = tmpdir();
-  const queueFile = enqueuePrompt(dir, "with an unremovable attachment");
+  const queueFile = enqueueRolePrompt(dir, DIRECTOR_ROLE, "with an unremovable attachment");
   const image = queueFile.replace(/\.md$/, ".png");
   fs.writeFileSync(image, "not really an image");
 
@@ -295,7 +293,7 @@ test("cancel keeps the prompt when an attachment sibling cannot be removed", (t)
   } finally {
     t.mock.restoreAll();
   }
-  assert.deepEqual(queuedPrompts(dir), [], "the prompt was still taken off the queue");
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), [], "the prompt was still taken off the queue");
   assert.ok(fs.existsSync(image), "the unremovable sibling is left in place");
   assert.deepEqual(warningMessages(dir), [
     `could not remove a queued prompt's attachment ${path.basename(image)}: EACCES`,
@@ -311,7 +309,7 @@ test("per-role queues are separate from the director's queue and from each other
   submitRolePrompt(dir, "qa", "for qa");
   submitRolePrompt(dir, "qa", "second for qa");
   submitRolePrompt(dir, "docs", "for docs");
-  assert.equal(inboxSize(dir), 1, "the director's queue is untouched by role submissions");
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 1, "the director's queue is untouched by role submissions");
   assert.deepEqual(queuedRolePrompts(dir, "qa"), ["for qa", "second for qa"]);
   assert.deepEqual(queuedRolePrompts(dir, "docs"), ["for docs"]);
   assert.deepEqual(queuedRolePrompts(dir, "director"), ["for the director"]);
@@ -322,8 +320,8 @@ test("per-role queues are separate from the director's queue and from each other
   assert.equal(dequeueRolePrompt(dir, "qa"), null);
   assert.deepEqual(queuedRolePrompts(dir, "docs"), ["for docs"]);
   assert.equal(dequeueRolePrompt(dir, "docs"), "for docs");
-  assert.equal(dequeuePrompt(dir), "for the director");
-  assert.equal(dequeuePrompt(dir), null);
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), "for the director");
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), null);
   // An empty (or never-created) queue reads as empty, like the director's.
   assert.deepEqual(queuedRolePrompts(dir, "selfcheck"), []);
   assert.equal(dequeueRolePrompt(dir, "selfcheck"), null);

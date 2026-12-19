@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { defaultConfig } from "../src/config/config.js";
-import { dequeuePrompt, enqueuePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { dequeueRolePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { refSha } from "../src/git/git.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -122,15 +123,15 @@ test("a persisted running flag resumes only a run that never ended, never an end
 test("an aborted director run re-queues the user prompt", async () => {
   const repo = await initializedRepo();
   await withPi(`exec sleep 30`, async () => {
-    enqueuePrompt(repo, "important request");
-    assert.equal(inboxSize(repo), 1);
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "important request");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
     const controller = new AbortController();
     const runner = makeRoleRunner(repo, "director", defaultConfig(), "main", controller.signal);
     setTimeout(() => controller.abort(), 300);
     const outcome = await runner.run();
     assert.equal(outcome.result, "aborted");
-    assert.equal(inboxSize(repo), 1, "prompt is back in the inbox");
-    assert.equal(dequeuePrompt(repo), "important request");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "prompt is back in the inbox");
+    assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "important request");
     assert.ok(!runner.state.resumePending, "the director recovers via the re-queued prompt, not a resume");
   });
 });
@@ -186,8 +187,8 @@ test("a user-aborted director run drops the prompt instead of re-queueing it", a
   const repo = await initializedRepo();
   // Hangs until killed; writes a marker first so the test can wait for the run to be in flight.
   await withPi(`echo partial > partial.txt\nexec sleep 30`, async () => {
-    enqueuePrompt(repo, "important request");
-    assert.equal(inboxSize(repo), 1);
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "important request");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
     const runner = makeRoleRunner(repo, "director");
     const runDone = runner.run();
     try {
@@ -202,7 +203,7 @@ test("a user-aborted director run drops the prompt instead of re-queueing it", a
 
     // Contrast with a shutdown abort (which re-queues): an explicit stop IS the answer to
     // that request — the prompt is deliberately dropped, not retried.
-    assert.equal(inboxSize(repo), 0, "the aborted prompt was not re-queued");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "the aborted prompt was not re-queued");
     const s = loadRunnerState(repo, "director");
     assert.ok(!s.resumePending, "the director never resumes an author session");
 
@@ -232,27 +233,27 @@ test("a failing director run re-queues the user prompt (regression)", async () =
   const repo = await initializedRepo();
   // pi fails hard: non-zero exit, no assistant text, and no file changes.
   await withPi(`echo 'pi exploded' >&2\nexit 1`, async () => {
-    enqueuePrompt(repo, "please do the thing");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "please do the thing");
     const runner = makeRoleRunner(repo, "director");
     const outcome = await runner.run();
     assert.equal(outcome.result, "error");
-    assert.equal(inboxSize(repo), 1, "the unfulfilled prompt is back in the inbox");
-    assert.equal(dequeuePrompt(repo), "please do the thing");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the unfulfilled prompt is back in the inbox");
+    assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "please do the thing");
   });
 });
 
 test("a timed-out director run re-queues the user prompt (regression)", async () => {
   const repo = await initializedRepo();
   await withPi(`exec sleep 30`, async () => {
-    enqueuePrompt(repo, "important request");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "important request");
     const config = defaultConfig();
     config.runTimeoutSeconds = 1;
     const runner = makeRoleRunner(repo, "director", config);
     const outcome = await runner.run();
     assert.equal(outcome.result, "error");
     assert.match(runner.state.lastError ?? "", /timed out/);
-    assert.equal(inboxSize(repo), 1, "the unfulfilled prompt is back in the inbox");
-    assert.equal(dequeuePrompt(repo), "important request");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the unfulfilled prompt is back in the inbox");
+    assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "important request");
   });
 });
 
@@ -260,10 +261,10 @@ test("a director run that handles a prompt with no file changes does not re-queu
   const repo = await initializedRepo();
   // pi answers the question in its reply and changes nothing: that IS fulfillment.
   await withPi(`printf '%s\n' '${assistantLine("The answer is 42.")}'`, async () => {
-    enqueuePrompt(repo, "what is the answer?");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "what is the answer?");
     const runner = makeRoleRunner(repo, "director");
     assert.equal((await runner.run()).result, "no_change");
-    assert.equal(inboxSize(repo), 0, "a handled prompt must not loop back into the inbox");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "a handled prompt must not loop back into the inbox");
   });
 });
 
@@ -444,7 +445,7 @@ test("role runs lease pooled slots; no legacy role worktree is created", async (
       );
     }
     // The director still runs in its dedicated checkout.
-    enqueuePrompt(repo, "say hello");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "say hello");
     assert.equal((await makeRoleRunner(repo, "director").run()).result, "no_change");
     assert.ok(fs.existsSync(path.join(wtDir, "director")), "the director keeps its dedicated worktree");
   });

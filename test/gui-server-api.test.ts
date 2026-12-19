@@ -84,7 +84,7 @@ test("gui /api/prompt-cancel removes one queued prompt by file, answers gone on 
     let res = await post({ file: path.basename(first) });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true, status: "cancelled", preview: "first prompt" });
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
     assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["second prompt"]);
     assert.deepEqual(queuedRolePrompts(repo, "clean"), ["clean prompt"], "other queues untouched");
     const cancelled = readEvents(repo).filter((e) => e.type === "prompt_cancelled");
@@ -97,7 +97,7 @@ test("gui /api/prompt-cancel removes one queued prompt by file, answers gone on 
     res = await post({ file: path.basename(first) });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true, status: "gone" });
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
     assert.equal(readEvents(repo).filter((e) => e.type === "prompt_cancelled").length, 1);
 
     // A role-scoped cancel targets that role's own queue (role given explicitly).
@@ -117,14 +117,14 @@ test("gui /api/prompt-cancel removes one queued prompt by file, answers gone on 
       assert.equal(res.status, 400, `file ${JSON.stringify(file)} rejected`);
       assert.match(await res.text(), /file/);
     }
-    assert.equal(inboxSize(repo), 1, "the second director prompt survived every rejection");
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the second director prompt survived every rejection");
 
     // An unknown role is the shared rejectBadRole 400, like /api/transcript.
     res = await post({ role: "nope", file: path.basename(second) });
     assert.equal(res.status, 400);
     // The error is a JSON body, so the id's quotes come back escaped.
     assert.match(await res.text(), /unknown role \\"nope\\"/);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
 
     // A non-object body rides the shared readJsonObject 400.
     res = await fetch(base + "/api/prompt-cancel", {
@@ -133,7 +133,7 @@ test("gui /api/prompt-cancel removes one queued prompt by file, answers gone on 
       body: "[1,2]",
     });
     assert.equal(res.status, 400);
-    assert.equal(inboxSize(repo), 1);
+    assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1);
   } finally {
     server.close();
   }

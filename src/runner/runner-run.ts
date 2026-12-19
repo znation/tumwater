@@ -25,7 +25,7 @@ import {
 } from "../config/config-views.js";
 import { imageReroute, rerouteSeamConfig, seamImageInput } from "../agent/image-input.js";
 import { piModelsPath, readPiProviders } from "../pi/pi-models.js";
-import { peekPrompt, peekRolePrompt } from "../inbox/inbox.js";
+import { peekRolePrompt } from "../inbox/inbox.js";
 import { planRunStart, planWithSalvagedWork, takesSalvagedWork, type RunStartPlan } from "../run/run-resume.js";
 import { keepSalvagedWorkForOperator, restoreSalvagedWork } from "../git/slot-salvage.js";
 import { DEFAULT_BACKEND } from "../agent/agent-backend.js";
@@ -148,8 +148,7 @@ function resolveRunConfig(
     // `[image attached: …]` line needs a model that can read images BEFORE any run starts,
     // so a text-only run hops straight to the target instead of spending a failed run
     // learning it; with no target the run errors without spawning pi.
-    const nextPrompt =
-      ctx.role === DIRECTOR_ROLE ? peekPrompt(ctx.root) : peekRolePrompt(ctx.root, ctx.role);
+    const nextPrompt = peekRolePrompt(ctx.root, ctx.role);
     const carriesImages = nextPrompt !== null && /^\[image attached: .+\]$/m.test(nextPrompt);
     if (carriesImages) {
       const providers = readPiProviders(piModelsPath());

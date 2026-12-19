@@ -7,7 +7,7 @@ import { projectedPlannedEntries, renderPendingPlansBlock } from "../backlog/bac
 import { configForRole } from "../config/config-views.js";
 import { enabledRoleIds } from "../config/config.js";
 import { NOTHING_TO_DO } from "../verdict/reply-contract.js";
-import { dequeuePromptEntry, dequeueRolePromptEntry, peekPrompt, peekRolePrompt } from "../inbox/inbox.js";
+import { dequeueRolePromptEntry, peekRolePrompt } from "../inbox/inbox.js";
 import { stripNotBeforeMarker } from "../inbox/prompt-not-before.js";
 import { briefFile } from "../brief/brief.js";
 import { buildDirectorPrompt, buildRunPrompt } from "../prompt/prompt.js";
@@ -147,8 +147,8 @@ function buildDirectorRunPrompt(
   // prompt and the runner's re-queue both see the operator's text alone. The prompt's stable
   // id (its marker line, or the queue file's stem) rides back for the prompt_taken event and
   // the runner's re-queue.
-  const entry = preview ? null : dequeuePromptEntry(root);
-  const dequeued = preview ? peekPrompt(root) : entry?.text ?? null;
+  const entry = preview ? null : dequeueRolePromptEntry(root, DIRECTOR_ROLE);
+  const dequeued = preview ? peekRolePrompt(root, DIRECTOR_ROLE) : entry?.text ?? null;
   if (!dequeued) return null;
   // The director's id, already parsed from the raw queue file by the dequeue — the delivered
   // text carries no marker line (a peek records no file, so it carries no id).

@@ -57,6 +57,7 @@ import { releaseStaleRefusals, REFUSAL_HEAL_INTERVAL_MS } from "../backlog/backl
 import { noteUpstreamClosedMirrors } from "../backlog/mirror-upstream-note.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { heartbeatPath } from "../paths.js";
+import { migrateRootInboxPrompts } from "../inbox/inbox.js";
 
 /** The setup's constants and collaborators, fixed for the whole run. */
 export interface PollContext {
@@ -240,8 +241,9 @@ export function stampHeartbeat(root: string, now: number = Date.now()): void {
   }
 }
 
-/** Live-reload, notify/retention/launchservices, CLI request markers, abort settling, the
- * branch-divergence watch, and the over-cap PRINCIPLES.md consolidation request (one assignment
+/** Live-reload, the director-queue migration, notify/retention/launchservices, CLI request
+ * markers, abort settling, the branch-divergence watch, and the over-cap PRINCIPLES.md
+ * consolidation request (one assignment
  * at a time; the doctor `principles` row and the `principlesTruncated` key stay the diagnostic).
  * Writes state.warnedBranchDivergence. */
 export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): Promise<PollInputs> {
@@ -249,6 +251,10 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
   // The heartbeat first, so a pass below that blocks the loop leaves it stale (status-data.ts
   // pollStallForPoll reads that as "the poll has stopped").
   stampHeartbeat(root);
+  // The director-queue migration (plans/director-counts.md 6/6) runs before any queue read
+  // below — the issue scan's listing, the scheduling counts — so a prompt an older installed
+  // CLI still drops at the inbox root joins inbox/director/ on this poll. It never throws.
+  migrateRootInboxPrompts(root);
   // Live-reload tumwater.json — the single reload point shared by all roles.
   // src/orchestrator/config-live.ts owns the last-known-good retention and the edge-triggered
   // warnings/events around it.

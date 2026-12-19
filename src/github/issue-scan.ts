@@ -6,7 +6,7 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { envPath } from "../files/files.js";
-import { queuedPrompts } from "../inbox/inbox.js";
+import { queuedRolePrompts } from "../inbox/inbox.js";
 import { submitRolePrompt } from "../inbox/inbox-submit.js";
 import { githubTarget } from "../observer/remote-ci.js";
 import { requestWake } from "../operator/operator-intent.js";
@@ -429,7 +429,7 @@ export async function queueOneIssue(
   const picked = nextIssuePrompt(
     ledger,
     new Set(mirrors.keys()),
-    queuedPrompts(root),
+    queuedRolePrompts(root, DIRECTOR_ROLE),
     now,
   );
   if (!picked) return null;
