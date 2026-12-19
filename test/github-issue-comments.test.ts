@@ -19,6 +19,7 @@ import {
   COMMENTS_EXCERPT_MAX_CHARS,
   isTrustedComment,
   keepNewestComments,
+  settleComments,
 } from "../src/github/issue-comments.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { scanGithubIssues } from "../src/github/issue-scan.js";
@@ -312,6 +313,34 @@ test("a long body and a long thread share the prompt cap: the newest comment sur
   const cut = nextIssuePrompt(one, new Set(), [], NOW)!.text;
   assert.ok(cut.length <= DIRECTOR_PROMPT_MAX_CHARS, `${cut.length} chars`);
   assert.ok(cut.includes("z".repeat(500)));
+});
+
+test("a reply that is not a list — unparseable text or a JSON object — is a failed read: the previous comments and stamp stand, and the read is owed", async () => {
+  const T1 = "2026-12-01T00:00:00Z";
+  const T2 = "2026-12-02T00:00:00Z";
+  const previous = ledgerWith([ledgerRow(1, {
+    updatedAt: T1,
+    comments: [{ author: "maint", createdAt: T1, body: "first" }],
+    commentsReadAt: T1,
+  })]);
+  for (const stdout of ["gh: rate limited", JSON.stringify({ message: "Not Found" })]) {
+    const calls: string[][] = [];
+    const rows = await settleComments(
+      async (args) => { calls.push(args); return { code: 0, stdout }; },
+      "o/r",
+      [ledgerRow(1, { updatedAt: T2 })],
+      new Map([[1, 1]]),
+      previous,
+      "collaborators",
+    );
+    const row = rows[0]!;
+    assert.deepEqual(calls.map((c) => c[1]), ["repos/o/r/issues/1/comments?per_page=100&page=1"]);
+    assert.deepEqual(row.comments?.map((c) => c.body), ["first"], "the previous read carries");
+    assert.equal(row.commentsReadAt, T1);
+    assert.equal(row.commentCount, 1);
+    assert.equal(row.changedAt, T1, "the stamp holds at the last read the director saw");
+    assert.equal(commentsOwed(row), true);
+  }
 });
 
 test("a ledger row with a malformed stored comment is dropped at the read, like any malformed row", () => {
