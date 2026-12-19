@@ -1144,6 +1144,27 @@ test("handleConfigSet writes the run-concurrency knobs and refuses a type-invali
   assert.equal((served.data as Record<string, unknown>).worktreeSlots, null);
 });
 
+test("handleConfigSet round-trips the autoDecide boolean and refuses a non-boolean byte-identically", async () => {
+  const root = tmpdir();
+  const on = await serveConfigSet(root, { key: "autoDecide", value: true });
+  assert.equal(on.captured.status, 200);
+  assert.deepEqual(on.data, { ok: true, key: "autoDecide", value: true, oldValue: false });
+  // The write went through setConfigKey to the file the running team polls, and GET serves it back.
+  assert.equal((readJson(configPath(root)) as Record<string, unknown>).autoDecide, true);
+  const served = await serveConfig(root);
+  assert.equal((served.data as Record<string, unknown>).autoDecide, true);
+  const off = await serveConfigSet(root, { key: "autoDecide", value: false });
+  assert.equal(off.captured.status, 200);
+  assert.deepEqual(off.data, { ok: true, key: "autoDecide", value: false, oldValue: true });
+  assert.equal((readJson(configPath(root)) as Record<string, unknown>).autoDecide, false);
+  // A string value is refused 400 naming the key, and the file is left byte-identical.
+  const before = fs.readFileSync(configPath(root), "utf8");
+  const bad = await serveConfigSet(root, { key: "autoDecide", value: "yes" });
+  assert.equal(bad.captured.status, 400);
+  assert.match((bad.data as { error: string }).error, /autoDecide must be true or false/);
+  assert.equal(fs.readFileSync(configPath(root), "utf8"), before, "the refused write leaves the file byte-identical");
+});
+
 test("handleConfigSet round-trips the maintenanceMode boolean and refuses a string", async () => {
   const root = tmpdir();
   // Unset in the file: GET serves the resolved default false, like every default-carrying key.

@@ -154,6 +154,9 @@ export function defaultConfig(): ResolvedModelConfig {
     // A self-hosting team redeploys itself onto a green main (src/redeploy/redeploy.ts): the
     // alternative — a process that never reloads its own code — ran ten days stale in dogfood.
     autoRestart: true,
+    // No-decision mode (GitHub issue #10): off — the question flow is unchanged until the
+    // director's sweep-and-answer parts land; the key validates and persists from now on.
+    autoDecide: false,
     // Maintenance mode (GitHub issue #11): off by default, so a config that never names the key
     // behaves exactly as before it existed; the feature-role hold and the plan-role prompt block
     // land in parts 2/3 and 3/3 of the series.

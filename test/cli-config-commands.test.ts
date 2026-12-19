@@ -45,6 +45,19 @@ test("get prints one key's resolved value as JSON", async () => {
   assert.equal(m.stdout, "true\n", "a boolean value prints as its JSON form");
 });
 
+test("get of autoDecide reflects the file and resolves the unset default", async () => {
+  const root = makeRepo();
+  writeConfig(root, { model: "m1", autoDecide: true });
+  const on = await attemptAsync(() => cmdConfig(root, ["get", "autoDecide"]));
+  assert.ok(!on.exited);
+  assert.equal(on.stdout, "true\n", "the file's boolean prints as its JSON form");
+  const plain = makeRepo();
+  writeConfig(plain, { model: "m1" });
+  const off = await attemptAsync(() => cmdConfig(plain, ["get", "autoDecide"]));
+  assert.ok(!off.exited);
+  assert.equal(off.stdout, "false\n", "an unset autoDecide resolves to the default false, not null");
+});
+
 test("get of an absent optional key prints JSON null, not the word undefined", async () => {
   const root = makeRepo();
   const out = await attemptAsync(() => cmdConfig(root, ["get", "fallbackModel"]));

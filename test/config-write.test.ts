@@ -95,6 +95,24 @@ test("setConfigKey rejects an unknown key and a type-invalid value, leaving the 
   assert.equal(fs.readFileSync(file, "utf8"), before);
 });
 
+test("setConfigKey screens autoDecide to a boolean and refuses anything else untouched", () => {
+  const dir = tmpdir();
+  saveConfig(dir, defaultConfig());
+  const file = path.join(dir, "tumwater.json");
+
+  // The JSON literal round-trips to the boolean the Settings row's field text holds.
+  let r = setConfigKey(dir, "autoDecide", "true");
+  assert.ok(r.ok && r.value === true, "config set autoDecide true stores the boolean");
+  assert.equal((readJson(file) as Record<string, unknown>).autoDecide, true);
+  const before = fs.readFileSync(file, "utf8");
+
+  // A non-boolean fails the per-key screen with validateConfig's own wording, untouched.
+  r = setConfigKey(dir, "autoDecide", "yes");
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.match(r.error, /autoDecide must be true or false \(got "yes"\)/);
+  assert.equal(fs.readFileSync(file, "utf8"), before, "the refusal leaves the file byte-identical");
+});
+
 test("setConfigKey writes and clears quietHours; a malformed window fails untouched", () => {
   const dir = tmpdir();
   saveConfig(dir, defaultConfig());

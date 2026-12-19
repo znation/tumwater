@@ -206,7 +206,8 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
       checkRetiredSelector(`${atBase}.model`, o.model, typeof o.backend === "string" ? o.backend : topBackend, problems);
     checkLegacyProvider(o.provider ?? r.provider, at, typeof o.backend === "string" ? o.backend : topBackend);
   };
-  // The top-level scalar limits, the disk reclaim/hold relationship, and autoRestart.
+  // The top-level scalar limits, the disk reclaim/hold relationship, and the autoRestart and
+  // autoDecide flags.
   const checkScalarLimits = (): void => {
     checkNumber(r, "", "maxConcurrent", POSITIVE_INTEGER);
     checkNumber(r, "", "mergeBatchMax", POSITIVE_INTEGER);
@@ -265,6 +266,7 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
     checkNumber(r, "", "thrashMinutes", NON_NEGATIVE);
 
     checkBoolean(r, "", "autoRestart");
+    checkBoolean(r, "", "autoDecide");
     checkBoolean(r, "", "maintenanceMode");
   };
   // New-project bootstrap (plans/work-ratio.md, "New-project bootstrap"): an absent section

@@ -400,6 +400,22 @@ test("autoRestart defaults on and is validated as a boolean", () => {
   assert.doesNotThrow(() => validateConfig({ autoRestart: false }));
 });
 
+test("autoDecide defaults off, loads from a file, and is validated as a boolean", () => {
+  // No-decision mode (GitHub issue #10) is opt-in: off, the question flow is unchanged.
+  assert.equal(defaultConfig().autoDecide, false);
+  const onDir = tmpdir();
+  writeConfig(onDir, { autoDecide: true });
+  assert.equal(loadConfig(onDir).autoDecide, true, "a file's true loads");
+  const offDir = tmpdir();
+  writeConfig(offDir, { autoDecide: false });
+  assert.equal(loadConfig(offDir).autoDecide, false, "a file's false loads");
+  assert.throws(
+    () => validateConfig({ autoDecide: "yes" }),
+    /autoDecide must be true or false \(got "yes"\)/,
+  );
+  assert.doesNotThrow(() => validateConfig({ autoDecide: true }));
+});
+
 test("maintenanceMode defaults off, loads from a file, and is validated as a boolean", () => {
   // Maintenance mode (GitHub issue #11): off by default, so a config that never names the key
   // behaves exactly as before it existed — the feature-role hold and the plan-role prompt block

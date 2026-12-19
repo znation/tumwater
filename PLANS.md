@@ -132,52 +132,6 @@ differences become inputs and a property, so there is one chain.
 **Out of scope.** The gate exemptions (pause, quiet hours, budget, holds) in skip.ts, which stay
 the director's on purpose.
 
-### No-decision mode, part 1/3: the `autoDecide` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the no-decision mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #10; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-write.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests)
-
-**Goal.** GitHub issue #10 asks for a no-decision mode: a setting, persisted in the config and
-editable from the UI, under which the director picks the choice for every question that would
-surface to the user. This part builds the setting only — the new top-level boolean `autoDecide`
-(default `false`, so the question flow is unchanged until parts 2/3 and 3/3 land): it validates,
-defaults, rides the dashboard Settings card (Save posts to POST /api/config-set and the value
-persists in tumwater.json, live while the team runs), and is documented. No behavior change ships
-in this part.
-
-**Approach.**
-- src/config/config-schema.ts: `autoDecide: boolean;` in the TumwaterConfig type beside
-  `autoRestart`, and `"autoDecide"` in TOP_LEVEL_KEYS beside `"autoRestart"` (the docs table's
-  order follows the schema's order).
-- src/config/config.ts: the defaults object gains `autoDecide: false` beside `autoRestart: true`.
-- src/config/config-validation.ts: `checkBoolean(r, "", "autoDecide");` beside autoRestart's
-  check.
-- src/config/config-write.ts: the per-key validator for `autoDecide` accepts the boolean
-  `true`/`false` — the Settings row's field text JSON.parses to a boolean in the browser
-  (gui-client-settings.ts's `JSON.parse(input.value)` on Save) and handleConfigSet re-encodes it —
-  and refuses anything else with the existing per-key error shape.
-- src/config/config-editable-keys.ts: `"autoDecide"` appended to EDITABLE_CONFIG_KEYS after
-  `"check"`.
-- src/ui/gui/gui-client-settings.ts: `["autoDecide", "Auto-decide questions"]` appended to
-  SETTINGS_KEYS in the same position (the settings test pins the browser copy's keys and order to
-  the server constant). The row's text field renders `String(v)` — "true"/"false" — and the
-  JSON.parse round-trip is exact, so no client logic beyond the row changes.
-- tumwater.example.json: `"autoDecide": false` beside `"autoRestart": true`.
-- docs/config.md: a table row for `autoDecide` (test/config-doc.test.ts fails a missing or stale
-  row against the schema keys), saying what the mode does and pointing at the director's
-  no-decision behavior (parts 2/3 and 3/3).
-
-**Acceptance criteria.**
-- An unset config resolves `autoDecide` to `false`; a file setting `true`/`false` loads, and a
-  non-boolean value fails validation naming the key.
-- GET /api/config serves the key (the served-key-set pin covers it), and POST /api/config-set
-  with the boolean `true` then `false` round-trips through setConfigKey and the whole-candidate
-  validateConfig; a string value like `"yes"` is a 400 naming the key.
-- The settings test's key/order pin holds with the new row in both lists, and the rendered row's
-  value round-trips: "true" in the field saves boolean true and reloads as "true".
-- `tumwater config get autoDecide` reflects the file; the docs table row exists and matches the
-  schema.
-
-**Out of scope.** The director's no-decision behavior (part 2/3) and the question-posting wake
-(part 3/3): with the key on and those unlanded, nothing behaves differently yet.
-
 ### No-decision mode, part 2/3: the director's prompt carries a no-decision-mode block — it sweeps QUESTIONS.md `## Open` and answers every open question itself, and never parks a new question for the user (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/prompt/prompt.ts src/run/run-prompt.ts README.md docs/steering.md and their tests)
 
 **Goal.** When `autoDecide` is true, every director run carries a standing instruction to decide

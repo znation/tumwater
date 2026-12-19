@@ -67,11 +67,20 @@ export function checkMinRunInterval(value: unknown, key = "minRunIntervalSeconds
   return null;
 }
 
+/** The no-decision mode flag's per-key screen (`tumwater config set autoDecide` and the
+ * dashboard's Settings row): the boolean true/false only, in validateConfig's own wording —
+ * refused here so a typo names the key before the write takes the config lock. */
+function checkAutoDecide(value: unknown): string | null {
+  if (typeof value !== "boolean") return `autoDecide must be true or false (got ${show(value)})`;
+  return null;
+}
+
 /** Per-key value validators `config set` (and the dashboard editors that call it) run
  * BEFORE the write, so a malformed value fails with its own actionable message instead of
  * waiting for validateConfig's whole-file report. */
 export const PER_KEY_VALIDATORS: Record<string, (value: unknown) => string | null> = {
   quietHours: checkQuietHours,
+  autoDecide: checkAutoDecide,
 };
 
 /** The per-role maps `config get/set` reaches with dotted keys: each names ONE entry

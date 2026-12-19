@@ -115,6 +115,11 @@ test("renderSettings renders one row per curated key, esc'd, with the key's conf
   // JSON, exactly as backends does, under its Declared check label.
   assert.match(html, /<label for='set-check'>Declared check \(JSON\)<span class='settings-key'>check<\/span><\/label>/);
   assert.match(html, /id='set-check' value='\{&quot;command&quot;:&quot;npm test&quot;\}'/);
+  // The no-decision mode row (autoDecide): the boolean renders as "true"/"false" field text,
+  // which the Save path's JSON.parse reads back as the boolean the server stores.
+  const boolRow = renderSettings({ autoDecide: true });
+  assert.match(boolRow, /<label for='set-autoDecide'>Auto-decide questions<span class='settings-key'>autoDecide<\/span><\/label>/);
+  assert.match(boolRow, /id='set-autoDecide' value='true'/);
   // The maintenance-mode row (GitHub issue #11): a boolean renders as its String() form —
   // "true" in the field — under its Maintenance mode label.
   assert.match(html, /<label for='set-maintenanceMode'>Maintenance mode<span class='settings-key'>maintenanceMode<\/span><\/label>/);
@@ -252,6 +257,18 @@ test("saveSetting posts the row's key and value and flashes the outcome", async 
   });
   await saveInstances({ dataset: { key: "roles.feature.instances" }, querySelector: () => ({ value: "3" }) });
   assert.deepEqual(postsInstances, [{ path: "/api/config-set", body: { key: "roles.feature.instances", value: 3 } }]);
+  // The no-decision row's field text "true" posts the parsed boolean, not the string: the
+  // server stores what the browser parsed, and a refetch re-renders the boolean as "true".
+  const boolPosts: Array<{ path: string; body: unknown }> = [];
+  const { saveSetting: saveBool } = settingsScope({
+    postJson: async (path: string, body: unknown) => {
+      boolPosts.push({ path, body });
+      return { ok: true, key: "autoDecide", value: true, oldValue: false };
+    },
+    showFlash: () => {},
+  });
+  await saveBool({ dataset: { key: "autoDecide" }, querySelector: () => ({ value: "true" }) });
+  assert.deepEqual(boolPosts, [{ path: "/api/config-set", body: { key: "autoDecide", value: true } }]);
   // The maintenance-mode row (GitHub issue #11) posts the boolean its field's text parses to:
   // "true" in the field saves boolean true — the JSON.parse round-trip is exact for booleans.
   const postsMode: Array<{ path: string; body: unknown }> = [];

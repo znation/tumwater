@@ -7,6 +7,7 @@
   "thrashTurns": 40,
   "thrashMinutes": 30,
   "autoRestart": true,
+  "autoDecide": false,
   "maintenanceMode": false,
   "check": { "fullIntervalMinutes": 60 },
   "review": { "enabled": true, "exemptPaths": ["*.md", "docs/**"] },

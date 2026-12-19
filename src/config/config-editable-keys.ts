@@ -44,6 +44,9 @@ export const EDITABLE_CONFIG_KEYS = [
   // The declared check (plans/portability.md §6/7, the no-check row): its Settings row is the
   // surfaced remedy for the `no-check` info alert — set `check.command` and the alert clears.
   "check",
+  // No-decision mode (GitHub issue #10): the director's decide-instead-of-surface flag — the
+  // Settings card's Auto-decide questions row; persisted in tumwater.json, live while running.
+  "autoDecide",
   // Maintenance mode (GitHub issue #11): the operator's standing project stance, toggled from the
   // Settings card; parts 2/3 and 3/3 bind it to the feature-role hold and the plan-role prompt.
   "maintenanceMode",

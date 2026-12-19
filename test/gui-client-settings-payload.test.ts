@@ -119,6 +119,7 @@ test("the served /api/config paints the panel's rows at their field slots", asyn
     ["notify", ""],
     ["backends", "{}"],
     ["check", ""],
+    ["autoDecide", "false"],
   ];
   for (const [key, value] of expected) {
     assert.ok(

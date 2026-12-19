@@ -44,6 +44,9 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     ["backends", "Agent backends (JSON)"],
     // The no-check alert's surfaced remedy: set check.command here and the alert clears.
     ["check", "Declared check (JSON)"],
+    // No-decision mode (GitHub issue #10): the director decides every question that would
+    // surface to the user; the field holds the text true/false, which JSON.parse reads back.
+    ["autoDecide", "Auto-decide questions"],
     // Maintenance mode (GitHub issue #11): the standing project stance — a boolean row whose
     // field renders "true"/"false" and whose JSON.parse round-trip is exact.
     ["maintenanceMode", "Maintenance mode"],
