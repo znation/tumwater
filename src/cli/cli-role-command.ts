@@ -155,6 +155,30 @@ function rejectExponentSpelling(key: string, raw: string, shape: string): void {
     fail(`${key} must be ${shape}${gotSuffix(raw)}`);
 }
 
+/** The clear-half of a role config-key write, shared by writeRoleConfigKey's clear branch and
+ * writeInstructions's: unset `key` under `base`, fail on a write error, and under `json` print
+ * the clear acknowledgement both share — `{ command: "role", action: "clear", role: base, key,
+ * status: "cleared", oldValue }`, or `status: "not_set"` with no `oldValue` when the file never
+ * held the key. Returns the unset result so the caller prints its own prose line; the wording
+ * differs per key (the noun flash vs the instructions sentence), so it stays at the call site. */
+function clearRoleConfigKey(
+  root: string,
+  key: string,
+  base: string,
+  json: boolean,
+): Extract<ReturnType<typeof unsetConfigKey>, { ok: true }> {
+  const result = unsetConfigKey(root, key);
+  if (!result.ok) fail(result.error);
+  if (json) {
+    sayJson(
+      result.oldValue === undefined
+        ? { command: "role", action: "clear", role: base, key, status: "not_set" }
+        : { command: "role", action: "clear", role: base, key, status: "cleared", oldValue: result.oldValue },
+    );
+  }
+  return result;
+}
+
 /** The config-key write the per-role hold branches (quiet hours, daily cap, min run
  * interval, instances, and the model-override fields) share: with `clear`, or an empty
  * typed value, unset `key` under `base`; else set it. `serialize` shapes the value
@@ -181,15 +205,8 @@ function writeRoleConfigKey(
   json: boolean,
 ): void {
   if (clear || raw.trim() === "") {
-    const result = unsetConfigKey(root, key);
-    if (!result.ok) fail(result.error);
-    if (json) {
-      sayJson(
-        result.oldValue === undefined
-          ? { command: "role", action: "clear", role: base, key, status: "not_set" }
-          : { command: "role", action: "clear", role: base, key, status: "cleared", oldValue: result.oldValue },
-      );
-    } else {
+    const result = clearRoleConfigKey(root, key, base, json);
+    if (!json) {
       say(
         result.oldValue === undefined
           ? configClearedNoopFlash(`${base}: ${noun}`)
@@ -454,17 +471,8 @@ function writeInstructions(root: string, id: string, rest: string[], clearInst: 
   const base = baseRoleOf(id);
   const key = `roles.${base}.instructions`;
   if (clearInst) {
-    const result = unsetConfigKey(root, key);
-    if (!result.ok) fail(result.error);
-    if (json) {
-      sayJson(
-        result.oldValue === undefined
-          ? { command: "role", action: "clear", role: base, key, status: "not_set" }
-          : { command: "role", action: "clear", role: base, key, status: "cleared", oldValue: result.oldValue },
-      );
-    } else {
-      say(`${base}: instructions cleared`);
-    }
+    clearRoleConfigKey(root, key, base, json);
+    if (!json) say(`${base}: instructions cleared`);
   } else {
     const text = readPromptFileArg(instFile || fail("--instructions-file needs a path"));
     const result = setConfigKey(root, key, JSON.stringify(text));
