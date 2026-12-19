@@ -743,6 +743,27 @@ function runRulesBlocks(input: RunPromptInput, dialect: PromptDialect): string[]
   return [instruction, rules];
 }
 
+/** The standing no-decision-mode block a director run carries when `autoDecide` is on: sweep
+ * and answer every open question, record each decision in tryAnswerQuestion's shape under the
+ * director's own attribution, and never park a new question for the user. */
+function noDecisionModeBlock(): string {
+  return `No-decision mode is on (the config's \`autoDecide\`): you decide instead of surfacing.
+It overrides the "When to ask" rule below, for this run and every run while the mode stays on.
+- At run start, read QUESTIONS.md's ## Open and answer every open question: pick the choice
+  that moves the work forward, normally the asker's recommendation. Record each decision by
+  moving the entry from ## Open to the end of ## Answered, keeping the question's title and
+  body verbatim, then adding the decision in the dated shape tryAnswerQuestion writes:
+  \`**Answered <today> by the director:** <decision>\` — the decision names the chosen choice
+  and says you decided under no-decision mode, stamped with today's date, so a later reader can
+  tell auto-made decisions from ones the user made. Then route the follow-on work each answer
+  implies per the routing rules above.
+- Never append a new question to ## Open. A fork the "When to ask" rule would surface is
+  yours to decide: record the decision where the work lives — a note on the routed entry, or
+  PRINCIPLES.md when it is standing guidance — and route the follow-on.
+- Roles keep posting questions as usual; only your prompt changes. Askers read the answer at
+  their next run: the QUESTIONS.md skeleton tells them to check ## Answered at each run's start.`;
+}
+
 /** The prompt for a director run, which routes a user request into the project. */
 export function buildDirectorPrompt(
   userPrompt: string,
@@ -771,6 +792,10 @@ export function buildDirectorPrompt(
    * so the block sits with the other standing project guidance. Omitted: no block, exactly as
    * before the file existed. */
   teamLessons?: string,
+  /** No-decision mode (config `autoDecide`): when true the director answers every open question
+   * itself and never parks a new one for the user. Omitted or false: the prompt is built exactly
+   * as before. */
+  noDecisionMode?: boolean,
 ): string {
   const identity = teamMap
     ? `You are the "director" role on this project's tumwater team — tumwater runs a team of AI roles that develop the project. The user steers
@@ -837,6 +862,7 @@ work yourself:
   implementation itself.
 - ${DECOMPOSITION_GUIDANCE}`,
   );
+  if (noDecisionMode) parts.push(noDecisionModeBlock());
   if (extraInstructions) parts.push(`Additional standing instructions from the user:\n${extraInstructions.trim()}`);
   // Before the shared rules, not after them: the closing reply contract stays the last thing
   // in the prompt, where a model attends to it most (the run prompt's invariant too).

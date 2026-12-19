@@ -72,6 +72,9 @@ order they are worth doing:
    nudge without leaving the UI.
 3. **Answering questions** — `tumwater questions` lists the forks the roles would not guess at;
    `tumwater questions answer <n> "<text>"` records your answer and wakes the role that asked.
+   The `autoDecide` config key (default off) switches the team to no-decision mode: the director
+   answers every open question itself and records each decision as its own, so the team stays
+   steered by you until you turn the mode on.
 
 The loop in one line: start the team, open your agent in the repo, tell it to run
 `tumwater guide` first.

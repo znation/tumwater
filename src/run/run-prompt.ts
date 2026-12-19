@@ -156,7 +156,7 @@ function buildDirectorRunPrompt(
   const userPrompt = stripNotBeforeMarker(dequeued);
   const userPromptFile = entry?.file ?? null;
   const prompt = buildDirectorPrompt(userPrompt, principles, check, brief, undefined, backlogIndex, backend ?? configForRole(config, DIRECTOR_ROLE).agent, config.roles[DIRECTOR_ROLE]?.instructions,
-    teamMapBlock(teamRoster(config), DIRECTOR_ROLE), teamLessons);
+    teamMapBlock(teamRoster(config), DIRECTOR_ROLE), teamLessons, config.autoDecide);
   return { prompt, userPrompt, userPromptFile, promptId };
 }
 

@@ -30,6 +30,34 @@ test("a director's instructions override is appended identically to a role's; un
   const without = buildDirectorPrompt("add dark mode");
   assert.ok(!without.includes("Additional standing instructions"));
 });
+// No-decision mode (config `autoDecide`, plans issue #10 part 2/3): the mode's standing block
+// rides the director prompt only when the flag is true — the three instructions it must name are
+// the sweep, the tryAnswerQuestion-shaped recording with the director's attribution, and the
+// never-park-a-new-question rule.
+test("buildDirectorPrompt carries the no-decision-mode block only when the mode is on", () => {
+  const on = buildDirectorPrompt(
+    "add dark mode", undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    undefined, undefined, true,
+  );
+  assert.match(on, /No-decision mode is on/);
+  const flat = oneLine(on);
+  assert.match(flat, /read QUESTIONS\.md's ## Open and answer every open question/);
+  assert.match(
+    flat,
+    /moving the entry from ## Open to the end of ## Answered, keeping the question's title and body verbatim/,
+  );
+  assert.match(flat, /\*\*Answered <today> by the director:\*\*/);
+  assert.match(flat, /says you decided under no-decision mode, stamped with today's date/);
+  assert.match(flat, /Never append a new question to ## Open/);
+  assert.match(flat, /record the decision where the work lives/);
+  const omitted = buildDirectorPrompt("add dark mode");
+  assert.ok(!omitted.includes("No-decision mode"), "omitted: no block, as before the flag existed");
+  const off = buildDirectorPrompt(
+    "add dark mode", undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    undefined, undefined, false,
+  );
+  assert.ok(!off.includes("No-decision mode"), "false: no block");
+});
 test("the readme role leaves PRINCIPLES.md to the director and steward", () => {
   const role = roleById("readme");
   assert.ok(role);

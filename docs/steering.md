@@ -26,7 +26,9 @@ In the order they are worth doing, most first:
    [docs/paseo.md](paseo.md).
 3. **Answering the questions the team raises.** `tumwater questions` lists what the roles asked that
    nobody has answered — a fork they should not guess at. `tumwater questions answer <n> "<text>"`
-   records your answer and wakes the role that asked.
+   records your answer and wakes the role that asked. The `autoDecide` config key (default off)
+   switches the team to no-decision mode: the director answers every open question itself and
+   records each decision as its own, so the team stays steered by you until you turn the mode on.
 
 ## Day to day
 

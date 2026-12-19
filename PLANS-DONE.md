@@ -5,6 +5,49 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### No-decision mode, part 2/3: the director's prompt carries a no-decision-mode block — it sweeps QUESTIONS.md `## Open` and answers every open question itself, and never parks a new question for the user (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/prompt/prompt.ts src/run/run-prompt.ts README.md docs/steering.md and their tests) — done 2026-12-19 by the feature role
+
+**Goal.** When `autoDecide` is true, every director run carries a standing instruction to decide
+instead of surface: (1) at run start it reads QUESTIONS.md's `## Open` and answers each open
+question — picking the choice that moves the work forward, normally the asker's recommendation —
+recording the decision by moving the entry to `## Answered` in the shape `tryAnswerQuestion`
+(src/backlog/backlog-question-answer.ts) writes, the decision text naming the chosen choice and
+that the director decided under no-decision mode, stamped with today's date; then it routes the
+follow-on work the answer implies per its routing rules. (2) It never appends a new question to
+`## Open`: a fork the "When to ask" rule would surface is decided by the director, the decision
+recorded where the work lives (a note on the routed entry, or PRINCIPLES.md when it is standing
+guidance), and the follow-on routed. Roles keep posting questions as usual — only the director's
+prompt changes; askers read the answer at their next run (the QUESTIONS.md skeleton already tells
+roles to check `## Answered` each run).
+
+**Approach.**
+- src/run/run-prompt.ts: the `buildDirectorPrompt` call passes the live config's `autoDecide` as
+  a new trailing argument (the config is already in scope at the call).
+- src/prompt/prompt.ts: `buildDirectorPrompt` gains a trailing optional `noDecisionMode?: boolean`;
+  omitted or false builds the prompt exactly as today. When true, a "No-decision mode is on" block
+  is pushed after the routing-rules part and before `commonRules` (the reply contract stays last).
+  The block states the three instructions above and the recording shape: the `## Answered` entry
+  keeps the question's title and body, adds the decision in tryAnswerQuestion's dated-decision
+  shape, and says the director decided under no-decision mode so a later operator can tell
+  auto-made decisions from operator ones.
+- README.md's "Answering questions" bullet and docs/steering.md's question-flow passage each gain
+  one clause naming `autoDecide` — the mode is opt-in and recorded, the team stays steered by
+  default.
+
+**Acceptance criteria.**
+- buildDirectorPrompt with noDecisionMode true carries the block; with it omitted or false the
+  built prompt carries no "No-decision mode" text (a pin test on both arms).
+- The block names all three instructions: sweep and answer every open `## Open` question; record
+  the decision in the `## Answered` entry in the tryAnswerQuestion shape with the no-decision-mode
+  attribution and today's date; never append a new question and record the decided fork where the
+  work lives.
+- The director run built through src/run/run-prompt.ts with `autoDecide: true` in the config
+  carries the block, and with the key unset or false does not.
+
+**Out of scope.** The wake seam (part 3/3): until it lands, role-posted questions wait for the
+director's next run (an operator prompt or queued request) rather than prompting one. The CLI/GUI
+answer paths and `wakeQuestionAsker` are untouched.
+
 ### Director counts, part 3/6: docs and wording say the director counts toward `maxConcurrent` (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 2/6 landed; touches src/config/config-schema.ts README.md docs/backends.md RELEASE_NOTES.md and the src comments citing BUGS.md 2026-10-06 for the director's exemption) — done 2026-12-19 by the feature role
 
 **Plan note (readme role 2026-12-19):** the file list and the acceptance grep miss docs/how-it-works.md — its merge paragraph ("beyond `maxConcurrent` plus the director") and its scheduling bullet ("outside `maxConcurrent`") described the director as outside the cap, and neither grep phrase matches that wording. The readme role reworded both to the permit-front behavior on 2026-12-19, so this entry now covers the config-schema.ts comment, docs/backends.md's sizing advice, README.md's cap wording, RELEASE_NOTES.md, and the src comments citing BUGS.md 2026-10-06. Widen the acceptance grep (e.g. "plus the director", "outside `maxConcurrent`") so the sweep catches the wording each file actually uses.

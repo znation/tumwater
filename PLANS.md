@@ -52,49 +52,6 @@ director holding one of the `maxConcurrent` permits, it fits in the pool, which 
 
 **Out of scope.** Resuming a director run (it still never resumes).
 
-### No-decision mode, part 2/3: the director's prompt carries a no-decision-mode block — it sweeps QUESTIONS.md `## Open` and answers every open question itself, and never parks a new question for the user (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/prompt/prompt.ts src/run/run-prompt.ts README.md docs/steering.md and their tests)
-
-**Goal.** When `autoDecide` is true, every director run carries a standing instruction to decide
-instead of surface: (1) at run start it reads QUESTIONS.md's `## Open` and answers each open
-question — picking the choice that moves the work forward, normally the asker's recommendation —
-recording the decision by moving the entry to `## Answered` in the shape `tryAnswerQuestion`
-(src/backlog/backlog-question-answer.ts) writes, the decision text naming the chosen choice and
-that the director decided under no-decision mode, stamped with today's date; then it routes the
-follow-on work the answer implies per its routing rules. (2) It never appends a new question to
-`## Open`: a fork the "When to ask" rule would surface is decided by the director, the decision
-recorded where the work lives (a note on the routed entry, or PRINCIPLES.md when it is standing
-guidance), and the follow-on routed. Roles keep posting questions as usual — only the director's
-prompt changes; askers read the answer at their next run (the QUESTIONS.md skeleton already tells
-roles to check `## Answered` each run).
-
-**Approach.**
-- src/run/run-prompt.ts: the `buildDirectorPrompt` call passes the live config's `autoDecide` as
-  a new trailing argument (the config is already in scope at the call).
-- src/prompt/prompt.ts: `buildDirectorPrompt` gains a trailing optional `noDecisionMode?: boolean`;
-  omitted or false builds the prompt exactly as today. When true, a "No-decision mode is on" block
-  is pushed after the routing-rules part and before `commonRules` (the reply contract stays last).
-  The block states the three instructions above and the recording shape: the `## Answered` entry
-  keeps the question's title and body, adds the decision in tryAnswerQuestion's dated-decision
-  shape, and says the director decided under no-decision mode so a later operator can tell
-  auto-made decisions from operator ones.
-- README.md's "Answering questions" bullet and docs/steering.md's question-flow passage each gain
-  one clause naming `autoDecide` — the mode is opt-in and recorded, the team stays steered by
-  default.
-
-**Acceptance criteria.**
-- buildDirectorPrompt with noDecisionMode true carries the block; with it omitted or false the
-  built prompt carries no "No-decision mode" text (a pin test on both arms).
-- The block names all three instructions: sweep and answer every open `## Open` question; record
-  the decision in the `## Answered` entry in the tryAnswerQuestion shape with the no-decision-mode
-  attribution and today's date; never append a new question and record the decided fork where the
-  work lives.
-- The director run built through src/run/run-prompt.ts with `autoDecide: true` in the config
-  carries the block, and with the key unset or false does not.
-
-**Out of scope.** The wake seam (part 3/3): until it lands, role-posted questions wait for the
-director's next run (an operator prompt or queued request) rather than prompting one. The CLI/GUI
-answer paths and `wakeQuestionAsker` are untouched.
-
 ### No-decision mode, part 3/3: a role run that leaves QUESTIONS.md with more open questions than main's copy queues one director prompt to answer them, so no-decision mode never waits for an operator prompt (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/run/run-verdict.ts a new src/inbox/no-decision-sweep.ts and their tests)
 
 **Goal.** The director runs on inbox demand, so a question a role posts would wait for the next

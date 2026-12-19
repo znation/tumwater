@@ -170,6 +170,32 @@ test("a director run receives its roles.director.instructions override", () => {
   assert.match(result.prompt, /Additional standing instructions from the user:\nPrefer vitest\./);
 });
 
+// No-decision mode rides the live config (plans issue #10 part 2/3): the director run built
+// through assembleRunPrompt carries the mode's block exactly when the config's autoDecide is true.
+test("a director run built with autoDecide carries the no-decision-mode block; unset or false does not", () => {
+  const onDir = root();
+  enqueueRolePrompt(onDir, DIRECTOR_ROLE, "prefer no third-party deps");
+  const onConfig = defaultConfig();
+  onConfig.autoDecide = true;
+  const on = promptFor(onDir, DIRECTOR_ROLE, { config: onConfig });
+  assert.ok(on);
+  assert.match(on.prompt, /No-decision mode is on/);
+
+  const offDir = root();
+  enqueueRolePrompt(offDir, DIRECTOR_ROLE, "prefer no third-party deps");
+  const off = promptFor(offDir, DIRECTOR_ROLE);
+  assert.ok(off);
+  assert.ok(!off.prompt.includes("No-decision mode"), "the default config (autoDecide false) carries no block");
+
+  const explicitDir = root();
+  enqueueRolePrompt(explicitDir, DIRECTOR_ROLE, "prefer no third-party deps");
+  const explicitConfig = defaultConfig();
+  explicitConfig.autoDecide = false;
+  const explicit = promptFor(explicitDir, DIRECTOR_ROLE, { config: explicitConfig });
+  assert.ok(explicit);
+  assert.ok(!explicit.prompt.includes("No-decision mode"), "an explicit false carries no block");
+});
+
 test("a director's instructions override rides the preview peek without consuming the inbox", () => {
   const dir = root();
   enqueueRolePrompt(dir, DIRECTOR_ROLE, "add dark mode");
