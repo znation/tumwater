@@ -319,12 +319,12 @@ test("the verify and merge tiers ignore the reserve", async () => {
   assert.equal(verifyGranted, true, "a negative-tier (verify/merge) acquirer is never held by the reserve");
 });
 
-// --- Age bound (BUGS.md 2026-11-08: tier-1 role waiters have no age bound and no visible
-// wait, so maintenance roles starve behind work runs for half a day) ---
+// --- Tier order and the snapshot's live wait view (the two-hour age bound that used to sit
+// here was subtracted: PLANS.md 2026-12-19, the floor covers what it decided) ---
 
 test("snapshot publishes each live waiter's tier and age, then clears it when admitted", async () => {
   let clock = 1_000;
-  const sem = new Semaphore(1, { now: () => clock, starveMs: 10_000 });
+  const sem = new Semaphore(1, { now: () => clock });
   const holder = await sem.acquireLease(0);
   const waiter = sem.acquireLease(1);
   await flushImmediate();
@@ -332,8 +332,8 @@ test("snapshot publishes each live waiter's tier and age, then clears it when ad
   clock = 4_000;
   assert.deepEqual(sem.snapshot().waiting, [{ tier: 1, waitingMs: 3_000 }], "the parked tier and its age");
 
-  clock = 12_000; // past the starve bound, so the snapshot reports the effective (promoted) tier
-  assert.deepEqual(sem.snapshot().waiting, [{ tier: 0, waitingMs: 11_000 }], "an aged waiter reports its effective tier");
+  clock = 12_000; // age no longer promotes a tier: the snapshot reports the tier asked for
+  assert.deepEqual(sem.snapshot().waiting, [{ tier: 1, waitingMs: 11_000 }], "an aged waiter reports its own tier");
 
   holder.release();
   const admitted = await waiter;
@@ -341,165 +341,28 @@ test("snapshot publishes each live waiter's tier and age, then clears it when ad
   admitted.release();
 });
 
-test("an aged tier-1 waiter is promoted ahead of a new tier-0 arrival, ending its starvation", async () => {
-  // A tier-1 (maintenance) waiter must not be passed over forever: once it has waited past
-  // the starve bound, a fresh tier-0 (work) arrival must stop jumping ahead of it.
+test("a tier-1 waiter is passed over by a fresh tier-0 arrival no matter how long it parks (floor 0)", async () => {
+  // The age bound is gone and the floor is 0, so tier order is all there is: a tier-0 arrival
+  // queues ahead of a tier-1 waiter parked for any length of time, and the tier-1 waiter is
+  // granted only when no tier-0 waiter is parked.
   let clock = 0;
-  const sem = new Semaphore(1, { now: () => clock, starveMs: 10_000 });
-  const order: string[] = [];
-  const snap = () => [...order]; // see the sibling test for why not a bare `order`
-  await sem.acquire(0); // holder: this test owns the only slot
-
-  // Park a maintenance waiter; it is young right now.
-  void sem.acquire(1).then(() => order.push("maint"));
-  await flushImmediate();
-
-  // Age it past the starve bound, then a work role becomes due and parks fresh.
-  clock = 20_000; // beyond the 10s bound
-  void sem.acquire(0).then(() => order.push("work"));
-  await flushImmediate();
-  assert.deepEqual(snap(), [], "nothing runs while the holder keeps the slot");
-
-  sem.release(); // the holder frees the slot: its head is the aged maint, not the fresh work
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint"], "the aged tier-1 waiter is granted before the fresh tier-0 arrival");
-
-  sem.release(); // maint's own permit, once it is done
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint", "work"], "the work arrival takes the slot that maint freed");
-});
-
-test("a young tier-1 waiter is still passed over by a fresh tier-0 arrival (tier order intact)", async () => {
-  // Without the age bound, the existing tier order must be unchanged: a tier-0 arrival still
-  // jumps ahead of a tier-1 waiter that has not yet starved.
-  let clock = 0;
-  const sem = new Semaphore(1, { now: () => clock, starveMs: 10_000 });
+  const sem = new Semaphore(1, { now: () => clock });
   const order: string[] = [];
   const snap = () => [...order];
   await sem.acquire(0); // holder
   void sem.acquire(1).then(() => order.push("maint"));
   await flushImmediate();
-  clock = 1_000; // well under the 10s bound
+  clock = 20_000; // a long park: age no longer promotes the tier-1 waiter
   void sem.acquire(0).then(() => order.push("work"));
   await flushImmediate();
+  assert.deepEqual(snap(), [], "nothing runs while the holder keeps the slot");
 
   sem.release();
   await flushImmediate();
-  assert.deepEqual(snap(), ["work"], "a fresh tier-0 arrival jumps ahead of the young tier-1 waiter");
+  assert.deepEqual(snap(), ["work"], "a fresh tier-0 arrival jumps ahead of the tier-1 waiter");
   sem.release();
   await flushImmediate();
-  assert.deepEqual(snap(), ["work", "maint"], "the young tier-1 waiter takes the next freed slot");
-});
-
-test("an aged tier-1 waiter bypasses the reserve so the work headroom cannot starve it", async () => {
-  // Two work holders sit at capacity (2 of 2). A reserve of 1 would withhold the next freed
-  // permit from a tier-1 waiter; the age bound promotes the aged maintenance waiter to tier 0,
-  // so it can take that reserved permit — a work run arriving fresh must otherwise always win.
-  let clock = 0;
-  const sem = new Semaphore(2, { now: () => clock, starveMs: 10_000 });
-  await sem.acquire(0); // work holder A
-  await sem.acquire(0); // work holder B — at capacity
-  sem.setReserve(1); // withhold the one free permit from tier >= 1 once a holder releases
-  let granted = false;
-  void sem.acquire(1).then(() => (granted = true));
-  await flushImmediate();
-  assert.equal(granted, false, "nothing runs while the two holders sit at capacity");
-
-  clock = 20_000; // age the maintenance waiter past the bound
-  sem.release(); // holder A frees one permit: in-use is now exactly capacity - reserve, so the
-  // reserved permit is the only headroom and only the age-promoted waiter can take it
-  await flushImmediate();
-  assert.equal(granted, true, "the aged tier-1 waiter bypasses the reserve for a reserved permit");
-});
-
-test("an aged tier-1 waiter takes the reserved headroom before a fresh tier-0 arrival", async () => {
-  // The reserve leaves one permit free while the young maintenance waiter is withheld. Nothing
-  // drives the queue when that waiter ages, so a fresh work arrival must not take the free
-  // permit through the acquire fast path ahead of it.
-  let clock = 0;
-  const sem = new Semaphore(2, { now: () => clock, starveMs: 10_000 });
-  const order: string[] = [];
-  const snap = () => [...order]; // see the sibling age test for why not a bare `order`
-  await sem.acquire(0); // work holder: in-use 1, leaving one permit
-  sem.setReserve(1); // that permit is reserved for work, so the tier-1 waiter parks
-  void sem.acquire(1).then(() => order.push("maint"));
-  await flushImmediate();
-  assert.deepEqual(snap(), [], "the reserve withholds the free permit from the young maintenance waiter");
-
-  clock = 20_000; // age it past the bound; no release or resize drives the queue
-  void sem.acquire(0).then(() => order.push("work"));
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint"], "the aged waiter takes the reserved permit before the fresh work arrival");
-
-  sem.release(); // holder frees its permit: the parked work arrival takes it
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint", "work"], "the work arrival takes the next freed permit");
-  sem.release();
-  sem.release();
-});
-
-test("an aged tier-1 lease waiter takes the reserved headroom before a fresh tier-0 lease", async () => {
-  // The orchestrator admits role runs through acquireLease, not acquire: the role-starvation
-  // path needs the same grant-ahead, not only the check-permit path.
-  let clock = 0;
-  const sem = new Semaphore(2, { now: () => clock, starveMs: 10_000 });
-  const order: string[] = [];
-  const snap = () => [...order];
-  const holder = await sem.acquireLease(0); // work holder: in-use 1, leaving one permit
-  sem.setReserve(1); // that permit is reserved for work, so the tier-1 lease waiter parks
-  const maint = sem.acquireLease(1).then((lease) => {
-    order.push("maint");
-    return lease;
-  });
-  await flushImmediate();
-  assert.deepEqual(snap(), [], "the reserve withholds the free permit from the young maintenance lease waiter");
-
-  clock = 20_000; // age it past the bound; no release or resize drives the queue
-  const work = sem.acquireLease(0).then((lease) => {
-    order.push("work");
-    return lease;
-  });
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint"], "the aged lease waiter takes the reserved permit before the fresh work lease");
-
-  holder.release(); // the holder frees its permit: the parked work lease takes it
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint", "work"], "the work lease takes the next freed permit");
-  (await maint).release();
-  (await work).release();
-  assert.equal(sem.snapshot().inUse, 0, "every lease gave its permit back");
-});
-
-test("an aged tier-1 lease waiter takes the reserved headroom before a paused lease resumes", async () => {
-  // A resume is an admission too: it must grant the aged waiter ahead of it before retaking the
-  // free permit, or a failed review's in-place retry can barge a starved maintenance run.
-  let clock = 0;
-  const sem = new Semaphore(2, { now: () => clock, starveMs: 10_000 });
-  const order: string[] = [];
-  const snap = () => [...order];
-  const holder = await sem.acquireLease(0);
-  const pausedLease = await sem.acquireLease(0);
-  pausedLease.pause(); // hands one permit back, leaving the other held by holder
-  sem.setReserve(1); // the free permit is reserved, so the tier-1 lease waiter parks
-  const maint = sem.acquireLease(1).then((lease) => {
-    order.push("maint");
-    return lease;
-  });
-  await flushImmediate();
-  assert.deepEqual(snap(), [], "the reserve withholds the free permit from the young maintenance lease waiter");
-
-  clock = 20_000; // age it past the bound; resume is the arrival that could barge it
-  const resume = pausedLease.resume().then(() => order.push("resume"));
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint"], "the aged lease waiter takes the reserved permit before the resume");
-
-  holder.release(); // the resume takes the next freed permit behind the aged waiter
-  await flushImmediate();
-  assert.deepEqual(snap(), ["maint", "resume"], "the resume takes the next freed permit");
-  await resume;
-  (await maint).release();
-  pausedLease.release();
-  assert.equal(sem.snapshot().inUse, 0, "every lease gave its permit back");
+  assert.deepEqual(snap(), ["work", "maint"], "with no tier-0 waiter parked, the tier-1 waiter is granted");
 });
 
 

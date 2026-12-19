@@ -37,54 +37,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 **Anchors verified at main ab654a527.** store's and recall's bodies in src/ui/gui/gui-client.ts's DOM_JS (const DOM_JS = String.raw): the "// Per-viewer preferences (theme, open backlog tab, filters): best effort, never required." comment over `function store(key, value) { try { localStorage.setItem("tumwater-" + key, value); } catch { /* storage unavailable */ } }` and `function recall(key) { try { return localStorage.getItem("tumwater-" + key); } catch { return null; } }` — between // err-message:end and the // show-flash:start pair, outside every marked region (the file's :start/:end grep puts DOM_JS's markers at click-delegate, panel-build, err-message, show-flash and copy-text only); the prefix's verbatim consumer — src/ui/gui/gui-page.ts's inline head script `<script>try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}</script>`; the call sites — gui-client-backlog.ts's `let backlogTab = recall("backlog") || "";` at scope build plus its seven store writes, gui-client-boot.ts's `store("theme", next);`, gui-client-feed.ts's six recall reads and eleven store sites, gui-client-composer.ts's draftKey persistence; the rig's pieces — clientScope/clientRegion (test/helpers/gui-client-scope.ts), the landed show-flash entry's marker-pair-plus-test precedent (ab654a527 — two comment lines plus a new test file), the themetoggle entry's deferral naming this surface (PLANS-DONE.md's "store's and recall's own localStorage wrappers … separate surfaces this entry leaves for later"), and the no-marker-enumeration and no-real-body-pin facts above.
 
-### Subtract the semaphore's age bound: tier ≥ 1 waiters stop being promoted to tier 0 after two hours (planned 2026-12-19 by the operator; measured in side-session-notes semaphore-overlap-findings.md; independent of the waiting Director counts series, whose parts 1/6–6/6 do not touch src/concurrency/semaphore.ts — part 1/6 states "the semaphore needs no change"; touches src/concurrency/semaphore.ts test/semaphore.test.ts)
-
-**Goal.** The team semaphore carries three anti-starvation rules: the work reserve, the maintenance
-floor and the two-hour age bound (`effectiveTier`). A replay of the real `Semaphore` over the
-live `events.jsonl` (2026-11-12 to 12-17: 6,899 runs, 4,688 `provider_wait` events, 112 orchestrator
-generations) shows the age bound changes nothing the floor does not already cover:
-- It decided about 2% of admissions (156–169 of 7,933 across four demand assumptions), against
-  about 15% for the floor.
-- Removing it moves tier-0 and tier ≥ 1 mean waits by 0.4 minute or less, and the worst tier ≥ 1 wait
-  is 312 minutes with it and without it. It does not bound the tail.
-- With the floor in place the share of tier ≥ 1 waits over 2 h is 11.8% without the bound and 12.6%
-  with it. With the reserve alone it raises that share (14.1% to 14.9%).
-- Its clock is per process: waiters are dropped at every restart (median 4.2 h between restarts,
-  10th percentile 1.5 h), so a wait must survive two hours inside one process to be promoted.
-The floor bounds a maintenance wait by the next release, which is the guarantee the age bound was
-meant to give. Remove the age bound and leave the floor and the reserve as they are.
-
-**Approach.**
-- src/concurrency/semaphore.ts: delete `DEFAULT_STARVE_MS`, the `starveMs` option and field, and
-  `effectiveTier`; every caller (`enqueue`, `canLeaseAtOnce`, `nextGrantAheadOf`, `snapshot`) reads
-  `waiter.tier` directly. Queue order becomes tier, then FIFO. Keep `now` and `since`:
-  `floorWaiter` picks the longest-parked waiter by `since`, and `snapshot` reports `waitingMs`.
-  `snapshot().waiting[].tier` is now the tier the waiter asked for. Update the doc comments that
-  describe the age bound (the `Waiter.since` note, `reserveFor`, `drive`, `grantAheadOf`,
-  `enqueue`), and the "age bound included" note in the floor comments.
-- test/semaphore.test.ts: delete the "Age bound" block (the cases that pass `starveMs`, from the
-  "Age bound" heading through the aged-lease-waiter-before-resume case). Keep every case that
-  passes `now` for the floor or the snapshot's `waitingMs`. Where a floor case relied on aging,
-  rewrite it to hold without it.
-- Leave src/doctor/doctor-contention-checks.ts alone: it reads `permits.waiting` as
-  `{ tier, waitingMs }`, which the snapshot still provides.
-
-**Acceptance criteria.**
-- `grep -rn "starveMs\|effectiveTier\|DEFAULT_STARVE_MS" src test docs` finds nothing.
-- Given a semaphore at capacity with a tier-1 waiter parked for any length of time, a fresh tier-0
-  arrival still queues ahead of it, and with the floor at 0 the tier-1 waiter is granted only when
-  no tier-0 waiter is parked.
-- With the floor at 1 and maintenance holding no permit, the longest-parked tier ≥ 1 waiter takes
-  the next freed permit ahead of tier-0 waiters and the reserve, as before.
-- `snapshot().waiting` reports each waiter's own tier and `waitingMs`.
-- The merged change's note records the replay figures above (age bound: about 2% of admissions,
-  zero net effect on mean, p99 and maximum waits).
-
-**Out of scope.** The reserve and the floor stay: they are mirror images that mostly cancel (all
-three together land within about 2.5 minutes of a plain tier queue), but removing the reserve
-deletes `workReserveCount` and its idle-runner counting in src/scheduling/claims.ts, a separate and
-larger decision. The director's `OPERATOR_TIER` (Director counts 1/6) needs no change.
-
 ### Director counts, part 1/6: the director takes a team permit at the front of the line, so `maxConcurrent` caps every run (planned 2026-12-19 by the operator; design in plans/director-counts.md "Decision" and "What stays special, and why"; touches src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator.ts src/orchestrator/orchestrator-poll.ts src/run/run-timing.ts src/redeploy/redeployer.ts src/redeploy/redeploy-policy.ts src/roles/roles.ts src/roles/role-render.ts src/scheduling/scheduling.ts src/runner/runner.ts and their tests; amended 2026-12-19 by the operator: the director's tier moved into roleTier, folding in fairOrder's director clause)
 
 **Goal.** The director's runs stop bypassing the team semaphore: each takes a permit like every

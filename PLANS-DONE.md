@@ -5,6 +5,54 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Subtract the semaphore's age bound: tier ≥ 1 waiters stop being promoted to tier 0 after two hours (planned 2026-12-19 by the operator; measured in side-session-notes semaphore-overlap-findings.md; independent of the waiting Director counts series, whose parts 1/6–6/6 do not touch src/concurrency/semaphore.ts — part 1/6 states "the semaphore needs no change"; touches src/concurrency/semaphore.ts test/semaphore.test.ts) — done 2026-12-19 by the feature role
+
+**Goal.** The team semaphore carries three anti-starvation rules: the work reserve, the maintenance
+floor and the two-hour age bound (`effectiveTier`). A replay of the real `Semaphore` over the
+live `events.jsonl` (2026-11-12 to 12-17: 6,899 runs, 4,688 `provider_wait` events, 112 orchestrator
+generations) shows the age bound changes nothing the floor does not already cover:
+- It decided about 2% of admissions (156–169 of 7,933 across four demand assumptions), against
+  about 15% for the floor.
+- Removing it moves tier-0 and tier ≥ 1 mean waits by 0.4 minute or less, and the worst tier ≥ 1 wait
+  is 312 minutes with it and without it. It does not bound the tail.
+- With the floor in place the share of tier ≥ 1 waits over 2 h is 11.8% without the bound and 12.6%
+  with it. With the reserve alone it raises that share (14.1% to 14.9%).
+- Its clock is per process: waiters are dropped at every restart (median 4.2 h between restarts,
+  10th percentile 1.5 h), so a wait must survive two hours inside one process to be promoted.
+The floor bounds a maintenance wait by the next release, which is the guarantee the age bound was
+meant to give. Remove the age bound and leave the floor and the reserve as they are.
+
+**Approach.**
+- src/concurrency/semaphore.ts: delete `DEFAULT_STARVE_MS`, the `starveMs` option and field, and
+  `effectiveTier`; every caller (`enqueue`, `canLeaseAtOnce`, `nextGrantAheadOf`, `snapshot`) reads
+  `waiter.tier` directly. Queue order becomes tier, then FIFO. Keep `now` and `since`:
+  `floorWaiter` picks the longest-parked waiter by `since`, and `snapshot` reports `waitingMs`.
+  `snapshot().waiting[].tier` is now the tier the waiter asked for. Update the doc comments that
+  describe the age bound (the `Waiter.since` note, `reserveFor`, `drive`, `grantAheadOf`,
+  `enqueue`), and the "age bound included" note in the floor comments.
+- test/semaphore.test.ts: delete the "Age bound" block (the cases that pass `starveMs`, from the
+  "Age bound" heading through the aged-lease-waiter-before-resume case). Keep every case that
+  passes `now` for the floor or the snapshot's `waitingMs`. Where a floor case relied on aging,
+  rewrite it to hold without it.
+- Leave src/doctor/doctor-contention-checks.ts alone: it reads `permits.waiting` as
+  `{ tier, waitingMs }`, which the snapshot still provides.
+
+**Acceptance criteria.**
+- `grep -rn "starveMs\|effectiveTier\|DEFAULT_STARVE_MS" src test docs` finds nothing.
+- Given a semaphore at capacity with a tier-1 waiter parked for any length of time, a fresh tier-0
+  arrival still queues ahead of it, and with the floor at 0 the tier-1 waiter is granted only when
+  no tier-0 waiter is parked.
+- With the floor at 1 and maintenance holding no permit, the longest-parked tier ≥ 1 waiter takes
+  the next freed permit ahead of tier-0 waiters and the reserve, as before.
+- `snapshot().waiting` reports each waiter's own tier and `waitingMs`.
+- The merged change's note records the replay figures above (age bound: about 2% of admissions,
+  zero net effect on mean, p99 and maximum waits).
+
+**Out of scope.** The reserve and the floor stay: they are mirror images that mostly cancel (all
+three together land within about 2.5 minutes of a plain tier queue), but removing the reserve
+deletes `workReserveCount` and its idle-runner counting in src/scheduling/claims.ts, a separate and
+larger decision. The director's `OPERATOR_TIER` (Director counts 1/6) needs no change.
+
 ### Pin the dashboard script's flash bar to the show-and-clear contract showFlash implements — the DOM_JS segment of src/ui/gui/gui-client.ts's `let flashTimer` + `function showFlash(msg)` (outside any marked region — the segment's marked regions are click-delegate, panel-build and err-message, and showFlash sits between err-message:end and the segment's trailing popover block) — to the contract it implements: wrap flashTimer and showFlash in their own `// show-flash:start`/`// show-flash:end` marker pair and add test/gui-client-show-flash.test.ts, which runs clientScope(["show-flash"], ["showFlash"], …) over a rig injecting $ over a flash element record and setTimeout/clearTimeout recorders and fires all three arms — the plain arm (a "Copied: …" message paints textContent, className "toast" and one timer at 3500 ms whose callback empties textContent), the error arm (an "error: …" message paints className "toast error" and one timer at 7000 ms), and the replacement arm (a second flash before the first timer fires records clearTimeout against the first timer's handle, leaves the element carrying the second message, and schedules a fresh timer) (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's core-feedback surface: showFlash is the dashboard's one feedback channel — the err-message region's flashError paints every catch's "error: " prefix through it, the post-action region's okMsg line every write reply through it, and copyText's two wording arms through it — yet no test pins the body: the 112 test/ lines mentioning showFlash are all injected stand-ins, recorder definitions, new Function parameters or comments, so a swapped delay ternary gives error messages a 3.5 s window and plain ones 7 s, a dropped clearTimeout leaves the first flash's stale timer wiping a second message 3.5 s in, and a flipped className ternary leaves the error path's red styling — or a plain flash's red styling — unpinned; this entry's src change is two comment lines and its test file is new — the in-flight copyText entry adds its copy-text marker pair around copyText, ~8 lines below showFlash with the segment's openMenu/closeMenus/pointerdown block between the pairs, comment-only, no hunk overlap, and lands first in the queue; the waiting cap-editor entry is test-only and shares no file — done 2026-12-17 by the feature role
 
 **Goal.** showFlash is the dashboard's one feedback channel, and its three behaviors are the flash bar's contract: paint the message into the #flash element's textContent; give it the "toast error" class only when the message starts with "error" (the prefix the err-message region's flashError adds to every catch flash — the body tests `/^error/`); and schedule the clear — 3500 ms for a plain message, 7000 ms for an error — disarming the previously pending clear first, so a second flash replaces the first's timer instead of inheriting it. Nothing pins any of it: every test that touches showFlash injects it as a recorder or stand-in (the payload seams' `showFlash: (m) => flashes.push(m)` sets, test/gui-client-team.test.ts's new Function parameter, test/helpers/gui-run-act-scope.ts's recorder), and no test asserts the class split, the two delays or the replacement. Unpinned regressions: dropping `clearTimeout(flashTimer)` leaves the first flash's timer live and wipes a second message 3.5 s after the first flash; swapping `error ? 7000 : 3500` gives error messages a 3.5 s window and plain ones 7 s; flipping the `"toast" + (error ? " error" : "")` ternary paints the err-message path's flash without its error styling, or a plain flash in red.
