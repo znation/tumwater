@@ -125,24 +125,14 @@ interface OrchestratorExit {
   runsDone?: ReadonlyMap<string, number>;
 }
 
-/** The setup the poll loop and the shutdown need: option normalization, the stop controllers,
- * the published info file, the runners and the retention pruner. Built once by
- * prepareOrchestratorRun, before the first poll. */
-interface OrchestratorSetup {
-  root: string;
-  config: TumwaterConfig;
-  mainBranch: string;
-  pollMs: number;
-  modelsPath: string;
-  breakerPolicy: FallbackBreakerPolicy;
-  breakerNow: () => number;
-  enabled: string[];
+/** The setup the poll loop and the shutdown need: the normalized run options (their own
+ * interface, declared below), the stop controllers, the published info file, the runners and
+ * the retention pruner. Built once by prepareOrchestratorRun, before the first poll. */
+interface OrchestratorSetup extends NormalizedRunOptions {
   internalStop: AbortController;
   internalRoleStop: AbortController;
   signal: AbortSignal;
   roleSignal: AbortSignal;
-  redeploy: Redeployer | null;
-  launchServicesWatch: LaunchServicesWatch | null;
   reclaim: ReclaimController;
   infoFile: string;
   info: OrchestratorInfo;
@@ -307,7 +297,7 @@ async function runWorktreeCleanup(root: string, config: TumwaterConfig): Promise
  * split. */
 async function prepareOrchestratorRun(opts: RunOptions): Promise<OrchestratorSetup> {
   const normalized = normalizedRunOptions(opts);
-  const { root, config, mainBranch, enabled, redeploy, launchServicesWatch } = normalized;
+  const { root, config, mainBranch, enabled } = normalized;
   const { internalStop, internalRoleStop, signal, roleSignal } = runStopSignals(opts.signal);
   // Pressure reclaim (plans/disk-floor.md, part 2/4): one background pass at a time, driven by
   // the disk gate's poll below. In-process state (the use registry) is enough, because this
@@ -323,20 +313,11 @@ async function prepareOrchestratorRun(opts: RunOptions): Promise<OrchestratorSet
   const retentionPruner = new RetentionPruner(root, config.sessionRetentionDays);
 
   return {
-    root,
-    config,
-    mainBranch,
-    pollMs: normalized.pollMs,
-    modelsPath: normalized.modelsPath,
-    breakerPolicy: normalized.breakerPolicy,
-    breakerNow: normalized.breakerNow,
-    enabled,
+    ...normalized,
     internalStop,
     internalRoleStop,
     signal,
     roleSignal,
-    redeploy,
-    launchServicesWatch,
     reclaim,
     infoFile,
     info,
