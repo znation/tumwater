@@ -9,6 +9,103 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Director counts, part 1/3: the director takes a team permit at the front of the line, so `maxConcurrent` caps every run (planned 2026-12-19 by the operator; design in plans/director-counts.md "Decision" and "What stays special, and why"; touches src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator.ts src/orchestrator/orchestrator-poll.ts src/run/run-timing.ts src/redeploy/redeployer.ts src/redeploy/redeploy-policy.ts src/merge/merge-author.ts src/runner/runner.ts and their tests)
+
+**Goal.** The director's runs stop bypassing the team semaphore: each takes a permit like every
+other run, at a new tier ahead of every other waiter, so `running N of M` counts it and never
+reads N above M. The director keeps its gate exemptions and its "a restart waits it out" rule;
+those are keyed to a property, not a second in-flight bucket.
+
+**Approach.**
+- src/merge/merge-author.ts: `export const OPERATOR_TIER = MERGE_TIER - 1;` (−3), documented as
+  the director's admission tier: it leads merges, verify runs and every role. The semaphore needs
+  no change, because a negative-tier queue head already takes the next freed permit ahead of the
+  work reserve and the maintenance floor (`nextGrantAheadOf`).
+- src/orchestrator/orchestrator-launch.ts: delete `usesSlot`, the bare arm of `runUnderPermit` and
+  the no-op director admission. Every run sets `parkedSince`, takes
+  `semaphore.acquireLease(runTier(runner))` and logs `provider_wait` past the threshold. The
+  default `runTier` returns `OPERATOR_TIER` for the director. Rename `rolePermitHolders` to
+  `permitHolders` (the director joins it). Merge `roleInFlight` and `directorInFlight` into one
+  `inFlight` set here, in orchestrator.ts, orchestrator-poll.ts and run-timing.ts's
+  `drainInFlightWork`.
+- src/runner/runner.ts: a read-only `resumes` property, false for the director (it never
+  resumes). The duration ring samples only `resumes` runs, as it samples only role runs now.
+- src/redeploy/redeployer.ts and redeploy-policy.ts: `InFlightCounts` becomes
+  `{ abortable, waitedOut }`, counted from `permitHolders` by `resumes`. The drain holds
+  `finishing` with no time cap while `waitedOut > 0`, exactly as for `directorInFlight > 0` today.
+- src/orchestrator/orchestrator-poll.ts: `directorBusy` reads the director runner's
+  `state.running`, which also covers a parked director. The restart abort fires on
+  `permitHolders.size > 0` as before; it is only ever reached once `waitedOut` is 0.
+- The permit-time `startHeld` gate and every scheduling-time director exemption stay as they are.
+
+**Acceptance criteria.**
+- Given `maxConcurrent` 2 with two role runs holding permits, a `MERGE_TIER` waiter and a tier-0
+  role waiter parked, an inbox prompt parks the director. The first release starts the director,
+  not the merge or the role, and the semaphore snapshot reads 2 of 2 throughout.
+- Given a free permit, an inbox prompt starts the director in the same poll and logs no
+  `provider_wait`.
+- A redeploy drain with only the director in flight holds `finishing` past the drain window and
+  never aborts it; with only role runs in flight past the window it aborts them.
+- The check-declaration and principles-consolidation requesters see the director busy while its
+  run is parked and while it is in flight.
+- No `directorInFlight` identifier remains in src.
+
+**Out of scope.** Every UI change (part 2/3) and the docs (part 3/3). The director's own worktree,
+gate exemptions and inbox stay as they are.
+
+### Director counts, part 2/3: the running director is a plain `working` row under In progress, with no Director section (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 1/3 landed; touches src/ui/status-model.ts src/ui/status-payload.ts src/ui/team-alert-status.ts src/ui/gui/gui-client-model.ts src/ui/gui/gui-client-team.ts src/ui/gui/gui-client-roles.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client.ts and their tests)
+
+**Goal.** With the director holding a permit, the dashboards stop setting it apart: the badge,
+the table rows and the table header's `N in flight` all count the same runs.
+
+**Approach.**
+- src/ui/status-model.ts: the running director goes through the same `workingDetail` path as
+  every role, with no `director working` label. `ROLE_RANK_RULES` drops its rank −1 rule, and the
+  `isActivePhase`/`roleRank` docs lose the director paragraphs. A parked director renders
+  `waiting to start …` from `parkedSince` like any parked run.
+- src/ui/gui/gui-client-model.ts: `ROLE_GROUPS` drops `["Director", -1]`, and the phase map drops
+  its `director working` → `Working (director)` arm.
+- src/ui/team-alert-status.ts: the stuck filter is `l.inFlight && STALL_RE.test(l.phase)`.
+- src/ui/status-payload.ts, gui-client.ts, gui-client-roles.ts, gui-client-drawer.ts: drop the
+  comments explaining why the running set and `inFlight` differ for the director.
+- src/ui/gui/gui-client-team.ts: the permits tooltip reads "Runs at once out of the team limit
+  (maxConcurrent), the director included. A run waits to start when the team is at its limit; a
+  message to the director goes first in line."
+
+**Acceptance criteria.**
+- Given the director and three role runs in flight on cap 4, the status payload's four rows carry
+  `inFlight: true`, the permits badge reads ` · running 4 of 4`, and the GUI table puts all four
+  under **In progress**, with a header reading `4 in flight` and no **Director** section.
+- Given a parked director, its row's phase starts `waiting to start` and carries `inFlight: false`.
+- Given a running director whose phase carries a stall marker, the stuck alert names it.
+- No `director working` literal remains in src.
+
+**Out of scope.** Showing a parked run's place in the queue. The idle director's
+`ready for messages` label stays.
+
+### Director counts, part 3/3: docs and wording say the director counts toward `maxConcurrent` (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 2/3 landed; touches src/config/config-schema.ts README.md docs/backends.md RELEASE_NOTES.md and the src comments citing BUGS.md 2026-10-06 for the director's exemption)
+
+**Goal.** Nothing written still describes the director as running outside the cap.
+
+**Approach.**
+- src/config/config-schema.ts: the `maxConcurrent` doc comment drops "Only the director's own runs
+  sit outside it", and says the director's runs count and go first in line.
+- docs/backends.md: the local-server sizing advice ("minus one for the director", the
+  "+ the director's bypass" arithmetic) becomes: `maxConcurrent` is the most model clients the team
+  opens, the director included.
+- README.md: wherever the cap is described, the director is included.
+- RELEASE_NOTES.md: under the next release, a behavior change: the director now takes a team slot,
+  so on a full team a message to it waits for the next run to finish, ahead of every other run.
+- Every remaining src comment citing BUGS.md 2026-10-06 for the director's exemption from the cap
+  is removed or rewritten.
+
+**Acceptance criteria.**
+- A grep of src, README.md and docs for "bypasses maxConcurrent", "outside the maxConcurrent cap",
+  "director's bypass" and "minus one for the director" finds nothing.
+- RELEASE_NOTES.md's next-release section names the change.
+
+**Out of scope.** Any code change.
+
 ### Pin the run-act region's act "view" branch and the view-routing region's pendingDoctorScroll consumption to the Open Health check round-trip they implement — gui-client-run-act.ts's `if (act === "view")` branch (the band control's `pendingDoctorScroll = true` for arg "settings", `location.hash = arg` for every arg) and gui-client-boot.ts's switchView consumption arm (`pendingDoctorScroll && v === "settings" && $("doctorcard")` — reset the flag, one scrollIntoView({ behavior: "smooth", block: "start" }) on #doctorcard) — to the round-trip they implement: a new test loads the served script's view-routing and run-act regions into one clientScope and fires the control through them — the health-check arm (runAct("view", "settings") records location.hash "settings", the route() that follows shows the Settings pane, records each of its seven fetchers once and records exactly one scrollIntoView with the smooth/start options on #doctorcard), the consumed-once arm (a second settings route records no further scroll), the other-views arm (runAct("view", "history") then route() fetches history and records no scroll anywhere), and the plain-settings arm (switchView("settings") with no band control behind it records no scroll) (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's boot-blob surface, the view branch the landed delegation entry scoped out: its out-of-scope note named `act === "view"`'s `pendingDoctorScroll = true` assignment "boot-region state a run-act-only rig cannot observe (clientScope binds injected keys as parameters, and the assignment rebinds the parameter unobservably)" — this entry answers that obstacle by not injecting the flag at all: both regions load into one scope, where the view-routing region's own `let pendingDoctorScroll` is shared state runAct assigns and switchView reads, the two regions' top-level declarations are disjoint and the run-act region's only load-time statement is a string const — test-only, creates test/gui-client-boot-viewscroll.test.ts, edits no src (both regions are already marked) and shares no file with the just-landed showFlash or cap-editor entries)
 
 **Goal.** The team band's "Open Health check" control (src/ui/gui/gui-client-team.ts's Doctor control — `data-act='view' data-arg='settings'`) is the one band control whose act is not a plain delegation: runAct's view branch sets boot-region state (`pendingDoctorScroll = true`) before writing `location.hash`, and switchView's consumption arm turns that flag into the one scroll that brings #doctorcard (the Settings view's Health card, painted by buildSettingsView inside fetchSettings) into view — then resets it, so a normal Settings tab visit never moves the page. The landed delegation entry pinned the four plain-delegation branches (role/close/budget/copy) and scoped this branch out because a run-act-only rig cannot observe the flag — clientScope binds injected keys as the rig function's parameters, so injecting `pendingDoctorScroll` would make runAct's assignment rebind a parameter the assertions never see. The control's round-trip is therefore unpinned: dropping `pendingDoctorScroll = true` leaves the control navigating to Settings without scrolling; dropping the flag reset scrolls on every later Settings visit; dropping the `v === "settings"` condition scrolls the History view too; changing the scroll options object changes how the card lands.
