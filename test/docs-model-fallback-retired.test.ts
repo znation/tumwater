@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { shippedDocs } from "./helpers/doc-files.js";
 
 /** Guard: the removed model-failure fallback vocabulary must not reappear in docs or README. */
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
@@ -14,14 +15,6 @@ const RETIRED_PHRASES = [
   "model_fallback_ended",
   "on fallback model (primary failing)",
 ];
-
-function docFiles(): string[] {
-  const docs = fs
-    .readdirSync(path.join(ROOT, "docs"))
-    .filter((f) => f.endsWith(".md"))
-    .map((f) => `docs/${f}`);
-  return ["README.md", ...docs];
-}
 
 test("docs/feature-model-fallback.md and docs/implementation-model-fallback.md do not exist", () => {
   for (const f of [
@@ -36,7 +29,7 @@ test("docs/feature-model-fallback.md and docs/implementation-model-fallback.md d
 });
 
 test("retired model-fallback phrases are absent from README and docs", () => {
-  for (const rel of docFiles()) {
+  for (const rel of shippedDocs()) {
     const abs = path.join(ROOT, rel);
     const lines = fs.readFileSync(abs, "utf8").split("\n");
     for (let i = 0; i < lines.length; i++) {

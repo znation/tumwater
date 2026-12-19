@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { shippedDocs } from "./helpers/doc-files.js";
 
 /** Pins table well-formedness across the shipped docs: every maximal run of consecutive
  * pipe-leading lines in every top-level docs/*.md file plus README.md (fenced code blocks
@@ -12,16 +13,6 @@ import { repoRoot } from "./helpers/repo-root.js";
  * splitting a table mid-section, or a run of rows missing its delimiter, fails here by name
  * instead of silently mangling the doc in every GFM renderer. Tests only; no source change. */
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-
-/** The docs the pin covers: the top-level docs/*.md files (the docs/code-metrics/ directory's
- * files are not top-level and stay out) plus README.md. */
-function shippedDocs(): string[] {
-  const docs = fs
-    .readdirSync(path.join(ROOT, "docs"))
-    .filter((f) => f.endsWith(".md"))
-    .map((f) => `docs/${f}`);
-  return ["README.md", ...docs];
-}
 
 /** Whether `line` is a GFM delimiter row: pipe-leading, each cell between the pipes holding only
  * spaces, an optional leading/trailing colon and at least one dash. Leading indent is allowed —

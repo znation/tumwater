@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { docFiles } from "./helpers/doc-files.js";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { TOP_LEVEL_KEYS } from "../src/config/config-schema.js";
@@ -16,21 +17,12 @@ import { codexBackend } from "../src/agent/codex/codex-backend.js";
  * every doctor check name the docs quote is a row `tumwater doctor` prints, so a rename cannot
  * leave a stale name in the docs. Tests only; no source change. */
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const INLINE_RE = /`tumwater ([a-z][\w-]*)/g;
 const FENCED_RE = /^\s*(?:\$ )?tumwater ([a-z][\w-]*)/;
 /** A check name quoted right after `doctor`, `doctor's` or the split `doctor` + backtick +
  * `'s` form docs/how-it-works.md uses: the possessive or a plain space, then the quoted name.
  * A closing code-span backtick (`tumwater doctor` row) is never an anchor by itself. */
 const DOCTOR_RE = /doctor(?:`'s|'s)?[ \t]+[`"]([^`"]+)[`"]/g;
-
-function docFiles(): string[] {
-  const docs = fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
-  return ["README.md", "DEVELOPMENT.md", ...docs].filter((rel) => {
-    const head = fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").slice(0, 5).join("\n");
-    return !head.includes(BANNER);
-  });
-}
 
 /** `"<file>:<line> <word>"` for each quoted command mention in a doc. */
 function mentions(rel: string): string[] {

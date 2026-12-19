@@ -4,21 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { docFiles } from "./helpers/doc-files.js";
 
 /** Every relative link and backticked repo path in the current docs resolves, so a moved file
  * cannot leave a stale reference. Tests only; no source change. */
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const LINK_RE = /\]\(([^)\s]+)\)/g;
 const PATH_RE = /`((?:src|test|docs|plans|scripts)\/[\w./-]+)`/g;
-
-function docFiles(): string[] {
-  const docs = fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
-  return ["README.md", "DEVELOPMENT.md", ...docs].filter((rel) => {
-    const head = fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").slice(0, 5).join("\n");
-    return !head.includes(BANNER);
-  });
-}
 
 /** Lines of a doc outside fenced blocks, with 1-based line numbers. */
 function proseLines(rel: string): { n: number; line: string }[] {
