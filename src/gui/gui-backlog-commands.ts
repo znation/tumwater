@@ -61,8 +61,8 @@ function checkedEntryPositionAndTitle(
 
 /** Shared 400-validation for a backlog entry-drawer body — the `kind` (checked
  * `checkedBacklogKind`) and the `position` + `title` pair (checked `checkedEntryPositionAndTitle`)
- * the cancel/retire/release/top/edit endpoints all ask for in the same words, run in that
- * order. The one home of the guard sequence those five handlers used to repeat inline: it sends
+ * the cancel/retire/release/top/bottom/edit endpoints all ask for in the same words, run in that
+ * order. The one home of the guard sequence those six handlers used to repeat inline: it sends
  * the first failing 400 and returns null, else the validated `{ kind, position, title }` the
  * drawer's domain call (tryCancelEntry, tryRetirePlan/Bug, tryReleaseEntry, tryMoveEntryToTop,
  * tryEditEntry) takes. The file and question-answer handlers need only one of the two checks, so
