@@ -134,6 +134,24 @@ export async function handleSalvageShow(
   });
 }
 
+/** The one body guard both position-keyed POST handlers (apply and drop) share: read the body
+ * with the default `{"position": 1}`, answer 400 on a bad position (requirePosition) and 200
+ * ok:false on an off-list one (patchOrReply — each already answers its own), and yield null
+ * after any of those replies or a failed body read. */
+async function readPositionPatch(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  root: string,
+): Promise<{ position: number; patch: SalvagePatch } | null> {
+  const body = await readPostBody(req, res, '{"position": 1}');
+  if (!body) return null;
+  const position = requirePosition(res, body);
+  if (position === null) return null;
+  const patch = patchOrReply(res, root, position);
+  if (patch === null) return null;
+  return { position, patch };
+}
+
 /** Handle POST /api/salvage-apply: apply the Nth kept patch to the dashboard's checkout
  * (applySalvagePatchForOperator, the same operation as `tumwater salvage --apply <n>`):
  * the body's `position` must be a whole number >= 1 (400 otherwise); an out-of-range
@@ -149,12 +167,9 @@ export async function handleSalvageApply(
   root: string,
   apply: (root: string, file: string) => Promise<boolean> = applySalvagePatchForOperator,
 ): Promise<void> {
-  const body = await readPostBody(req, res, '{"position": 1}');
-  if (!body) return;
-  const position = requirePosition(res, body);
-  if (position === null) return;
-  const patch = patchOrReply(res, root, position);
-  if (patch === null) return;
+  const target = await readPositionPatch(req, res, root);
+  if (target === null) return;
+  const { position, patch } = target;
   if (!(await isGitRepo(root))) {
     sendJson(res, 409, {
       ok: false,
@@ -190,12 +205,9 @@ export async function handleSalvageDrop(
   root: string,
   drop: (root: string, file: string) => boolean = dropSalvagePatch,
 ): Promise<void> {
-  const body = await readPostBody(req, res, '{"position": 1}');
-  if (!body) return;
-  const position = requirePosition(res, body);
-  if (position === null) return;
-  const patch = patchOrReply(res, root, position);
-  if (patch === null) return;
+  const target = await readPositionPatch(req, res, root);
+  if (target === null) return;
+  const { position, patch } = target;
   if (!drop(root, patch.file)) {
     sendJson(res, 200, {
       ok: false,
