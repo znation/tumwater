@@ -465,6 +465,21 @@ test("validateConfig validates the backends section: entry shapes and reserved f
   );
 });
 
+test("validateConfig refuses a backends entry keyed by a non-backend id", () => {
+  // A typo'd key is never read (resolvedBackendConfig looks entries up by id), so it fails
+  // the load with the fix named instead of sitting inert in the file.
+  assert.match(
+    validationError({ backends: { codexx: { bin: "codex" } } }),
+    /backends\.codexx must name a backend \(pi, claude, opencode, codex; got "codexx"\) — did you mean `codex`\?/,
+  );
+  // An id far from every backend name still names the valid set, just without a suggestion.
+  assert.match(
+    validationError({ backends: { zzz: { args: [] } } }),
+    /backends\.zzz must name a backend \(pi, claude, opencode, codex; got "zzz"\)(?! — did you mean)/,
+  );
+  assert.doesNotThrow(() => validateConfig({ backends: { opencode: { bin: "opencode" } } }));
+});
+
 test("codex joins the backends section: configDir and reserved flags (part 4/9)", () => {
   // configDir (a leading `~` expands) loads, as it does for claude.
   assert.doesNotThrow(() => validateConfig({ backends: { codex: { configDir: "/team/codex" } } }));

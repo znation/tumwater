@@ -80,6 +80,15 @@ export function validateAgentsBlock(
   checkObjectSection(r, "backends", problems, (o) => {
     for (const [id, entry] of Object.entries(o)) {
       const prefix = `backends.${id}`;
+      // An entry keyed by a non-backend id is never read — resolvedBackendConfig looks
+      // entries up by id — so a typo'd key (`backends.codexx`) would sit inert in the file.
+      // Refuse it with the fix named, as the unknown `backend` id check above does.
+      if (!isBackendId(id)) {
+        problems.push(
+          `${prefix} must name a backend (${BACKEND_IDS.join(", ")}; got ${show(id)})${typoSuffix(id, BACKEND_IDS)}`,
+        );
+        continue;
+      }
       if (!isJsonObject(entry)) {
         problems.push(`${prefix} must be an object with optional bin and args (got ${show(entry)})`);
         continue;
