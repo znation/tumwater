@@ -9,7 +9,7 @@
  * positional/flag vocabulary and its write branches are its own, not the query commands'. */
 
 import { fail, CliExit, say, sayJson, sayJsonOrRender } from "../terminal.js";
-import { failFollowJsonRival, flagValue } from "./cli-args.js";
+import { failFollowJsonRival, flagValue, rejectFlagLookingValue } from "./cli-args.js";
 import { FOLLOW_FLAG, hasFollowFlag, JSON_FLAG, ROLE_FLAG, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
@@ -628,16 +628,15 @@ export async function cmdRole(root: string, args: string[], seams: FollowViewSea
   // value: `role qa --model --json` (or `--model --provider pi`, `--model --thinking high`)
   // would otherwise take the next flag as the model id and fail later (or in
   // rejectUnknownArgs) with a confusing invalid-value or shared-write message instead of
-  // naming the actual slip. Refuse up front with the flag's
-  // own needs-a-value wording — the same spirit as `config set`'s flag-looking-value guard.
-  // Only a `--` (double-dash) token reads as a flag: a single-dash token like `-1` is a
-  // negative-number value that must reach the setters' own bound checks, and a single-dash
-  // `-` stdin value (the file flags' `-`) is left to the readers.
+  // naming the actual slip. Refuse up front through the shared rejectFlagLookingValue guard —
+  // the one home of the needs-a-value wording. Only a `--` (double-dash) token reads as a
+  // flag there: a single-dash token like `-1` is a negative-number value that must reach the
+  // setters' own bound checks, and a single-dash `-` stdin value (the file flags' `-`) is left
+  // to the readers.
   for (const flag of ["--provider", "--model", "--thinking", "--backend", "--cap", "--min-run-interval", "--instances", "--quiet-hours", "--notes-file", "--instructions-file", "--retire-lesson"]) {
     const at = rest.indexOf(flag);
     const next = at >= 0 ? rest[at + 1] : undefined;
-    if (next?.startsWith("--"))
-      fail(`${flag} needs a value (the next token ${JSON.stringify(next)} is a flag, not a value)`);
+    rejectFlagLookingValue(flag, next);
   }
   rejectUnknownArgs("role", rest, [ROLE_FLAG, JSON_FLAG, FOLLOW_FLAG, CLEAR_NOTES_SPEC, NOTES_FILE_SPEC, CLEAR_LESSONS_SPEC, RETIRE_LESSON_SPEC, CLEAR_INSTRUCTIONS_SPEC, INSTRUCTIONS_FILE_SPEC, CLEAR_QUIET_HOURS_SPEC, QUIET_HOURS_SPEC, ENABLE_SPEC, DISABLE_SPEC, CLEAR_CAP_SPEC, CAP_SPEC, CLEAR_MIN_RUN_INTERVAL_SPEC, MIN_RUN_INTERVAL_SPEC, CLEAR_INSTANCES_SPEC, INSTANCES_SPEC, CLEAR_PROVIDER_SPEC, PROVIDER_SPEC, CLEAR_MODEL_SPEC, MODEL_SPEC, CLEAR_THINKING_SPEC, THINKING_SPEC, CLEAR_BACKEND_SPEC, BACKEND_SPEC]);
   refuseTeamWorkspace(root);
