@@ -27,9 +27,9 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 582 src / ~149,360 lines; 904 test / ~283,300 lines.
+- **Code size**: 587 src / ~150,430 lines; 948 test / ~292,791 lines.
 - **Module-size ceiling**: 36 src files exceed 600 lines, 15 exceed 700, 6 exceed 800; the
-  largest is src/cli/cli-help-text.ts at 1226. Hold it by extracting named helpers, not by
+  largest is src/cli/cli-help-text.ts at 1227. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
@@ -41,13 +41,14 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-16 by the steward role from main's tip 9291a0605 (code size,
+_Last measured 2026-12-19 by the steward role from main's tip f4013b96 (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). 67 commits since 312db962: src grew 581→582 files
-(~149,350→~149,360 lines) — organize extracted src/roles/team-lessons.ts (259) from
-role-notes-write.ts (660→419), so >600 fell 37→36 while >700 (15, same members) and
->800 (6) held; test grew 875→904 files (~277,700→~283,300 lines), adding twenty-two
-gui-client payload seam tests, the gui-drawer and gui-run-act scope helpers, four
-paseo-plugin shell tests and fixed-validation-gaps; cli-help-text.ts held at 1226,
-and split count (289) and dependencies (0 runtime, 5 dev; plugin 0 runtime, 7 dev)
-held._
+paseo-plugin/package.json). 182 commits since 9291a0605: src grew 582→587 files
+(~149,360→~150,430 lines) — five new modules (no-decision-sweep, merge-repair,
+merge-stray-placeholders, issue-comments, run-detail-usage), none over 600 lines,
+so the >600/>700/>800 bands (36/15/6) held with identical members while
+cli-help-text.ts ticked 1226→1227; test grew 904→948 files
+(~283,300→~292,791 lines), adding thirty gui-client seam tests plus
+no-decision-sweep, merge-repair, merge-stray-placeholders, github-issue-comments,
+paseo-plugin client and release-plugin tests; split count (289) and dependencies
+(0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
