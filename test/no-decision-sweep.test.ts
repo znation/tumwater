@@ -71,6 +71,41 @@ test("a worktree one question above main's queues exactly one director prompt na
   assert.equal(events[0]!.source, "director", "the event names the director");
 });
 
+test("a count raised only by a duplicated title still queues a prompt naming it", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  // Main carries the question once; the worktree's copy carries the SAME heading twice.
+  // The count rises with no new title, so the degenerate fallback (added = wtTitles)
+  // still names what to answer instead of queueing an empty body.
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), ONE_QUESTION);
+  commitIn(root, "seed the question on main");
+  fs.writeFileSync(
+    path.join(wt, "QUESTIONS.md"),
+    `# Questions
+
+## Open
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The options and the asker's recommendation.
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The same question posted a second time.
+
+## Answered
+
+_None yet._
+`,
+  );
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true }, "the raised count queues even with no new title");
+  const queued = queuedRolePrompts(root, "director");
+  assert.equal(queued.length, 1, "exactly one director prompt");
+  assert.ok(
+    queued[0]!.includes("Should the widget ship blue?"),
+    "the fallback still names what to answer",
+  );
+});
+
 test("equal counts queue nothing: an untouched worktree matches main's copy", async () => {
   const { root, wt } = await initializedWorktree("improve");
   // The worktree's QUESTIONS.md is main's committed copy verbatim (the fixture's skeleton).
