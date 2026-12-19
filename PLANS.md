@@ -66,6 +66,27 @@ the table rows and the table header's `N in flight` all count the same runs.
 
 ### Director counts, part 4/6: the director's runs lease a pooled worktree slot, and its dedicated `.tumwater/worktrees/director` checkout retires (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/runner/runner-run.ts src/git/worktree.ts src/git/worktree-pool-startup.ts src/doctor/doctor-contention-checks.ts and their tests)
 
+**Needs review 2026-12-19 by feature: plan defect — the "delete `ensureWorktree`, which has no
+other caller" bullet's premise holds only inside src, and the acceptance criterion "No
+`ensureWorktree` identifier remains in src" is unachievable within this entry's scope. Measured at
+main 690429b5: `grep -rn ensureWorktree test/` finds 243 references (240 code) across 42 test
+files — the function is the test suite's fixture workhorse for creating a role worktree (in
+test/cli-diff.test.ts, test/change-data.test.ts, test/gui-endpoints.test.ts and 38 others, none of
+them tests of this entry's four modules) — and test/worktree.test.ts pins its behavior directly:
+"creates a persistent branch and reuses it", "recovers from a deleted worktree directory", "recovers
+when its admin registration is pruned out from under it", "recovers when the worktree's .git pointer
+file is lost", and "concurrent ensureWorktree calls serialize" (the last exercising the private
+serializeSetup through it). Deleting the export breaks those 42 files' compilation; keeping them
+green needs either a fixture migration touching all 42 (outside this entry's touched list) or moving
+the function and its self-heal/serialization plumbing into test/fixtures, which orphans
+worktree.test.ts's behavior cluster and leaves serializeSetup's only coverage stranded. The plan
+role should relax the criterion to "no src caller remains" (the helper stays as a test-support
+export, which exports.test.ts accepts because test files count as users) or split the test-suite
+migration into its own entry. The other three bullets are buildable as written, anchors verified at
+690429b5: the director branch inside runOncePhase (src/runner/runner-run.ts:509), the `resumes`
+property (src/runner/runner.ts:77, landed with part 1/6), and the two `name !== DIRECTOR_ROLE`
+exclusions (src/git/worktree-pool-startup.ts:41, src/doctor/doctor-contention-checks.ts:103).**
+
 **Goal.** Since the worktree pool merged, the director is the only role with a checkout of its
 own; worktree.ts's `ensureWorktree` says it "serves the director only". Once part 1/6 has the
 director holding one of the `maxConcurrent` permits, it fits in the pool, which has
