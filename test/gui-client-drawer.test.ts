@@ -1279,6 +1279,27 @@ test("the role drawer renders a Spend row from the role payload's usage", async 
   assert.doesNotMatch(none.paintedFor("drawerrole"), /<dt>Spend<\/dt>/);
 });
 
+// The Spend row's share parenthetical is gated on the shares being non-empty: a role whose
+// usage reports prompt tokens but no cache/pre-edit reading names them with no trailing "()".
+test("the role drawer's Spend row names prompt tokens with no share parenthetical when no cache or pre-edit reading is present", async () => {
+  const t = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: {
+      "/api/role?role=clean": {
+        notes: null,
+        nextPrompt: null,
+        inboxCount: 0,
+        usage: { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 80000 },
+      },
+    },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /<dt>Spend<\/dt><dd[^>]*>\$0\.00 · 0 tokens · 80\.0k prompt tokens<\/dd>/);
+  assert.doesNotMatch(role, /prompt tokens \(/);
+});
+
 test("the role drawer always renders a Daily cap row for a non-director role, and the cap editor replaces it while editing", async () => {
   const withCap = openDrawer(["toggleRole", "startCapEdit", "stopCapEdit"], {
     status: workingStatus(),
