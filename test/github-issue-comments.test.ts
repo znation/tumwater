@@ -343,6 +343,27 @@ test("a reply that is not a list — unparseable text or a JSON object — is a 
   }
 });
 
+test("a reply's non-object entries are skipped at the read, and the trusted comment among them lands", async () => {
+  // readTrustedComments keeps only object entries of the reply array: a null entry would throw
+  // at `comment.user?.login` if it rode through, so the scan would owe the read instead of
+  // storing the thread. The junk must not reach trust, the excerpt, or the stamp either.
+  const batch = [null, "stranger's text", 42, ghComment("maint", "OWNER", "real")];
+  const rows = await settleComments(
+    async () => ({ code: 0, stdout: JSON.stringify(batch) }),
+    "o/r",
+    [ledgerRow(1, { updatedAt: "2026-12-02T00:00:00Z" })],
+    new Map([[1, 1]]),
+    null,
+    "collaborators",
+  );
+  const row = rows[0]!;
+  assert.deepEqual(row.comments?.map((c) => [c.author, c.body]), [["maint", "real"]]);
+  assert.equal(row.commentCount, 1);
+  assert.equal(row.commentsReadAt, row.updatedAt, "the read landed, so the row is not owed");
+  assert.equal(commentsOwed(row), false);
+  assert.equal(row.changedAt, undefined, "a first read stamps nothing past updatedAt");
+});
+
 test("a ledger row with a malformed stored comment is dropped at the read, like any malformed row", () => {
   const { dir, cleanup } = githubRepo({});
   try {
