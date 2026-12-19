@@ -76,10 +76,16 @@ export async function recordIssueOutcome(
  * there is no ledger, or when the issue has no `queued` record — a record `queueOneIssue`
  * rewrites fresh on the next queue, so a shortened hold never outlives the re-queue. Returns
  * whether a record was shortened. */
-export function releaseIssueRetryHold(
+/** The two hold-restart writes' shared body: resolve the prompt's issue number, then under the
+ * ledger lock restart that issue's `queued` record's hold at `now` — writing the shortened
+ * `recheckAfterMs` span when `retryHoldMs` is given, dropping any shortened span when it is not.
+ * Nothing is written when there is no ledger, no `queued` record, or the prompt names no issue;
+ * returns whether a record was rewritten. */
+function restartQueuedHold(
   root: string,
   userPrompt: string | null,
-  now: number = Date.now(),
+  now: number,
+  retryHoldMs?: number,
 ): boolean {
   const issue = queuedIssueNumber(userPrompt ?? "");
   if (issue === null) return false;
@@ -87,12 +93,20 @@ export function releaseIssueRetryHold(
   return updateGithubIssuesLedger(root, (current) => {
     const queued = current?.queued?.[key];
     if (!current || queued === undefined) return null;
-    current.queued = {
-      ...current.queued,
-      [key]: { ...queued, at: now, recheckAfterMs: ISSUE_RETRY_HOLD_MS },
-    };
+    const restarted = { ...queued, at: now };
+    if (retryHoldMs === undefined) delete restarted.recheckAfterMs;
+    else restarted.recheckAfterMs = retryHoldMs;
+    current.queued = { ...current.queued, [key]: restarted };
     return current;
   }) !== null;
+}
+
+export function releaseIssueRetryHold(
+  root: string,
+  userPrompt: string | null,
+  now: number = Date.now(),
+): boolean {
+  return restartQueuedHold(root, userPrompt, now, ISSUE_RETRY_HOLD_MS);
 }
 
 /** Restore an issue's full timed hold after a director run pinned a change that may carry the
@@ -108,15 +122,5 @@ export function restoreIssueTimedHold(
   userPrompt: string | null,
   now: number = Date.now(),
 ): boolean {
-  const issue = queuedIssueNumber(userPrompt ?? "");
-  if (issue === null) return false;
-  const key = String(issue);
-  return updateGithubIssuesLedger(root, (current) => {
-    const queued = current?.queued?.[key];
-    if (!current || queued === undefined) return null;
-    const restored = { ...queued, at: now };
-    delete restored.recheckAfterMs;
-    current.queued = { ...current.queued, [key]: restored };
-    return current;
-  }) !== null;
+  return restartQueuedHold(root, userPrompt, now);
 }
