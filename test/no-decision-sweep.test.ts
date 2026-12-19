@@ -134,10 +134,11 @@ test("equal counts queue nothing: an untouched worktree matches main's copy", as
   assert.equal(inboxSize(root, "director"), 0);
 });
 
-test("a worktree below main's count queues nothing", async () => {
+test("a worktree holding no title main's copy lacks queues nothing", async () => {
   const { root, wt } = await initializedWorktree("improve");
-  // Main gains a question the worktree's stale copy does not carry: the count is lower, so
-  // nothing is queued — the sweep fires only on a count the run itself raised.
+  // Main gains a question the worktree's stale copy does not carry: the worktree holds no open
+  // title of its own, so the gate reads no addition and nothing is queued — the sweep fires on
+  // titles main's copy lacks, not on counts (the tie tests below pin that).
   fs.writeFileSync(path.join(root, "QUESTIONS.md"), ONE_QUESTION);
   commitIn(root, "seed an open question on main");
 
