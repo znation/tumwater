@@ -8,7 +8,10 @@
 // `// history-table:start` marker. A dropped listener, a swapped +=/-=, a dropped histStep
 // mutation or fetchHistory call, a dropped chip guard, or a dropped Later clamp all ship
 // green elsewhere while the chips, stepping and Refresh deaden, misfire, or step the
-// window negative. One new file, no src edit.
+// window negative. One new file, no src edit. The $("histnewest") button joins the fires:
+// its listener calls openHistNewest, and the file's last test pins the role-less last ask,
+// the synchronous loading paint and the pinned card through the real registration — the
+// wiring the two source-regex pins alone could not prove.
 //
 // The rig is the History-prefs rig (test/gui-client-history-prefs.test.ts's
 // historyPrefsScope) with the two adjustments this entry's arms need: the markActive
@@ -35,6 +38,7 @@ import assert from "node:assert/strict";
 import { GUI_CLIENT_HISTORY_JS } from "../src/ui/gui/gui-client-history.js";
 import { GUI_CLIENT_HISTORY_DETAIL_JS } from "../src/ui/gui/gui-client-history-detail.js";
 import { clientRegion, ESC_LINE, iconStub } from "./helpers/gui-client-scope.js";
+import { sleep } from "./helpers/wait.js";
 
 interface ViewEl {
   value: string;
@@ -185,4 +189,36 @@ test("Refresh refetches the current scope", async () => {
   assert.equal(rig.paths.length, 2, "the Refresh button refetches — one more ask");
   assert.equal(rig.paths[1], "/api/history?n=50&summary=1",
     "the refetch asks the same path the toolbar already asks");
+});
+
+test("the Newest failure button asks the role-less last document and pins the served card", async () => {
+  // One served document answers both asks: the history rows (empty) and the last-run
+  // payload (text/role/run plus a revertSha, so the card's cache key shows in its paint).
+  const rig = historyToolbarScope({
+    rows: [], text: "bugfix head\nbugfix trail", role: "bugfix", run: 3,
+    stat: "", revertSha: "d".repeat(40), hasCommit: false,
+  });
+  await rig.scope.fetchHistory();
+  // A role filter is active at the click: the module promises the button opens the newest
+  // failing run regardless of the current role, window or count, so its ask carries neither.
+  rig.fire("histrole", "change", { target: { value: "clean" } });
+  assert.ok(rig.paths.includes("/api/history?n=50&role=clean&summary=1"),
+    "the role fire's own scoped ask stands in the record");
+  rig.fire("histnewest", "click", {});
+  assert.deepEqual(
+    rig.paths.filter((p) => p === "/api/run?last=1&result=problems"),
+    ["/api/run?last=1&result=problems"],
+    "the click's sole ask is the role-less problems document",
+  );
+  assert.match(rig.el("histbody").innerHTML, /Loading newest failure/,
+    "the loading paint stands synchronously while the ask runs");
+  await sleep(0);
+  const body = rig.el("histbody").innerHTML;
+  assert.match(body, /Newest failure of any role/, "the answered card pins above the table");
+  assert.ok(body.includes("<div class='hist-detail-head mono'>bugfix head</div>"),
+    "the card's head is the served last document's first line");
+  assert.ok(body.includes("data-hist-revert='bugfix#3'"),
+    "the card caches under the served role#run key");
+  assert.equal(rig.paths.filter((p) => p === "/api/run?last=1&result=problems").length, 1,
+    "the answer paints without a second ask");
 });
