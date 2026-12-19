@@ -25,6 +25,9 @@ export function fakeGh(
     auth?: boolean;
     version?: boolean;
     issues?: unknown[][];
+    /** Raw stdout strings each `gh api` issue page answers instead of the `issues` pages
+     * JSON-stringified — a test simulates a reply that is not readable JSON or not a list. */
+    issuesRaw?: string[];
     apiFail?: boolean;
     /** The JSON comment objects each `gh api …/issues/<n>/comments` page returns, by issue number,
      * one array per page. Read on every call, so a test can change them between scans. */
@@ -66,7 +69,8 @@ export function fakeGh(
         if (opts.commentsFail?.includes(Number(thread))) return { code: 1, stdout: "" };
         return { code: 0, stdout: JSON.stringify(opts.comments?.[Number(thread)]?.[page - 1] ?? []) };
       }
-      return { code: 0, stdout: JSON.stringify(pages[page - 1] ?? []) };
+      const raw = opts.issuesRaw?.[page - 1];
+      return { code: 0, stdout: raw ?? JSON.stringify(pages[page - 1] ?? []) };
     }
     return { code: 0, stdout: "" };
   };

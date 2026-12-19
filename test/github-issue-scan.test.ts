@@ -212,6 +212,23 @@ test("a failed listing records error with its reason", async () => {
   }
 });
 
+test("a listing whose gh replies with a malformed page records error with that kind's reason", async () => {
+  const { dir, config, cleanup } = githubRepo({});
+  try {
+    const malformed: [string, string][] = [
+      ["gh: rate limited", "gh api replied with unreadable JSON"],
+      [JSON.stringify({ message: "Not Found" }), "gh api did not reply with a list of issues"],
+    ];
+    for (const [stdout, reason] of malformed) {
+      const ledger = await scanGithubIssues(dir, config, fakeGh({ issuesRaw: [stdout] }).probe, 1_000);
+      assert.equal(ledger?.gh, "error");
+      assert.equal(ledger?.reason, reason);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 test("the listing stops at five pages, so a repo with 600 issues yields 500", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
