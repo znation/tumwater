@@ -5,7 +5,7 @@
  * outsider's text, and an outsider's comment never re-offers an issue. The scan only reads: it
  * writes nothing to GitHub. */
 
-import type { GhRunner } from "./gh.js";
+import { ghApiJsonList, type GhRunner } from "./gh.js";
 import {
   changeStamp,
   type GithubIssueComment,
@@ -101,20 +101,13 @@ async function readTrustedComments(
   const first = Math.max(1, last - MAX_COMMENT_PAGES + 1);
   const raw: RawComment[] = [];
   for (let page = first; page <= last; page++) {
-    const reply = await run([
-      "api",
+    const reply = await ghApiJsonList(
+      run,
       `repos/${repo}/issues/${issue.number}/comments?per_page=${COMMENTS_PER_PAGE}&page=${page}`,
-    ]);
-    if (reply?.code !== 0) return null;
-    let batch: unknown;
-    try {
-      batch = JSON.parse(reply.stdout);
-    } catch {
-      return null;
-    }
-    if (!Array.isArray(batch)) return null;
-    for (const value of batch) {
-      if (typeof value === "object" && value !== null) raw.push(value as RawComment);
+    );
+    if (!reply.ok) return null;
+    for (const value of reply.batch) {
+      if (typeof value === "object" && value !== null) raw.push(value);
     }
   }
   const trusted: GithubIssueComment[] = [];

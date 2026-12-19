@@ -14,7 +14,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { errorMessage } from "../text/text.js";
 import { closeFixedIssues } from "./issue-close.js";
 import { registerProcessCache } from "../process/process-caches.js";
-import { ghReadiness, ghRunner, type GhRunner } from "./gh.js";
+import { ghApiJsonList, ghReadiness, ghRunner, type GhApiListFailure, type GhRunner } from "./gh.js";
 import { MAINTAINER_ASSOCIATIONS, settleComments } from "./issue-comments.js";
 import { mirrorsAtTip } from "./issue-mirrors.js";
 import { nextIssuePrompt, type QueuedIssue } from "./issue-queue.js";
@@ -138,6 +138,13 @@ function asIssue(value: unknown): RawIssue | null {
 
 type ListResult = { ok: true; issues: RawIssue[]; capped: boolean } | { ok: false; reason: string };
 
+/** The scan's own wording for each way a `gh api` list read can fail (ghApiJsonList's kinds). */
+const LIST_FAIL_REASONS: Record<GhApiListFailure, string> = {
+  call: "gh api could not list the issues",
+  json: "gh api replied with unreadable JSON",
+  shape: "gh api did not reply with a list of issues",
+};
+
 /** Every open issue of the repo, one request per page of ISSUES_PER_PAGE, up to MAX_ISSUE_PAGES.
  * One page at a time, since `gh api --paginate` has no page cap and prints each page as its own
  * JSON array. The listing includes pull requests, which the scan drops. A failed or malformed
@@ -150,23 +157,16 @@ async function listOpenIssues(run: GhRunner, repo: string): Promise<ListResult> 
   const issues: RawIssue[] = [];
   let capped = true;
   for (let page = 1; page <= MAX_ISSUE_PAGES; page++) {
-    const reply = await run([
-      "api",
+    const reply = await ghApiJsonList(
+      run,
       `repos/${repo}/issues?state=open&per_page=${ISSUES_PER_PAGE}&page=${page}`,
-    ]);
-    if (reply?.code !== 0) return { ok: false, reason: "gh api could not list the issues" };
-    let batch: unknown;
-    try {
-      batch = JSON.parse(reply.stdout);
-    } catch {
-      return { ok: false, reason: "gh api replied with unreadable JSON" };
-    }
-    if (!Array.isArray(batch)) return { ok: false, reason: "gh api did not reply with a list of issues" };
-    for (const value of batch) {
+    );
+    if (!reply.ok) return { ok: false, reason: LIST_FAIL_REASONS[reply.kind] };
+    for (const value of reply.batch) {
       const raw = asIssue(value);
       if (raw && raw.pull_request === undefined) issues.push(raw);
     }
-    if (batch.length < ISSUES_PER_PAGE) {
+    if (reply.batch.length < ISSUES_PER_PAGE) {
       capped = false;
       break;
     }

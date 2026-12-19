@@ -30,6 +30,30 @@ export async function ghReadiness(run: GhRunner): Promise<"ok" | "missing" | "un
   return "ok";
 }
 
+/** How one `gh api` list read fails: the call did not succeed, its stdout is not readable JSON,
+ * or the JSON is not a list. The kinds stay distinct so each reader words its own refusal. */
+export type GhApiListFailure = "call" | "json" | "shape";
+
+/** One `gh api <path>` GET that must answer with a JSON list: runs the call through `run`,
+ * parses stdout, and checks the reply is a list. The two paged readers share it (the open-issue
+ * listing in issue-scan.ts and the comment pages in issue-comments.ts); each keeps its own page
+ * walk and its own failure wording. */
+export async function ghApiJsonList(
+  run: GhRunner,
+  path: string,
+): Promise<{ ok: true; batch: unknown[] } | { ok: false; kind: GhApiListFailure }> {
+  const reply = await run(["api", path]);
+  if (reply?.code !== 0) return { ok: false, kind: "call" };
+  let batch: unknown;
+  try {
+    batch = JSON.parse(reply.stdout);
+  } catch {
+    return { ok: false, kind: "json" };
+  }
+  if (!Array.isArray(batch)) return { ok: false, kind: "shape" };
+  return { ok: true, batch };
+}
+
 /** The sentence for a `gh` that cannot read the project's issues — the doctor `github issues`
  * row's warn text and the GUI's amber `github-gh` alert both take it here, so the two cannot
  * drift apart. */
