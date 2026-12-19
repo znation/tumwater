@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { piSettingsPath, readPiDefaultModel } from "../src/pi/pi-settings.js";
+import { piSettingsPath, readPiDefaultModel, readPiThinkingLevel } from "../src/pi/pi-settings.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 
@@ -142,4 +142,25 @@ test("two project roots sharing one settings.json do not collide in the cache", 
   // …so the overridden root must still judge its OWN override: null, not the cached pair.
   assert.equal(readPiDefaultModel(settings, overridden), null);
   assert.deepEqual(readPiDefaultModel(settings, plain), { provider: "prov", model: "org/m:route" });
+});
+
+test("readPiThinkingLevel falls back past a torn level and reads undefined when neither field names one", () => {
+  // A modelThinkingLevels entry that is not a string is not pi's level: the pair's
+  // defaultThinkingLevel answers instead.
+  const torn = writeSettings(tmpdir("pi-thinking-torn-"), {
+    defaultThinkingLevel: "high",
+    modelThinkingLevels: { "p/q": 3 },
+  });
+  assert.equal(readPiThinkingLevel(torn, "p/q"), "high");
+  // Neither field names a string level — a torn entry with no default, a non-string
+  // default, an empty object: pi uses its built-in default, so the reader says undefined.
+  assert.equal(
+    readPiThinkingLevel(writeSettings(tmpdir("pi-thinking-no-default-"), { modelThinkingLevels: { "p/q": 3 } }), "p/q"),
+    undefined,
+  );
+  assert.equal(
+    readPiThinkingLevel(writeSettings(tmpdir("pi-thinking-num-default-"), { defaultThinkingLevel: 7 }), "p/q"),
+    undefined,
+  );
+  assert.equal(readPiThinkingLevel(writeSettings(tmpdir("pi-thinking-empty-"), {}), "p/q"), undefined);
 });
