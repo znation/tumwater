@@ -241,6 +241,18 @@ function deferralExpired(s: RunnerState, now: number): boolean {
   return s.nextRunAt > 0 && now - s.nextRunAt >= DEFER_MAX_MS;
 }
 
+/** The clauses every deferral path shares — planDeferral's doc's "a due run": no fresh wake,
+ * nothing outstanding, main seen before, and inside DEFER_MAX_MS. The role-specific clauses
+ * (planBacklogFull, deferrable-role membership, `no_change`) ride beside the call. */
+function dueGate(s: RunnerState, now: number): boolean {
+  return (
+    !freshlyWoken(s) &&
+    !hasOutstandingWork(s) &&
+    s.lastMainHead !== "" &&
+    !deferralExpired(s, now)
+  );
+}
+
 /** Should a due maintenance run be deferred? (Need-based prioritization.) All must hold: the
  * role is one of the ten deferrable built-ins — other work roles and unknown/custom never
  * defer, the harness cannot judge what an arbitrary custom role needs; its last run did
@@ -282,14 +294,7 @@ export type DeferReason = "backlog" | "no-work" | "plans-full";
  * before, inside DEFER_MAX_MS) while PLANS.md already holds its eligible-plan target
  * (planBacklogFull). `lastResult` does not matter: the charter would stop either way. */
 function planDeferral(s: RunnerState, planBacklogFull: boolean, now: number): DeferReason | null {
-  const woken = freshlyWoken(s);
-  return planBacklogFull &&
-    !woken &&
-    !hasOutstandingWork(s) &&
-    s.lastMainHead !== "" &&
-    !deferralExpired(s, now)
-    ? "plans-full"
-    : null;
+  return planBacklogFull && dueGate(s, now) ? "plans-full" : null;
 }
 
 /** The deferral verdict as its clause, or null when the run is admitted. The one home of the
@@ -310,12 +315,9 @@ export function deferRunReason(
   if (base === "plan") return planDeferral(s, planBacklogFull, now);
   const searchBugfix = base === BUGFIX_ROLE && !openBugsNow;
   const due =
-    !freshlyWoken(s) &&
+    dueGate(s, now) &&
     (DEFERRABLE_ROLES.has(base) || searchBugfix) &&
-    s.lastResult === "no_change" &&
-    !hasOutstandingWork(s) &&
-    s.lastMainHead !== "" &&
-    !deferralExpired(s, now);
+    s.lastResult === "no_change";
   if (!due) return null;
   if (!searchBugfix && workBacklogOpen) return "backlog";
   return workMergedSinceLast ? null : "no-work";
