@@ -14,10 +14,11 @@ import { defaultConfig, customRoleNames, loadConfig } from "../src/config/config
 import { enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
-import { configRequestPath, piLogPath, worktreePath } from "../src/paths.js";
+import { configRequestPath, mergeRefName, piLogPath, slotsStatePath } from "../src/paths.js";
 import { readQaCoverage, recordFlow } from "../src/observer/qa-coverage.js";
 import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
-import { makeRoleRunner } from "./fixtures/runner-fixtures.js";
+import { makeRoleRunner, roleWt } from "./fixtures/runner-fixtures.js";
+import { readSlotsState } from "../src/git/slots-state.js";
 import { mergeHead } from "./fixtures/orchestrator-fixtures.js";
 import { initializedRepo, mainSha, makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { withPi, withIdlePi, logFlagsTo, TOUCH_SESSION } from "./fakes/fake-pi.js";
@@ -536,11 +537,66 @@ test("a director run applies a config request without producing a commit", async
     // run is a fulfillment with nothing to commit (the orchestrator's reload starts the runner).
     assert.equal((await runner.run()).result, "no_change");
     assert.deepEqual(customRoleNames(loadConfig(repo)), ["docs"]);
-    assert.ok(!fs.existsSync(configRequestPath(worktreePath(repo, "director"))), "request consumed");
+    // The request was left at the run's cwd — the leased pooled slot (Director counts part
+    // 4/6) — and consumed from there: roleWt resolves the slot the released run left.
+    assert.ok(!fs.existsSync(configRequestPath(roleWt(repo, "director"))), "request consumed");
     assert.equal(
       sh(repo, "git", "log", "--oneline", "main..tumwater/director").trim(),
       "",
       "the request file never reaches a commit",
+    );
+  });
+});
+
+// Director counts part 4/6: the director's run leases a pooled slot like every role's —
+// slots.json carries its run lease mid-run — authors on tumwater/director, and releases the
+// slot detached and unpinned: its runs never resume, so nothing would ever claim a pin.
+test("a director run leases a pooled slot and releases it detached and unpinned", async () => {
+  const repo = await initializedRepo();
+  const script = [
+    // Snapshot the pool mid-run: the run's lease must already be in slots.json by then.
+    `cp ${JSON.stringify(slotsStatePath(repo))} ${JSON.stringify(path.join(repo, "midrun-slots.json"))}`,
+    `printf '%s\n' '${assistantLine("done\nSUMMARY: add hello file")}'`,
+    `echo hello > hello.txt`,
+  ].join("\n");
+  await withPi(script, async () => {
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "ship the hello file");
+    const runner = makeRoleRunner(repo, "director");
+    assert.equal((await runner.run()).result, "queued", "the run ends at the merge pin");
+    // Mid-run: slots.json showed the run's lease on a pooled `_slot-<n>`.
+    const midrun = JSON.parse(fs.readFileSync(path.join(repo, "midrun-slots.json"), "utf8"));
+    const lease = midrun.slots.find(
+      (slot: { lease: { role: string; purpose: string } | null; dir: string }) =>
+        slot.lease?.role === DIRECTOR_ROLE && slot.lease.purpose === "run",
+    ) as { dir: string } | undefined;
+    assert.ok(lease, "slots.json shows no run lease for the director mid-run");
+    assert.match(path.basename(lease.dir), /^_slot-\d+$/, "the director did not run on a pooled slot");
+    // The run authored on tumwater/director: it created the branch on this fresh repo, and the
+    // queued contract pins the commit to the director's merge ref (the branch is reset to main,
+    // so the ref — not the branch tip — durably carries the work).
+    assert.equal(
+      sh(repo, "git", "rev-parse", "--verify", "tumwater/director").trim().length,
+      40,
+      "the director branch was not created for the run",
+    );
+    assert.ok(
+      sh(repo, "git", "log", "--oneline", `main..${mergeRefName(DIRECTOR_ROLE)}`).trim().length > 0,
+      "the director's queued merge ref lost the run's commit",
+    );
+    assert.match(
+      sh(repo, "git", "log", "-1", "--format=%s", mergeRefName(DIRECTOR_ROLE)),
+      /add hello file/,
+      "the queued commit is not the run's change",
+    );
+    // The release is detached and unpinned.
+    const record = readSlotsState(repo).slots.find((slot) => slot.dir === lease.dir);
+    assert.ok(record, "the leased slot's record vanished after the run");
+    assert.equal(record.lease, null, "the slot is still leased after the run");
+    assert.equal(record.pinnedFor, null, "the director's slot stayed pinned");
+    assert.equal(
+      sh(lease.dir, "git", "rev-parse", "--abbrev-ref", "HEAD").trim(),
+      "HEAD",
+      "the released slot is not detached",
     );
   });
 });

@@ -9,49 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Director counts, part 4/6: the director's runs lease a pooled worktree slot, and its dedicated `.tumwater/worktrees/director` checkout retires (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/runner/runner-run.ts src/git/worktree.ts src/git/worktree-pool-startup.ts src/doctor/doctor-contention-checks.ts and their tests)
-
-**Goal.** Since the worktree pool merged, the director is the only role with a checkout of its
-own; worktree.ts's `ensureWorktree` says it "serves the director only". Once part 1/6 has the
-director holding one of the `maxConcurrent` permits, it fits in the pool, which has
-`maxConcurrent + 1` slots (`slotCount`). Its config-request file is no obstacle:
-`applyConfigRequest` (src/config/config-request.ts) reads it from the run's own worktree
-(`ctx.wt`), as it already does for the feature role's check declaration on a pooled slot.
-
-**Approach.**
-- src/runner/runner-run.ts `runOncePhase`: the director's branch keeps only its image-reroute
-  clearing. It then runs through `runOnceInLeasePhase` like every role, with no
-  `useWorktree(…worktreePath…)` arm. `runWithWorktreePhase`'s `leasedDir` becomes required, and
-  its `?? ensureWorktree(…)` fallback goes.
-- `slotPinnedForResume` also takes whether the runner resumes (part 1/6's `RoleRunner.resumes`):
-  a run that never resumes never pins its slot, because the director's interrupted prompt is
-  re-queued fresh and nothing would ever release the pin.
-- src/git/worktree.ts: `ensureWorktree` stays as a test-support export — test/ uses it as the
-  fixture workhorse for creating a role worktree (42 test files, including test/worktree.test.ts's
-  behavior cluster and its serializeSetup coverage), and exports.test.ts accepts it because test
-  files count as users. Retire its src-side use: drop the now-unused `ensureWorktree` import from
-  src/runner/runner-run.ts and update the function's doc comment, which still says it "serves the
-  director only", to say it has no src caller left and exists for the test fixtures. Keep what
-  `ensureDetachedWorktree` and the legacy removal share.
-- src/git/worktree-pool-startup.ts `retireLegacyRoleWorktrees`: drop the `name !== DIRECTOR_ROLE`
-  exclusion. The old `director` checkout then retires at startup like every pre-pool role dir: the
-  director is never resumable, so it is removed, and its branch keeps any commit.
-- src/doctor/doctor-contention-checks.ts `leftoverWorktreeDirs`: drop the same exclusion, so a
-  `director` dir that somehow survives reads as a leftover.
-
-**Acceptance criteria.**
-- A director run with an inbox prompt leases a `_slot-<n>` (slots.json shows a `run` lease for
-  `director`), authors on `tumwater/director`, consumes a `.tumwater-config-request.json` left at
-  that slot's root, and releases the slot detached and unpinned.
-- An aborted director run releases its slot unpinned and re-queues its prompt.
-- Given a project with a usable `.tumwater/worktrees/director` checkout and a `tumwater/director`
-  branch carrying an unmerged commit, startup removes the dir and the branch still carries the
-  commit.
-- No src file calls `ensureWorktree` anymore (the export itself remains for the test fixtures, and
-  its doc comment no longer claims it serves the director).
-
-**Out of scope.** Resuming a director run (it still never resumes).
-
 ### Pin the dashboard page's pre-paint theme script to the read side of the tumwater- prefix round trip — the inline `<script>` in the head of src/ui/gui/gui-page.ts's GUI_PAGE (the page's first script block, the only one before the `<style>` tag: `try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}`) — to the contract it implements: a new test lifts the script block out of the served page, runs it in one new Function scope with localStorage and document stand-ins, and fires four arms — the saved-dark arm (getItem answering "tumwater-theme" with "dark" records exactly one getItem with "tumwater-theme" and exactly one setAttribute ("data-theme", "dark") on the documentElement stand-in, the script returning without throwing), the saved-light arm (the recorded setAttribute ("data-theme", "light")), the unrecognized-value arm (getItem answering "solarized" records the getItem and zero setAttribute calls — the attribute stays unset, so the page keeps following the system preference and the boot blob's current-theme read still sees empty), and the throwing-storage arm (a getItem that throws leaves the script completing without throwing and recording zero setAttribute calls) (planned 2026-12-19 by the plan role; standalone — no sibling series; the payload-to-render family's theme-persistence read side, the round trip's last unpinned surface: the landed themetoggle entry pins the write side's listener (store("theme", next)) and the landed viewer-prefs entry pins the wrappers' "tumwater-" prefix and best-effort catch, and both name "the pre-paint script's read side (src/ui/gui/gui-page.ts's inline head script)" an out-of-scope future candidate this entry takes — no test pins the script at all, a test/ grep for "tumwater-theme" and "pre-paint" at main 9799483e2 finding only the two entries' header comments and the viewer-prefs rig's write-side assertions (which pin store/recall in gui-client.ts, not this script), so dropping the "tumwater-" prefix reads a bare "theme" key the write side never writes (the saved theme — the themetoggle's persisted choice — is lost on every reload), dropping the guard applies any stored string as data-theme and breaks the two-valued light/dark attribute the gui-styles.ts palette rules (:root:not([data-theme="light"]) and :root[data-theme="dark"]) and gui-client-boot.ts's current-theme read (getAttribute("data-theme") || matchMedia fallback) rely on, dropping the try/catch turns disabled storage (private mode, quota) into a throw during page parse, and writing any attribute but "data-theme" or targeting anything but document.documentElement deadens the re-apply; this entry's test file is new (test/gui-page-pre-paint-theme.test.ts) and edits no src — it shares no file with the landed viewer-prefs entry's test (test/gui-client-viewer-prefs.test.ts), the two pinning the same verbatim "tumwater-theme" string from opposite ends of the round trip, each reddening independently on a one-sided rename)
 
 **Goal.** Close the theme-persistence round trip's read side. The dashboard's saved theme

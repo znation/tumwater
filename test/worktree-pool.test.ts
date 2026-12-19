@@ -714,7 +714,7 @@ test("a pin left by a removed role on a non-canonical slot is retired with its c
   );
 });
 
-test("the migration leaves the director and underscore directories untouched", async () => {
+test("the migration retires the director checkout and leaves underscore directories untouched", async () => {
   const root = makeRepo();
   writeConfig(root, { worktreeSlots: 2 });
   const worktrees = join(root, ".tumwater", "worktrees");
@@ -723,9 +723,27 @@ test("the migration leaves the director and underscore directories untouched", a
   mkdirSync(join(worktrees, "_land-feature"), { recursive: true });
 
   await retireLegacyRoleWorktrees(root, []);
-  assert.ok(existsSync(join(worktrees, "director")), "the director checkout was touched");
+  assert.equal(existsSync(join(worktrees, "director")), false, "the director checkout survived");
   assert.ok(existsSync(join(worktrees, "_merge")), "a `_`-prefixed checkout was touched");
   assert.ok(existsSync(join(worktrees, "_land-feature")), "a legacy lander checkout was touched");
+});
+
+test("startup retires the director checkout while tumwater/director keeps its unmerged commit", async () => {
+  // Director counts part 4/6: the director's dedicated checkout retires at startup like every
+  // pre-pool role dir. The director is configured here, and a cleanly-stopped run leaves no
+  // resume pending, so the dir takes the removal branch — and the branch keeps its commit.
+  const root = makeRepo();
+  writeConfig(root, { worktreeSlots: 2 });
+  const dir = worktreeAt(root, "director");
+  writeFileSync(join(dir, "director.txt"), "unmerged director work\n");
+  commitIn(dir, "director work");
+
+  await retireLegacyRoleWorktrees(root, ["director"]);
+  assert.equal(existsSync(dir), false, "the director checkout survived");
+  assert.ok(
+    sh(root, "git", "log", "--oneline", "main..tumwater/director").trim().length > 0,
+    "the director branch lost its commit",
+  );
 });
 
 test("a failed slot reset still removes a migrated legacy dir instead of orphaning it", async () => {

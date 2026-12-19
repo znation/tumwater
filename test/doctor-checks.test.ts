@@ -1733,8 +1733,8 @@ test("checkWorktreePool reports the pool, warns on a 25 h pin and on leftover le
   });
   assert.equal(checkWorktreePool(root, now).level, "ok");
 
-  // A legacy per-role checkout and a `_land-*` checkout still present warn; the dedicated
-  // director and `_slot-<n>` checkouts do not.
+  // A legacy per-role checkout — the retired director's included since Director counts part
+  // 4/6 — and a `_land-*` checkout still present warn; the `_slot-<n>` checkouts do not.
   fs.mkdirSync(path.join(worktreesDir(root), "clean"), { recursive: true });
   fs.mkdirSync(path.join(worktreesDir(root), "_land-feature"), { recursive: true });
   fs.mkdirSync(path.join(worktreesDir(root), "director"), { recursive: true });
@@ -1743,7 +1743,7 @@ test("checkWorktreePool reports the pool, warns on a 25 h pin and on leftover le
   assert.equal(leftover.level, "warn");
   assert.match(leftover.detail, /legacy worktrees still present: .*clean/);
   assert.match(leftover.detail, /_land-feature/);
-  assert.doesNotMatch(leftover.detail, /director/);
+  assert.match(leftover.detail, /director/);
   assert.doesNotMatch(leftover.detail, /_slot-1/);
 });
 

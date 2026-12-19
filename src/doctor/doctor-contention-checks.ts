@@ -94,13 +94,14 @@ function stalePinPhrase(pin: StaleWorkspacePin): string {
 }
 
 /** Directory names under the worktrees root that the pool no longer owns: a legacy per-role
- * `<role>` checkout (the pre-pool layout) or a `_land-<role>` checkout from the merge queue. The
- * dedicated `director`, `_slot-<n>`, `_merge`, `_main`, `_gate-main` and `_build` checkouts are
- * expected and never reported. An unreadable worktrees dir means nothing to report. */
+ * `<role>` checkout (the pre-pool layout, the director's included since Director counts part
+ * 4/6) or a `_land-<role>` checkout from the merge queue. The `_slot-<n>`, `_merge`, `_main`,
+ * `_gate-main` and `_build` checkouts are expected and never reported. An unreadable worktrees
+ * dir means nothing to report. */
 function leftoverWorktreeDirs(root: string): string[] {
   return subdirectoryNames(
     worktreesDir(root),
-    (name) => name !== DIRECTOR_ROLE && !(name.startsWith("_") && !name.startsWith("_land-")),
+    (name) => !(name.startsWith("_") && !name.startsWith("_land-")),
   );
 }
 

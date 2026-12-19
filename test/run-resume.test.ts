@@ -577,7 +577,7 @@ test("a subscription claude rejected-window run resumes over the kept worktree o
     // detached and the half-done edits are lost.
     assert.equal(s.resumePending, true, "the verdict arms the resume before the lease pins the slot");
     assert.equal(
-      slotPinnedForResume(s, outcome),
+      slotPinnedForResume(s, outcome, true),
       true,
       "the lease keeps the slot pinned across the hold",
     );
@@ -636,7 +636,7 @@ test("a budgetCapped claude run keeps the worktree and hands off to the fallback
     // lease release reads it, and nothing resets the kept edits.
     assert.equal(outcome?.result, "aborted", "a cap ends the run as an interruption");
     assert.equal(s.resumePending, true, "the verdict arms the next resume before the lease pins the slot");
-    assert.equal(slotPinnedForResume(s, outcome), true, "the lease keeps the worktree for the resume");
+    assert.equal(slotPinnedForResume(s, outcome, true), true, "the lease keeps the worktree for the resume");
     applyRunOutcome(s, defaultConfig(), "feature", outcome!);
     assert.equal(s.resumeCause, "budget-capped", "the resume names the cap");
     assert.equal(fs.readFileSync(path.join(wt, "wip.txt"), "utf8"), "half-done\n", "the edits survive");

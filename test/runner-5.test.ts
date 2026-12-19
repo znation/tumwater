@@ -15,14 +15,14 @@ import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { refSha } from "../src/git/git.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
-import { mergeRefName, worktreePath } from "../src/paths.js";
+import { mergeRefName } from "../src/paths.js";
+import { readSlotsState } from "../src/git/slots-state.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { queueDepth } from "../src/merge/merge-queue.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { makeRoleRunner, roleWt, runAbortedDirectorMerge, waitForRoleFile } from "./fixtures/runner-fixtures.js";
 import { assertClean, headSha, initializedRepo, mainSha, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { fakePi, logFlagsTo, logPromptsTo, readRunBlocks, TOUCH_SESSION, withPi } from "./fakes/fake-pi.js";
-import { waitForFile } from "./helpers/wait.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 
 // The pin write can fail too: a stale lock file (a crash between lock and rename) blocks
@@ -133,6 +133,18 @@ test("an aborted director run re-queues the user prompt", async () => {
     assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "prompt is back in the inbox");
     assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "important request");
     assert.ok(!runner.state.resumePending, "the director recovers via the re-queued prompt, not a resume");
+    // The aborted run's slot is released unpinned (Director counts part 4/6): a director run
+    // never resumes, so nothing would ever claim a pin — and the run happened on a pooled
+    // `_slot-<n>`, never the retired dedicated checkout.
+    const slot = readSlotsState(repo).slots.find((record) => record.lastRole === DIRECTOR_ROLE);
+    assert.ok(slot, "no slot record for the director run");
+    assert.equal(slot.lease, null, "the slot is still leased after the run");
+    assert.equal(slot.pinnedFor, null, "an aborted director run pinned its slot");
+    assert.match(path.basename(slot.dir), /^_slot-\d+$/, "the director did not run on a pooled slot");
+    assert.ok(
+      !fs.existsSync(path.join(repo, ".tumwater", "worktrees", "director")),
+      "the director keeps a dedicated checkout",
+    );
   });
 });
 
@@ -192,7 +204,7 @@ test("a user-aborted director run drops the prompt instead of re-queueing it", a
     const runner = makeRoleRunner(repo, "director");
     const runDone = runner.run();
     try {
-      await waitForFile(path.join(worktreePath(repo, "director"), "partial.txt"));
+      await waitForRoleFile(repo, DIRECTOR_ROLE, "partial.txt");
     } catch (err) {
       runner.abortRun(); // don't leave the hung fake pi running after a wait timeout
       throw err;
@@ -421,8 +433,8 @@ test("a budget handback ends the run resumably; the resume continues the session
 });
 
 // plans/worktree-pool.md part 4b: a non-director run leases a pooled `_slot-<n>` instead of
-// creating its own `.tumwater/worktrees/<role>`, and the slot budget is `worktreeSlots`. The
-// director keeps the dedicated checkout it reads its config-request file from.
+// creating its own `.tumwater/worktrees/<role>`, and the slot budget is `worktreeSlots`. Since
+// Director counts part 4/6 the director leases the pool too — no dedicated checkout.
 test("role runs lease pooled slots; no legacy role worktree is created", async () => {
   const repo = await initializedRepo();
   writeConfig(repo, { maxConcurrent: 2, worktreeSlots: 2 });
@@ -444,9 +456,20 @@ test("role runs lease pooled slots; no legacy role worktree is created", async (
         `the ${role} branch holds its work`,
       );
     }
-    // The director still runs in its dedicated checkout.
+    // The director leases the pool too (Director counts part 4/6): no dedicated checkout, its
+    // branch holds its work, and the run happened on a pooled slot.
     enqueueRolePrompt(repo, DIRECTOR_ROLE, "say hello");
     assert.equal((await makeRoleRunner(repo, "director").run()).result, "no_change");
-    assert.ok(fs.existsSync(path.join(wtDir, "director")), "the director keeps its dedicated worktree");
+    assert.ok(!fs.existsSync(path.join(wtDir, "director")), "the director keeps a dedicated worktree");
+    assert.equal(
+      sh(repo, "git", "rev-parse", "--verify", "tumwater/director").trim().length,
+      40,
+      "the director branch holds its work",
+    );
+    assert.match(
+      path.basename(roleWt(repo, DIRECTOR_ROLE)),
+      /^_slot-\d+$/,
+      "the director did not run on a pooled slot",
+    );
   });
 });

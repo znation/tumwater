@@ -436,6 +436,7 @@ export class RoleRunner {
         return self.config;
       },
       state: this.state,
+      resumes: this.resumes,
       usage: this.usage,
       pending: this.pending,
       pi: this.pi,

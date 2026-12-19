@@ -5,13 +5,12 @@ import type { RunnerState } from "./runner-state-types.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { branchExists, branchHead, headOf } from "../git/git.js";
 import { git, gitTry } from "../git/git-run.js";
-import { abortSync, ensureWorktree } from "../git/worktree.js";
+import { abortSync } from "../git/worktree.js";
 import { cleanWorktree } from "../git/worktree-clean.js";
 import { leaseSlot } from "../git/worktree-pool.js";
 import { slotCount } from "../config/config.js";
-import { useWorktree } from "../git/worktree-use.js";
 import { readPiListedModels } from "../pi/pi-listed-models.js";
-import { branchName, worktreePath } from "../paths.js";
+import { branchName } from "../paths.js";
 import { logEventBestEffort } from "../events/events.js";
 import { buildSalvageRestoreNote } from "../prompt/gate-prompts.js";
 import type { RunnerPi, GateRunsPi } from "./runner-pi.js";
@@ -81,6 +80,10 @@ export interface RunnerRunContext {
   baseRole: string;
   config: TumwaterConfig;
   state: RunnerState;
+  /** Whether this runner's interrupted runs RESUME (RoleRunner.resumes): false for the director,
+   * whose runs never resume. A run that never resumes never pins its leased slot — its
+   * interrupted prompt is re-queued fresh and nothing would ever release the pin. */
+  resumes: boolean;
   usage: RunUsage;
   pending: PendingPrompt;
   pi: RunnerPi;
@@ -506,7 +509,7 @@ export async function runOncePhase(
       (await pinnedRetrySha(ctx.root, ctx.role, ctx.mainBranch, ctx.state)) !== null,
   });
   if (plan === null) return { result: "skipped" };
-  if (ctx.role === DIRECTOR_ROLE) {
+  if (ctx.role === DIRECTOR_ROLE && plan.prompt !== null) {
     // The image-reroute one-shot marker routes exactly ONE run onto the image-capable
     // target (plans/image-input.md part 4/5, INV-J2): for a role runner, planRunStart consumes
     // it after reading its handoff-note facts. The director never resumes, so planRunStart's
@@ -516,28 +519,24 @@ export async function runOncePhase(
     // reroute pending for the next eligible run) — so the rerouted director prompt is
     // delivered exactly once and the director is back on its own tier next.
     // A promptless recovery run delivers no prompt, so it leaves a pending reroute for the next.
-    if (plan.prompt !== null) s.imageReroute = undefined;
-    // The director keeps its dedicated worktree (its run holds a team permit like every other
-    // run's and consumes its config-request file at that exact path; the director never
-    // resumes). Hold it from before ensureWorktree — creating or resetting it is part of the
-    // use — to the run's end (plans/disk-floor.md, part 2/4), so a concurrent pressure reclaim
-    // never cleans a tree this run is creating or working in.
-    return useWorktree(ctx.root, worktreePath(ctx.root, ctx.role), () =>
-      runWithWorktreePhase(ctx, plan, cfg),
-    );
+    s.imageReroute = undefined;
   }
   return runOnceInLeasePhase(ctx, plan, cfg);
 }
 
 /** Whether a finished role run's leased slot must stay pinned for the next run's resume —
  * the resume flag a verdict armed inside the run (`resumePending`), an abort or quiet kill,
- * or a context cut-off. Exported so a test can evaluate the exact condition the lease release
- * uses: a resume flag set only later, by applyRunOutcome, is too late to keep the worktree. A
- * user abort discards its work and is never pinned. */
+ * or a context cut-off. A runner whose runs never resume (the director) never pins: its
+ * interrupted prompt is re-queued fresh, so nothing would ever claim the pin. Exported so a
+ * test can evaluate the exact condition the lease release uses: a resume flag set only later,
+ * by applyRunOutcome, is too late to keep the worktree. A user abort discards its work and is
+ * never pinned. */
 export function slotPinnedForResume(
   state: Pick<RunnerState, "resumePending">,
   outcome: RunOutcome | undefined,
+  resumes: boolean,
 ): boolean {
+  if (!resumes) return false;
   return (
     state.resumePending === true ||
     outcome?.result === "aborted" ||
@@ -546,9 +545,10 @@ export function slotPinnedForResume(
   );
 }
 
-/** A non-director run's whole life on a pooled slot (plans/worktree-pool.md, "Role ticks
- * lease slots"): lease, author on the role's branch, release. The release pins the slot for
- * a run whose next run resumes (aborted, quiet-killed, cut off, or a failed dirty run),
+/** A run's whole life on a pooled slot (plans/worktree-pool.md, "Role ticks lease slots") —
+ * the director included since Director counts part 4/6: lease, author on the role's branch,
+ * release. The release pins the slot for a run whose next run resumes (aborted, quiet-killed,
+ * cut off, or a failed dirty run),
  * keeping the branch checked out and the uncommitted edits in the same cwd pi's `--continue`
  * needs; every other release detaches first so the branch is free for whichever slot the role
  * leases next. A run an exception ends releases its slot unsettled, so edits it leaves there
@@ -584,7 +584,7 @@ async function runOnceInLeasePhase(
     // when the outcome is an abort, quiet kill, or context cut-off. applyRunOutcome sets
     // `resumePending` for the other outcomes only after runOnce returns, so those are read off
     // the outcome here instead.
-    const pin = slotPinnedForResume(ctx.state, outcome);
+    const pin = slotPinnedForResume(ctx.state, outcome, ctx.resumes);
     // Detach is best-effort so it can never mask the run's own outcome or error; the release
     // still runs, and the next lease's checkout recovers an undetached branch either way.
     if (!pin) await gitTry(lease.dir, "checkout", "--detach");
@@ -635,14 +635,12 @@ async function runWithWorktreePhase(
   ctx: RunnerRunContext,
   plan: RunStartPlan,
   cfg: ResolvedModelConfig,
-  /** The leased slot the run runs in; omitted by the director, which ensures its own. */
-  leasedDir?: string,
+  /** The leased slot this run works in. */
+  wt: string,
 ): Promise<RunOutcome> {
   const { resuming } = plan;
   // Empty only for a promptless recovery run, which ends before any use of it (see below).
   let prompt = plan.prompt ?? "";
-
-  const wt = leasedDir ?? (await ensureWorktree(ctx.root, ctx.role, ctx.mainBranch));
 
   if (resuming || plan.handoff) {
     // Keep the interrupted run's uncommitted edits; clear only stray merge/rebase state. A

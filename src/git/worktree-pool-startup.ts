@@ -10,7 +10,6 @@
 import path from "node:path";
 import { worktreesDir, isCanonicalSlotDir } from "../paths.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
-import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { updateSlotsState, type SlotRecord, type SlotsState } from "./slots-state.js";
 import { removeWorktreeDir } from "./worktree.js";
 import { warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
@@ -28,7 +27,9 @@ import { subdirectoryNames } from "../files/files.js";
  * `RoleRunner` but before any run can call `leaseSlot`: the constructor infers `resumePending`
  * from the on-disk `running` flag only in memory (it does not save it), so `loadRunnerState` here
  * still reports the on-disk flags. *Removing* a dir is best-effort and logged: the slot records
- * are already updated, so a leaked directory is only a leak the next prune collects. */
+ * are already updated, so a leaked directory is only a leak the next prune collects. The director
+ * is no longer excluded, so its legacy dir retires here like every other pre-pool role dir and
+ * its branch keeps any commit (Director counts part 4/6). */
 export async function retireLegacyRoleWorktrees(
   root: string,
   configured: readonly string[],
@@ -38,7 +39,7 @@ export async function retireLegacyRoleWorktrees(
   // retirement pass below still runs over whatever slots.json holds.
   const names = subdirectoryNames(
     dir,
-    (name) => name !== DIRECTOR_ROLE && !name.startsWith("_"),
+    (name) => !name.startsWith("_"),
   );
   const configuredSet = new Set(configured);
   const toRemove = new Set<string>();

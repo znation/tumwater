@@ -22,7 +22,6 @@ import { readEvents } from "../src/events/event-read.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { readOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
-import { worktreePath } from "../src/paths.js";
 import { fastConfig, makeFastRepo, scriptedRedeployer, startRedeployRun } from "./fixtures/orchestrator-fixtures.js";
 import { roleWt } from "./fixtures/runner-fixtures.js";
 import { eventTypes, eventsOfType } from "./fixtures/log-fixtures.js";
@@ -209,13 +208,15 @@ test("an in-flight director run is waited for, not aborted, when the drain windo
   const repo = await makeFastRepo("director drain test", ["director"]);
   // The prompt's run outlives the window: it marks itself started (so staleness can flip while
   // it is in flight), then sleeps past the cap before answering.
-  const marker = path.join(worktreePath(repo, "director"), "started.txt");
+  // The director runs on a leased pooled slot (Director counts part 4/6): resolve the marker
+  // per poll, the slot being leased a few awaits after the run starts.
+  const marker = () => path.join(roleWt(repo, "director"), "started.txt");
   const restore = fakePi(`touch started.txt\nsleep 2\nprintf '%s\\n' '${assistantLine("TUMWATER_NOTHING_TO_DO")}'`);
-  const { redeployer, swaps } = scriptedRedeployer(repo, { drainMaxMs: 500, stale: () => fs.existsSync(marker) });
+  const { redeployer, swaps } = scriptedRedeployer(repo, { drainMaxMs: 500, stale: () => fs.existsSync(marker()) });
   enqueueRolePrompt(repo, DIRECTOR_ROLE, "a long human prompt");
   const { run, stop } = startRedeployRun(repo, redeployer, { timeoutMs: 15_000 });
   try {
-    await waitFor(() => fs.existsSync(marker), "the director run to start");
+    await waitFor(() => fs.existsSync(marker()), "the director run to start");
     sh(repo, "git", "commit", "-q", "--allow-empty", "-m", "main moves under a running prompt");
     const exit = await run;
     assert.deepEqual(exit, { restart: true });

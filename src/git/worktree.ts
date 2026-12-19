@@ -85,9 +85,10 @@ async function serializeSetup<T>(root: string, setup: () => Promise<T>): Promise
 
 /** Ensure a persistent worktree + branch exists for a role. Returns the worktree path. Self-heals
  * when the directory exists but is no longer a usable worktree: it removes and re-adds the
- * directory instead of failing every run (see clearStaleWorktree). Since the worktree pool merged
- * (plans/worktree-pool.md, "Role ticks lease slots"), this serves the director only; every other
- * role leases a pooled `_slot-<n>` via leaseSlot instead. */
+ * directory instead of failing every run (see clearStaleWorktree). No src caller remains: every
+ * role's run — the director included since Director counts part 4/6 — leases a pooled
+ * `_slot-<n>` via leaseSlot instead. It stays as a test-support export: the test fixtures build
+ * role worktrees through it, and exports.test.ts counts test files as users. */
 export async function ensureWorktree(root: string, role: string, mainBranch: string): Promise<string> {
   const wt = worktreePath(root, role);
   const branch = branchName(role);
