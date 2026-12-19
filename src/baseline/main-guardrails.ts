@@ -19,7 +19,7 @@ import { DAY_MS, HOUR_MS, clockHm, humanAgo } from "../text/datetime.js";
 import { shortSha } from "../text/format.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { plural } from "../text/phrases.js";
-import { squash } from "../text/text.js";
+import { joinParenAndMore, squash } from "../text/text.js";
 import type { HarnessEvent } from "../events/events.js";
 
 /** How long a red main must last before the doctor and the selfcheck digest warn (G1). */
@@ -203,12 +203,13 @@ export function quarantineWarning(entries: readonly { test: string; firstSeen: n
     .filter((e) => e.firstSeen < now - QUARANTINE_AGE_MS)
     .sort((a, b) => a.firstSeen - b.firstSeen);
   if (old.length > 0) {
-    const named = old.slice(0, QUARANTINE_DETAIL_MAX).map((e) => {
-      const filed = e.bug ? squash(e.bug, 40) : "not filed";
-      return `"${squash(e.test, 40)}" (${filed}, ${humanAgo(e.firstSeen, now)})`;
-    });
-    const more = old.length > QUARANTINE_DETAIL_MAX ? ` (and ${old.length - QUARANTINE_DETAIL_MAX} more)` : "";
-    phrases.push(`quarantine holds ${plural(old.length, "test")} over 3 days: ${named.join(", ")}${more}`);
+    phrases.push(
+      `quarantine holds ${plural(old.length, "test")} over 3 days: ` +
+        joinParenAndMore(old, QUARANTINE_DETAIL_MAX, (e) => {
+          const filed = e.bug ? squash(e.bug, 40) : "not filed";
+          return `"${squash(e.test, 40)}" (${filed}, ${humanAgo(e.firstSeen, now)})`;
+        }),
+    );
   }
   return phrases.length > 0 ? phrases.join("; ") : null;
 }

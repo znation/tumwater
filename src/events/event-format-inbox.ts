@@ -1,7 +1,7 @@
 import type { HarnessEvent } from "./events.js";
 import { eventRun } from "./event-read.js";
 import { shortSha } from "../text/format.js";
-import { textOr, truncate } from "../text/text.js";
+import { joinParenAndMore, textOr, truncate } from "../text/text.js";
 import { stringList } from "../files/json-object.js";
 
 /** The inbox-family lines: `prompt_enqueued`, `prompt_cancelled`, `prompt_edited`,
@@ -76,8 +76,7 @@ function entryRefusedMessage(e: HarnessEvent): string {
   const files = Array.isArray(e.files) ? e.files.join(", ") : "";
   const titles = stringList(e.entries);
   if (titles.length === 0) return `entry refused: ${textOr(e.reason)} (${files})`;
-  const more = titles.length > 1 ? ` (and ${titles.length - 1} more)` : "";
-  return `entry refused: "${truncate(titles[0]!, 80)}"${more}: ${textOr(e.reason)} (${files})`;
+  return `entry refused: ${joinParenAndMore(titles, 1, (t) => `"${truncate(t, 80)}"`)}: ${textOr(e.reason)} (${files})`;
 }
 
 function issueFiledMessage(e: HarnessEvent): string {

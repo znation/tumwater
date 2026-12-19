@@ -29,7 +29,7 @@ import { errCode } from "../errno.js";
 import { STATE_DIR, eventsArchivePath, eventsLogPath, isCanonicalSlotDir, worktreesDir } from "../paths.js";
 import { BYTES_PER_GB, diskVolumePath, sampleFreeBytes } from "../gates/disk-gates.js";
 import { DAY_MS, humanSince } from "../text/datetime.js";
-import { errorMessage } from "../text/text.js";
+import { errorMessage, joinParenAndMore } from "../text/text.js";
 import { medianAndMax } from "../collections.js";
 import { formatGB, shortSha } from "../text/format.js";
 import { eventDayKey, parseEventLine } from "../events/event-read.js";
@@ -175,9 +175,7 @@ function lsFilesProbe(
  * named, the remainder counted, before the row's own remedy tail. checkCleanBlockers lists its
  * paths with a verb clause between the count and the colon, so it keeps its own phrasing. */
 function itemizeThenCount(paths: readonly string[], noun: string): string {
-  const listed = paths.slice(0, 8);
-  const more = paths.length - listed.length;
-  return `${plural(paths.length, noun)}: ${listed.join(", ")}${more > 0 ? ` (and ${more} more)` : ""}`;
+  return `${plural(paths.length, noun)}: ${joinParenAndMore(paths, 8)}`;
 }
 
 /** Bound on one `git ls-files -z -i -c --exclude-standard` probe, mirroring the empty-files
@@ -289,11 +287,9 @@ export function checkCleanBlockers(
     }
   }
   if (blocked.length > 0) {
-    const listed = blocked.slice(0, 8);
-    const more = blocked.length - listed.length;
     return warnOutcome(
-      `${plural(blocked.length, "untracked path")} git clean cannot delete: ${listed.join(", ")}` +
-        (more > 0 ? ` (and ${more} more)` : "") +
+      `${plural(blocked.length, "untracked path")} git clean cannot delete: ` +
+        joinParenAndMore(blocked, 8) +
         " — delete them or fix their ownership (e.g. sudo chown -R \"$(id -un)\" <path>) " +
         "so the run-start clean can remove them",
     );

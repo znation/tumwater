@@ -236,6 +236,23 @@ export function joinNamedAndMore<T>(
   return items.length > max ? `${shown} and ${items.length - max} more` : shown;
 }
 
+/** Join the first `max` of `items` — each through `render` — with `sep`, then append
+ * ` (and N more)` in parentheses when others were left out: the parenthesized-tail sibling
+ * of joinNamedAndMore, for doctor details and prompt sentences that count what they left
+ * unnamed. `render` defaults to identity, so a string list needs no callback. Readers:
+ * src/doctor/doctor-project-checks.ts (itemizeThenCount and checkCleanBlockers),
+ * src/baseline/main-guardrails.ts, src/run/run-prompt.ts, src/events/event-format-inbox.ts,
+ * src/merge/merge-withdrawn.ts. */
+export function joinParenAndMore<T>(
+  items: readonly T[],
+  max: number,
+  render: (item: T) => string = (item) => String(item),
+  sep = ", ",
+): string {
+  const shown = items.slice(0, max).map(render).join(sep);
+  return items.length > max ? `${shown} (and ${items.length - max} more)` : shown;
+}
+
 /** Join the non-empty entries of `parts` with `sep`, dropping empty strings and nullish or
  * falsy entries — the shape of a message assembled from optional fragments (a doctor verdict
  * line, a commit body, a provider/model token, an error note). Each call site previously

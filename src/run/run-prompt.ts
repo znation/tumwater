@@ -28,7 +28,7 @@ import { parityBlockFor } from "../observer/ci-parity.js";
 import { readFeedbackFilings, renderFilingsBlock } from "../observer/feedback-filings.js";
 import { roleNotesPath, roleLessonsPath, teamLessonsPath } from "../paths.js";
 import * as path from "node:path";
-import { pathTokens } from "../text/text.js";
+import { joinParenAndMore, pathTokens } from "../text/text.js";
 import { isDirectory, readRegularTextOrNull, statOrNull } from "../files/files.js";
 import { dayKey, daysBetween } from "../text/datetime.js";
 import { appendPromptNote, prependPromptNote } from "../text/format.js";
@@ -113,14 +113,10 @@ function flakyChecksNote(root: string): string | undefined {
     return undefined;
   }
   if (counts.length === 0) return undefined;
-  const shown = counts
-    .slice(0, 5)
-    .map(([key, n]) => `"${key}" ×${n}`)
-    .join("; ");
-  const more = counts.length > 5 ? ` (and ${counts.length - 5} more)` : "";
+  const shown = joinParenAndMore(counts, 5, ([key, n]) => `"${key}" ×${n}`, "; ");
   return (
     `Flaky checks: in the last 24h the merge gate excused these check failures as flaky (each ` +
-    `failed, then passed on its one re-run), most frequent first: ${shown}${more}. An excused ` +
+    `failed, then passed on its one re-run), most frequent first: ${shown}. An excused ` +
     `flake blocks no merge, so it stays unfixed until it has a BUGS.md entry. When an open bug ` +
     `names one of these, that bug is still firing. When \`## Open\` holds no entries, a check ` +
     `excused 2 or more times is a confirmed latent bug: take it as this run's latent-bug candidate.`

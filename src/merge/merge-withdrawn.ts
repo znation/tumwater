@@ -25,6 +25,7 @@ import { mergeRefName } from "../paths.js";
 import { INSTANCE_ROLES, baseRoleOf } from "../roles/runner-ids.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { movedOutEntries } from "../scheduling/claims.js";
+import { joinParenAndMore } from "../text/text.js";
 
 /** The backlog entry a queued change's run was assigned (RunnerState.claim without its
  * bookkeeping), recorded on the merge queue entry so the merge can tell what the change
@@ -68,9 +69,7 @@ export async function withdrawnEntries(
  * prefix the merge_failed reason strips, the role's lastError, so both say the same thing. */
 function withdrawnReason(role: string, entries: readonly WithdrawnEntry[]): string {
   const { file, section } = roleSection(role);
-  const more = entries.length > 1 ? ` (and ${entries.length - 1} more)` : "";
-  const title = stripEntryStamp(entries[0]!.title);
-  return `dropped the change for "${title}"${more} unmerged: ${file} on main no longer lists it under ## ${section}`;
+  return `dropped the change for ${joinParenAndMore(entries, 1, (e) => `"${stripEntryStamp(e.title)}"`)} unmerged: ${file} on main no longer lists it under ## ${section}`;
 }
 
 /** The reason to drop the pinned change `req` names at commit `rev` as withdrawn, or null to let
