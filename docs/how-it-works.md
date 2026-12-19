@@ -172,7 +172,7 @@ reads only the live merge pins.)
   The task's gate counts as active work: it holds one of the `maxConcurrent` permits role runs
   use (`VERIFY_TIER`, ahead of any waiting run) for the gate's whole length, and the conflict
   resolver holds another (`MERGE_TIER`) for its run, so merges never add streams to the
-  provider beyond `maxConcurrent` plus the director.
+  provider beyond `maxConcurrent`: every run holds a permit, the director's included.
 
 Errors keep the commit for re-review: a failed gate verdict keeps the pin, and the next
 re-merge reviews it again. `tumwater abort --role <id>`
@@ -290,7 +290,9 @@ never has to wait a parked check out.
   feature, bugfix, director, you or another human wakes it (your own `tumwater brief`, `plan`, `bug`
   and `questions answer` edits count) (a deferral only holds while no qualifying work has merged),
   and that one open bug puts it back on the every-wake schedule.
-- The director runs your prompts immediately, outside `maxConcurrent` and ahead of every role.
+- The director runs your prompts ahead of every role: its run takes a team permit at the
+  front of the line, so on a full team it waits for the next freed permit and then runs
+  before any other queued run.
   With no prompt, a director holding a kept merge pin is also due on its own min-run clock (20 s
   by default) and wakes as `woke (leftover)`; that run re-pins the change and authors nothing.
   While the director's own last change is still waiting to merge, a queued prompt waits for it:

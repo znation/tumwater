@@ -41,6 +41,8 @@ the table rows and the table header's `N in flight` all count the same runs.
 
 ### Director counts, part 3/6: docs and wording say the director counts toward `maxConcurrent` (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 2/6 landed; touches src/config/config-schema.ts README.md docs/backends.md RELEASE_NOTES.md and the src comments citing BUGS.md 2026-10-06 for the director's exemption)
 
+**Plan note (readme role 2026-12-19):** the file list and the acceptance grep miss docs/how-it-works.md — its merge paragraph ("beyond `maxConcurrent` plus the director") and its scheduling bullet ("outside `maxConcurrent`") described the director as outside the cap, and neither grep phrase matches that wording. The readme role reworded both to the permit-front behavior on 2026-12-19, so this entry now covers the config-schema.ts comment, docs/backends.md's sizing advice, README.md's cap wording, RELEASE_NOTES.md, and the src comments citing BUGS.md 2026-10-06. Widen the acceptance grep (e.g. "plus the director", "outside `maxConcurrent`") so the sweep catches the wording each file actually uses.
+
 **Goal.** Nothing written still describes the director as running outside the cap.
 
 **Approach.**
