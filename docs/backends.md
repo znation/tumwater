@@ -426,10 +426,11 @@ oMLX config lives outside this repo in `~/.omlx/`: `model_settings.json` sets
 limit for pi's output reserve), and must send the API key. `tumwater.json`
 names `provider`/`model` explicitly so `teamModelsFree()` sees a free team, with
 `maxConcurrent` **3** — the three role instances alone saturate all three slots (at 2, one slot
-sat idle whenever the director was not running, which is most of the time), and the
-director's bypass makes a fourth client only while it is active (~10–15% of runs); the
-fourth request queues rather than joins the batch (`max_num_seqs` stays 3), so MTP draft
-acceptance is untouched, and its measured 103–118 s TTFT sits well inside pi's 30-min idle
+sat idle whenever the director was not running, which is most of the time). The director's runs
+count toward `maxConcurrent` like every other run and wait for a free slot — it is active on
+only ~10–15% of runs, so on a busy team its run waits for a role run to finish, ahead of every
+other waiter — and the team never opens a fourth client, so `max_num_seqs` staying 3 keeps MTP
+draft acceptance untouched, and the measured 103–118 s TTFT sits well inside pi's 30-min idle
 timeout and tumwater's stall watchdog. Measured server-reported:
 **35.2 tok/s per stream at ~51k context** (team paused); a slot sweep at ~20k context put 3 slots
 ahead of 4 on every axis — 73.3 aggregate / 24.4 per stream / 74.2% draft acceptance / 28.3 GiB
@@ -520,15 +521,15 @@ longer describe what runs.
   ` · high friction ×N` when consecutive runs each burned past both thrash thresholds
   (authoring turns and wall clock) — the costly-work episode the friction flag names.
 - **Match clients to slots, or prefix caches thrash**: each server slot keeps the KV prefix of
-  the last request it served. Keep the number of concurrent tumwater clients — `maxConcurrent`
-  plus one for the director's bypass — at or below the server's slot count. One client over, and
+  the last request it served. Keep the number of concurrent tumwater clients — `maxConcurrent`,
+  the director's runs included — at or below the server's slot count. One client over, and
   slots keep evicting each other's session prefixes: with persistent multi-10k-token sessions,
   nearly every turn re-prefills from scratch (minutes each), requests queue behind those
   prefills, and starved runs die as "no pi progress" watchdog kills even though the server is
   healthy. Symptom to look for: small-context requests timing out while the server log shows
   continuous back-to-back prompt processing. The rule for a llama.cpp server is: cap
-  `maxConcurrent` at the server's slots minus one for the director, and raise it only as the
-  server grows — the team total is the bound that protects that server.
+  `maxConcurrent` at the server's slots (the director's runs count toward it) and raise it only
+  as the server grows — the team total is the bound that protects that server.
 - **A unified KV pool cannot exceed the model's training context; dedicated slots can grow per
   stream**: with unified KV on, llama.cpp treats the shared pool as the slot context and caps it at
   `n_ctx_train` — asking Qwen3.8-27B for 524288 logs "the slot context exceeds the training context
@@ -547,7 +548,8 @@ longer describe what runs.
   Historical LM Studio configuration (superseded by oMLX, above): unified KV off,
   context-length 262144 (the model's maximum),
   parallel 3, q8_0 K/V cache, pi `contextWindow` 258000 (a margin under the slot for pi's output
-  reserve), `maxConcurrent` 2 (+ the director's bypass = 3 clients ≤ 3 slots). Keep the model's
+  reserve), `maxConcurrent` 2 — the director's runs sat outside the cap then, so the team reached
+  3 clients ≤ 3 slots; the director counts toward `maxConcurrent` now. Keep the model's
   saved default in LM Studio identical to the live load: a just-in-time load after an idle unload
   otherwise reverts to whatever the default says.
 - **KV memory with dedicated slots**: unified-off KV buffers are allocated per slot — at ~110 KB

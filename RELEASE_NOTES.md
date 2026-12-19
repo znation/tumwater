@@ -1,3 +1,12 @@
+# tumwater 0.21.2
+
+## Behavior changes
+
+- The director now takes a team slot like every other role: its runs count toward
+  `maxConcurrent`, and the dashboard lists a running director as an ordinary working row under
+  In progress. On a full team a message to the director waits for the next run to finish — ahead
+  of every other queued run.
+
 # tumwater 0.21.1
 
 ## Fixes

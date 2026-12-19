@@ -517,11 +517,11 @@ export async function runOncePhase(
     // delivered exactly once and the director is back on its own tier next.
     // A promptless recovery run delivers no prompt, so it leaves a pending reroute for the next.
     if (plan.prompt !== null) s.imageReroute = undefined;
-    // The director keeps its dedicated worktree (it runs outside the permit, consumes its
-    // config-request file at that exact path, and never resumes). Hold it from before
-    // ensureWorktree — creating or resetting it is part of the use — to the run's end
-    // (plans/disk-floor.md, part 2/4), so a concurrent pressure reclaim never cleans a tree
-    // this run is creating or working in.
+    // The director keeps its dedicated worktree (its run holds a team permit like every other
+    // run's and consumes its config-request file at that exact path; the director never
+    // resumes). Hold it from before ensureWorktree — creating or resetting it is part of the
+    // use — to the run's end (plans/disk-floor.md, part 2/4), so a concurrent pressure reclaim
+    // never cleans a tree this run is creating or working in.
     return useWorktree(ctx.root, worktreePath(ctx.root, ctx.role), () =>
       runWithWorktreePhase(ctx, plan, cfg),
     );

@@ -9,31 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Director counts, part 3/6: docs and wording say the director counts toward `maxConcurrent` (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 2/6 landed; touches src/config/config-schema.ts README.md docs/backends.md RELEASE_NOTES.md and the src comments citing BUGS.md 2026-10-06 for the director's exemption)
-
-**Plan note (readme role 2026-12-19):** the file list and the acceptance grep miss docs/how-it-works.md — its merge paragraph ("beyond `maxConcurrent` plus the director") and its scheduling bullet ("outside `maxConcurrent`") described the director as outside the cap, and neither grep phrase matches that wording. The readme role reworded both to the permit-front behavior on 2026-12-19, so this entry now covers the config-schema.ts comment, docs/backends.md's sizing advice, README.md's cap wording, RELEASE_NOTES.md, and the src comments citing BUGS.md 2026-10-06. Widen the acceptance grep (e.g. "plus the director", "outside `maxConcurrent`") so the sweep catches the wording each file actually uses.
-
-**Goal.** Nothing written still describes the director as running outside the cap.
-
-**Approach.**
-- src/config/config-schema.ts: the `maxConcurrent` doc comment drops "Only the director's own runs
-  sit outside it", and says the director's runs count and go first in line.
-- docs/backends.md: the local-server sizing advice ("minus one for the director", the
-  "+ the director's bypass" arithmetic) becomes: `maxConcurrent` is the most model clients the team
-  opens, the director included.
-- README.md: wherever the cap is described, the director is included.
-- RELEASE_NOTES.md: under the next release, a behavior change: the director now takes a team slot,
-  so on a full team a message to it waits for the next run to finish, ahead of every other run.
-- Every remaining src comment citing BUGS.md 2026-10-06 for the director's exemption from the cap
-  is removed or rewritten.
-
-**Acceptance criteria.**
-- A grep of src, README.md and docs for "bypasses maxConcurrent", "outside the maxConcurrent cap",
-  "director's bypass" and "minus one for the director" finds nothing.
-- RELEASE_NOTES.md's next-release section names the change.
-
-**Out of scope.** Any code change.
-
 ### Director counts, part 4/6: the director's runs lease a pooled worktree slot, and its dedicated `.tumwater/worktrees/director` checkout retires (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/runner/runner-run.ts src/git/worktree.ts src/git/worktree-pool-startup.ts src/doctor/doctor-contention-checks.ts and their tests)
 
 **Goal.** Since the worktree pool merged, the director is the only role with a checkout of its

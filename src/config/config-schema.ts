@@ -333,7 +333,9 @@ export interface TumwaterConfig {
   /** Max pi runs in flight at once across all roles, merges included: every merge verify run
    * (rebased onto main, gate-checked, reviewed in a leased pool slot) holds one of these
    * permits for its length, and a merge's conflict resolver one for its run, ahead of any
-   * waiting role run (land-queue speed 2c). Only the director's own runs sit outside it. */
+   * waiting role run (land-queue speed 2c). The director's runs count too and wait at the
+   * front of the line (`OPERATOR_TIER`): a message to the director goes ahead of every other
+   * waiter. */
   maxConcurrent: number;
   /** Max approved changes the orchestrator's merge slot stacks into ONE merge (plans/merge-queue.md
    * 5/5): the changes are stacked into one worktree, run through ONE shared build check, and
