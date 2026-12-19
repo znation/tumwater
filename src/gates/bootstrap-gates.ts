@@ -48,8 +48,19 @@ interface BootstrapStatus {
 export function bootstrapStatus(root: string, config: TumwaterConfig): BootstrapStatus | null {
   const until = config.bootstrap?.untilPlansDone;
   if (until === undefined || !Number.isInteger(until) || until <= 0) return null;
+  // The latch ends the hold for good (its only writer, pollBootstrapGate, latches at or
+  // after the target), and no consumer reads plansDone while the verdict is inactive: the
+  // status surfaces gate the progress block on `active`, and the gate's latch-write branch
+  // runs only without a latch. So a latched root answers from the latch alone — otherwise
+  // every merge that grows the finished-entry archive re-parses it (multi-MB and growing)
+  // inside the orchestrator's poll and the 1-second status poll, for a count that cannot
+  // change the verdict. plansDone reports the target: the exact count at completion is
+  // recorded in the latch file itself, and the field is unread once latched.
+  if (fs.existsSync(bootstrapLatchPath(root))) {
+    return { active: false, plansDone: until, untilPlansDone: until };
+  }
   const plansDone = donePlans(root).length;
-  const active = !fs.existsSync(bootstrapLatchPath(root)) && plansDone < until;
+  const active = plansDone < until;
   return { active, plansDone, untilPlansDone: until };
 }
 

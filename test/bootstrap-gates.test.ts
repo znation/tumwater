@@ -55,6 +55,23 @@ test("bootstrapStatus: null without bootstrap, active under the target, inactive
   assert.equal(fs.existsSync(bootstrapLatchPath(root)), false, "the read-only verdict writes nothing");
 });
 
+test("bootstrapStatus: a latched root answers inactive without parsing the finished archive", () => {
+  const root = tmpdir("bootstrap-latched-verdict-");
+  const cfg = configWith(2);
+  // An empty Done section reads as 0 of 2 — an active verdict if the count were read.
+  // The latch ends the hold for good, so the count cannot change the answer, and no
+  // latched consumer reads plansDone: the verdict answers from the latch alone.
+  writePlans(root, []);
+  fs.mkdirSync(path.join(root, ".tumwater"), { recursive: true });
+  fs.writeFileSync(bootstrapLatchPath(root), JSON.stringify({ plansDone: 2, ts: 1 }));
+  const status = bootstrapStatus(root, cfg);
+  assert.deepEqual(
+    { active: status?.active, plansDone: status?.plansDone, until: status?.untilPlansDone },
+    { active: false, plansDone: 2, until: 2 },
+    "the latch is permanent; plansDone reports the target, not a re-read count",
+  );
+});
+
 test("bootstrapHoldsRole: plan, feature and director never; bugfix only with no open bugs", () => {
   for (const role of ["plan", "feature", "feature-2", "director"]) {
     assert.equal(bootstrapHoldsRole(role, false), false, `${role} keeps running`);
