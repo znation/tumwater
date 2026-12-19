@@ -30,6 +30,19 @@ test("--help resolves 0 and prints exactly the bin's help bytes", async () => {
   assert.equal(h.text(), HELP);
 });
 
+test("a bare invocation (empty argv) resolves 0 and prints exactly the help bytes", async () => {
+  // main() passes process.argv.slice(2), so a bare `tumwater` reaches runCliBody as []:
+  // command is undefined, the help-topic gate stands down (helpTopicForArgs returns null for
+  // an undefined command), and the undefined-command arm answers helpCaseRow with no args —
+  // cmdHelpCase's zero-arg else branch, which prints the full HELP listing, exit 0.
+  const repo = makeRepo();
+  const h = harness(repo);
+  const code = await runCli([], h.io);
+  assert.equal(code, 0);
+  assert.equal(h.text(), HELP);
+  assert.equal(h.errText(), "");
+});
+
 test("an unknown command resolves 1 and writes the stderr line into the sink", async () => {
   const repo = makeRepo();
   const h = harness(repo);
