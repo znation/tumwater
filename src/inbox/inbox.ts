@@ -295,9 +295,9 @@ export interface QueuedListRow {
 }
 
 /** One traversal of the queues behind the list-shaped queue views: with `role`, that role's
- * queue alone; otherwise the director first (its queue is the shared pre-1/2 inbox), then the
- * remaining catalog ids in order, empty queues skipped — exactly the sections the prose
- * prints. */
+ * queue alone; otherwise the director first (its queue is inbox/director/, the migrated home
+ * of the shared pre-1/2 root), then the remaining catalog ids in order, empty queues skipped
+ * — exactly the sections the prose prints. */
 export function queuedListRows(root: string, role: string | null, validIds: string[]): QueuedListRow[] {
   const prompts: QueuedListRow[] = [];
   const record = (r: string, position: number, e: { file: string; text: string; queuedAtMs: number | null; notBeforeMs: number | null }) => {

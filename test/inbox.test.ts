@@ -304,7 +304,7 @@ test("cancel keeps the prompt when an attachment sibling cannot be removed", (t)
 
 test("per-role queues are separate from the director's queue and from each other", () => {
   const dir = tmpdir();
-  // The director keeps its historical queue at the inbox root; roles get subdirectories.
+  // Every role — the director included — waits in its own subdirectory (inbox/<role>/).
   submitPrompt(dir, "for the director");
   submitRolePrompt(dir, "qa", "for qa");
   submitRolePrompt(dir, "qa", "second for qa");

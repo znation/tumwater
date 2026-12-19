@@ -502,8 +502,8 @@ function runPromptSubmit(root: string, text: string, parsedDelayMs: number | nul
  * list what is queued with per-role position numbering, cancel a queued prompt by position,
  * move one to the head of its queue, or show one in full read-only. The dispatcher in cli.ts
  * gates on a ready repo and delegates here; list output is grouped by role — the director
- * first (its queue is the shared one every pre-1/2 prompt landed in), then each role with
- * queued prompts — so a per-role queue's position numbering stays unambiguous. */
+ * first (its queue is inbox/director/, the migrated home of the shared pre-1/2 root), then
+ * each role with queued prompts — so a per-role queue's position numbering stays unambiguous. */
 /** Optional follow-view test seams (the `cmdBacklog`/`cmdStatus` shape): the repaint
  * interval and parent-death watch a test drives without real seconds or a real TTY. The
  * two-argument call in cli.ts is unchanged. */
