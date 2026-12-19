@@ -23,6 +23,14 @@ type SkipVerdict =
   | { skip: true }
   | { skip: false; reason: string };
 
+/** Whether the maintenance-mode start gate declines this runner (GitHub issue #11 part 2/3):
+ * the config's `maintenanceMode` is on and the runner's base role is feature. The skip gate and
+ * onceHoldLabel's settling arm both read this one predicate, so the gate and its once-mode
+ * label cannot drift apart — an unlabeled arm leaves the runner unsettled. */
+function maintenanceModeHoldsFeature(runner: RoleRunner): boolean {
+  return runner.config.maintenanceMode && baseRoleOf(runner.role) === "feature";
+}
+
 /** Decide whether this runner is due this poll, running every skip gate and the once/deferral
  * bookkeeping against scope.ts's scope. Returns skip:true when a gate declined the run, and
  * skip:false with the due reason otherwise (the admit tail in admit.ts consumes the reason).
@@ -71,7 +79,7 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
   // Planned until the mode turns off. The owed review above stays ahead of it — a review
   // finishes committed work, as a merge does; once mode settles the hold through the
   // `held: maintenance mode` arm of onceHoldLabel, so a --once round can end while it stands.
-  if (runner.config.maintenanceMode && baseRoleOf(runner.role) === "feature") {
+  if (maintenanceModeHoldsFeature(runner)) {
     noteSkip(root, runner, "maintenance-mode");
     return { skip: true };
   }
@@ -202,8 +210,7 @@ function onceHoldLabel(scope: SchedulingScope, runner: RoleRunner, demand: boole
   // The maintenance-mode gate that follows heldFromStarting runs last, so its label does too:
   // a feature-role start declined by the mode settles the once round's answer like every hold
   // beside it — an unlabeled arm leaves the runner unsettled and the round idle-polling.
-  if (runner.config.maintenanceMode && baseRoleOf(runner.role) === "feature")
-    return "held: maintenance mode";
+  if (maintenanceModeHoldsFeature(runner)) return "held: maintenance mode";
   return undefined;
 }
 
