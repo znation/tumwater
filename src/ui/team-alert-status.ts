@@ -256,11 +256,9 @@ function pushFailingStreakAlert(out: TeamAlert[], roles: readonly AlertRole[]): 
   }
 }
 
-// A stall marker rides only a running label. The director is excluded from `inFlight` (it
-// holds no maxConcurrent permit), so its own running phase is accepted too — otherwise a
-// stalled director would go unalerted (BUGS.md 2026-10-06).
+// A stall marker rides only a running label, and every running label is in flight.
 function pushStuckRoleAlert(out: TeamAlert[], roles: readonly AlertRole[]): void {
-  const stuck = roles.filter((l) => (l.inFlight || l.phase.startsWith("director working")) && STALL_RE.test(l.phase));
+  const stuck = roles.filter((l) => l.inFlight && STALL_RE.test(l.phase));
   if (stuck.length) {
     out.push({
       key: "stuck",

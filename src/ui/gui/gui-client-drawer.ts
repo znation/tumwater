@@ -171,8 +171,6 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
     const btn = (action, ic, label, cls) => "<button type='button' class='btn btn-sm rowaction" + (cls ? " " + cls : "") + "' data-action='" + action +
       "' data-role='" + esc(l.role) + "'>" + icon(ic) + esc(label) + "</button>";
     let actions = btn("prompt", "chat", "Message this role");
-    // The running set (info.live), not the permit-holder inFlight: the exempt running director
-    // has an abortable run without holding a maxConcurrent permit (BUGS.md 2026-10-06).
     if (info.live) actions += abortConfirming(l.role) ? btn("abort", "stop", "Click again to stop", "btn-danger confirming") : btn("abort", "stop", "Stop this run", "btn-danger");
     else {
       actions += btn("wake", "bolt", "Wake now");

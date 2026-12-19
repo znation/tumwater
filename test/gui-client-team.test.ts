@@ -488,9 +488,9 @@ test("the Plans tab shows a blocked series as one row that expands on click", ()
   assert.ok(!(panels["backlog"] ?? "").includes("data-index='2'"));
 });
 
-// The "In flight" stat tile counts the running set, not just the permit holders: a running
-// director is genuinely in flight though it holds no maxConcurrent permit, so the tile must
-// not read 0 beside a live Director row (BUGS.md 2026-10-06).
+// The "In flight" stat tile counts the running set (phaseInfo.live). Director counts part
+// 2/6: the running director renders a plain `working` phase, so the tile counts it like any
+// other live role — no separate case needed.
 function statsScope(today: unknown = null) {
   const panels: Record<string, string> = {};
   const scope = clientScope<{ renderStats(d: object): void }>(["format", "view-model", "stats"], ["renderStats"], {
@@ -501,12 +501,12 @@ function statsScope(today: unknown = null) {
   return { scope, panels };
 }
 
-test("the In flight tile counts a running director even though it holds no permit", () => {
+test("the In flight tile counts a running director like any other live role", () => {
   const { scope, panels } = statsScope();
   scope.renderStats({
     running: true,
     roles: [
-      { role: "director", phase: "director working 1m", inFlight: false },
+      { role: "director", phase: "working 1m", inFlight: true },
       { role: "feature", phase: "working 5s", inFlight: true },
     ],
   });

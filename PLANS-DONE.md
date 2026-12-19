@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Director counts, part 2/6: the running director is a plain `working` row under In progress, with no Director section (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 1/6 landed; touches src/ui/status-model.ts src/ui/status-payload.ts src/ui/team-alert-status.ts src/ui/gui/gui-client-model.ts src/ui/gui/gui-client-team.ts src/ui/gui/gui-client-roles.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client.ts and their tests) — done 2026-12-19 by the feature role
+
+**Goal.** With the director holding a permit, the dashboards stop setting it apart: the badge,
+the table rows and the table header's `N in flight` all count the same runs.
+
+**Approach.**
+- src/ui/status-model.ts: the running director goes through the same `workingDetail` path as
+  every role, with no `director working` label. `ROLE_RANK_RULES` drops its rank −1 rule, and the
+  `isActivePhase`/`roleRank` docs lose the director paragraphs. A parked director renders
+  `waiting to start …` from `parkedSince` like any parked run.
+- src/ui/gui/gui-client-model.ts: `ROLE_GROUPS` drops `["Director", -1]`, and the phase map drops
+  its `director working` → `Working (director)` arm.
+- src/ui/team-alert-status.ts: the stuck filter is `l.inFlight && STALL_RE.test(l.phase)`.
+- src/ui/status-payload.ts, gui-client.ts, gui-client-roles.ts, gui-client-drawer.ts: drop the
+  comments explaining why the running set and `inFlight` differ for the director.
+- src/ui/gui/gui-client-team.ts: the permits tooltip reads "Runs at once out of the team limit
+  (maxConcurrent), the director included. A run waits to start when the team is at its limit; a
+  message to the director goes first in line."
+
+**Acceptance criteria.**
+- Given the director and three role runs in flight on cap 4, the status payload's four rows carry
+  `inFlight: true`, the permits badge reads ` · running 4 of 4`, and the GUI table puts all four
+  under **In progress**, with a header reading `4 in flight` and no **Director** section.
+- Given a parked director, its row's phase starts `waiting to start` and carries `inFlight: false`.
+- Given a running director whose phase carries a stall marker, the stuck alert names it.
+- No `director working` literal remains in src.
+
+**Out of scope.** Showing a parked run's place in the queue. The idle director's
+`ready for messages` label stays.
+
 ### No-decision mode, part 1/3: the `autoDecide` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the no-decision mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #10; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-keys.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md docs/cli.md and their tests) — done 2026-12-19 by the feature role
 
 **Goal.** GitHub issue #10 asks for a no-decision mode: a setting, persisted in the config and

@@ -136,7 +136,7 @@ test("the page's role order is status-model's, rank by rank", () => {
     { role: "reviewing-a", phase: "reviewing 1m", lastRunEndedAt: null },
     { role: "queued-z", phase: "due", lastRunEndedAt: t(5) },
     { role: "landing-x", phase: "merging 2m · finishing the merge", lastRunEndedAt: t(0) },
-    { role: "director", phase: "director working 1m", lastRunEndedAt: t(7) },
+    { role: "director", phase: "working 1m", lastRunEndedAt: t(7) },
     { role: "parked-v", phase: "waiting to start 10s", lastRunEndedAt: t(4) },
     { role: "parked-p", phase: "waiting to start 20s", lastRunEndedAt: t(6) },
     { role: "never-ran", phase: "stopped", lastRunEndedAt: null },
@@ -149,7 +149,7 @@ test("the page's role order is status-model's, rank by rank", () => {
   ];
   const order = model.sortRoles(roles).map((l) => l.role);
   assert.deepEqual(order, [
-    "director", // its own live work, outside the permit-holder group
+    "director", // live work, newest run first — a permit holder like any role
     "working-b", "landing-x", "reviewing-a", // live work, newest run first, never-ran last
     "parked-p", "parked-v", // waiting in the pipeline
     "broken", // needs attention
@@ -168,18 +168,20 @@ test("the page's role order is status-model's, rank by rank", () => {
   assert.deepEqual(tied.map((l) => l.role), ["zeta", "alpha"], "sortRoles returns a new array");
 });
 
-// The running director buckets into its own group so it does not join the In-progress rows an
-// operator scans against maxConcurrent (BUGS.md 2026-10-06). In progress still holds the
-// pipeline waiters (rank 1), which the page labels `Waiting to start`.
-test("the running director buckets outside the In-progress group", () => {
+// Director counts part 2/6: the running director is a plain `working` row now, so it buckets
+// into In progress with the other permit holders — the table has no Director section.
+// In progress still holds the pipeline waiters (rank 1), which the page labels
+// `Waiting to start`.
+test("the running director buckets into the In-progress group", () => {
   const groupOf = (phase: string): string | number | undefined => {
     const rank = model.roleRank(phase);
     return model.ROLE_GROUPS[model.ROLE_GROUPS.findIndex((g) => g.slice(1).includes(rank))]?.[0];
   };
-  assert.equal(groupOf("director working 1m"), "Director");
+  assert.equal(groupOf("working 1m"), "In progress");
   assert.equal(groupOf("working 5s"), "In progress");
   assert.equal(groupOf("merging 5s"), "In progress");
   assert.equal(groupOf("waiting to start 5s"), "In progress");
+  assert.ok(!model.ROLE_GROUPS.some((g) => g[0] === "Director"), "no Director section remains");
 });
 
 test("run results read as words with the tone of their outcome", () => {

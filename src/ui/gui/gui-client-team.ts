@@ -162,7 +162,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
       if (d.permitsBadge) {
         const tok = String(d.permitsBadge).replace(/^ · /, "");
         rows += row("blue", icon("gauge"), esc(tok),
-          "Roles running at once out of the team limit (maxConcurrent); a role waits to start when the team is at its limit.");
+          "Runs at once out of the team limit (maxConcurrent), the director included. A run waits to start when the team is at its limit; a message to the director goes first in line.");
       }
       // The check-permit pool: the payload's checksBadge, present only while a check runs or waits.
       if (d.checksBadge) {
@@ -316,9 +316,6 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
   }
   function renderStats(d) {
     const roles = d.roles || [];
-    // The running set (phaseInfo.live), not the permit-holder inFlight: the exempt running
-    // director is genuinely in flight, so the tile must count it even though it holds no
-    // maxConcurrent permit (BUGS.md 2026-10-06).
     const live = roles.filter((l) => phaseInfo(l.phase).live);
     const kinds = {};
     for (const l of live) { const k = phaseInfo(l.phase).key; kinds[k] = (kinds[k] || 0) + 1; }

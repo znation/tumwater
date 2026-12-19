@@ -25,7 +25,6 @@ export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
     // revertedStreak/frictionStreak, so the GUI renders each exactly once.
     const p = String(phase || "").replace(/ · (?:no change|cut off|self-check reverted|high friction) ×\d+(?: · (?:no change|cut off|self-check reverted|high friction) ×\d+)*$/, "");
     const after = (n) => p.slice(n).replace(/^[\s·,]+/, "");
-    if (p.startsWith("director working")) return { key: "working", label: "Working (director)", tone: "blue", live: true, detail: after(16) };
     if (p.startsWith("working")) return { key: "working", label: "Working", tone: "blue", live: true, detail: after(7) };
     if (p.startsWith("reviewing")) return { key: "reviewing", label: "Reviewing", tone: "violet", live: true, detail: after(9) };
     if (p.startsWith("merging")) return { key: "landing", label: "Merging", tone: "orange", live: true, detail: after(7) }; // vocabulary-ok: internal key the row classes and filters match
@@ -88,9 +87,8 @@ export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
   // last error the role recorded.
   const resultWhy = (l) => l.lastSummary || (PROBLEM_RESULTS.includes(l.lastResult) || l.phase === "failing" ? l.lastError || "" : "");
   // role-sort:start
-  // Role order — status-model.ts's roleRank/sortRolesByState, the order here too: the running
-  // director first (its own live work, outside the maxConcurrent cap it bypasses — BUGS.md
-  // 2026-10-06), then live work (working, reviewing, merge), then work waiting in the pipeline,
+  // Role order — status-model.ts's roleRank/sortRolesByState, the order here too: live work
+  // first (working, reviewing, merge), then work waiting in the pipeline,
   // then roles that need attention (failing), then
   // paused, then idle; within a rank the most recent run first, a never-ran role last, ties
   // by name. The phase → rank rules are status-model.ts's ROLE_RANK_RULES (interpolated at
@@ -117,11 +115,9 @@ export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
     });
   }
   // role-sort:end
-  // The team table's section for each rank. The running director has its own section so it
-  // does not join the In-progress rows an operator scans against maxConcurrent; the permit
-  // holders (rank 0) and the pipeline waiters (rank 1, labeled "Waiting to start") keep
-  // sharing In progress (BUGS.md 2026-10-06).
-  const ROLE_GROUPS = [["Director", -1], ["In progress", 0, 1], ["Needs attention", 2], ["Paused", 3], ["Idle", 4]];
+  // The team table's section for each rank. The permit holders (rank 0) and the pipeline
+  // waiters (rank 1, labeled "Waiting to start") share In progress.
+  const ROLE_GROUPS = [["In progress", 0, 1], ["Needs attention", 2], ["Paused", 3], ["Idle", 4]];
   // The payload's alerts (team-alerts.ts teamAlerts — the status-render attention lines
   // use the same list), plus the one only the page can know: that its server stopped answering.
   const OFFLINE_ALERT = { key: "offline", tone: "red", title: "Lost contact with the dashboard server",

@@ -225,9 +225,7 @@ const FORMAT_JS = String.raw`  // format:start
   // active-phase-fmt:start
   // A PERMIT-HOLDING role in flight — status-model.ts's isActivePhase. The three prefixes are
   // interpolated from status-model.ts's ACTIVE_PHASE_PREFIXES (String.raw still substitutes),
-  // so this copy cannot drift from the server's; the running director's own director-working
-  // label is checked beside it rather than folded in, because it holds no permit (BUGS.md
-  // 2026-10-06).
+  // so this copy cannot drift from the server's.
   const ACTIVE_PHASE_PREFIXES = ${JSON.stringify(ACTIVE_PHASE_PREFIXES)};
   const isActivePhase = (phase) => ACTIVE_PHASE_PREFIXES.some((p) => phase.startsWith(p));
   // active-phase-fmt:end
@@ -262,7 +260,7 @@ const FORMAT_JS = String.raw`  // format:start
     // phase rather than throwing: the browser copy is untyped, and its sibling phaseInfo/
     // roleRank already coerce the same way, so one bad row must not blank the whole table.
     const phase = String(l.phase || "");
-    const active = isActivePhase(phase) || phase.startsWith("waiting to start") || phase.startsWith("director working");
+    const active = isActivePhase(phase) || phase.startsWith("waiting to start");
     if (!teamRunning || active) return "-";
     const sec = Math.round((l.nextRunAt - Date.now()) / 1000);
     const suffix = l.yieldMultiplier > 1 ? " ×" + l.yieldMultiplier : "";

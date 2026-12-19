@@ -770,44 +770,48 @@ test("a parked waiter renders `waiting to start` and stays out of the active set
   assert.deepEqual(sorted.map((r) => r.role), ["bugfix", "feature", "clean"]);
 });
 
-// retired-name-ok: `usesSlot` — the director's maxConcurrent bypass, retired by Director counts
-// part 1/6 (every run takes a permit now). This line records the retirement the phase below was
-// built on (BUGS.md 2026-10-06): a running director must not render as a permit-holder `working`
-// row or inflate the active set an operator counts against the cap. It gets a phase of its own
-// that isActivePhase excludes, ranks ahead of the permit holders (rank -1), and keeps its live
-// work visible. Part 2/6 rewrites.
-test("a running director renders its own phase, outside the cap's active set", (t) => {
+// Director counts part 2/6: the running director holds a permit like every run (part 1/6),
+// so it renders through the same workingDetail path — a plain `working` row in the cap's
+// active set, ranked with the live work, and a parked one reads `waiting to start` from
+// parkedSince like any parked run.
+test("a running director renders a plain working row, in the cap's active set", (t) => {
   const d = freshRunnerState("director");
   d.running = true;
-  assert.equal(rolePhase(d, true), "director working");
+  assert.equal(rolePhase(d, true), "working");
   assert.equal(rolePhase(freshRunnerState("director"), true), "ready for messages", "an idle director keeps its exempt label");
   const root = tmpdir();
   pinDate(t); // then seeding and formatting read the same instant
   d.lastRunStartedAt = Date.now() - 90_000;
-  assert.equal(rolePhase(d, true, root), "director working 1m30s");
-  // Its own label is not a permit-holder phase: the active set against the cap is permit holders.
-  assert.equal(isActivePhase(rolePhase(d, true)), false);
+  assert.equal(rolePhase(d, true, root), "working 1m30s");
+  // Its label is a permit-holder phase: the cap-mirroring active set counts it.
+  assert.equal(isActivePhase(rolePhase(d, true)), true);
   assert.equal(isActivePhase("working 5s"), true);
   assert.equal(isActivePhase("merging 5s"), true);
-  // It ranks and sorts ahead of the permit holders (rank -1), so its work stays visible.
-  assert.equal(roleRank("director working 1m"), -1);
-  assert.equal(roleRank("working 5s"), 0);
+  // It ranks with the live work (rank 0) and sorts by the shared comparator.
+  assert.equal(roleRank("working 1m"), 0);
   const sorted = sortRolesByState([
     { role: "clean", phase: "queued" },
-    { role: "director", phase: "director working 1m" },
+    { role: "director", phase: "working 1m" },
     { role: "feature", phase: "working 5s" },
   ]);
   assert.deepEqual(sorted.map((r) => r.role), ["director", "feature", "clean"]);
+  // A parked director holds no permit yet: it reads `waiting to start` and stays out of the
+  // active set, like any parked waiter.
+  const parked = freshRunnerState("director");
+  parked.running = true;
+  parked.parkedSince = Date.now() - 5_000;
+  assert.match(rolePhase(parked, true, root), /^waiting to start /);
+  assert.equal(isActivePhase(rolePhase(parked, true, root)), false);
 });
 
-// The inFlight flag excludes the running director, so the stuck alert must accept its own
-// running phase too, or a stalled director would go unalerted (BUGS.md 2026-10-06).
-test("a stalled running director still raises the stuck alert", () => {
+// The stuck alert filters on `inFlight` alone: the running director's phase is a permit-holder
+// `working` label now, so a stalled director raises it through the same flag as every role.
+test("a stalled running director raises the stuck alert through inFlight", () => {
   const snap = snapshotWith([{ role: "director" }]);
-  const stalled = [{ role: "director", phase: "director working 6m · tool call stalled: bash find /", errorStreak: false, inFlight: false }];
+  const stalled = [{ role: "director", phase: "working 6m · tool call stalled: bash find /", errorStreak: false, inFlight: true }];
   assert.ok(
     teamAlerts(snap, [], stalled, Date.now()).some((a) => a.key === "stuck"),
-    "a stalled director is stuck even though it holds no permit",
+    "a stalled director is stuck like any other in-flight role",
   );
   const idle = [{ role: "director", phase: "ready for messages", errorStreak: false, inFlight: false }];
   assert.equal(

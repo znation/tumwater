@@ -153,8 +153,8 @@ export function rolePhase(
     }
     return null;
   }
-  // The in-flight run: the parked waiter's countdown, the director's own label, the
-  // reviewing phase's GATE-progress read, and the working fall-through with its live detail.
+  // The in-flight run: the parked waiter's countdown, the reviewing phase's GATE-progress
+  // read, and the working fall-through with its live detail.
   function runningPhase(): string | null {
     if (s.running) {
       // A parked waiter is reserved against double-scheduling but holds no maxConcurrent permit
@@ -164,14 +164,6 @@ export function rolePhase(
       if (s.parkedSince) {
         const parkedTime = duration(Date.now() - s.parkedSince);
         return `waiting to start ${parkedTime}`;
-      }
-      // retired-name-ok: `usesSlot` — the director's maxConcurrent bypass, retired by Director
-      // counts part 1/6 (every run takes a permit now). This line records the retirement the
-      // `director working` label below was built on (BUGS.md 2026-10-06): a distinct label that
-      // `isActivePhase`'s cap-mirroring set excludes while still carrying the live detail, so
-      // the director's work stays visible without counting as a permit holder. Part 2/6 rewrites.
-      if (s.role === DIRECTOR_ROLE) {
-        return root ? inFlightDetail(inFlightLabel(s, "director working"), runProgress(root, s, live)) : "director working";
       }
       // The run's work is committed and under adversarial review: the raw log tail now
       // describes the reviewer run — show its live progress with a "reviewing" label. The
@@ -387,21 +379,14 @@ export const ACTIVE_PHASE_PREFIXES = ["working", "reviewing", "merging"] as cons
 
 /** Is this phase one of the PERMIT-HOLDER in-flight states — the rows an operator counts
  * against maxConcurrent? The three labels come from rolePhase: `working …`, `reviewing …`,
- * and the marker-driven `merge …` (merge queue 4/5). The running director's
- * `director working …` label is deliberately outside the set: the director never calls
- * `semaphore.acquire`, so the cap-mirroring rows are exactly the permit holders (BUGS.md
- * 2026-10-06). Named once so the two rendered tables and their lockstep test share the rule
- * instead of restating the prefixes — and statusPayload reuses it for each role row's
- * `inFlight` flag, the cap count every surface reads. The row ACTIONS (abort vs wake) instead
- * key off the running set, which also includes the director: the GUI derives it from the
- * rendered phase (gui-client-roles.ts/drawer's phaseInfo.live). */
+ * and the marker-driven `merge …` (merge queue 4/5). Named once so the two rendered tables
+ * and their lockstep test share the rule instead of restating the prefixes — and statusPayload
+ * reuses it for each role row's `inFlight` flag, the cap count every surface reads. */
 export function isActivePhase(phase: string): boolean {
   return ACTIVE_PHASE_PREFIXES.some((p) => phase.startsWith(p));
 }
 
-/** A role's rank in the rendered tables, from its phase label (rolePhase): -1 a RUNNING
- * DIRECTOR — live work of its own, outside the maxConcurrent cap it bypasses, so it groups
- * apart and never inflates the permit-holder count (BUGS.md 2026-10-06); 0 live work —
+/** A role's rank in the rendered tables, from its phase label (rolePhase): 0 live work —
  * working, reviewing, merge (isActivePhase); 1 work waiting in the pipeline — a run parked
  * awaiting a permit; 2 needs attention — failing;
  * 3 paused — by the operator, by the budget, or by the role's own
@@ -418,7 +403,6 @@ export const ROLE_RANK_RULES: ReadonlyArray<{
   phases?: readonly string[];
   prefixes?: readonly string[];
 }> = [
-  { rank: -1, prefixes: ["director working"] },
   { rank: 0, active: true },
   { rank: 1, prefixes: ["waiting to start"] },
   { rank: 2, phases: ["failing"] },
@@ -426,8 +410,8 @@ export const ROLE_RANK_RULES: ReadonlyArray<{
   { rank: 3, prefixes: ["paused", "waiting:", "held:"] },
 ];
 
-/** The rank ROLE_RANK_RULES assigns `phase`: -1 for director working, 4 for idle, otherwise the
- * first matching rule's rank. */
+/** The rank ROLE_RANK_RULES assigns `phase`: 4 for idle, otherwise the first matching rule's
+ * rank. */
 export function roleRank(phase: string): number {
   for (const rule of ROLE_RANK_RULES) {
     if (

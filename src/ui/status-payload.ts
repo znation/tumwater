@@ -112,10 +112,7 @@ function roleActivityFields(phase: string, live: RoleLive) {
   return {
     phase,
     // In-flight flag derived from the same rendered phase (isActivePhase's
-    // permit-holder prefixes: working/reviewing/merge). The running director is excluded
-    // (it holds no maxConcurrent permit), so this is the cap count, not the abort set — the
-    // GUI's row actions derive their own live flag from the phase instead (BUGS.md
-    // 2026-10-06).
+    // permit-holder prefixes: working/reviewing/merge) — the cap count every surface reads.
     inFlight: isActivePhase(phase),
     // The stuck alert's silence span (ms since the last pi log write, capped to the run by
     // progressOfRun) — the dashboards render it as "for <duration>" on a tool-call stall.
