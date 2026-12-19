@@ -779,11 +779,13 @@ async function main(): Promise<void> {
       throw err;
     });
   }
-  const [, , command, ...args] = process.argv;
   const cwd = process.cwd();
   const io = { cwd, out: (t: string) => process.stdout.write(t), err: (t: string) => process.stderr.write(t) };
   try {
-    await runCliBody([command as string, ...args], io);
+    // The command-and-args tail, taken as slice(2): argv[2] may be absent (a bare `tumwater`
+    // invocation), and runCliBody's undefined-command arm answers that with the help row — so
+    // no `as string` cast asserts a value that can be undefined.
+    await runCliBody(process.argv.slice(2), io);
   } catch (err) {
     // An error reaches this catch when a command body throws it, rather than reporting through
     // fail() like the arg parsers and the repo gate do. Its message is what the operator needs,
