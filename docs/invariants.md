@@ -920,6 +920,14 @@ scan and prompt/since-last-run.ts's touched-files scan read the persisted claim'
 readRegularTextOrNull, and runner/runner-state-load.ts screens the persisted claim at load to the
 two backlog names (a foreign file reads as no claim), so neither a hand-edited state file nor a
 symlinked backlog file can point either scan outside the checkout.
+The prompt-queue readers hold the same line: inbox.ts's cachedPromptText — the one stat-cached
+read behind every listing, count, preview, and deliverability filter — and its takeQueuedFile
+(the dequeue and the resume reclaim), the cancel/edit/top readers (inbox-cancel.ts's id search,
+inbox-edit.ts's rewrite and body fetch, inbox-top.ts's reorders), and the director migration read
+each queue file through files.ts's readRegularTextIfExists, and the migration lstats each root
+entry before moving it, so a symlink planted in a role's inbox directory reads as absent
+everywhere a real prompt reads: its target's text can never ride into a run prompt, a listing,
+or a rewritten file.
 
 **Binds.** `src/merge/merge-git.ts`, `src/merge/merge-backlog-conflicts.ts`,
 `src/backlog/backlog-structure.ts`, `src/verdict/fix-claim.ts`,
