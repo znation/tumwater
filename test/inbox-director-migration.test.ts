@@ -90,6 +90,53 @@ test("the migration rebases only the writer's reference lines: a body mention of
   );
 });
 
+test("the migration rebases only a prompt's own siblings that reached the target: a foreign name and a missing sibling stay content", () => {
+  const root = tmpdir();
+  const elsewhere = tmpdir();
+  // Prompt A (the older name) travels with its own image. Prompt B carries four reference
+  // lines: its own sibling — the one rebase rewrites — a same-stem name in another
+  // directory, prompt A's image (now at the target, but not B's sibling), and a sibling
+  // B never had at the root.
+  const fileA = writeRootPrompt(root, 1000, 0, "prompt a");
+  const stemA = path.basename(fileA, ".md");
+  const imageA = path.join(inboxDir(root), `${stemA}.png`);
+  fs.writeFileSync(imageA, "not really a png");
+  const fileB = writeRootPrompt(root, 2000, 1, "placeholder");
+  const stemB = path.basename(fileB, ".md");
+  const imageB = path.join(inboxDir(root), `${stemB}.png`);
+  fs.writeFileSync(imageB, "not really a png");
+  const foreign = path.join(elsewhere, `${stemB}.png`);
+  const missing = path.join(inboxDir(root), `${stemB}-2.png`);
+  fs.writeFileSync(
+    fileB,
+    `tumwater:prompt-id ${stemB}\nprompt b\n\n` +
+      `[image attached: ${imageB}]\n` +
+      `[image attached: ${foreign}]\n` +
+      `[image attached: ${imageA}]\n` +
+      `[image attached: ${missing}]`,
+  );
+
+  const notes = migrateRootInboxPrompts(root);
+  assert.deepEqual(notes.failed, []);
+  assert.equal(notes.moved.length, 2, "both prompts moved");
+  assert.deepEqual(notes.kept, []);
+
+  const target = roleInboxDir(root, DIRECTOR_ROLE);
+  // Only the reference to B's own sibling — the file that actually reached the target —
+  // is rebased. The other three are content: a name outside the inbox root, a name that
+  // is not B's sibling even though the target holds it, and a sibling that never existed.
+  assert.equal(
+    fs.readFileSync(path.join(target, path.basename(fileB)), "utf8"),
+    `tumwater:prompt-id ${stemB}\nprompt b\n\n` +
+      `[image attached: ${path.join(target, `${stemB}.png`)}]\n` +
+      `[image attached: ${foreign}]\n` +
+      `[image attached: ${imageA}]\n` +
+      `[image attached: ${missing}]`,
+  );
+  assert.ok(fs.existsSync(path.join(target, `${stemA}.png`)), "prompt A's image traveled with it");
+  assert.ok(!fs.existsSync(imageA) && !fs.existsSync(imageB), "the root images moved");
+});
+
 test("the migration is idempotent, leaves non-prompt root entries alone, and keeps a held name", () => {
   const root = tmpdir();
   const file = writeRootPrompt(root, 1000, 0, "a prompt");
