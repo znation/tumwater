@@ -162,16 +162,20 @@ function filterInProgress(
     : {};
 }
 
-/** The view with only the plans and bugs no hold keeps from being picked: entry `i` stays when
- * `holds.plans[i]` / `holds.bugs[i]` is null, and `holds` and `inProgress` are filtered by the
- * same indexes so the arrays stay parallel. An entry a role is working on has no hold, so it
- * stays with its in-progress mark. Questions carry no holds and pass through; a view without
- * `holds` is returned unchanged. */
-export function readyBacklog<E extends { title: string; body: string }>(view: BacklogView<E>): BacklogView<E> {
+/** The one home of readyBacklog's and heldBacklog's filtering: keep the plan/bug slots whose
+ * hold answers `keep` (EntryHold, null when unheld), and rebuild the view with plans, bugs,
+ * holds and inProgress re-picked by the same kept indexes so the parallel arrays stay aligned.
+ * The two exported twins differ only in which side of the hold they keep, so that rides in as
+ * the predicate; a view without `holds` is returned unchanged. grepBacklog does not ride it:
+ * it also filters questions and filters a view that may carry no holds. */
+function filterByHold<E extends { title: string; body: string }>(
+  view: BacklogView<E>,
+  keep: (hold: EntryHold) => boolean,
+): BacklogView<E> {
   const holds = view.holds;
   if (!holds) return view;
-  const plan = keptIndexes(view.plans.length, (i) => (holds.plans[i] ?? null) === null);
-  const bug = keptIndexes(view.bugs.length, (i) => (holds.bugs[i] ?? null) === null);
+  const plan = keptIndexes(view.plans.length, (i) => keep(holds.plans[i] ?? null));
+  const bug = keptIndexes(view.bugs.length, (i) => keep(holds.bugs[i] ?? null));
   return {
     ...view,
     plans: pickByIndex(view.plans, plan),
@@ -181,23 +185,22 @@ export function readyBacklog<E extends { title: string; body: string }>(view: Ba
   };
 }
 
+/** The view with only the plans and bugs no hold keeps from being picked: entry `i` stays when
+ * `holds.plans[i]` / `holds.bugs[i]` is null, and `holds` and `inProgress` are filtered by the
+ * same indexes so the arrays stay parallel. An entry a role is working on has no hold, so it
+ * stays with its in-progress mark. Questions carry no holds and pass through; a view without
+ * `holds` is returned unchanged. */
+export function readyBacklog<E extends { title: string; body: string }>(view: BacklogView<E>): BacklogView<E> {
+  return filterByHold(view, (hold) => hold === null);
+}
+
 /** The view with only the plans and bugs a hold keeps from being picked — the inverse of
  * readyBacklog: entry `i` stays when `holds.plans[i]` / `holds.bugs[i]` is non-null, and
  * `holds` and `inProgress` are filtered by the same indexes so the arrays stay parallel. An
  * entry a role is working on has no hold, so it drops with the rest of the unheld. Questions
  * carry no holds and pass through; a view without `holds` is returned unchanged. */
 export function heldBacklog<E extends { title: string; body: string }>(view: BacklogView<E>): BacklogView<E> {
-  const holds = view.holds;
-  if (!holds) return view;
-  const plan = keptIndexes(view.plans.length, (i) => (holds.plans[i] ?? null) !== null);
-  const bug = keptIndexes(view.bugs.length, (i) => (holds.bugs[i] ?? null) !== null);
-  return {
-    ...view,
-    plans: pickByIndex(view.plans, plan),
-    bugs: pickByIndex(view.bugs, bug),
-    ...filterHolds(holds, plan, bug),
-    ...filterInProgress(view.inProgress, plan, bug),
-  };
+  return filterByHold(view, (hold) => hold !== null);
 }
 
 /** The view with only the entries whose heading or body contains `pattern` (case-insensitively) —
