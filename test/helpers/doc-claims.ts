@@ -87,7 +87,8 @@ export function cliDocRowText(rowLabel: string): string {
  * `` | `quietHoursPerRole` | …`` line, whitespace-collapsed like cliDocRowText; a moved or
  * renamed row fails by name. The repo root comes from this module's location, so no pin file
  * re-derives it or the doc's path for the row read.
- * Readers: test/docs-config-per-role-gates.test.ts,
+ * Readers: test/docs-config-maintenance-mode-row.test.ts,
+ * test/docs-config-per-role-gates.test.ts,
  * test/docs-config-table-claims.test.ts. */
 export function configDocRowText(key: string): string {
   const root = repoRoot(fileURLToPath(import.meta.url));

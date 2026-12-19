@@ -26,7 +26,8 @@ export function repoRoot(from: string): string {
  * test/docs-cli-questions.test.ts, test/docs-cli-reviews-quarantine.test.ts,
  * test/docs-cli-role-reference.test.ts,
  * test/docs-cli-salvage.test.ts, test/docs-cli-salvage-mutate.test.ts,
- * test/docs-cli-status.test.ts, test/docs-feature-doctor.test.ts,
+ * test/docs-cli-status.test.ts,
+ * test/docs-config-maintenance-mode-row.test.ts, test/docs-feature-doctor.test.ts,
  * test/docs-how-it-works-backlog-files.test.ts, test/docs-how-it-works-prompts.test.ts,
  * test/gitignore-runtime-state.test.ts, test/glossary-table-sync.test.ts,
  * test/live-archive-duplicates.test.ts, test/stray-placeholders.test.ts. */
