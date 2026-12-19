@@ -397,6 +397,28 @@ test("a check request whose command fails writes nothing", async () => {
   const result = await applyConfigRequest(root, wt, failing);
   assert.deepEqual(result?.applied, []);
   assert.match(result?.error ?? "", /check\.command not declared: `npm run lint` failed in the worktree/);
+  assert.match(result?.error ?? "", /failed in the worktree: lint error/, "the failure's headline names the reason");
+  assert.equal(fs.readFileSync(path.join(root, "tumwater.json"), "utf8"), before, "config is unchanged");
+  assert.ok(!fs.existsSync(configRequestPath(wt)), "the rejected request is still deleted");
+});
+
+test("a check request whose command fails without an output tail keeps the plain wording", async () => {
+  const root = tmpdir();
+  const wt = tmpdir();
+  saveConfig(root, defaultConfig());
+  const before = fs.readFileSync(path.join(root, "tumwater.json"), "utf8");
+  writeRequest(wt, { check: { command: "npm run lint" } });
+  const failing: (wt: string, c: BuildCheck) => Promise<BuildCheckOutcome> = async (_w, _c) => ({
+    status: "failed",
+    script: "npm run lint",
+  });
+  const result = await applyConfigRequest(root, wt, failing);
+  assert.deepEqual(result?.applied, []);
+  assert.match(
+    result?.error ?? "",
+    /check\.command not declared: `npm run lint` failed in the worktree$/,
+    "a tail-less failure adds no reason clause",
+  );
   assert.equal(fs.readFileSync(path.join(root, "tumwater.json"), "utf8"), before, "config is unchanged");
   assert.ok(!fs.existsSync(configRequestPath(wt)), "the rejected request is still deleted");
 });

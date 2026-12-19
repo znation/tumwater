@@ -31,6 +31,7 @@ import {
   type BuildCheck,
 } from "../build/build-check-detect.js";
 import { type BuildCheckOutcome, runBuildCheck } from "../build/build-check.js";
+import { failureHeadline } from "../build/build-check-report.js";
 import { CHECK_TIER, withCheckPermit } from "../concurrency/check-permit.js";
 
 /** The guard that verifies a declared `check.command` before it is written (part 1/2): given
@@ -224,11 +225,12 @@ function checkCommandFrom(check: unknown, ignored: string[]): string | undefined
  * parks every queued pin behind a red main no role can repair by code — so the declared
  * command must be observed green in the requesting worktree BEFORE it is written. Only a
  * `passed` outcome writes; failed, timed-out, or skipped writes nothing and returns an error
- * naming what was observed. Each candidate is run at `check.cwd` resolved against the
- * worktree (default `.`) under the config-resolved timeout, and when a `check.gateCommand` is
- * set and differs the gate command is verified first too — the declared command is the
- * fail-closed promise, the gate command is what the gate scope will actually run — so a green
- * here is a green at the gate for every command the write leaves live. */
+ * naming what was observed — a failed run's error appends the tail's failure headline, so the
+ * staging role sees why without re-running the command. Each candidate is run at `check.cwd`
+ * resolved against the worktree (default `.`) under the config-resolved timeout, and when a
+ * `check.gateCommand` is set and differs the gate command is verified first too — the declared
+ * command is the fail-closed promise, the gate command is what the gate scope will actually run
+ * — so a green here is a green at the gate for every command the write leaves live. */
 async function verifyDeclaredCheck(
   root: string,
   wt: string,
@@ -248,8 +250,14 @@ async function verifyDeclaredCheck(
   for (const check of guardChecks(currentForGuard, wt, checkCommand)) {
     const outcome = await runCheck(wt, check, currentForGuard);
     if (outcome.status !== "passed") {
+      // A failed run names its reason — the tail's headline (the failing test or the first
+      // non-framing line) — so the role that staged the request can see why the declared
+      // command failed without re-running it; a tail-less failure keeps the plain wording.
+      // Skipped outcomes already name their environmental case.
+      const headline = outcome.status === "failed" ? failureHeadline(outcome.outputTail) : undefined;
       throw new Error(
-        `check.command not declared: \`${outcome.script}\` ${describeGuardFailure(outcome)} in the worktree`,
+        `check.command not declared: \`${outcome.script}\` ${describeGuardFailure(outcome)} in the worktree` +
+          (headline === undefined ? "" : `: ${headline}`),
       );
     }
   }
