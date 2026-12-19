@@ -9,7 +9,7 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Director counts, part 1/3: the director takes a team permit at the front of the line, so `maxConcurrent` caps every run (planned 2026-12-19 by the operator; design in plans/director-counts.md "Decision" and "What stays special, and why"; touches src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator.ts src/orchestrator/orchestrator-poll.ts src/run/run-timing.ts src/redeploy/redeployer.ts src/redeploy/redeploy-policy.ts src/merge/merge-author.ts src/runner/runner.ts and their tests)
+### Director counts, part 1/6: the director takes a team permit at the front of the line, so `maxConcurrent` caps every run (planned 2026-12-19 by the operator; design in plans/director-counts.md "Decision" and "What stays special, and why"; touches src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator.ts src/orchestrator/orchestrator-poll.ts src/run/run-timing.ts src/redeploy/redeployer.ts src/redeploy/redeploy-policy.ts src/roles/roles.ts src/roles/role-render.ts src/scheduling/scheduling.ts src/runner/runner.ts and their tests; amended 2026-12-19 by the operator: the director's tier moved into roleTier, folding in fairOrder's director clause)
 
 **Goal.** The director's runs stop bypassing the team semaphore: each takes a permit like every
 other run, at a new tier ahead of every other waiter, so `running N of M` counts it and never
@@ -17,14 +17,20 @@ reads N above M. The director keeps its gate exemptions and its "a restart waits
 those are keyed to a property, not a second in-flight bucket.
 
 **Approach.**
-- src/merge/merge-author.ts: `export const OPERATOR_TIER = MERGE_TIER - 1;` (−3), documented as
-  the director's admission tier: it leads merges, verify runs and every role. The semaphore needs
-  no change, because a negative-tier queue head already takes the next freed permit ahead of the
-  work reserve and the maintenance floor (`nextGrantAheadOf`).
+- src/roles/roles.ts: `export const OPERATOR_TIER = -3;`, documented as the director's admission
+  tier, one below src/merge/merge-author.ts's `MERGE_TIER` (−2): it leads merges, verify runs and
+  every role. It lives in roles.ts because merge-author.ts imports the runner (a cycle the other
+  way); a test pins `OPERATOR_TIER < MERGE_TIER`. `roleTier` returns it for the director, so the
+  director's tier has one home: fairOrder (src/scheduling/scheduling.ts) drops its
+  "the director always leads" clause, and role-render.ts's `Priority:` line gains a
+  "first in line (your messages)" arm for it. The semaphore needs no change, because a
+  negative-tier queue head already takes the next freed permit ahead of the work reserve and the
+  maintenance floor (`nextGrantAheadOf`).
 - src/orchestrator/orchestrator-launch.ts: delete `usesSlot`, the bare arm of `runUnderPermit` and
   the no-op director admission. Every run sets `parkedSince`, takes
   `semaphore.acquireLease(runTier(runner))` and logs `provider_wait` past the threshold. The
-  default `runTier` returns `OPERATOR_TIER` for the director. Rename `rolePermitHolders` to
+  default `runTier` already falls through to `roleTier`, which now gives the director
+  `OPERATOR_TIER`. Rename `rolePermitHolders` to
   `permitHolders` (the director joins it). Merge `roleInFlight` and `directorInFlight` into one
   `inFlight` set here, in orchestrator.ts, orchestrator-poll.ts and run-timing.ts's
   `drainInFlightWork`.
@@ -48,12 +54,14 @@ those are keyed to a property, not a second in-flight bucket.
   never aborts it; with only role runs in flight past the window it aborts them.
 - The check-declaration and principles-consolidation requesters see the director busy while its
   run is parked and while it is in flight.
+- `fairOrder` puts the director ahead of a work role and a maintenance role with no clause naming
+  the director, and `roleTier("director")` is `OPERATOR_TIER`.
 - No `directorInFlight` identifier remains in src.
 
-**Out of scope.** Every UI change (part 2/3) and the docs (part 3/3). The director's own worktree,
+**Out of scope.** Every UI change (part 2/6) and the docs (part 3/6). The director's own worktree,
 gate exemptions and inbox stay as they are.
 
-### Director counts, part 2/3: the running director is a plain `working` row under In progress, with no Director section (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 1/3 landed; touches src/ui/status-model.ts src/ui/status-payload.ts src/ui/team-alert-status.ts src/ui/gui/gui-client-model.ts src/ui/gui/gui-client-team.ts src/ui/gui/gui-client-roles.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client.ts and their tests)
+### Director counts, part 2/6: the running director is a plain `working` row under In progress, with no Director section (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 1/6 landed; touches src/ui/status-model.ts src/ui/status-payload.ts src/ui/team-alert-status.ts src/ui/gui/gui-client-model.ts src/ui/gui/gui-client-team.ts src/ui/gui/gui-client-roles.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client.ts and their tests)
 
 **Goal.** With the director holding a permit, the dashboards stop setting it apart: the badge,
 the table rows and the table header's `N in flight` all count the same runs.
@@ -83,7 +91,7 @@ the table rows and the table header's `N in flight` all count the same runs.
 **Out of scope.** Showing a parked run's place in the queue. The idle director's
 `ready for messages` label stays.
 
-### Director counts, part 3/3: docs and wording say the director counts toward `maxConcurrent` (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 2/3 landed; touches src/config/config-schema.ts README.md docs/backends.md RELEASE_NOTES.md and the src comments citing BUGS.md 2026-10-06 for the director's exemption)
+### Director counts, part 3/6: docs and wording say the director counts toward `maxConcurrent` (planned 2026-12-19 by the operator; design in plans/director-counts.md; requires Director counts part 2/6 landed; touches src/config/config-schema.ts README.md docs/backends.md RELEASE_NOTES.md and the src comments citing BUGS.md 2026-10-06 for the director's exemption)
 
 **Goal.** Nothing written still describes the director as running outside the cap.
 
@@ -105,6 +113,107 @@ the table rows and the table header's `N in flight` all count the same runs.
 - RELEASE_NOTES.md's next-release section names the change.
 
 **Out of scope.** Any code change.
+
+### Director counts, part 4/6: the director's runs lease a pooled worktree slot, and its dedicated `.tumwater/worktrees/director` checkout retires (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/runner/runner-run.ts src/git/worktree.ts src/git/worktree-pool-startup.ts src/doctor/doctor-contention-checks.ts and their tests)
+
+**Goal.** Since the worktree pool merged, the director is the only role with a checkout of its
+own; worktree.ts's `ensureWorktree` says it "serves the director only". Once part 1/6 has the
+director holding one of the `maxConcurrent` permits, it fits in the pool, which has
+`maxConcurrent + 1` slots (`slotCount`). Its config-request file is no obstacle:
+`applyConfigRequest` (src/config/config-request.ts) reads it from the run's own worktree
+(`ctx.wt`), as it already does for the feature role's check declaration on a pooled slot.
+
+**Approach.**
+- src/runner/runner-run.ts `runOncePhase`: the director's branch keeps only its image-reroute
+  clearing. It then runs through `runOnceInLeasePhase` like every role, with no
+  `useWorktree(…worktreePath…)` arm. `runWithWorktreePhase`'s `leasedDir` becomes required, and
+  its `?? ensureWorktree(…)` fallback goes.
+- `slotPinnedForResume` also takes whether the runner resumes (part 1/6's `RoleRunner.resumes`):
+  a run that never resumes never pins its slot, because the director's interrupted prompt is
+  re-queued fresh and nothing would ever release the pin.
+- src/git/worktree.ts: delete `ensureWorktree`, which has no other caller. Keep what
+  `ensureDetachedWorktree` and the legacy removal share.
+- src/git/worktree-pool-startup.ts `retireLegacyRoleWorktrees`: drop the `name !== DIRECTOR_ROLE`
+  exclusion. The old `director` checkout then retires at startup like every pre-pool role dir: the
+  director is never resumable, so it is removed, and its branch keeps any commit.
+- src/doctor/doctor-contention-checks.ts `leftoverWorktreeDirs`: drop the same exclusion, so a
+  `director` dir that somehow survives reads as a leftover.
+
+**Acceptance criteria.**
+- A director run with an inbox prompt leases a `_slot-<n>` (slots.json shows a `run` lease for
+  `director`), authors on `tumwater/director`, consumes a `.tumwater-config-request.json` left at
+  that slot's root, and releases the slot detached and unpinned.
+- An aborted director run releases its slot unpinned and re-queues its prompt.
+- Given a project with a usable `.tumwater/worktrees/director` checkout and a `tumwater/director`
+  branch carrying an unmerged commit, startup removes the dir and the branch still carries the
+  commit.
+- No `ensureWorktree` identifier remains in src.
+
+**Out of scope.** Resuming a director run (it still never resumes).
+
+### Director counts, part 5/6: the director's eligibility runs through the same gate chain as every role (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/scheduling/scheduling.ts src/scheduling/skip.ts src/runner/runner.ts and their tests)
+
+**Goal.** `isEligible` (src/scheduling/scheduling.ts) sends the director to its own `directorGate`.
+Every other role goes through `resumeGate ?? inboxGate ?? gapGate ?? scheduledGate`, and
+`directorGate` is mostly `inboxGate` again (the self-requeued clock is identical). Its two real
+differences become inputs and a property, so there is one chain.
+
+**Approach.**
+- The director's two extra holds move into the shared chain as option-driven arms that any role
+  could use. Their inputs are still computed in skip.ts, only for the director as today:
+  - `ownPinDraining` holds the inbox inside `inboxGate`;
+  - `leftoverPending` becomes a `leftoverGate` placed after `inboxGate`, due on the min-interval
+    clock.
+- A read-only `RoleRunner.scheduled` property (false for the director: it has no find prompt) makes
+  `gapGate` and `scheduledGate` decline, so a promptless director is never due on a clock, and
+  never on `startup` or `main moved`.
+- `resumeGate` never fires for the director (its `resumePending` is never set), so nothing there
+  changes.
+- Delete `directorGate` and the `runner.role === DIRECTOR_ROLE` branch in `isEligible`. The option
+  docs drop "Reaches only the director arm".
+
+**Acceptance criteria.**
+- The existing director eligibility cases keep their verdicts: a fresh inbox prompt is due as
+  `inbox`; a self-requeued inbox waits for `nextRunAt`; `ownPinDraining` holds the inbox;
+  `leftoverPending` is due on `nextRunAt` as `leftover`; an empty inbox with nothing leftover is
+  not due.
+- A never-run director with an empty inbox is not due (no `startup` run), and a main move does not
+  wake it.
+- No `directorGate` identifier remains, and `isEligible` names no role.
+
+**Out of scope.** The gate exemptions (pause, quiet hours, budget, holds) in skip.ts, which stay
+the director's on purpose.
+
+### Director counts, part 6/6: the director's queue moves to `inbox/director/` like every role's, retiring the root-queue wrappers (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; standalone: no requires; touches src/paths.ts src/inbox/inbox.ts src/run/run-prompt.ts src/runner/runner-run.ts src/prompt/director-slot.ts src/github/issue-scan.ts and their tests)
+
+**Goal.** `roleInboxDir` (src/paths.ts) keeps the director's queue at the inbox root "so existing
+inboxes stay readable", and every other role gets a subdirectory. That costs a special case
+there plus five director-only wrappers in src/inbox/inbox.ts (`enqueuePrompt`,
+`dequeuePromptEntry`, `dequeuePrompt`, `queuedPrompts`, `peekPrompt`) and their seven call sites
+in src.
+
+**Approach.**
+- `roleInboxDir` returns `path.join(inboxDir(root), role)` for every role.
+- A migration in src/inbox/inbox.ts moves every root-level queued `.md` file, with its same-stem
+  attachment siblings, into `inbox/director/`, keeping file names and so queue order. It is cheap,
+  idempotent and race-safe through `takeQueuedFile`'s rename policy. It runs at orchestrator
+  startup and on every poll before the queue counts are read, so a prompt an older installed CLI
+  still drops at the root is picked up on the next poll instead of being stranded.
+- Delete the five wrappers. Their call sites use the per-role functions with `DIRECTOR_ROLE`:
+  run-prompt.ts, runner-run.ts's peek (which then needs no role branch), director-slot.ts and
+  issue-scan.ts. `inboxSize`'s `role` parameter loses its director default.
+
+**Acceptance criteria.**
+- Given two prompts and one attachment at the inbox root, one poll leaves them under
+  `inbox/director/` with the same names and order, and the next director run takes the older
+  prompt first.
+- A prompt written to the inbox root after startup is under `inbox/director/` after the next poll.
+- `tumwater prompt` (no `--role`), `prompt --list`, `--cancel`, `--edit` and `--top` act on
+  `inbox/director/`.
+- None of the five wrapper names remains exported from src/inbox/inbox.ts, and `roleInboxDir`
+  names no role.
+
+**Out of scope.** The prompt file format and the not-before markers.
 
 ### Pin the run-act region's act "view" branch and the view-routing region's pendingDoctorScroll consumption to the Open Health check round-trip they implement — gui-client-run-act.ts's `if (act === "view")` branch (the band control's `pendingDoctorScroll = true` for arg "settings", `location.hash = arg` for every arg) and gui-client-boot.ts's switchView consumption arm (`pendingDoctorScroll && v === "settings" && $("doctorcard")` — reset the flag, one scrollIntoView({ behavior: "smooth", block: "start" }) on #doctorcard) — to the round-trip they implement: a new test loads the served script's view-routing and run-act regions into one clientScope and fires the control through them — the health-check arm (runAct("view", "settings") records location.hash "settings", the route() that follows shows the Settings pane, records each of its seven fetchers once and records exactly one scrollIntoView with the smooth/start options on #doctorcard), the consumed-once arm (a second settings route records no further scroll), the other-views arm (runAct("view", "history") then route() fetches history and records no scroll anywhere), and the plain-settings arm (switchView("settings") with no band control behind it records no scroll) (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's boot-blob surface, the view branch the landed delegation entry scoped out: its out-of-scope note named `act === "view"`'s `pendingDoctorScroll = true` assignment "boot-region state a run-act-only rig cannot observe (clientScope binds injected keys as parameters, and the assignment rebinds the parameter unobservably)" — this entry answers that obstacle by not injecting the flag at all: both regions load into one scope, where the view-routing region's own `let pendingDoctorScroll` is shared state runAct assigns and switchView reads, the two regions' top-level declarations are disjoint and the run-act region's only load-time statement is a string const — test-only, creates test/gui-client-boot-viewscroll.test.ts, edits no src (both regions are already marked) and shares no file with the just-landed showFlash or cap-editor entries)
 

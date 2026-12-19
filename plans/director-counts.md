@@ -5,7 +5,7 @@ see 6 roles 'working' in the table next to it, one of which is the director … 
 special. Let's design a simplification to both the UI and the code, where possible, by making
 director act like just another role.") · audited against main `0c8b3fb81` · filed.
 Decided 2026-12-19: the director waits at the front of the line (the user's pick over running one
-over the cap). Shared design for the `Director counts N/3` entries.
+over the cap). Shared design for the `Director counts N/6` entries (parts 4–6 added the same day).
 
 ## The problem
 
@@ -56,7 +56,7 @@ exceeded: `running N of M` never shows N above M, and `maxConcurrent` is the mos
 the team ever has open.
 
 One admission rule stays the director's: **front of the line.** It acquires its lease at a new
-`OPERATOR_TIER = MERGE_TIER - 1` (−3; src/merge/merge-author.ts has `VERIFY_TIER` −1 and
+`OPERATOR_TIER` (−3, in src/roles/roles.ts; src/merge/merge-author.ts has `VERIFY_TIER` −1 and
 `MERGE_TIER` −2). The semaphore already orders parked waiters by tier and hands a freed permit to
 a negative-tier queue head ahead of the work reserve and the maintenance floor, so no semaphore
 change is needed: the director takes the next permit any run releases, ahead of merges, verify
@@ -98,20 +98,22 @@ and where it's cheap, keyed to the reason instead of the role id:
 - **A restart waits it out.** The director never resumes, so the redeployer can't abort it.
   `InFlightCounts` becomes `{ abortable, waitedOut }`, split by a `RoleRunner.resumes` property
   (false for the director) rather than by bucket.
-- **Its own worktree.** It consumes its config-request file at a fixed path and never resumes.
-  Unchanged (out of scope).
+- **Its own worktree: no longer.** The first draft kept it, saying the director reads its
+  config-request file at a fixed path. That was wrong: `applyConfigRequest` reads the run's own
+  worktree (`ctx.wt`). Part 4/6 moves the director onto the pool.
 - **`ready for messages` idle label.** This is an idle state like `sleeping`, not a category.
   Unchanged.
 
 ## Parts
 
-### Director counts 1/3 — the director takes a lease at the front of the line
+### Director counts 1/6 — the director takes a lease at the front of the line
 
-In orchestrator-launch.ts, delete `usesSlot` and `runUnderPermit`'s bare arm: every run, the
+Add `OPERATOR_TIER` (−3, one below `MERGE_TIER`) in src/roles/roles.ts, which merge-author.ts
+can't host without an import cycle. `roleTier` returns it for the director, so the default
+`runTier` needs no director case and fairOrder's "the director always leads" clause goes. In
+orchestrator-launch.ts, delete `usesSlot` and `runUnderPermit`'s bare arm: every run, the
 director's included, parks with `parkedSince`, takes `semaphore.acquireLease(runTier(runner))`, and
-logs `provider_wait` past the threshold. Add `OPERATOR_TIER = MERGE_TIER - 1` in
-src/merge/merge-author.ts, and have the default `runTier` return it for the director. The director
-joins `rolePermitHolders` (rename it `permitHolders`). Merge `roleInFlight` and `directorInFlight`
+logs `provider_wait` past the threshold. The director joins `rolePermitHolders` (rename it `permitHolders`). Merge `roleInFlight` and `directorInFlight`
 into one `inFlight` set through orchestrator.ts, orchestrator-poll.ts and run-timing.ts's
 `drainInFlightWork`. Add `RoleRunner.resumes` (false for the director). The duration ring samples
 only `resumes` runs, as now. The redeployer reads `{ abortable, waitedOut }` counted from
@@ -131,7 +133,7 @@ Acceptance:
 - The two automatic director requesters (check declaration, principles consolidation) see the
   director busy while its run is parked or in flight.
 
-### Director counts 2/3 — the director is a plain row (requires Director counts part 1/3 landed)
+### Director counts 2/6 — the director is a plain row (requires part 1/6)
 
 In status-model.ts, the running director renders through `workingDetail` like every role (no
 `director working`). `ROLE_RANK_RULES` loses rank −1, gui-client-model.ts's `ROLE_GROUPS` loses
@@ -150,7 +152,7 @@ Acceptance:
 - A parked director's row reads `waiting to start` and carries `inFlight: false`.
 - A stalled director run raises the stuck alert through `inFlight`.
 
-### Director counts 3/3 — docs and wording (requires Director counts part 2/3 landed)
+### Director counts 3/6 — docs and wording (requires part 2/6)
 
 The `maxConcurrent` doc comment in config-schema.ts ("Only the director's own runs sit outside
 it"), README.md, docs/backends.md (the "minus one for the director" sizing advice goes:
@@ -167,7 +169,31 @@ citations in src that explain the removed exemption.
   This is the intended trade, since the cap now means what it says.
 - **Merges wait behind the director.** At most one release's worth, once per director run.
 
+## Follow-on simplifications
+
+Once the director holds a slot, three more of its special cases have no reason left. Each is
+its own part, filed the same day:
+
+- **4/6, a pooled worktree** (requires 1/6). The pool has `maxConcurrent + 1` slots and the
+  director now holds one of the `maxConcurrent` permits, so it fits. This removes
+  `ensureWorktree` (its only caller is the director), the director arm of `runOncePhase`, and
+  the director exclusions in `retireLegacyRoleWorktrees` (which then retires the old checkout at
+  startup) and in doctor's `leftoverWorktreeDirs`. A run that never resumes never pins its slot.
+- **5/6, one eligibility chain** (requires 1/6). `directorGate` is mostly `inboxGate` again. Its
+  own-pin-draining hold and leftover arm become option-driven arms of the shared chain, and a
+  `RoleRunner.scheduled` property (false for the director) keeps the clock gates from firing.
+- **6/6, `inbox/director/`** (standalone). The director's queue leaves the inbox root, which
+  retires `roleInboxDir`'s special case and five director-only wrappers in inbox.ts. A migration
+  moves root-level prompts every poll, so an older CLI still writing to the root is not stranded.
+
+Considered and not filed:
+- **Resuming a director run like any role's.** This would retire "a restart waits it out", but a
+  restart would then cut your message's run off mid-way. It's a behavior change for the user to
+  decide.
+- **Moving the director into the `ROLES` catalog** (121 `DIRECTOR_ROLE` references in 53 files).
+  Parts 4–6 shrink that first.
+
 ## Out of scope
 
-Moving the director into the `ROLES` catalog, so the ~50 `DIRECTOR_ROLE` checks become role
-properties. Leasing the director's worktree from the pool. Showing a parked run's place in line.
+Moving the director into the `ROLES` catalog. Resuming director runs. Showing a parked run's place
+in line.
