@@ -19,6 +19,7 @@ import { loadQuarantine, markQuarantineFiled, quarantineTests } from "../src/rev
 import { worktreesDir } from "../src/paths.js";
 import { BUGFIX_WAIT_QUIET_DAYS } from "../src/roles/role-guidance.js";
 import { seedCommit, sh, tmpdir, repoWithBugs } from "./fixtures/repo-fixtures.js";
+import { utcDaysAgoKey } from "./helpers/oracles.js";
 import { bugsWith } from "./fixtures/backlog-fixtures.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -111,8 +112,8 @@ test("quarantine: a flake of a filed test is marked recurred, and the main watch
 
 test("closeQuietWaitsText closes only a bugfix wait past the quiet days, into the archive with a Fix and a validation-gap line", () => {
   const now = Date.parse("2026-11-03T12:00:00");
-  const old = new Date(now - BUGFIX_WAIT_QUIET_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const young = new Date(now - (BUGFIX_WAIT_QUIET_DAYS - 1) * DAY_MS).toISOString().slice(0, 10);
+  const old = utcDaysAgoKey(BUGFIX_WAIT_QUIET_DAYS, now);
+  const young = utcDaysAgoKey(BUGFIX_WAIT_QUIET_DAYS - 1, now);
   const bugs = bugsWith("flaky one", wrappedWait(old)).replace(
     "## Fixed",
     `### Young wait (found by qa 2026-11-01)\n\n**Needs review ${young} by bugfix: soon.**\n\n` +

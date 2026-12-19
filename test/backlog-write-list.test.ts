@@ -10,7 +10,7 @@ import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
-import { oneLine } from "./helpers/oracles.js";
+import { oneLine, utcDaysAgoKey } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // The list half (`tumwater plan/bug --list`): the numbered read counterpart of the
@@ -707,14 +707,12 @@ test("plan --list shows a blocked series as one line with its positions", async 
 
 test("bug --list names the recurrence wait's days left, and --json carries waitClosesInDays only for it", async () => {
   const repo = makeRepo();
-  const day = 24 * 60 * 60 * 1000;
-  const daysAgo = (n: number) => new Date(Date.now() - n * day).toISOString().slice(0, 10);
   fs.writeFileSync(path.join(repo, "BUGS.md"), [
     "# Bugs", "", "## Open", "",
     "### waiting one (reported by the operator 2026-10-01)", "",
-    `**Needs review ${daysAgo(6)} by bugfix: waiting for the next failure**`, "",
+    `**Needs review ${utcDaysAgoKey(6)} by bugfix: waiting for the next failure**`, "",
     "### waiting two (reported by the operator 2026-10-02)", "",
-    `**Needs review ${daysAgo(7)} by bugfix: waiting for the next failure**`, "",
+    `**Needs review ${utcDaysAgoKey(7)} by bugfix: waiting for the next failure**`, "",
     "### refused bug (reported by the operator 2026-10-03)", "",
     "**Refused 2026-10-03 by bugfix: not reproducible.**", "",
     "### open bug (reported by the operator 2026-10-04)", "",
@@ -781,12 +779,10 @@ function assertKeysOnlyFields(surface: string, helpFields: string[], codeFields:
 
 test("bug|plan help's --json field lists deepEqual the payloads' measured keys", async () => {
   const repo = makeRepo();
-  const day = 24 * 60 * 60 * 1000;
-  const daysAgo = (n: number) => new Date(Date.now() - n * day).toISOString().slice(0, 10);
   fs.writeFileSync(path.join(repo, "BUGS.md"), [
     "# Bugs", "", "## Open", "",
     "### waiting one (reported by the operator 2026-10-01)", "",
-    `**Needs review ${daysAgo(6)} by bugfix: waiting for the next failure**`, "",
+    `**Needs review ${utcDaysAgoKey(6)} by bugfix: waiting for the next failure**`, "",
     "### open bug", "", "body two", "",
     "## Fixed", "",
     "### done bug (fixed 2026-10-05 by the bugfix role)", "", "body three", "",

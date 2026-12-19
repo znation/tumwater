@@ -36,6 +36,7 @@ import { CLI, cli } from "./helpers/cli-harness.js";
 import { initializedRepo, makeRepo, sh, writeBacklogFile, writeConfig } from "./fixtures/repo-fixtures.js";
 import { loadConfig } from "../src/config/config.js";
 import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
+import { utcDaysAgoKey } from "./helpers/oracles.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { listAndAnnounce } from "../src/cli/cli-backlog-view.js";
 import { splitEntryFile } from "../src/backlog/backlog-write.js";
@@ -63,15 +64,6 @@ const RELEASE_CLAUSE = "`--release <n>`";
  * widen into a sibling's claims. */
 function backlogListSegment(): string {
   return cliDocRowSegment("Steer the project", BUG_CLAUSE, RELEASE_CLAUSE, "filing-and-list");
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** A UTC date string `n` days back from today — the bugfix wait-note stamps the
- * awaiting-recurrence seeds carry, so the days-left tails the row names are computed by the
- * test from its own date, never read from the emitter. */
-function daysAgo(n: number): string {
-  return new Date(Date.now() - n * DAY_MS).toISOString().slice(0, 10);
 }
 
 /** A list line by index for assertions: an out-of-range index reads as "", so a shortened
@@ -267,11 +259,11 @@ function listBugs(): string {
     "",
     "### waiting one (reported by the operator 2026-12-05)",
     "",
-    `**Needs review ${daysAgo(2)} by bugfix: waiting for the next failure**`,
+    `**Needs review ${utcDaysAgoKey(2)} by bugfix: waiting for the next failure**`,
     "",
     "### waiting two (reported by the operator 2026-12-06)",
     "",
-    `**Needs review ${daysAgo(7)} by bugfix: waiting for the next failure**`,
+    `**Needs review ${utcDaysAgoKey(7)} by bugfix: waiting for the next failure**`,
     "",
     "### zebra crash on start (reported by the operator 2026-12-07)",
     "",

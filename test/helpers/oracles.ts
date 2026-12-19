@@ -71,6 +71,15 @@ export function daysAgoKey(n: number): string {
   return dayKey(d.getTime());
 }
 
+/** The UTC day key `YYYY-MM-DD` n days before `now` (default: now), via raw toISOString —
+ * the UTC day-key oracle the wait-note stamps pin to, kept off datetime.ts so a drift in the
+ * emitter's keying fails an assertion instead of matching itself.
+ * Readers: test/backlog-write-list.test.ts, test/bug-waits.test.ts,
+ * test/docs-cli-steer-backlog-list.test.ts. */
+export function utcDaysAgoKey(n: number, now: number = Date.now()): string {
+  return new Date(now - n * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** One hour in ms — the unit the --since window fixtures measure in (6h windows, hour-old
  * events). Shared by the report test files that seed relative timestamps. */
 export const HOUR = 3_600_000;
