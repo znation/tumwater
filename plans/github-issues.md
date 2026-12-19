@@ -73,11 +73,26 @@ this: no probe, no alert, no doctor warning (the doctor row reads "skipped: no G
    outside report (for example a `feedback` filing from another install) by labeling it.
    `githubIssues.authors: "anyone"` mirrors every issue. Untrusted issues are counted in the
    ledger and the GUI says how to let them in. They are never queued.
+   - **Comments are trusted one by one.** A trusted issue's thread is read by the scan, not by the
+     director (src/github/issue-comments.ts). A comment is kept when its author is a maintainer
+     (the same three associations), wrote the issue itself, or when `authors` is `"anyone"`.
+     The mirror label vouches for the issue, not for whoever comments on it later. Every other
+     comment is dropped at the read and never stored. The director prompt carries the kept
+     comments and tells the director never to read the thread with `gh issue view --comments`.
+   - **An untrusted comment never re-offers an issue.** Each row carries a change stamp
+     (`changedAt`, read through `changeStamp`), and the `queued`, `declined` and `mirrored` records
+     compare it instead of `updatedAt`. The stamp holds through a bump only when the scan can pin
+     the bump on a dropped comment: what the director sees is unchanged, and a dropped comment's
+     `updated_at` is at or after the issue's. Any other bump moves it, so the rule fails toward
+     offering.
 
 5. **Pace: one GitHub read per hour, one issue in the director's queue at a time.** The default
    scan interval is 60 minutes (`githubIssues.scanIntervalMinutes`, minimum 15) and the first
    scan runs one minute after team start. A scan is a single paginated `gh api` listing, capped
-   at 5 pages (500 issues). Queueing is local and runs every poll, and it holds at most one
+   at 5 pages (500 issues). It then reads at most 20 comment threads: trusted issues with
+   comments whose `updatedAt` moved since the last read, oldest issue first, the newest 300
+   comments each. An unchanged `updatedAt` carries the last read. An issue whose read is still
+   owed is not queued until the next scan reads it. Queueing is local and runs every poll, and it holds at most one
    issue prompt in the director's queue. Neither a repo with 300 open issues nor a first scan
    can flood the director or push a user's own message behind a batch.
 
@@ -138,7 +153,8 @@ atomically by the scan, the queue step and the close step:
 ```
 { repo, branch, checkedAt,
   gh: "ok" | "missing" | "unauthenticated" | "error", reason?,
-  open: [{ number, title, url, author, trusted, labels, updatedAt, bodyExcerpt }],   // ≤ 500
+  open: [{ number, title, url, author, trusted, labels, updatedAt, changedAt?, bodyExcerpt,
+           comments?, commentsOmitted?, commentCount?, commentsReadAt? }],   // ≤ 500
   queued:   { "<n>": { at, updatedAt } },        // a director prompt was queued
   declined: { "<n>": { at, updatedAt, reason } }, // director said not actionable
   fixedIn:  { "<n>": { sha, at } },              // director said already fixed
@@ -147,8 +163,11 @@ atomically by the scan, the queue step and the close step:
   retiredOnly: [n] }                             // open, every entry retired: listed, never closed
 ```
 
-`bodyExcerpt` is at most 2,500 characters so the composed director prompt stays under
-`DIRECTOR_PROMPT_MAX_CHARS` (4,096). The director reads the rest with `gh issue view`.
+`bodyExcerpt` is at most 2,500 characters, and so are a row's kept `comments` together (the
+newest ones). The composed director prompt shares `DIRECTOR_PROMPT_MAX_CHARS` (4,096) between
+them, giving the comments at least half while they need it. The director reads the rest of a cut
+body with `gh api repos/<repo>/issues/<n> --jq .body`. The `queued`, `declined` and `mirrored`
+records' `updatedAt` hold the row's change stamp (decision 4).
 
 ## Parts
 
@@ -165,8 +184,8 @@ and acceptance criteria.
 
 - Pull requests. The issues listing returns PRs as well, and they are dropped (`pull_request`
   key present).
-- Syncing comments, labels or edits after mirroring. A later edit bumps `updatedAt`, which only
-  lets a declined issue be offered again.
+- Following a comment edit. GitHub may not bump the issue's `updated_at` for one, so the scan sees
+  it only at the issue's next bump.
 - Closing or editing a mirror entry because its issue was closed on GitHub. The entry stays
   open; the mirror's own loss note (src/backlog/mirror-upstream-note.ts, INV-DG3) writes one
   dated line under a stranded open entry naming the lost issues, lifted when the issue comes

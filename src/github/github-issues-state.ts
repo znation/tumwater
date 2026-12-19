@@ -18,9 +18,21 @@ import { agree, plural } from "../text/phrases.js";
  * `unauthenticated` from the readiness probe, `error` when the listing itself failed. */
 export type GhState = "ok" | "missing" | "unauthenticated" | "error";
 
-/** One open issue as the scan recorded it. Only a trusted issue keeps a `bodyExcerpt`, capped so a
- * director prompt built from it stays under its size cap; an untrusted issue's text is never
- * queued (decision 4). */
+/** One comment on a trusted issue that the scan kept: written by a maintainer (OWNER, MEMBER or
+ * COLLABORATOR), by the issue's own reporter, or by anyone when `githubIssues.authors` is
+ * "anyone" (src/github/issue-comments.ts `isTrustedComment`). Every other comment is dropped at
+ * the read and never stored, so it cannot reach a prompt (invariant 4). */
+export interface GithubIssueComment {
+  author: string;
+  authorAssociation?: string;
+  createdAt: string;
+  /** The comment's text, cut to the scan's comment cap. */
+  body: string;
+}
+
+/** One open issue as the scan recorded it. Only a trusted issue keeps a `bodyExcerpt` and its
+ * trusted `comments`, capped so a director prompt built from them stays under its size cap; an
+ * untrusted issue's text is never queued (decision 4). */
 export interface GithubIssueRow {
   number: number;
   title: string;
@@ -37,7 +49,24 @@ export interface GithubIssueRow {
   mirrored: boolean;
   labels: string[];
   updatedAt: string;
+  /** GitHub's `updated_at` of the last change the director would see: the title, the body
+   * excerpt, the labels or the trusted comments. A bump GitHub made for anything else — a comment
+   * from someone the scan does not trust, above all — leaves it where it was, so an outsider's
+   * comment never re-offers a mirrored issue or lifts a decline. Absent when it equals
+   * `updatedAt`; read it through `changeStamp`. */
+  changedAt?: string;
   bodyExcerpt?: string;
+  /** The newest trusted comments, oldest first, within the scan's comment cap. Absent when the
+   * issue has none (or is untrusted). */
+  comments?: GithubIssueComment[];
+  /** How many older trusted comments the cap left out of `comments`. Absent when none. */
+  commentsOmitted?: number;
+  /** GitHub's comment count for a trusted issue, from the listing — every comment, trusted or
+   * not. Absent when 0. */
+  commentCount?: number;
+  /** The `updatedAt` at which the scan last read and filtered the comments. When it lags a row
+   * with comments, the read is still owed (`commentsOwed`). */
+  commentsReadAt?: string;
   /** The instant (epoch ms) the last listing that still saw this issue open observed it — the
    * clock on `tumwater issues`' "last seen open" phrase for a row in the ledger's
    * `upstreamClosed` list. Absent on every other list's rows: only an issue GitHub closed
@@ -180,29 +209,49 @@ export function isReopened(ledger: GithubIssuesLedger, row: GithubIssueRow): boo
   return closedAt !== undefined && Date.parse(row.updatedAt) > closedAt;
 }
 
+/** The change stamp every "has GitHub's copy moved?" record compares: the row's `changedAt` when
+ * the scan set one, else its `updatedAt`. The `queued`, `declined` and `mirrored` records store
+ * this value in their `updatedAt` field, so a bump the director would not see (an untrusted
+ * comment) neither re-offers a mirrored issue nor lifts a decline. A ledger written before
+ * `changedAt` existed reads as before: its rows have none, so the stamp is `updatedAt`. */
+export function changeStamp(row: GithubIssueRow): string {
+  return row.changedAt ?? row.updatedAt;
+}
+
+/** Whether the scan still owes `row` a comment read: GitHub counts comments on it and the scan has
+ * not filtered them at its current `updatedAt` (the per-scan read cap or a failed read put it
+ * off). The queue does not offer such an issue, so the director never routes one on a thread the
+ * scan has not filtered. A row with no count — no comments, or a ledger written before comments
+ * were read — owes nothing. */
+export function commentsOwed(row: GithubIssueRow): boolean {
+  return (row.commentCount ?? 0) > 0 && row.commentsReadAt !== row.updatedAt;
+}
+
 /** Whether issue `row` (an entry of `ledger.open`) is declined and still held: the director
  * turned it down, and GitHub's copy has not changed since — the issue is offered again only once
- * someone edits it on GitHub. The comparison is exact string equality on `updatedAt`, never a
+ * someone changes what the director would see (`changeStamp`). The comparison is exact string
+ * equality on that stamp, never a
  * `Date.parse` one: a decline whose recorded string matches nothing GitHub carries then fails
  * open and the issue is offered, which is the safe direction. Both the queue's skip
  * (issue-queue.ts `nextIssuePrompt`) and the summary's `unmirrored` fold read it, so the banner
  * and the prompt cannot drift on what a declined issue owes. */
 export function isDeclinedHold(ledger: GithubIssuesLedger, row: GithubIssueRow): boolean {
   const declinedAt = ledger.declined?.[String(row.number)]?.updatedAt;
-  return declinedAt !== undefined && declinedAt === row.updatedAt;
+  return declinedAt !== undefined && declinedAt === changeStamp(row);
 }
 
 /** Whether issue `row` (an entry of `ledger.open`) is mirrored and its GitHub copy has moved
  * since the mirror baseline: the ledger holds a `mirrored` record for its number whose `updatedAt`
- * differs from the row's own. The comparison is exact string equality, the rule `isDeclinedHold`
- * uses — a mismatch fails open toward offering, never toward hiding. A record equal to the row, a
- * record for another issue, or no record at all reads unchanged, and an unmirrored row never is
- * changed. Both readers ask it: `nextIssuePrompt` (src/github/issue-queue.ts) lets a changed row
- * past the mirror skip, and `githubIssuesSummary`'s `unmirrored` fold counts it, so the banner and
- * the prompt cannot drift on what a moved issue owes. */
+ * differs from the row's `changeStamp`. The comparison is exact string equality, the rule
+ * `isDeclinedHold` uses — a mismatch fails open toward offering, never toward hiding. A record
+ * equal to the row, a record for another issue, or no record at all reads unchanged, and an
+ * unmirrored row never is changed. Both readers ask it: `nextIssuePrompt`
+ * (src/github/issue-queue.ts) lets a changed row past the mirror skip, and `githubIssuesSummary`'s
+ * `unmirrored` fold counts it, so the banner and the prompt cannot drift on what a moved issue
+ * owes. */
 export function isMirroredChanged(ledger: GithubIssuesLedger, row: GithubIssueRow): boolean {
   const record = ledger.mirrored?.[String(row.number)];
-  return row.mirrored && record !== undefined && record.updatedAt !== row.updatedAt;
+  return row.mirrored && record !== undefined && record.updatedAt !== changeStamp(row);
 }
 
 /** Whether issue `row` (an entry of `ledger.open`) is reported fixed by the director: the
@@ -258,9 +307,28 @@ function isGithubIssueRow(value: unknown): value is GithubIssueRow {
     row.labels.every((label) => typeof label === "string") &&
     (row.authorAssociation === undefined || typeof row.authorAssociation === "string") &&
     (row.bodyExcerpt === undefined || typeof row.bodyExcerpt === "string") &&
+    (row.changedAt === undefined || typeof row.changedAt === "string") &&
+    (row.comments === undefined || (Array.isArray(row.comments) && row.comments.every(isIssueComment))) &&
+    (row.commentsOmitted === undefined ||
+      (typeof row.commentsOmitted === "number" && Number.isFinite(row.commentsOmitted))) &&
+    (row.commentCount === undefined ||
+      (typeof row.commentCount === "number" && Number.isFinite(row.commentCount))) &&
+    (row.commentsReadAt === undefined || typeof row.commentsReadAt === "string") &&
     // A last-seen-open instant only means anything as a finite number; a hand-edited one drops
     // the row, so a broken upstream-close record costs the read a record, not a bogus age.
     (row.closedAt === undefined || (typeof row.closedAt === "number" && Number.isFinite(row.closedAt)))
+  );
+}
+
+/** Whether `value` is a stored `GithubIssueComment`: the row guard above checks each one, so a
+ * hand-edited comment costs the read its row, never a `TypeError` in the prompt composer. */
+function isIssueComment(value: unknown): value is GithubIssueComment {
+  if (!isJsonObject(value)) return false;
+  return (
+    typeof value.author === "string" &&
+    typeof value.createdAt === "string" &&
+    typeof value.body === "string" &&
+    (value.authorAssociation === undefined || typeof value.authorAssociation === "string")
   );
 }
 

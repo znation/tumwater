@@ -15,9 +15,11 @@ import { errorMessage } from "../text/text.js";
 import { closeFixedIssues } from "./issue-close.js";
 import { registerProcessCache } from "../process/process-caches.js";
 import { ghReadiness, ghRunner, type GhRunner } from "./gh.js";
+import { MAINTAINER_ASSOCIATIONS, settleComments } from "./issue-comments.js";
 import { mirrorsAtTip } from "./issue-mirrors.js";
 import { nextIssuePrompt, type QueuedIssue } from "./issue-queue.js";
 import {
+  changeStamp,
   keepNewestIssueRows,
   readGithubIssues,
   updateGithubIssuesLedger,
@@ -110,7 +112,7 @@ export function isTrustedIssue(
 ): boolean {
   if (authors === "anyone") return true;
   if (issue.labels.includes(mirrorLabel)) return true;
-  return ["OWNER", "MEMBER", "COLLABORATOR"].includes(issue.authorAssociation ?? "");
+  return MAINTAINER_ASSOCIATIONS.includes(issue.authorAssociation ?? "");
 }
 
 /** The fields of one issue from `gh api repos/<repo>/issues` that the scan reads. */
@@ -124,6 +126,8 @@ interface RawIssue {
   user?: { login?: string } | null;
   labels?: (string | { name?: string })[];
   pull_request?: unknown;
+  /** How many comments GitHub holds on the issue, from anyone. */
+  comments?: number;
 }
 
 function asIssue(value: unknown): RawIssue | null {
@@ -168,6 +172,12 @@ async function listOpenIssues(run: GhRunner, repo: string): Promise<ListResult> 
     }
   }
   return { ok: true, issues, capped };
+}
+
+/** The listing's comment count for one raw issue: a finite non-negative number, else 0. */
+function commentCount(raw: RawIssue): number {
+  const count = raw.comments;
+  return typeof count === "number" && Number.isFinite(count) && count > 0 ? count : 0;
 }
 
 /** One ledger row from one raw issue. */
@@ -279,19 +289,20 @@ function dropLostWaitingPush(ledger: GithubIssuesLedger, lost: readonly GithubIs
 }
 
 /** Advance or keep each mirrored issue's baseline: for every listed open trusted row that is
- * mirrored, record the `updatedAt` the mirror entry was set from (src/github/github-issues-state.ts
- * `mirrored`), so a later edit or comment on GitHub's copy — which bumps `updated_at` alike — makes
- * the issue due again (`isMirroredChanged`). The record is written when no record exists yet (the
- * first scan that observes the mirror), when the row still carries the recorded `updatedAt` (the
- * issue is quiet, so the record refreshes its instant), and once the queue has re-offered the
- * issue in its edited state (a `queued` record carrying the row's current `updatedAt` — the plan's
- * "the record stays at the mirrored state until the queue re-offers, at which point the quiet scan
- * re-baselines"). A row whose `updatedAt` differs from the recorded baseline is otherwise left
- * alone: the record stays at the mirrored state until that re-offer, so silent drift is never
- * absorbed. Rebuilding from the open list drops a record when its issue leaves the list or stops
- * being mirrored, and an emptied map is deleted rather than left as `{}`. A scan that made no
- * listing (gh unusable or a failed read) does not call this, so it never advances a baseline on a
- * list it did not read. Mutates the ledger. */
+ * mirrored, record the change stamp the mirror entry was set from (`changeStamp`, stored in the
+ * `mirrored` record's `updatedAt`), so a later edit or trusted comment on GitHub's copy makes the
+ * issue due again (`isMirroredChanged`) while an untrusted comment, which leaves the stamp alone,
+ * does not. The record is written when no record exists yet (the first scan that observes the
+ * mirror), when the row still carries the recorded stamp (the issue is quiet, so the record
+ * refreshes its instant), and once the queue has re-offered the issue in its edited state (a
+ * `queued` record carrying the row's current stamp — the plan's "the record stays at the mirrored
+ * state until the queue re-offers, at which point the quiet scan re-baselines"). A row whose stamp
+ * differs from the recorded baseline is otherwise left alone: the record stays at the mirrored
+ * state until that re-offer, so silent drift is never absorbed. Rebuilding from the open list
+ * drops a record when its issue leaves the list or stops being mirrored, and an emptied map is
+ * deleted rather than left as `{}`. A scan that made no listing (gh unusable or a failed read)
+ * does not call this, so it never advances a baseline on a list it did not read. Mutates the
+ * ledger. */
 function recordMirroredBaselines(
   ledger: GithubIssuesLedger,
   previous: GithubIssuesLedger | null,
@@ -303,8 +314,9 @@ function recordMirroredBaselines(
     const key = String(row.number);
     const record = previous?.mirrored?.[key];
     const queuedUpdatedAt = previous?.queued?.[key]?.updatedAt;
-    if (record === undefined || record.updatedAt === row.updatedAt || queuedUpdatedAt === row.updatedAt) {
-      records[key] = { updatedAt: row.updatedAt, at: now };
+    const stamp = changeStamp(row);
+    if (record === undefined || record.updatedAt === stamp || queuedUpdatedAt === stamp) {
+      records[key] = { updatedAt: stamp, at: now };
     } else {
       records[key] = record;
     }
@@ -350,7 +362,11 @@ export async function scanGithubIssues(
       const authors = config.githubIssues?.authors ?? "collaborators";
       const mirrorLabel = config.githubIssues?.mirrorLabel ?? "tumwater";
       const mirrored = new Set((await mirrorsAtTip(root, target.branch)).keys());
-      listed = read.issues.map((raw) => toRow(raw, authors, mirrorLabel, mirrored));
+      const rows = read.issues.map((raw) => toRow(raw, authors, mirrorLabel, mirrored));
+      const counts = new Map(read.issues.map((raw) => [raw.number, commentCount(raw)]));
+      // The threads are read unlocked, like the listing, against the ledger as the last scan left
+      // it: only the scan writes open rows' comment fields, so the snapshot is the one to carry.
+      listed = await settleComments(run, target.repo, rows, counts, readGithubIssues(root), authors);
       capped = read.capped;
     } else {
       gh = "error";
@@ -442,9 +458,10 @@ export async function queueOneIssue(
   return picked;
 }
 
-/** The current `updatedAt` of an open issue, used to record what the queue saw. */
+/** The current change stamp of an open issue (`changeStamp`), used to record what the queue saw. */
 function currentUpdatedAt(ledger: GithubIssuesLedger, number: number): string {
-  return ledger.open.find((row) => row.number === number)?.updatedAt ?? "";
+  const row = ledger.open.find((issue) => issue.number === number);
+  return row === undefined ? "" : changeStamp(row);
 }
 
 /** The orchestrator's trigger, awaited by each poll: when the clock says a scan is due and the

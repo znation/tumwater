@@ -9,6 +9,7 @@ import { isMergedInto, resolveCommitSha } from "../git/git.js";
 import type { IssueOutcome } from "../verdict/reply-contract.js";
 import { queuedIssueNumber } from "./issue-queue.js";
 import {
+  changeStamp,
   ISSUE_RETRY_HOLD_MS,
   updateGithubIssuesLedger,
 } from "./github-issues-state.js";
@@ -34,7 +35,7 @@ export async function recordIssueOutcome(
       if (!current || !row) return null;
       current.declined = {
         ...current.declined,
-        [key]: { at: now, updatedAt: row.updatedAt, reason: outcome.declined },
+        [key]: { at: now, updatedAt: changeStamp(row), reason: outcome.declined },
       };
       return current;
     });

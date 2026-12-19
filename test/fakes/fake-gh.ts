@@ -3,9 +3,11 @@
  * readiness probe runs `gh --version` and `gh auth status --hostname github.com`, so this fake
  * answers those two, with switches to simulate a missing binary and an unauthenticated install.
  * `gh api repos/<repo>/issues?...&page=<n>` answers page <n> of the `issues` pages given (an empty
- * list past the last one), or fails when `apiFail` is set. Every other args vector is answered
- * with exit 0. Every invocation is recorded, so a test can assert that a row made no gh call at
- * all (an empty `calls`). No test reaches a real gh (see PRINCIPLES.md). */
+ * list past the last one), or fails when `apiFail` is set. `gh api
+ * repos/<repo>/issues/<n>/comments?...&page=<p>` answers page <p> of `comments[n]` (an empty list
+ * past the last one), or fails for an issue listed in `commentsFail`. Every other args vector is
+ * answered with exit 0. Every invocation is recorded, so a test can assert that a row made no gh
+ * call at all (an empty `calls`). No test reaches a real gh (see PRINCIPLES.md). */
 interface FakeGhProbe {
   /** The probe to pass to checkFeedbackFiling and the issue scan: runs `gh <args>` and answers
    * per the fake's switches, recording the invocation on `calls`. */
@@ -24,6 +26,11 @@ export function fakeGh(
     version?: boolean;
     issues?: unknown[][];
     apiFail?: boolean;
+    /** The JSON comment objects each `gh api …/issues/<n>/comments` page returns, by issue number,
+     * one array per page. Read on every call, so a test can change them between scans. */
+    comments?: Record<number, unknown[][]>;
+    /** Issue numbers whose comment read fails (exit 1). */
+    commentsFail?: number[];
     /** The status each `api repos/<repo>/compare/<sha>...<branch>` answers, by sha, read on every
      * call so a test can change it between scans. A sha not listed is unknown to GitHub: the call
      * fails, as the real API does for a commit that was never pushed. */
@@ -54,6 +61,11 @@ export function fakeGh(
         return status === undefined ? { code: 1, stdout: "" } : { code: 0, stdout: `${status}\n` };
       }
       const page = Number(/[?&]page=(\d+)/.exec(args[1] ?? "")?.[1] ?? 1);
+      const thread = /\/issues\/(\d+)\/comments\b/.exec(args[1] ?? "")?.[1];
+      if (thread !== undefined) {
+        if (opts.commentsFail?.includes(Number(thread))) return { code: 1, stdout: "" };
+        return { code: 0, stdout: JSON.stringify(opts.comments?.[Number(thread)]?.[page - 1] ?? []) };
+      }
       return { code: 0, stdout: JSON.stringify(pages[page - 1] ?? []) };
     }
     return { code: 0, stdout: "" };
