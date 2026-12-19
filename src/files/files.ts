@@ -226,6 +226,20 @@ export function discardRequestFile(
   return error;
 }
 
+/** Remove the non-regular file squatting at a consumed one-shot request path — a symlink
+ * (unlink drops the link itself, never the target), a FIFO, a gitlink — so a planted entry
+ * cannot survive into the run's diff at the path a real request file is always deleted from.
+ * The request readers (inbox/director-request.ts, config/config-request.ts) call it when their
+ * lstat-guarded read reads the path as absent; a missing path (the common case) and a regular
+ * file — even an unreadable one — are left exactly as they are. */
+export function discardSquattedRequestFile(file: string): void {
+  try {
+    if (!fs.lstatSync(file).isFile()) fs.unlinkSync(file); // the link, never the target
+  } catch {
+    // Missing, unstatable, or a removal race — nothing to consume and nothing to remove.
+  }
+}
+
 /** The PATH a binary lookup searches by default: the process PATH, or the empty string when
  * it is unset (findOnPath then finds no directories). The one home of the default so every
  * caller that exposes a `pathEnv` override falls back the same way. */

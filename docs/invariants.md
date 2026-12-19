@@ -428,17 +428,22 @@ so the handoff entry is never latched behind a director prompt that was never se
 file is deleted on every path — absent (no file reads null, no prompt), empty or whitespace-only
 body, over-cap body (truncated to fit and queued), and enqueue throw — so it never enters a
 commit's diff, a review prompt, or the project's history, and a re-run starts clean instead of
-retrying a stale request. Only a bugfix instance consumes the file; every other role's run leaves
+retrying a stale request. A symlink (or other non-regular file) squatting at the request path is
+never followed: the lstat-guarded read reads it as absent — no outside file's text rides into the
+director's prompt — and the squatting entry is removed (the link itself, never its target) so
+nothing survives at the path into a diff (INV-G3's lstat policy). Only a bugfix instance consumes the file; every other role's run leaves
 it untouched. A failed unlink surfaces as an error the run warns, so a surviving file is never
 silent.
 
 **Binds.** `src/inbox/director-request.ts` (`applyDirectorRequest`, `fitBody`), `src/paths.ts`
-(`directorRequestPath`), `src/run/run-verdict.ts` (the bugfix `applyDirectorRequest` call).
+(`directorRequestPath`), `src/run/run-verdict.ts` (the bugfix `applyDirectorRequest` call),
+`src/files/files.ts` (`discardSquattedRequestFile`).
 
 **Pinned by.** `test/director-request.test.ts` (absent/valid/empty/over-cap-truncated/over-cap-
 surrogate-cut/throw paths, the failed-unlink path — a valid request whose file cannot be deleted
 is still queued, still on disk, and surfaces the deletion as the error rather than a clean queue —
-and the delete-on-every-path guarantee), `test/prompt-roles.test.ts`
+the delete-on-every-path guarantee, and "a symlinked director request never injects the outside
+file's text into the director prompt"), `test/prompt-roles.test.ts`
 (the bugfix find text names the body's ~3659-char bound), `test/run-verdict.test.ts` (a bugfix
 run consumes the file before a dirty/staging outcome and a feature run leaves it).
 
@@ -928,6 +933,13 @@ each queue file through files.ts's readRegularTextIfExists, and the migration ls
 entry before moving it, so a symlink planted in a role's inbox directory reads as absent
 everywhere a real prompt reads: its target's text can never ride into a run prompt, a listing,
 or a rewritten file.
+The two one-shot worktree request readers hold the same line: inbox/director-request.ts's
+`applyDirectorRequest` and config/config-request.ts's `applyConfigRequest` read their staged
+request path (the worktree root's `.tumwater-director-request.md` and
+`.tumwater-config-request.json`) through readRegularTextOrNull, and a non-regular file squatting
+at the path is removed by files.ts's `discardSquattedRequestFile` (unlink drops the link itself,
+never its target) — so a symlink planted there can neither ride an outside file's text into the
+director's prompt or a config write, nor survive into the run's diff.
 
 **Binds.** `src/merge/merge-git.ts`, `src/merge/merge-backlog-conflicts.ts`,
 `src/backlog/backlog-structure.ts`, `src/verdict/fix-claim.ts`,
@@ -937,9 +949,10 @@ or a rewritten file.
 `src/roles/role-view-notes.ts`, `src/roles/role-notes-write.ts`, `src/files/stat-cache.ts`, `src/brief/brief.ts`,
 `src/prompt/since-last-run.ts`, `src/runner/runner-state-load.ts`,
 `src/files/files.ts`, `src/inbox/inbox.ts`, `src/inbox/inbox-cancel.ts`,
-`src/inbox/inbox-edit.ts`, `src/inbox/inbox-top.ts`.
+`src/inbox/inbox-edit.ts`, `src/inbox/inbox-top.ts`, `src/inbox/director-request.ts`,
+`src/config/config-request.ts`.
 
-**Pinned by.** `test/merge-git.test.ts` — "hasConflictMarkers and conflictMarkerReason fail closed on a file that cannot be read", "hasConflictMarkers sees start/end markers but not a bare ======= separator", and "does not follow a symlink out of the worktree" — and `test/stage-check.test.ts` — "a changed file still holding a conflict marker yields the conflict finding" — `test/merge-backlog-conflicts.test.ts` — "resolveBacklogInsertConflicts does not follow a symlinked backlog file out of the worktree" — `test/backlog-structure.test.ts` — "backlogStructureReason never follows a symlinked backlog file out of the worktree" — `test/fix-claim.test.ts` — "falseFixReason never follows a symlinked BUGS.md out of the worktree" — `test/run-prompt.test.ts` — "a symlinked role notes file never injects the outside file's text into the run prompt", "a symlinked role lessons file never injects the outside file's text into the run prompt", and "a symlinked PRINCIPLES.md never injects the outside file's text into the run prompt", and "a symlinked LESSONS.md never injects the outside file's text into the run prompt" — `test/role-lessons.test.ts` — "readRoleLessons never follows a symlink at the path (reads the empty store, INV-G3)" — and `test/stat-cache.test.ts` — "cachedTextByStat reads a symlinked file as absent and never follows it out of the worktree" — and `test/brief.test.ts` — "a symlinked brief candidate never injects the outside file's text into the prompt" and "a symlinked TUMWATER.md falls through to a real marked README.md" — and `test/run-prompt.test.ts` — "the claimed entry's missing-paths scan never follows a symlinked backlog file" — and `test/since-last-run.test.ts` — "the touched-files scan never follows a symlinked backlog file" — and `test/runner-state.test.ts` — "loadRunnerState drops a persisted claim whose file is not a backlog file" — and `test/merge-stray-placeholders.test.ts` — "a symlinked PLANS.md reads as absent — the repair never follows it out of the worktree" — and `test/inbox.test.ts` — "a symlinked queued prompt never injects the outside file's text into the run prompt".
+**Pinned by.** `test/merge-git.test.ts` — "hasConflictMarkers and conflictMarkerReason fail closed on a file that cannot be read", "hasConflictMarkers sees start/end markers but not a bare ======= separator", and "does not follow a symlink out of the worktree" — and `test/stage-check.test.ts` — "a changed file still holding a conflict marker yields the conflict finding" — `test/merge-backlog-conflicts.test.ts` — "resolveBacklogInsertConflicts does not follow a symlinked backlog file out of the worktree" — `test/backlog-structure.test.ts` — "backlogStructureReason never follows a symlinked backlog file out of the worktree" — `test/fix-claim.test.ts` — "falseFixReason never follows a symlinked BUGS.md out of the worktree" — `test/run-prompt.test.ts` — "a symlinked role notes file never injects the outside file's text into the run prompt", "a symlinked role lessons file never injects the outside file's text into the run prompt", and "a symlinked PRINCIPLES.md never injects the outside file's text into the run prompt", and "a symlinked LESSONS.md never injects the outside file's text into the run prompt" — `test/role-lessons.test.ts` — "readRoleLessons never follows a symlink at the path (reads the empty store, INV-G3)" — and `test/stat-cache.test.ts` — "cachedTextByStat reads a symlinked file as absent and never follows it out of the worktree" — and `test/brief.test.ts` — "a symlinked brief candidate never injects the outside file's text into the prompt" and "a symlinked TUMWATER.md falls through to a real marked README.md" — and `test/run-prompt.test.ts` — "the claimed entry's missing-paths scan never follows a symlinked backlog file" — and `test/since-last-run.test.ts` — "the touched-files scan never follows a symlinked backlog file" — and `test/runner-state.test.ts` — "loadRunnerState drops a persisted claim whose file is not a backlog file" — and `test/merge-stray-placeholders.test.ts` — "a symlinked PLANS.md reads as absent — the repair never follows it out of the worktree" — and `test/inbox.test.ts` — "a symlinked queued prompt never injects the outside file's text into the run prompt" — and `test/director-request.test.ts` — "a symlinked director request never injects the outside file's text into the director prompt" — and `test/config-request.test.ts` — "a symlinked config request is never followed — its target's text rides into no config write".
 
 ### INV-G4: a changed file that exists but cannot be read is a secret-leak finding; only a path with no file is skipped
 

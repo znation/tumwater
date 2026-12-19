@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { applyDirectorRequest } from "../src/inbox/director-request.js";
 import { directorRequestPath } from "../src/paths.js";
 import { DIRECTOR_PROMPT_MAX_CHARS, submitRolePrompt } from "../src/inbox/inbox-submit.js";
@@ -130,4 +131,21 @@ test("a valid director request whose unlink fails is still queued, and the faile
     assert.equal(queuedRolePrompts(root, "director").length, 1, "the queue preceded the failed cleanup, so the director is still told");
     assert.ok(fs.existsSync(directorRequestPath(wt)), "the undeletable request is still on disk for a retry");
   });
+});
+
+// A symlink planted at the request path (the worktree root is writable by the run itself and
+// by any process under .tumwater/) must never be followed: the harness composes whatever it
+// reads into the director's prompt, so following the link would ride an outside file's text
+// into a model's context (INV-G3's lstat policy, the inbox queue symlink guard's class).
+test("a symlinked director request never injects the outside file's text into the director prompt", async () => {
+  const { root, wt } = await initializedWorktree("bugfix");
+  const outside = path.join(root, "host-secret.txt"); // outside the worktree
+  fs.writeFileSync(outside, "PRIVATE HOST CONTENTS\n");
+  fs.symlinkSync(outside, directorRequestPath(wt));
+
+  assert.equal(applyDirectorRequest(root, wt), null, "the symlinked path reads as no request");
+  assert.equal(inboxSize(root, "director"), 0, "nothing was queued");
+  assert.deepEqual(eventsOfType(root, "prompt_enqueued"), []);
+  assert.ok(!fs.existsSync(directorRequestPath(wt)), "the squatting symlink is removed");
+  assert.equal(fs.readFileSync(outside, "utf8"), "PRIVATE HOST CONTENTS\n", "the target is untouched");
 });

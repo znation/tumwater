@@ -417,3 +417,21 @@ test("a check request naming another check sub-key is ignored with a warning", a
   assert.equal(fs.readFileSync(path.join(root, "tumwater.json"), "utf8"), before);
   assert.ok(!fs.existsSync(configRequestPath(wt)));
 });
+
+// A symlink planted at the request path must never be followed: whatever the harness reads at
+// the path is parsed and applied as a config write, so a planted link would pull an outside
+// file's text into the project's tumwater.json (INV-G3's lstat policy).
+test("a symlinked config request is never followed — its target's text rides into no config write", async () => {
+  const root = tmpdir();
+  const wt = tmpdir();
+  saveConfig(root, defaultConfig());
+  const outside = path.join(tmpdir(), "host-secret.txt");
+  fs.writeFileSync(outside, "PRIVATE HOST CONTENTS\n");
+  fs.symlinkSync(outside, configRequestPath(wt));
+  const before = fs.readFileSync(path.join(root, "tumwater.json"), "utf8");
+
+  assert.equal(await applyConfigRequest(root, wt), null, "the symlinked path reads as no request");
+  assert.ok(!fs.existsSync(configRequestPath(wt)), "the squatting symlink is removed");
+  assert.equal(fs.readFileSync(path.join(root, "tumwater.json"), "utf8"), before, "no config write happened");
+  assert.equal(fs.readFileSync(outside, "utf8"), "PRIVATE HOST CONTENTS\n", "the target is untouched");
+});
