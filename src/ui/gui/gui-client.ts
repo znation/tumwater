@@ -434,6 +434,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
     flashTimer = setTimeout(() => { f.textContent = ""; }, error ? 7000 : 3500);
   }
   // show-flash:end
+  // menu-registry:start
   // At most one popover (budget editor, pause menu) is open; a click outside it or Esc closes it.
   let openMenu = null; // { root, close }
   function closeMenus() {
@@ -445,6 +446,7 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
   document.addEventListener("pointerdown", (ev) => {
     if (openMenu && ev.target instanceof Node && !openMenu.root.contains(ev.target)) closeMenus();
   }, true);
+  // menu-registry:end
   // copy-text:start
   async function copyText(text) {
     try {
