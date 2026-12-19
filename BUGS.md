@@ -6,7 +6,30 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### Stale series-status comments in src/config say the no-decision and maintenance parts have not landed (found by the readme role 2026-12-19)
+
+Symptom: the comments describing the `autoDecide` and `maintenanceMode` config keys still claim
+their behavior ships in series parts that have since landed, or describe behavior that has not
+shipped:
+
+- `src/config/config.ts` (~157): "the question flow is unchanged until the director's
+  sweep-and-answer parts land" — no-decision 2/3 (865d4747) and 3/3 are done.
+- `src/config/config.ts` (~161): "the feature-role hold and the plan-role prompt block land in
+  parts 2/3 and 3/3 of the series" — maintenance 3/3 (34b1c0f4) is done; 2/3 is still planned.
+- `src/config/config-schema.ts` (~485): "the question flow is unchanged until the no-decision
+  series' later parts land" — same as above, both landed.
+- `src/config/config-schema.ts` (~489): "on, the feature-role runs are held" — the hold is
+  maintenance 2/3, still planned; today only the plan-role prompt block is gated on the key.
+- `src/config/config-editable-keys.ts` (~51): "parts 2/3 and 3/3 bind it to the feature-role
+  hold and the plan-role prompt" — half landed, half planned.
+
+The same stale wording in docs/config.md's two rows was fixed in the readme role's run this
+window; these five src comments are the remainder. A single-line
+`grep -rn "parts 2/3\|until the no-decision" src/config/` catches the three comments that name
+the series parts; the two quoted above without those phrases are the other two.
+
+Suspected cause: written while the series was planned; the part-landing runs updated docs but
+not the config-module comments.
 
 ## Fixed
 
