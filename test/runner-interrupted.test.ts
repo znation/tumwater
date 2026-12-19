@@ -291,6 +291,7 @@ test("a cut-off director run re-queues the user prompt instead of resuming", asy
     assert.equal(inboxSize(repo, DIRECTOR_ROLE), 1, "the truncated prompt was not fulfilled: back in the inbox");
     assert.equal(dequeueRolePrompt(repo, DIRECTOR_ROLE), "add a widget");
     assert.ok(!runner.state.resumePending, "the director reruns the prompt fresh");
+    assert.equal(runner.resumes, false, "the director never resumes: the restart drain waits it out");
   });
 });
 
@@ -309,6 +310,7 @@ test("an aborted run merges nothing, does not back off, and marks itself resumab
     assert.equal(runner.state.backoffSeconds, 0);
     assert.ok(runner.state.nextRunAt <= Date.now(), "resumes promptly on restart");
     assert.equal(runner.state.resumePending, true, "the next run will resume this one");
+    assert.equal(runner.resumes, true, "a role run is the drain's abortable kind");
   });
 });
 

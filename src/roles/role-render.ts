@@ -11,6 +11,7 @@ import type { RoleViewPayload } from "./role-view-types.js";
 import { capHoldPhrase } from "./role-view-cap.js";
 import { ROLE_NOTES_MAX_BYTES, lessonsUsagePhrase } from "./role-notes-write.js";
 import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../config/config-schema.js";
+import { OPERATOR_TIER } from "./roles.js";
 
 /** The terminal's view of one role — what `tumwater role <id>` prints, rendered as Markdown
  * from the payload role-view.ts's rolePayload collects (the same document `--json` prints).
@@ -329,7 +330,15 @@ function identityLines(p: RoleViewPayload): string[] {
   lines.push(`- ${p.custom ? "Custom role" : "Role"}: "${p.id}" (${p.title})`);
   const state = [p.enabled ? "enabled" : "disabled", p.paused ? "paused" : "not paused"].join(", ");
   lines.push(`- State: ${state}`);
-  lines.push(`- Priority: ${p.tier === 0 ? "work" : "maintenance or observer"}`);
+  lines.push(
+    `- Priority: ${
+      p.tier === OPERATOR_TIER
+        ? "first in line (your messages)"
+        : p.tier === 0
+          ? "work"
+          : "maintenance or observer"
+    }`,
+  );
   lines.push(`- Model: ${modelLine(p)} (${p.modelTier} tier)`);
   return lines;
 }

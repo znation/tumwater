@@ -9,8 +9,9 @@ import { errorMessage } from "../text/text.js";
  * check-declaration-request.ts's `requestCheckDeclaration` (which adds its retry-gate seams) and
  * principles-consolidation.ts's `requestPrinciplesConsolidation`. */
 export interface DirectorRequestSeams {
-  /** Whether a director run is in flight right now; the orchestrator passes its
-   * `directorInFlight` set's `size > 0`. */
+  /** Whether a director run is in flight right now; the orchestrator passes the director
+   * runner's `state.running` — true while the run is parked for a permit as well as while it
+   * is running (plans/director-counts.md part 1/6). */
   directorBusy?: boolean;
   /** The held-pin probe (default `hasUnmergedPin`). */
   hasPin?: (root: string, role: string) => Promise<boolean>;

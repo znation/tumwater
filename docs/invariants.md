@@ -1556,8 +1556,8 @@ count and resume restores it, exactly", "a filled floor leaves the reserve in fo
 maintenance waiter", "the floor gives the next permit to the maintenance waiter that parked first,
 not the queue head", and "floor 0 keeps the old order: a fresh
 work arrival still jumps ahead of a young maintenance waiter";
-`test/orchestrator-permits.e2e.test.ts` — "the director's run starts immediately while every
-maxConcurrent slot is busy".
+`test/orchestrator-permits.e2e.test.ts` — "the director's run waits for the busy team's
+permit, then runs ahead of the next role run".
 
 ### INV-P4: a paused lease holds no permit, and a paused lease owes nothing
 

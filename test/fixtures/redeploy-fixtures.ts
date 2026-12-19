@@ -102,7 +102,7 @@ export function harness(deps: RedeployDeps, selfHosted = true, drainMaxMs?: numb
 /** Let the tracked background promises settle (one macrotask is enough). */
 export const settle = () => sleep(5);
 
-export const IDLE = { roleInFlight: 0, directorInFlight: 0 };
+export const IDLE = { abortable: 0, waitedOut: 0 };
 
 /** Drive one episode (green → compile → idle swap) to its completed restart; returns the `now`
  * at which it merged — the cooldown's start for what follows. */

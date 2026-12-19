@@ -83,19 +83,18 @@ export class OnceRound {
     return this.settled;
   }
 
-  /** True on the SECOND consecutive quiet poll — every role settled, no role or director run
-   * in flight, no merge task running, merge queue empty — and false otherwise (resetting the
-   * quiet streak). The orchestrator fires its internal stop when this returns true. */
+  /** True on the SECOND consecutive quiet poll — every role settled, no run in flight
+   * (the director's included, one set), no merge task running, merge queue empty — and false
+   * otherwise (resetting the quiet streak). The orchestrator fires its internal stop when this
+   * returns true. */
   exitReady(flight: {
-    roleRuns: number;
-    directorRuns: number;
+    runs: number;
     merges: number;
     queuedMerges: number;
   }): boolean {
     const quiet =
       this.runners.every((r) => this.isSettled(r)) &&
-      flight.roleRuns === 0 &&
-      flight.directorRuns === 0 &&
+      flight.runs === 0 &&
       flight.merges === 0 &&
       flight.queuedMerges === 0;
     if (!(this.active && quiet)) {

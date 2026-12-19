@@ -27,7 +27,7 @@ test("drainInFlightWork on an operator stop waits out runs and merges, announcin
   const timers = scriptedTimers();
   let aborts = 0;
   let returned = false;
-  const drain = drainInFlightWork(root, new Set([inFlightRun]), new Set(), [standInMerge(task, ["clean", "dedupe"])], false, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
+  const drain = drainInFlightWork(root, new Set([inFlightRun]), [standInMerge(task, ["clean", "dedupe"])], false, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
   await flushImmediate();
   assert.equal(returned, false, "the drain waits for the run and the merge");
   assert.equal(timers.pending(), 0, "an operator stop arms no hand-off window");
@@ -49,7 +49,7 @@ test("drainInFlightWork on a restart with a merge inside its window waits out th
   const timers = scriptedTimers();
   let aborts = 0;
   let returned = false;
-  const drain = drainInFlightWork(root, new Set([inFlightRun]), new Set(), [standInMerge(task, ["organize"])], true, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
+  const drain = drainInFlightWork(root, new Set([inFlightRun]), [standInMerge(task, ["organize"])], true, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
   assert.deepEqual(timers.delays, [5_000], "the merge gets one hand-off window");
   releaseMerge(); // finishes inside the hand-off window
   await flushImmediate();
@@ -72,7 +72,7 @@ test("drainInFlightWork hands off without a wedged merge and without waiting on 
   // Both stand-ins never settle: a merge wedged past its post-abort window, and a reserved
   // run parked behind its permit. If the drain ever waits on the runs here, the test times out.
   const never = new Promise<void>(() => {});
-  const drain = drainInFlightWork(root, new Set([never]), new Set(), [standInMerge(never, ["clean"])], true, 50, () => void aborts++, timers.after).then(() => (returned = true));
+  const drain = drainInFlightWork(root, new Set([never]), [standInMerge(never, ["clean"])], true, 50, () => void aborts++, timers.after).then(() => (returned = true));
   assert.deepEqual(timers.delays, [50], "the first hand-off window is armed");
   assert.equal(returned, false, "the drain does not abandon before its deadline lapses");
   timers.fire(); // the first window lapses: the merge is aborted

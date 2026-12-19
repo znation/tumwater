@@ -212,8 +212,9 @@ export async function awaitMergeForHandoff(
 }
 
 /**
- * Drain the orchestrator's in-flight work at shutdown: wait out the reserved role and director
- * runs, and await the merge pipeline's tasks beside them — and how depends on what comes
+ * Drain the orchestrator's in-flight work at shutdown: wait out the reserved runs — every
+ * role's and the director's alike, one set (plans/director-counts.md part 1/6) — and await the
+ * merge pipeline's tasks beside them — and how depends on what comes
  * next. On an operator stop the harness signal has already aborted the merge — its pi runs die
  * and it stops at its next step boundary, ending "aborted" with its ref kept and its entry
  * dropped for next-start recovery — and it is waited out: returning early would remove
@@ -239,15 +240,14 @@ export async function awaitMergeForHandoff(
  */
 export async function drainInFlightWork(
   root: string,
-  roleInFlight: ReadonlySet<Promise<void>>,
-  directorInFlight: ReadonlySet<Promise<void>>,
+  inFlightRuns: ReadonlySet<Promise<void>>,
   inFlight: readonly InFlightMerge[],
   restart: boolean,
   handoffWindowMs: number,
   abort: () => void,
   after: AfterDelay = realAfterDelay,
 ): Promise<void> {
-  const runs = Promise.allSettled([...roleInFlight, ...directorInFlight]);
+  const runs = Promise.allSettled([...inFlightRuns]);
   // Every in-flight task joins the one merge wait: the merge slot's gate-then-merge tasks —
   // authored pins and reviewer-fix pins alike (plans/review-as-run.md part 3).
   const merge =

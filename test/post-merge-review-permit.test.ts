@@ -80,7 +80,7 @@ test("a post-merge review parks for a busy team's next permit ahead of a queued 
   await sleep(10);
   assert.equal(runner.state.running, true, "the parked review reserves its runner");
   assert.ok(typeof runner.state.parkedSince === "number", "the review parks while it waits");
-  assert.equal(c.roleInFlight.size, 1, "the parked review is in the in-flight bucket");
+  assert.equal(c.inFlight.size, 1, "the parked review is in the in-flight bucket");
   assert.equal(eventsOfType(root, "review_start").length, 0, "nothing runs before a permit frees");
 
   roleRuns[0]!.release();

@@ -358,24 +358,25 @@ function buildOrchestratorRuntime(setup: OrchestratorSetup, opts: RunOptions): O
   // merge is not exempt.
   const semaphore = new Semaphore(Math.max(1, config.maxConcurrent));
 
-  // In-flight tasks, split by who requested them: the redeploy drain caps role runs at its
-  // window but waits for a director run without one — an explicit human prompt outranks the
-  // self-redeploy (BUGS.md 2026-09-08). The merge tasks are deliberately OUTSIDE this split:
+  // In-flight tasks, one set for every run — the director's included (plans/director-counts.md
+  // part 1/6; the restart drain splits the permit holders by `resumes` instead: it caps
+  // resumable runs at its window but waits for a director run without one — an explicit human
+  // prompt outranks the self-redeploy, BUGS.md 2026-09-08). The merge tasks are deliberately
+  // OUTSIDE this set:
   // in-process tasks (the verifies and the one merge, since 2026-09-18 under the same maxConcurrent
   // permits as role runs) that shutdown still awaits — to the end on an operator stop, and for a
   // bounded hand-off on a restart (drainInFlightWork) — an aborted merge keeps its ref and
-  // drops its entry, recovering on next start. roleInFlight holds every RESERVED role run
+  // drops its entry, recovering on next start. inFlight holds every RESERVED run
   // (permit holders and waiters parked in the semaphore queue alike), since shutdown awaits
   // both; what the restart drain waits on, aborts, and reports as abortedRuns is only
-  // rolePermitHolders, the role runs actually holding a permit. A parked waiter has nothing to
+  // permitHolders, the runs actually holding a permit. A parked waiter has nothing to
   // drain — the start gate (runStartHeld below) keeps it from starting while a restart is
   // pending — and counting it held drains open for runs that had not begun and inflated
   // abortedRuns (12 reported against 3 aborted run_ends on 2026-09-21; BUGS.md 2026-09-23).
-  const roleInFlight = new Set<Promise<void>>();
-  const rolePermitHolders = new Set<RoleRunner>();
-  const directorInFlight = new Set<Promise<void>>();
+  const inFlight = new Set<Promise<void>>();
+  const permitHolders = new Set<RoleRunner>();
   // The restart drain's window tracks the team's real run duration (BUGS.md 2026-09-18): the
-  // durations of recent COMPLETED role runs feed a p75 that poll uses in place of the
+  // durations of recent COMPLETED resumable runs feed a p75 that poll uses in place of the
   // cold-start constant. Bounded (orchestrator-launch.ts's ROLE_RUN_DURATION_SAMPLES) so a
   // long-running team's memory stays flat; aborted runs are
   // excluded — their short cut-off durations would drag the window down and cause more aborts.
@@ -467,9 +468,8 @@ function buildOrchestratorRuntime(setup: OrchestratorSetup, opts: RunOptions): O
     modelCheck,
     breakerPolicy,
     breakerNow,
-    roleInFlight,
-    rolePermitHolders,
-    directorInFlight,
+    inFlight,
+    permitHolders,
     roleRunDurationsMs,
     emit,
     warn,
@@ -499,8 +499,7 @@ async function shutDownOrchestrator(
   ]);
   await drainInFlightWork(
     root,
-    ctx.roleInFlight,
-    ctx.directorInFlight,
+    ctx.inFlight,
     mergeTasks(ctx.merges),
     state.restart,
     opts.handoffMergeWindowMs ?? HANDOFF_MERGE_WINDOW_MS,

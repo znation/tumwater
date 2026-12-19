@@ -62,7 +62,7 @@ test("the gate is asked again right before the swap: a successor that stops boot
   const { r, types } = harness(f.deps, true, 60_000);
   // One restart_pending per step the hold entered: checking main, compiling, finishing runs.
   const HOLD_STEPS = ["restart_pending", "restart_pending", "restart_pending"];
-  const busy = { roleInFlight: 1, directorInFlight: 0 };
+  const busy = { abortable: 1, waitedOut: 0 };
   let t = 1_000_000;
   assert.equal(await r.poll(HEAD_B, busy, true, t), "hold");
   f.green(true);

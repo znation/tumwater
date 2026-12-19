@@ -103,7 +103,7 @@ test("within the cooldown a second stale episode is deferred: no hold, status ca
   const { r, events, types } = harness(f.deps);
   const swappedAt = await driveToRestart(r, f, HEAD_B, 1_000_000);
   assert.equal(
-    await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, swappedAt + 60 * 60_000),
+    await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, swappedAt + 60 * 60_000),
     "none",
     "no hold: runs continue on the stale build",
   );
@@ -121,7 +121,7 @@ test("within the cooldown a second stale episode is deferred: no hold, status ca
   // adds no new information, so a different head in the same episode stays silent
   // (BUGS.md 2026-09-19).
   assert.equal(
-    await r.poll(HEAD_D, { roleInFlight: 3, directorInFlight: 0 }, true, swappedAt + 61 * 60_000),
+    await r.poll(HEAD_D, { abortable: 3, waitedOut: 0 }, true, swappedAt + 61 * 60_000),
     "none",
     "a different head inside the same cooldown still defers",
   );
@@ -175,7 +175,7 @@ test("a hold that adopts the prewarmed compile still logs restart_pending once a
   await r.poll(HEAD_C, IDLE, true, swappedAt + 61 * 60_000);
   f.compiled(true);
   await settle();
-  const busy = { roleInFlight: 2, directorInFlight: 0 };
+  const busy = { abortable: 2, waitedOut: 0 };
   const before = types().filter((t) => t === "restart_pending").length;
   assert.equal(await r.poll(HEAD_C, busy, true, swappedAt + RESTART_COOLDOWN_MS), "hold");
   assert.equal(await r.poll(HEAD_C, busy, true, swappedAt + RESTART_COOLDOWN_MS + 10), "hold");

@@ -90,15 +90,20 @@ export const STALE_ESCALATE_EVERY_MS = DAY_MS;
  * `restart` means dist/ now holds the new build — stop and exit RESTART_EXIT_CODE. */
 export type RedeployAction = "none" | "hold" | "restart";
 
-/** How many runs are in flight, split by who requested them: role runs get one drain window,
- * a director run (an explicit human prompt) holds the restart open without any cap. */
+/** How many runs are in flight, split by whether the drain may abort them: resumable runs
+ * (every role's) get one drain window, a director run (an explicit human prompt, never
+ * resumed) holds the restart open without any cap (plans/director-counts.md part 1/6). */
 export interface InFlightCounts {
-  /** Role runs holding a maxConcurrent permit — the ones with an agent run to wait for or abort,
-   * and what `abortedRuns` reports. A run reserved but still parked in the semaphore queue is
-   * not counted: the orchestrator's start gate keeps it from starting while a restart is
-   * pending, so there is nothing of it to drain (BUGS.md 2026-09-23). */
-  roleInFlight: number;
-  directorInFlight: number;
+  /** Resumable runs holding a maxConcurrent permit — the ones with an agent run to wait for
+   * or abort, and what `abortedRuns` reports. A run reserved but still parked in the semaphore
+   * queue is not counted: the orchestrator's start gate keeps it from starting while a restart
+   * is pending, so there is nothing of it to drain (BUGS.md 2026-09-23). Counted from the
+   * orchestrator's permit-holder set by `RoleRunner.resumes`. */
+  abortable: number;
+  /** Director runs holding a permit — never resumed, so a restart waits them out instead of
+   * aborting them ("a restart waits it out", plans/director-counts.md). Same permit-holder
+   * set as `abortable`, split by `resumes`. */
+  waitedOut: number;
   /** p75 of recent completed work-bearing role-run durations (ms) — runs that ended with
    * something to show, never a seconds-long `no_change` re-check (runTimedRoleRun filters
    * them out; BUGS.md 2026-09-30) — or null/absent when too few samples: the drain window

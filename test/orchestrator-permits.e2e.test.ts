@@ -1,10 +1,10 @@
 /** The orchestrator e2e tier's shared-permit slice (see orchestrator.e2e.test.ts for the
- * tier's split): a merge's reviewer run sharing the maxConcurrent permit with role runs, and
- * a work-role run jumping ahead of parked maintenance waiters. Renamed here from
- * orchestrator-5.e2e.test.ts (2026-09-29) so the topic has a name instead of a slice number —
- * unlike the tier's balanced orchestrator-2/3 slices, this file holds one coherent topic.
- * Like the rest of the tier it waits on real timers and runs via `npm run test:e2e`, not in
- * the gating `npm test`. */
+ * tier's split): a merge's reviewer run sharing the maxConcurrent permit with role runs, a
+ * work-role run jumping ahead of parked maintenance waiters, and the director waiting for a
+ * permit at the front of the line. Renamed here from orchestrator-5.e2e.test.ts (2026-09-29)
+ * so the topic has a name instead of a slice number — unlike the tier's balanced
+ * orchestrator-2/3 slices, this file holds one coherent topic. Like the rest of the tier it
+ * waits on real timers and runs via `npm run test:e2e`, not in the gating `npm test`. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -153,21 +153,27 @@ test("a work-role run that becomes due later jumps ahead of maintenance waiters 
   }
 });
 
-test("the director's run starts immediately while every maxConcurrent slot is busy", async (t) => {
+test("the director's run waits for the busy team's permit, then runs ahead of the next role run", async (t) => {
   const host = await awaitQuietHost();
   if (!host.quiet) {
     t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
     return;
   }
-  // The director never queues behind the author semaphore: a user prompt starts right away
-  // even when all slots are held (orchestrator-launch.ts's usesSlot — only role runs
-  // acquire). With one permit and clean's run holding it for ~5s, the director's run must
-  // begin while clean is still in flight — its concurrency sample reads 2, proof it took no
-  // permit.
+  // plans/director-counts.md part 1/6: the director takes a permit like every other run, at
+  // OPERATOR_TIER — the front of the line (orchestrator-launch.ts's acquireLease, every run).
+  // With one permit and a role run holding it for ~5s, the queued prompt parks; the first
+  // release starts the director, ahead of the role's next run, and no two runs ever overlap.
+  // The role is bugfix on an open bug: it keeps running on the every-wake schedule (an empty
+  // backlog would stand a work role down after its first run), so its re-run is the "next role
+  // run" this test observes the director running ahead of.
   const repo = makeRepo();
-  await initProject(repo, "director bypasses the slot cap");
-  const cfg = fastConfig(["clean", "director"]);
+  await initProject(repo, "director waits for the slot cap");
+  const cfg = fastConfig(["bugfix", "director"]);
   cfg.maxConcurrent = 1;
+  // One runner per work role: at the shipped default (instances 3) the work tier's second
+  // start is any of bugfix … bugfix-6, so the order assertion below could name a sibling.
+  cfg.roles.bugfix!.instances = 1;
+  seedOpenBug(repo);
   saveConfig(repo, cfg);
   const runDir = tmpdir();
   const restore = fakePi(
@@ -191,18 +197,23 @@ test("the director's run starts immediately while every maxConcurrent slot is bu
   );
   const orch = startLiveOrchestrator(repo, FAST_POLL_MS);
   try {
-    // clean's startup run grabs the only permit and holds it for ~5s; the queued prompt is
-    // consumed while that run is still in progress.
-    await waitFor(() => readSamples(runDir)[0] === 1, "clean's startup run holding the slot");
-    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me while clean holds the slot");
+    // The role's startup run grabs the only permit and holds it for ~5s; the queued prompt is
+    // consumed while that run is still in progress — it parks, then takes the freed permit.
+    await waitFor(() => readSamples(runDir)[0] === 1, "the role's startup run holding the slot");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "steer me while the role holds the slot");
     await awaitSettledRun(repo, "director", 1, "the director's run to finish");
+    // The role becomes due again ~1s after its first run (a work role, never deferred); the
+    // director ran in between, ahead of it — the director was already at the front of the line
+    // when the permit freed.
+    await waitFor(() => readOrder(runDir).length >= 3, "the role's second run to start");
     const order = readOrder(runDir);
+    assert.equal(order[0], "bugfix", "the role's startup run held the permit first");
+    assert.equal(order[1], "director", `the director started on the freed permit, ahead of the role's next run (${order})`);
+    assert.equal(order[2], "bugfix", "the role's second run followed the director");
     const samples = readSamples(runDir);
-    assert.equal(order[1], "director", `the director started before clean's second run (${order})`);
-    assert.equal(
-      samples[1],
-      2,
-      `the director's run began while clean still held the slot — it never queued (${samples})`,
+    assert.ok(
+      samples.every((n) => n <= 1),
+      `the cap held: no two runs overlapped while the director waited (${samples})`,
     );
   } finally {
     await stopOrchestrator(orch, restore);

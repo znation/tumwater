@@ -4,11 +4,11 @@
  * orchestrator-defer.test.ts takes: the block ran only in the e2e tier, so the unit suite
  * reported it uncovered even though the behavior was verified):
  *
- * - No permit for the director: `tumwater prompt` queues a director request and the director
- *   runs it immediately — the scheduling pass creates the director's task with no-op
- *   acquire/release closures (`usesSlot = role !== DIRECTOR_ROLE`), so it never queues behind
- *   maxConcurrent. Pinned with a slot-holding role run: with one permit and a role pi that
- *   holds it for minutes, the director's own pi run still sees two roles in flight.
+ * - The director takes a permit like every other run, at the front of the line: `tumwater
+ *   prompt` queues a director request and the director's run parks for a team permit
+ *   (OPERATOR_TIER, plans/director-counts.md part 1/6) instead of bypassing maxConcurrent.
+ *   Pinned with a slot-holding role run: with one permit and a role pi that holds it until
+ *   the test releases it, the director's run_start lands only after the role's run_end.
  * - No team gate for the director: an operator pause (`tumwater pause`, the marker file)
  *   holds every role's next run but exempts the director — an explicit human prompt outranks
  *   the pause. The director runs while the paused role never starts one.
@@ -50,7 +50,7 @@ import {
 import { fakePi, fakePiIdle, logPromptsTo, readRunBlocks } from "./fakes/fake-pi.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 import { refAbsentFromFiles, setRef } from "../src/git/git.js";
 import { mergeRefName } from "../src/paths.js";
 import { pinOffMain, sh, tmpdir } from "./fixtures/repo-fixtures.js";
@@ -87,55 +87,63 @@ function shaOnSideBranch(repo: string): string {
   return sha;
 }
 
-test("director: a queued prompt runs without a permit even while the only slot is held", async () => {
-  const repo = await makeFastRepo("director slot exemption test", ["clean", "director"]);
+test("director: a queued prompt parks for the team's only permit and runs when it frees", async () => {
+  const repo = await makeFastRepo("director permit wait test", ["clean", "director"]);
   saveConfig(repo, { ...loadConfig(repo), maxConcurrent: 1 });
   const runDir = tmpdir("director-slot-");
-  const samples = path.join(runDir, "samples.log");
-  // The role's run takes the team's one permit and holds it for minutes; the director's run
-  // waits for that lock file (proof the role holds the slot), samples the in-flight count
-  // with its own lock held, and only then replies — so a count of 2 is direct evidence the
-  // director's pi ran beside the permit holder instead of behind it.
+  // The role's run takes the team's one permit and holds it until the test writes the release
+  // file; the director's prompt — queued while the permit is held — must not start before
+  // that: its admission parks at OPERATOR_TIER and takes the permit the role releases
+  // (plans/director-counts.md part 1/6).
   const script = [
     `d='${runDir}'`,
     `prev=""; n=""`,
     `for a in "$@"; do if [ "$prev" = "-n" ]; then n="$a"; fi; prev="$a"; done`,
     `case "$n" in`,
     `  tumwater-director-*)`,
-    `    while [ ! -f "$d/role.lock" ] && ${ownerAliveSh()}; do sleep 0.05; done`,
-    `    touch "$d/dir.lock"`,
-    `    c=0; for x in "$d"/*.lock; do c=$((c+1)); done`,
-    `    echo "director:$c" >> "$d/samples.log"`,
-    `    rm -f "$d/dir.lock"`,
+    `    echo "director" >> "$d/order.log"`,
     `    printf '%s\\n' '${assistantLine("TUMWATER_NOTHING_TO_DO")}'`,
     `    ;;`,
     `  *)`,
+    `    echo "clean" >> "$d/order.log"`,
     `    touch "$d/role.lock"`,
-    `    c=0; for x in "$d"/*.lock; do c=$((c+1)); done`,
-    `    echo "clean:$c" >> "$d/samples.log"`,
-    `    sleep 300`,
+    `    while [ ! -f "$d/release" ] && ${ownerAliveSh()}; do sleep 0.05; done`,
+    `    rm -f "$d/role.lock"`,
+    `    printf '%s\\n' '${assistantLine("TUMWATER_NOTHING_TO_DO")}'`,
     `    ;;`,
     `esac`,
   ].join("\n");
   const restore = fakePi(script);
-  submitRolePrompt(repo, "director", "what is the team working on?");
   const orch = startLiveOrchestrator(repo, FAST_POLL_MS);
   try {
-    await awaitSettledRun(repo, "director", 1, "the director's prompt run");
-    const samplesText = () => {
-      try {
-        return fs.readFileSync(samples, "utf8");
-      } catch {
-        return "";
-      }
-    };
-    await waitFor(() => samplesText().includes("director:2"), "the director's run sampling two roles in flight");
-    assert.equal(loadRunnerState(repo, "director").runs, 1, "the director ran once");
-    assert.equal(loadRunnerState(repo, "clean").running, true, "the role run still holds the only permit");
+    // clean's startup run takes the only permit and holds it on the release file; the
+    // director's prompt arrives while the permit is held, so it parks instead of running.
+    await waitFor(() => fs.existsSync(path.join(runDir, "role.lock")), "clean's run holding the only permit");
+    submitRolePrompt(repo, "director", "what is the team working on?");
+    // A grace window passes with the permit held and no director run_start: the prompt's run
+    // waits for the permit instead of bypassing the cap.
+    await sleep(750);
     assert.equal(
-      eventsOfType(repo, "run_end").some((e) => e.source === "clean"),
+      eventsOfType(repo, "run_start").some((e) => e.source === "director"),
       false,
-      "the permit holder is still mid-run while the director finishes",
+      "the director's run waits for the permit instead of bypassing the cap",
+    );
+    // Release the permit: clean's run ends, and the director's admission takes the freed slot.
+    fs.writeFileSync(path.join(runDir, "release"), "1\n");
+    await awaitSettledRun(repo, "director", 1, "the director's prompt run");
+    const starts = eventsOfType(repo, "run_start");
+    const ends = eventsOfType(repo, "run_end");
+    const dirStart = starts.findIndex((e) => e.source === "director");
+    const cleanEnd = ends.findIndex((e) => e.source === "clean");
+    assert.ok(dirStart >= 0 && cleanEnd >= 0, "both runs started and ended");
+    assert.ok(
+      dirStart > cleanEnd,
+      `the director's run_start follows the role's run_end (start #${dirStart}, end #${cleanEnd})`,
+    );
+    assert.deepEqual(
+      fs.readFileSync(path.join(runDir, "order.log"), "utf8").trim().split("\n"),
+      ["clean", "director"],
+      "the pi runs happened in permit order, never overlapped",
     );
   } finally {
     await stopOrchestrator(orch, restore);

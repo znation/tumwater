@@ -22,7 +22,6 @@ test("a restart's hand-off waits for every merge task and names all their roles"
   const drain = drainInFlightWork(
     root,
     new Set(),
-    new Set(),
     [standInMerge(t1, ["clean"]), standInMerge(t2, ["dedupe"])],
     true,
     5_000,
@@ -58,7 +57,7 @@ test("a restart waits an in-flight review task inside its hand-off window like a
   const timers = scriptedTimers();
   let aborts = 0;
   let returned = false;
-  const drain = drainInFlightWork(root, new Set(), new Set(), [review, mergeTask], true, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
+  const drain = drainInFlightWork(root, new Set(), [review, mergeTask], true, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
   assert.deepEqual(timers.delays, [5_000], "the review task gets the hand-off window like any task — no review-only floor");
   assert.equal(review.controller.signal.aborted, false, "the review is not stopped at the hand-off's start");
   assert.equal(mergeTask.controller.signal.aborted, false, "the merge is not aborted before its window");
@@ -83,7 +82,7 @@ test("a wedged review task gets the hand-off window and the settle floor like an
   const review = standInMerge(new Promise<void>(() => {}), ["feature"]);
   const timers = scriptedTimers();
   let aborts = 0;
-  const drain = drainInFlightWork(root, new Set(), new Set(), [review], true, 5_000, () => void aborts++, timers.after);
+  const drain = drainInFlightWork(root, new Set(), [review], true, 5_000, () => void aborts++, timers.after);
   assert.deepEqual(timers.delays, [5_000], "the wedged review task gets the hand-off window, not a review-only settle floor");
   assert.equal(aborts, 0, "nothing is aborted before the window lapses");
   timers.fire(); // the window lapses with the task still wedged
@@ -110,7 +109,7 @@ test("an operator stop with an unwritable events feed still waits out the merge 
   const undo = unwritableEventsFeed();
   try {
     let settled = false;
-    const drain = drainInFlightWork(root, new Set(), new Set(), [standInMerge(task, ["clean"])], false, 5_000, () => {}).then(
+    const drain = drainInFlightWork(root, new Set(), [standInMerge(task, ["clean"])], false, 5_000, () => {}).then(
       () => (settled = true),
     );
     await flushImmediate();
@@ -132,7 +131,6 @@ test("a restart's hand-off with an unwritable events feed still aborts past its 
   try {
     const drain = drainInFlightWork(
       root,
-      new Set(),
       new Set(),
       [standInMerge(task, ["clean"])],
       true,

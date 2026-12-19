@@ -275,6 +275,12 @@ test("the director is special-cased: no find text, and its inbox is its queue", 
   assert.match(busy.nextPrompt ?? "", /add a changelog/);
 });
 
+test("the director's Priority line reads first in line, its permit queue's front (plans/director-counts.md)", () => {
+  const dir = root();
+  const md = renderRoleMarkdown(rolePayload(dir, "director", NO_MODELS));
+  assert.match(md, /- Priority: first in line \(your messages\)/);
+});
+
 test("a queued per-role prompt appears in the preview and stays queued", () => {
   const dir = root();
   enqueueRolePrompt(dir, "qa", "exercise the gui composer");

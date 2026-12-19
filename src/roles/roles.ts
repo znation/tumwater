@@ -26,6 +26,14 @@ export const DIRECTOR_ROLE = "director";
  * bugs it never defers, but pollRunnerReasons stands it down while all of them are held. */
 export const BUGFIX_ROLE = "bugfix";
 
+/** The director's admission tier (plans/director-counts.md): one below MERGE_TIER (−2, in
+ * src/merge/merge-author.ts), so the director's run leads merges, verify runs and every role
+ * for the next freed team permit — the front of the line for the operator's own channel.
+ * It lives here rather than beside MERGE_TIER because merge-author.ts imports the runner (and
+ * roles.ts is under it): the reverse import would be a cycle. `roleTier` returns it for the
+ * director, which is the director's one home in the scheduling order. */
+export const OPERATOR_TIER = -3;
+
 /** Work-tier roles (need-based prioritization): they
  * ship work — feature and bugfix merge code on main, plan feeds them — so their due runs are
  * never deferred and slot allocation always orders them ahead of maintenance. */
@@ -81,10 +89,11 @@ export function yieldScaledRole(role: string): boolean {
   return DEFERRABLE_ROLES.has(base) || OBSERVER_ROLES.has(base) || base === BUGFIX_ROLE;
 }
 
-/** Scheduling tier for fairOrder's slot allocation (need-based prioritization): 0 for work
- * roles, 1 for everything else. The director is excluded by callers — it leads unconditionally,
- * ahead of both tiers. */
+/** Scheduling tier for fairOrder's slot allocation (need-based prioritization): OPERATOR_TIER
+ * (−3) for the director — it leads everything else for a permit — 0 for work roles, and 1 for
+ * everything else. */
 export function roleTier(role: string): number {
+  if (baseRoleOf(role) === DIRECTOR_ROLE) return OPERATOR_TIER;
   return WORK_ROLES.has(baseRoleOf(role)) ? 0 : 1;
 }
 

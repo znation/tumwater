@@ -5,10 +5,10 @@
  * `reasons` map of due runners, and turns each into a reserved, semaphore-gated, in-flight
  * run: the probe admission for the fallback breaker, the wake event, the
  * reservation/parking bookkeeping, runTimedRoleRun's wiring (slot acquisition, the start
- * gate, breaker evidence), and the in-flight-bucket bookkeeping the drain and the p75
+ * gate, breaker evidence), and the in-flight bookkeeping the drain and the p75
  * duration sample read. Split out of orchestrator.ts — whose poll loop otherwise reads as
  * one decision after another — so the launch mechanics read as one step of that loop. The
- * shared in-flight state (buckets, permit holders, duration samples, gateStates) is passed
+ * shared in-flight state (in-flight set, permit holders, duration samples, gateStates) is passed
  * in and mutated in place, exactly as the inline version did: the drain's `finally` and the
  * redeployer read it between polls. */
 import {
@@ -43,7 +43,7 @@ import type { RunOutcome } from "../run/run-outcome.js";
  * pace, so the sample is a ring buffer. */
 export const ROLE_RUN_DURATION_SAMPLES = 50;
 
-/** The admission wait threshold below which a role run's semaphore wait logs no event — a
+/** The admission wait threshold below which a run's semaphore wait logs no event — a
  * run that starts at once stays silent. Mirrors SLOT_WAIT_EVENT_MS in src/git/worktree-pool.ts:
  * the wait that signals maxConcurrent caps the team. */
 export const PROVIDER_WAIT_EVENT_MS = 30_000;
@@ -80,15 +80,16 @@ interface LaunchContext {
   /** Whether the cap is reached this poll (gate-polls.ts's budgetActive): a budget hold puts
    * role runs on fallback pairs, so then a run's outcome folds as evidence into the breakers. */
   budgetActive: boolean;
-  /** The team's run semaphore; the director never queues behind it. */
+  /** The team's run semaphore; every run — the director's included — queues behind it
+   * (plans/director-counts.md): the director waits at OPERATOR_TIER, the front of the line. */
   semaphore: Semaphore;
-  /** Role runs actually holding a permit — the redeployer's in-flight count and the
-   * restart abort's target. */
-  rolePermitHolders: Set<RoleRunner>;
-  /** The two in-flight buckets: role runs (the drain awaits these) and director runs
-   * (the drain waits for them to finish first). */
-  roleInFlight: Set<Promise<void>>;
-  directorInFlight: Set<Promise<void>>;
+  /** Runs actually holding a permit — the redeployer's in-flight split (by `resumes`) and
+   * the restart abort's target. The director joins it: its run takes a permit like every
+   * other run. */
+  permitHolders: Set<RoleRunner>;
+  /** The in-flight runs, one set for every role and the director alike: the shutdown drain
+   * awaits these, and the p75 duration sample reads the resumed runs' durations. */
+  inFlight: Set<Promise<void>>;
   /** The recent work-bearing role-run duration ring buffer the drain window samples. */
   roleRunDurationsMs: number[];
   /** The run semaphore's admission wait threshold (default PROVIDER_WAIT_EVENT_MS): a test
@@ -147,18 +148,6 @@ function startedPairFor(
  * the check later names. Null while the check is off. */
 function startedCheckPair(ctx: LaunchContext, runner: RoleRunner): string | null {
   return ctx.suspectPair ? seamPairName(runner.runConfig()) : null;
-}
-
-/** Execute the role's run under the team run permit when it holds a slot, or bare
- * otherwise: its lease rides in the run-permit store for the length of the run, so an idle wait
- * inside it (a failed review's in-place retry pause) can hand the team permit back and
- * re-take it before the next attempt. The director holds no lease. */
-async function runUnderPermit(
-  runner: RoleRunner,
-  usesSlot: boolean,
-  lease: Awaited<ReturnType<Semaphore["acquireLease"]>>,
-): Promise<RunOutcome> {
-  return usesSlot ? withRunPermit(lease, () => runner.run()) : runner.run();
 }
 
 /** Notify the model check's re-check trigger with the pair the run started on when the
@@ -226,10 +215,11 @@ function admitProbe(
   return { skip: false, probe: true }; // this runner starts the probe
 }
 
-/** The per-runner launch lifecycle: reserve the runner, park it in the team semaphore (the
- * director never queues), run it under runTimedRoleRun with the breaker-evidence wiring, and
- * track it in its in-flight bucket with its work-bearing duration sample. Mutates the shared
- * state in place through `ctx` (buckets, permit holders, duration ring, breakers), exactly as
+/** The per-runner launch lifecycle: reserve the runner, park it in the team semaphore (every
+ * run, the director's included — the director waits at OPERATOR_TIER, the front of the line),
+ * run it under runTimedRoleRun with the breaker-evidence wiring, and track it in the in-flight
+ * set with its work-bearing duration sample. Mutates the shared
+ * state in place through `ctx` (permit holders, in-flight set, duration ring, breakers), exactly as
  * the inline version did. `probe` marks a run that started this poll's fallback probe. */
 function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): void {
   const {
@@ -239,9 +229,8 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
     gateStates,
     probePair,
     semaphore,
-    rolePermitHolders,
-    roleInFlight,
-    directorInFlight,
+    permitHolders,
+    inFlight,
     roleRunDurationsMs,
     startHeld,
     runTier = (runner) => (baseRoleOf(runner.role) === "ci" && runCarriesHealPrompt(root, runner.role) ? VERIFY_TIER : roleTier(runner.role)),
@@ -251,16 +240,14 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
     logEventBestEffort(root, { source: runner.role, type: "wake", reason });
   }
   runner.state.running = true; // Reserve before the semaphore wait so we don't double-schedule.
-  // The director never queues behind roles: a user prompt starts immediately,
-  // even when maxConcurrent slots are busy. Parked waiters keep fairOrder's tier order
-  // across polls too: a work-role arrival jumps ahead of maintenance runs that queued
-  // in an earlier poll (in-flight runs always finish).
-  const usesSlot = runner.role !== DIRECTOR_ROLE;
+  // Every run parks while it waits for a permit — the director's included (it waits at
+  // OPERATOR_TIER, ahead of every other waiter, plans/director-counts.md). Parked waiters
+  // keep fairOrder's tier order across polls too: a work-role arrival jumps ahead of
+  // maintenance runs that queued in an earlier poll (in-flight runs always finish).
   // Mark the parked waiter while it waits: it holds no permit yet, so the dashboards
   // render `awaiting slot` (an inactive state) and the active rows keep tracking
-  // maxConcurrent (BUGS.md 2026-09-24). Cleared the moment the permit is granted. The
-  // director never queues, so it is never a parked waiter.
-  runner.state.parkedSince = usesSlot ? Date.now() : undefined;
+  // maxConcurrent (BUGS.md 2026-09-24). Cleared the moment the permit is granted.
+  runner.state.parkedSince = Date.now();
   // The run's own duration (null when it never started, was cut off, or ended without
   // work): the drain-window sample is taken only for a work-bearing run that finished
   // on its own (runTimedRoleRun; BUGS.md 2026-09-30).
@@ -269,53 +256,49 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
   // turned the run away at its permit.
   let started = false;
   // The run's team semaphore lease, acquired at admission and released in place of the bare
-  // team release. The director never queues, so its lease is never created here.
+  // team release. Every run takes one, the director's included.
   let lease: Awaited<ReturnType<Semaphore["acquireLease"]>> | null = null;
   const task = (async () => {
     durationMs = await runTimedRoleRun(
       signal,
-      usesSlot
-        ? async () => {
-            // The run is admitted by the one team total (maxConcurrent) alone — there is no
-            // per-provider key or cap any more. Which cap holds the run is always the team
-            // total.
-            const admittedAt = Date.now();
-            lease = await semaphore.acquireLease(runTier(runner));
-            // A wait of PROVIDER_WAIT_EVENT_MS or more for the team slot is
-            // contention worth surfacing: name it so `tumwater doctor`'s provider
-            // contention row can sum it and the operator can size maxConcurrent from real
-            // waits. Best-effort like the launch pass's other
-            // events, so an unwritable log never blocks a start; a run admitted at once
-            // stays silent.
-            if (Date.now() - admittedAt >= (ctx.providerWaitMs ?? PROVIDER_WAIT_EVENT_MS)) {
-              logEventBestEffort(ctx.root, {
-                source: TUMWATER_SOURCE,
-                type: "provider_wait",
-                role: runner.role,
-                waitedMs: Date.now() - admittedAt,
-              });
-            }
-            // Permit granted: the run is now an active, permit-holding state until the
-            // release below. A run the start gate turns away releases within the same
-            // microtask chain, so no poll ever counts it as a permit holder.
-            runner.state.parkedSince = undefined;
-            rolePermitHolders.add(runner);
-          }
-        : async () => {
-            // The director never queues behind roles: a user prompt starts at once, taking
-            // no semaphore permit (never counting toward maxConcurrent).
-          },
-      usesSlot
-        ? () => {
-            rolePermitHolders.delete(runner);
-            lease!.release();
-          }
-        : () => {},
+      async () => {
+        // The run is admitted by the one team total (maxConcurrent) alone — there is no
+        // per-provider key or cap any more. Which cap holds the run is always the team
+        // total.
+        const admittedAt = Date.now();
+        lease = await semaphore.acquireLease(runTier(runner));
+        // A wait of PROVIDER_WAIT_EVENT_MS or more for the team slot is
+        // contention worth surfacing: name it so `tumwater doctor`'s provider
+        // contention row can sum it and the operator can size maxConcurrent from real
+        // waits. Best-effort like the launch pass's other
+        // events, so an unwritable log never blocks a start; a run admitted at once
+        // stays silent.
+        if (Date.now() - admittedAt >= (ctx.providerWaitMs ?? PROVIDER_WAIT_EVENT_MS)) {
+          logEventBestEffort(ctx.root, {
+            source: TUMWATER_SOURCE,
+            type: "provider_wait",
+            role: runner.role,
+            waitedMs: Date.now() - admittedAt,
+          });
+        }
+        // Permit granted: the run is now an active, permit-holding state until the
+        // release below. A run the start gate turns away releases within the same
+        // microtask chain, so no poll ever counts it as a permit holder.
+        runner.state.parkedSince = undefined;
+        permitHolders.add(runner);
+      },
+      () => {
+        permitHolders.delete(runner);
+        lease!.release();
+      },
       async () => {
         started = true;
         const pair = startedPairFor(ctx, runner);
         const checkPair = startedCheckPair(ctx, runner);
-        const outcome = await runUnderPermit(runner, usesSlot, lease!);
+        // The run's lease rides in the run-permit store for the length of the run, so an
+        // idle wait inside it (a failed review's in-place retry pause) can hand the team
+        // permit back and re-take it before the next attempt.
+        const outcome = await withRunPermit(lease!, () => runner.run());
         noteSuspectPair(ctx, checkPair, outcome);
         foldStartEvidence(ctx, pair, outcome, probe);
         return outcome;
@@ -337,11 +320,10 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
     if (!started && probe && probePair !== null)
       gateStates.budget.breakers = abandonFallbackProbeAt(gateStates.budget.breakers, probePair);
   })();
-  const bucket = runner.role === DIRECTOR_ROLE ? directorInFlight : roleInFlight;
-  bucket.add(task);
+  inFlight.add(task);
   // A RoleRunner.run folds every failure it handles into an `error` outcome, so this task
   // should resolve. A throw outside that fold (a finalize-time file write, a runner bug)
-  // rejects it instead; the drain awaits the bucket with allSettled, but chaining cleanup
+  // rejects it instead; the drain awaits the set with allSettled, but chaining cleanup
   // off a bare `void task.finally(...)` would leave the derived promise's rejection
   // unhandled and take the whole team down. Surface it as a warning (warnEventBestEffort,
   // which keeps a failed warning write from becoming that unhandled rejection) and hand the
@@ -353,8 +335,10 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
       warnEventBestEffort(root, runner.role, `run task rejected: ${errorMessage(err)}`);
     })
     .finally(() => {
-      bucket.delete(task);
-      if (bucket === roleInFlight && durationMs !== null) {
+      inFlight.delete(task);
+      // The duration ring samples only the runs that resume (the director's never do): the
+      // drain window tracks resumable role work, not a director run's length.
+      if (runner.resumes && durationMs !== null) {
         roleRunDurationsMs.push(durationMs);
         if (roleRunDurationsMs.length > ROLE_RUN_DURATION_SAMPLES) roleRunDurationsMs.shift();
       }
@@ -388,7 +372,7 @@ function releaseReviewClaim(root: string, runner: RoleRunner, entry: PostReview)
  * review is filed by the settle module's own filer.
  * The review claim is cleared when the run begins (`reviewing` supersedes it) and released on
  * every path that starts no run, so the entry is free for the next owner. The run rides the
- * role-in-flight bucket (shutdown and restart wait for it) and the permit-holder set (the
+ * in-flight set (shutdown and restart wait for it) and the permit-holder set (the
  * restart abort's target); its duration does NOT join the authoring-run ring the restart
  * window samples — a review is not authoring work. */
 function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostReview): void {
@@ -396,8 +380,8 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
     root,
     signal,
     semaphore,
-    rolePermitHolders,
-    roleInFlight,
+    permitHolders,
+    inFlight,
     reviewStartHeld,
   } = ctx;
   logEventBestEffort(root, { source: runner.role, type: "wake", reason: "review" });
@@ -426,10 +410,10 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
         // Permit granted: the run is now an active, permit-holding state until the release
         // below. A run the start gate turns away releases within the same microtask chain.
         runner.state.parkedSince = undefined;
-        rolePermitHolders.add(runner);
+        permitHolders.add(runner);
       },
       () => {
-        rolePermitHolders.delete(runner);
+        permitHolders.delete(runner);
         if (lease !== null) lease.release();
       },
       async () => {
@@ -454,7 +438,7 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
       releaseReviewClaim(root, runner, entry);
     }
   })();
-  roleInFlight.add(task);
+  inFlight.add(task);
   // The review arm never throws (reviewRunPhase's contract) and the hooks are fire-and-forget,
   // so this task should resolve; a throw outside that fold is surfaced as a warning with the
   // reservation and the claim handed back, exactly as the authoring arm's reject path does.
@@ -465,7 +449,7 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
       warnEventBestEffort(root, runner.role, `review task rejected: ${errorMessage(err)}`);
     })
     .finally(() => {
-      roleInFlight.delete(task);
+      inFlight.delete(task);
     });
 }
 

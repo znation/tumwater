@@ -44,7 +44,7 @@ test("status() publishes the build's release version exactly when the stamp carr
 test("a non-self-hosted harness never acts, whatever main does", async () => {
   const f = fakeDeps();
   const { r, events } = harness(f.deps, false);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none");
   assert.deepEqual(events, []);
   assert.deepEqual(r.status(), { sha: BUILD.sha, builtAt: 1 }, "no staleness verdict is ever computed");
 });
@@ -52,7 +52,7 @@ test("a non-self-hosted harness never acts, whatever main does", async () => {
 test("a fresh build reports not stale and takes no action", async () => {
   const f = fakeDeps({ stale: { stale: false, aheadCommits: 2 } });
   const { r, events } = harness(f.deps);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none");
   assert.deepEqual(events, []);
   assert.deepEqual(r.status(), { sha: BUILD.sha, builtAt: 1, stale: false, aheadCommits: 2, checkedHead: HEAD_B });
 });
@@ -98,8 +98,8 @@ test("waitingForCheck stays absent while the tip is the target, its code unchang
 test("stale + autoRestart off: one build_stale event, staleness published, no restart", async () => {
   const f = fakeDeps();
   const { r, types } = harness(f.deps);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, false), "none");
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, false), "none", "the verdict is cached per head");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, false), "none");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, false), "none", "the verdict is cached per head");
   assert.deepEqual(types(), ["build_stale"], "one event per newly stale head, not one per poll");
   assert.equal(r.status().stale, true);
   assert.deepEqual(f.calls.green, [], "no green check without autoRestart");
@@ -108,23 +108,23 @@ test("stale + autoRestart off: one build_stale event, staleness published, no re
 test("the happy path: hold through the green check and compile, then restart when idle", async () => {
   const f = fakeDeps();
   const { r, events, types } = harness(f.deps);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 2, directorInFlight: 0 }, true), "hold", "the drain starts while the green check runs");
+  assert.equal(await r.poll(HEAD_B, { abortable: 2, waitedOut: 0 }, true), "hold", "the drain starts while the green check runs");
   assert.deepEqual(f.calls.green, [HEAD_B]);
   assert.equal(r.status().restartPending, true, "a stale build with a restart under way says so");
   assert.equal(r.status().restartBlocked, undefined);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 2, directorInFlight: 0 }, true), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 2, waitedOut: 0 }, true), "hold");
   f.green(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 2, directorInFlight: 0 }, true), "hold", "green: the compile starts");
+  assert.equal(await r.poll(HEAD_B, { abortable: 2, waitedOut: 0 }, true), "hold", "green: the compile starts");
   assert.deepEqual(f.calls.compile, [HEAD_B]);
   // One restart_pending as the hold begins (checking main) and one as the compile starts.
   assert.deepEqual(types(), ["build_stale", "restart_pending", "restart_pending"]);
   f.compiled(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 2, directorInFlight: 0 }, true), "hold", "compiled but runs still in flight");
+  assert.equal(await r.poll(HEAD_B, { abortable: 2, waitedOut: 0 }, true), "hold", "compiled but runs still in flight");
   assert.deepEqual(types(), ["build_stale", "restart_pending", "restart_pending", "restart_pending"], "the drain is a step of its own");
   assert.deepEqual(f.calls.swap, []);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "restart", "idle: swap and go");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "restart", "idle: swap and go");
   assert.deepEqual(f.calls.swap, [HEAD_B]);
   const restart = events.at(-1)!;
   assert.equal(restart.type, "restart");
@@ -141,7 +141,7 @@ test("a hold publishes which step holds new runs and since when, and logs each s
   const f = fakeDeps();
   const { r, events } = harness(f.deps);
   const t0 = 1_000_000;
-  const busy = { roleInFlight: 2, directorInFlight: 1 };
+  const busy = { abortable: 2, waitedOut: 1 };
   assert.equal(await r.poll(HEAD_B, busy, true, t0), "hold");
   assert.deepEqual(r.status(t0).restartHold, { stage: "checking", since: t0 });
   assert.equal(await r.poll(HEAD_B, busy, true, t0 + 60_000), "hold");
@@ -158,7 +158,7 @@ test("a hold publishes which step holds new runs and since when, and logs each s
     { stage: "finishing", since: t0 + 7 * 60_000, runs: 3 },
     "role and director runs both hold the swap",
   );
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 1, directorInFlight: 0 }, true, t0 + 8 * 60_000), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 1, waitedOut: 0 }, true, t0 + 8 * 60_000), "hold");
   assert.deepEqual(
     r.status().restartHold,
     { stage: "finishing", since: t0 + 7 * 60_000, runs: 1 },
@@ -195,14 +195,14 @@ test("the drain cap aborts in-flight runs: restart anyway, counting them", async
   const f = fakeDeps();
   const { r, events } = harness(f.deps, true, 1000);
   let now = 100_000;
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, now), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, now), "hold");
   f.green(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 10)), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, (now += 10)), "hold");
   f.compiled(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 500)), "hold", "inside the drain window");
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 600)), "restart", "past it: the caller aborts them");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, (now += 500)), "hold", "inside the drain window");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, (now += 600)), "restart", "past it: the caller aborts them");
   assert.equal(events.at(-1)!.abortedRuns, 3);
   assert.equal(events.at(-1)!.finishedMs, 1110);
   assert.equal(events.at(-1)!.finishWindowMs, 1000, "no observed samples: the cold-start constant bounds the drain");
@@ -212,7 +212,7 @@ test("the drain window tracks the observed p75 run duration, not the cold-start 
   const f = fakeDeps();
   // Cold-start fallback 1000 ms; the team's observed p75 is 5000 ms.
   const { r, events } = harness(f.deps, true, 1000);
-  const inFlight = { roleInFlight: 3, directorInFlight: 0, roleRunP75Ms: 5000 };
+  const inFlight = { abortable: 3, waitedOut: 0, roleRunP75Ms: 5000 };
   let now = 200_000;
   assert.equal(await r.poll(HEAD_B, inFlight, true, now), "hold");
   f.green(true);
@@ -233,22 +233,22 @@ test("a director run in flight holds past the drain window without a cap; the sw
   const f = fakeDeps();
   const { r, events } = harness(f.deps, true, 1000);
   let now = 100_000;
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 1 }, true, now), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 1 }, true, now), "hold");
   f.green(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 1 }, true, (now += 50)), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 1 }, true, (now += 50)), "hold");
   f.compiled(true);
   await settle();
   // Far past the window with the prompt still running — a role run would have been aborted here.
   assert.equal(
-    await r.poll(HEAD_B, { roleInFlight: 1, directorInFlight: 1 }, true, (now += 5000)),
+    await r.poll(HEAD_B, { abortable: 1, waitedOut: 1 }, true, (now += 5000)),
     "hold",
     "the director extends the hold without a cap",
   );
   // The prompt finishes; one role run is still running but its window is long gone — it lands
   // now.
   assert.equal(
-    await r.poll(HEAD_B, { roleInFlight: 1, directorInFlight: 0 }, true, (now += 10)),
+    await r.poll(HEAD_B, { abortable: 1, waitedOut: 0 }, true, (now += 10)),
     "restart",
     "only then does the restart land",
   );
@@ -265,21 +265,21 @@ test("a main move during the drain does not restart the clock: the same runs get
   const f = fakeDeps();
   const { r, events } = harness(f.deps, true, 1000);
   let now = 100_000;
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, now), "hold", "the drain starts here");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, now), "hold", "the drain starts here");
   f.green(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 400)), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, (now += 400)), "hold");
   f.compiled(true);
   await settle();
   // 800 ms in, main moves: the pending restart is superseded, the drain is not.
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 400)), "hold");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 400)), "hold");
   assert.deepEqual(f.calls.green, [HEAD_B, HEAD_C]);
   f.green(true);
   await settle();
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 100)), "hold", "the new head still needs its own compile");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 100)), "hold", "the new head still needs its own compile");
   f.compiled(true);
   await settle();
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 200)), "restart", "past the original deadline, not a fresh one");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 200)), "restart", "past the original deadline, not a fresh one");
   assert.deepEqual(f.calls.swap, [HEAD_C], "and it is the new head's build that goes in");
   assert.equal(events.at(-1)!.finishedMs, 1100, "reported from the first hold, not the last head");
 });
@@ -288,39 +288,39 @@ test("a blocked restart ends the drain: the next one gets its clock back", async
   const f = fakeDeps();
   const { r } = harness(f.deps, true, 1000);
   let now = 100_000;
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, now), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, now), "hold");
   f.green(false);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 400)), "none", "red: the team schedules again");
+  assert.equal(await r.poll(HEAD_B, { abortable: 3, waitedOut: 0 }, true, (now += 400)), "none", "red: the team schedules again");
   // Main moves long after the old cap would have expired; the new drain still gets its window.
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 5000)), "hold");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 5000)), "hold");
   f.green(true);
   await settle();
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 10)), "hold");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 10)), "hold");
   f.compiled(true);
   await settle();
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 10)), "hold", "inside the NEW window, not the abandoned one");
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, (now += 1000)), "restart");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 10)), "hold", "inside the NEW window, not the abandoned one");
+  assert.equal(await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, (now += 1000)), "restart");
 });
 
 test("a red main blocks the restart for that head with one warning; a moved main retries", async () => {
   const f = fakeDeps();
   const { r, events, types } = harness(f.deps);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "hold");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "hold");
   f.green(false);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none");
   // The hold began (and said so) while the check ran; the red verdict ends it.
   assert.deepEqual(types(), ["build_stale", "restart_pending", "restart_blocked", "warning"]);
   assert.match(String(events.at(-1)!.message), /is red — holding the restart/);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none", "blocked: no second green check for the same head");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none", "blocked: no second green check for the same head");
   assert.deepEqual(f.calls.green, [HEAD_B]);
   // Published, not just warned about once: nothing will change until main moves, and a bare
   // `stale: true` cannot be told apart from a restart that is seconds away (BUGS.md).
   assert.equal(r.status().restartBlocked, "main bbbbbbbb is red");
   assert.equal(r.status().restartPending, undefined, "blocked and pending are mutually exclusive");
   // Main moves (a fix merged): the new head gets its own green check.
-  assert.equal(await r.poll(HEAD_C, { roleInFlight: 0, directorInFlight: 0 }, true), "hold");
+  assert.equal(await r.poll(HEAD_C, { abortable: 0, waitedOut: 0 }, true), "hold");
   assert.equal(r.status().restartBlocked, undefined, "the new head starts clean");
   assert.equal(r.status().restartPending, true);
   assert.deepEqual(f.calls.green, [HEAD_B, HEAD_C]);
@@ -334,13 +334,13 @@ test("a red main blocks the restart for that head with one warning; a moved main
 test("a failed compile keeps the old build running and warns once", async () => {
   const f = fakeDeps();
   const { r, events, types } = harness(f.deps);
-  await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true);
+  await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true);
   f.green(true);
   await settle();
-  await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true);
+  await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true);
   f.compiled(false, "tsc exited 2: src/x.ts(1,1): error TS1005");
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none");
   assert.deepEqual(types(), ["build_stale", "restart_pending", "restart_pending", "restart_blocked", "warning"]);
   assert.match(
     String(events.at(-1)!.message),
@@ -348,7 +348,7 @@ test("a failed compile keeps the old build running and warns once", async () => 
   );
   assert.equal(r.status().restartBlocked, "the running build cannot verify itself");
   assert.deepEqual(f.calls.swap, []);
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none", "and stays blocked for this head");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none", "and stays blocked for this head");
 });
 
 test("a blocked restart leaves the state stream: a restart_blocked event beside the warning, once per head", async () => {
@@ -434,7 +434,7 @@ test("a forced restart waives the cooldown: the deferred head starts its episode
   const { r, types } = harness(f.deps);
   const swappedAt = await driveToRestart(r, f, HEAD_B, 1_000_000);
   assert.equal(
-    await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, swappedAt + 60 * 60_000),
+    await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, swappedAt + 60 * 60_000),
     "none",
     "still inside the cooldown: deferring",
   );
@@ -459,7 +459,7 @@ test("a forced restart waives the cooldown: the deferred head starts its episode
   assert.deepEqual(f.calls.swap, [HEAD_B, HEAD_C]);
   // The flag is one-shot: the new cooldown after the forced restart defers the next head as usual.
   assert.equal(
-    await r.poll(HEAD_D, { roleInFlight: 1, directorInFlight: 0 }, true, swappedAt + 60 * 60_000 + 4),
+    await r.poll(HEAD_D, { abortable: 1, waitedOut: 0 }, true, swappedAt + 60 * 60_000 + 4),
     "none",
     "one press buys one waiver, not a standing exemption",
   );
@@ -492,7 +492,7 @@ test("a forced restart request evaporates with the pending restart it targeted: 
   const { r, events } = harness(f.deps);
   const swappedAt = await driveToRestart(r, f, HEAD_B, 1_000_000);
   assert.equal(
-    await r.poll(HEAD_C, { roleInFlight: 3, directorInFlight: 0 }, true, swappedAt + 60 * 60_000),
+    await r.poll(HEAD_C, { abortable: 3, waitedOut: 0 }, true, swappedAt + 60 * 60_000),
     "none",
     "HEAD_C pending inside the cooldown: deferring",
   );
@@ -506,7 +506,7 @@ test("a forced restart request evaporates with the pending restart it targeted: 
   staleNow = true;
   const beforeHeadD = events.length;
   assert.equal(
-    await r.poll(HEAD_D, { roleInFlight: 3, directorInFlight: 0 }, true, swappedAt + 2 * 60 * 60_000),
+    await r.poll(HEAD_D, { abortable: 3, waitedOut: 0 }, true, swappedAt + 2 * 60 * 60_000),
     "none",
     "the stale press died with HEAD_C's restart: HEAD_D defers inside the cooldown as usual",
   );

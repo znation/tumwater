@@ -57,7 +57,8 @@ export interface RoleViewPayload extends RoleOverrideFields {
   enabled: boolean;
   /** Whether a per-role pause marker currently holds the role. */
   paused: boolean;
-  /** Scheduling tier (roleTier): 0 work, 1 maintenance/observer — how fairOrder slots it. */
+  /** Scheduling tier (roleTier): OPERATOR_TIER (−3) director, 0 work, 1 maintenance/observer —
+   * how fairOrder slots it. */
   tier: number;
   /** The model seam tier (roleSeamTier) this role's pi runs resolve at: a tier-name
    * `roles.<id>.model` names it directly, else the model catalog's assignment. Always

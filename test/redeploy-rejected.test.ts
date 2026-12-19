@@ -79,13 +79,13 @@ test("a swap failure is reported and blocks like a compile failure", async () =>
     },
   });
   const { r, events } = harness(f.deps);
-  await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true);
+  await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true);
   f.green(true);
   await settle();
-  await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true);
+  await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true);
   f.compiled(true);
   await settle();
-  assert.equal(await r.poll(HEAD_B, { roleInFlight: 0, directorInFlight: 0 }, true), "none");
+  assert.equal(await r.poll(HEAD_B, { abortable: 0, waitedOut: 0 }, true), "none");
   assert.match(String(events.at(-1)!.message), /swapping the update into place failed: EACCES/);
   assert.equal(r.status().restartBlocked, "swapping the update into place failed");
 });

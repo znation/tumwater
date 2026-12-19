@@ -42,9 +42,8 @@ export function launchCtx(over: Partial<Parameters<typeof launchDueRuns>[0]>) {
     probeRoles: new Set<string>(),
     budgetActive: false,
     semaphore: new Semaphore(4),
-    rolePermitHolders: new Set<RoleRunner>(),
-    roleInFlight: new Set<Promise<void>>(),
-    directorInFlight: new Set<Promise<void>>(),
+    permitHolders: new Set<RoleRunner>(),
+    inFlight: new Set<Promise<void>>(),
     roleRunDurationsMs: [],
     startHeld: () => false,
     ...over,
@@ -53,5 +52,5 @@ export function launchCtx(over: Partial<Parameters<typeof launchDueRuns>[0]>) {
 
 /** Await the launch pass's in-flight tasks: every run the pass started, once it ended. */
 export async function settleLaunch(c: ReturnType<typeof launchCtx>): Promise<void> {
-  await Promise.all([...c.roleInFlight, ...c.directorInFlight]);
+  await Promise.all([...c.inFlight]);
 }

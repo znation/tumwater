@@ -770,10 +770,12 @@ test("a parked waiter renders `waiting to start` and stays out of the active set
   assert.deepEqual(sorted.map((r) => r.role), ["bugfix", "feature", "clean"]);
 });
 
-// BUGS.md 2026-10-06 — the director bypasses maxConcurrent (`usesSlot` is false for it), so a
-// running director must not render as a permit-holder `working` row or inflate the active set
-// an operator counts against the cap. It gets a phase of its own that isActivePhase excludes,
-// ranks ahead of the permit holders (rank -1), and keeps its live work visible.
+// retired-name-ok: `usesSlot` — the director's maxConcurrent bypass, retired by Director counts
+// part 1/6 (every run takes a permit now). This line records the retirement the phase below was
+// built on (BUGS.md 2026-10-06): a running director must not render as a permit-holder `working`
+// row or inflate the active set an operator counts against the cap. It gets a phase of its own
+// that isActivePhase excludes, ranks ahead of the permit holders (rank -1), and keeps its live
+// work visible. Part 2/6 rewrites.
 test("a running director renders its own phase, outside the cap's active set", (t) => {
   const d = freshRunnerState("director");
   d.running = true;

@@ -472,7 +472,8 @@ test("fairOrder puts the director first even when it ran most recently", () => {
   const feature = runner("feature");
   feature.state.lastRunEndedAt = 1;
   const fresh = runner("clean");
-  // The work tier (feature) now outranks maintenance (clean) whatever their recency.
+  // No clause names the director: roleTier gives it OPERATOR_TIER (-3), below the work tier
+  // (feature) and maintenance (clean) whatever their recency (plans/director-counts.md).
   assert.deepEqual(
     fairOrder([fresh, feature, director]).map((r) => r.role),
     ["director", "feature", "clean"],

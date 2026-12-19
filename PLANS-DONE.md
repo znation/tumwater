@@ -5,6 +5,58 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Director counts, part 1/6: the director takes a team permit at the front of the line, so `maxConcurrent` caps every run (planned 2026-12-19 by the operator; design in plans/director-counts.md "Decision" and "What stays special, and why"; touches src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator.ts src/orchestrator/orchestrator-poll.ts src/run/run-timing.ts src/redeploy/redeployer.ts src/redeploy/redeploy-policy.ts src/roles/roles.ts src/roles/role-render.ts src/scheduling/scheduling.ts src/runner/runner.ts and their tests; amended 2026-12-19 by the operator: the director's tier moved into roleTier, folding in fairOrder's director clause) — done 2026-12-19 by the feature role
+
+**Goal.** The director's runs stop bypassing the team semaphore: each takes a permit like every
+other run, at a new tier ahead of every other waiter, so `running N of M` counts it and never
+reads N above M. The director keeps its gate exemptions and its "a restart waits it out" rule;
+those are keyed to a property, not a second in-flight bucket.
+
+**Approach.**
+- src/roles/roles.ts: `export const OPERATOR_TIER = -3;`, documented as the director's admission
+  tier, one below src/merge/merge-author.ts's `MERGE_TIER` (−2): it leads merges, verify runs and
+  every role. It lives in roles.ts because merge-author.ts imports the runner (a cycle the other
+  way); a test pins `OPERATOR_TIER < MERGE_TIER`. `roleTier` returns it for the director, so the
+  director's tier has one home: fairOrder (src/scheduling/scheduling.ts) drops its
+  "the director always leads" clause, and role-render.ts's `Priority:` line gains a
+  "first in line (your messages)" arm for it. The semaphore needs no change, because a
+  negative-tier queue head already takes the next freed permit ahead of the work reserve and the
+  maintenance floor (`nextGrantAheadOf`).
+- src/orchestrator/orchestrator-launch.ts: delete `usesSlot`, the bare arm of `runUnderPermit` and
+  the no-op director admission. Every run sets `parkedSince`, takes
+  `semaphore.acquireLease(runTier(runner))` and logs `provider_wait` past the threshold. The
+  default `runTier` already falls through to `roleTier`, which now gives the director
+  `OPERATOR_TIER`. Rename `rolePermitHolders` to
+  `permitHolders` (the director joins it). Merge `roleInFlight` and `directorInFlight` into one
+  `inFlight` set here, in orchestrator.ts, orchestrator-poll.ts and run-timing.ts's
+  `drainInFlightWork`.
+- src/runner/runner.ts: a read-only `resumes` property, false for the director (it never
+  resumes). The duration ring samples only `resumes` runs, as it samples only role runs now.
+- src/redeploy/redeployer.ts and redeploy-policy.ts: `InFlightCounts` becomes
+  `{ abortable, waitedOut }`, counted from `permitHolders` by `resumes`. The drain holds
+  `finishing` with no time cap while `waitedOut > 0`, exactly as for `directorInFlight > 0` today.
+- src/orchestrator/orchestrator-poll.ts: `directorBusy` reads the director runner's
+  `state.running`, which also covers a parked director. The restart abort fires on
+  `permitHolders.size > 0` as before; it is only ever reached once `waitedOut` is 0.
+- The permit-time `startHeld` gate and every scheduling-time director exemption stay as they are.
+
+**Acceptance criteria.**
+- Given `maxConcurrent` 2 with two role runs holding permits, a `MERGE_TIER` waiter and a tier-0
+  role waiter parked, an inbox prompt parks the director. The first release starts the director,
+  not the merge or the role, and the semaphore snapshot reads 2 of 2 throughout.
+- Given a free permit, an inbox prompt starts the director in the same poll and logs no
+  `provider_wait`.
+- A redeploy drain with only the director in flight holds `finishing` past the drain window and
+  never aborts it; with only role runs in flight past the window it aborts them.
+- The check-declaration and principles-consolidation requesters see the director busy while its
+  run is parked and while it is in flight.
+- `fairOrder` puts the director ahead of a work role and a maintenance role with no clause naming
+  the director, and `roleTier("director")` is `OPERATOR_TIER`.
+- No `directorInFlight` identifier remains in src.
+
+**Out of scope.** Every UI change (part 2/6) and the docs (part 3/6). The director's own worktree,
+gate exemptions and inbox stay as they are.
+
 ### Maintenance mode, part 1/3: the `maintenanceMode` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the maintenance mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #11; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests) — done 2026-12-19 by the feature role
 
 **Goal.** GitHub issue #11 asks for a maintenance mode: a mode, surfaced in the UI and persisted

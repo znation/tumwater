@@ -54,9 +54,9 @@ export function bestEffortLog(log: (event: RedeployEvent) => void): (event: Rede
   };
 }
 
-/** The runs a drain waits for: role and director runs alike hold the restart back. */
+/** The runs a drain waits for: resumable and waited-out runs alike hold the restart back. */
 function runsInFlight(inFlight: InFlightCounts): number {
-  return inFlight.roleInFlight + inFlight.directorInFlight;
+  return inFlight.abortable + inFlight.waitedOut;
 }
 
 /** The redeploy state machine — one per orchestrator process. `poll` is called every scheduler
@@ -599,12 +599,14 @@ export class Redeployer {
   /** The drain and swap: hold while runs keep the drain open, re-ask the boot gate before the
    * point of no return, then swap the staged tree in and record the completed restart. */
   private async drainAndSwap(mainHead: string, inFlight: InFlightCounts, now: number): Promise<RedeployAction> {
-    // The drain rule, split by who requested the work (BUGS.md 2026-09-08): a director run is
-    // an explicit human prompt and outranks the redeploy — while one is in flight the hold has no
-    // time cap: no swap and no abort until it finishes. The per-run watchdogs already bound how
-    // long one run can take, so this cannot hang the team beyond what a single run can do.
-    if (inFlight.directorInFlight > 0) return this.hold(mainHead, "finishing", now, runsInFlight(inFlight));
-    if (inFlight.roleInFlight > 0 && now - this.drainSince < this.drainWindowMs)
+    // The drain rule, split by whether the drain may abort the work (BUGS.md 2026-09-08):
+    // a director run is an
+    // explicit human prompt and outranks the redeploy — while one is in flight the hold has
+    // no time cap: no swap and no abort until it finishes. The per-run watchdogs already
+    // bound how long one run can take, so this cannot hang the team beyond what a single run
+    // can do.
+    if (inFlight.waitedOut > 0) return this.hold(mainHead, "finishing", now, runsInFlight(inFlight));
+    if (inFlight.abortable > 0 && now - this.drainSince < this.drainWindowMs)
       return this.hold(mainHead, "finishing", now, runsInFlight(inFlight));
     // Ask the startup gate once more, right before the point of no return: the environment can
     // change during a long drain — a merge already in flight when the hold began can still
@@ -642,9 +644,9 @@ export class Redeployer {
     // the pre-fix binary this process was running, so a successor that is not self-divergent starts
     // clean. (The process exits right after; the respawn clears it too.)
     this.selfDiverged = false;
-    // The director is guaranteed finished by here (poll only reaches the swap with
-    // directorInFlight === 0), so what gets aborted — and counted — are role runs only, and
-    // only those holding a permit (see InFlightCounts). A director-extended hold reports
+    // The waited-out runs are guaranteed finished by here (poll only reaches the swap with
+    // waitedOut === 0), so what gets aborted — and counted — are the resumable runs only, and
+    // only those holding a permit (see InFlightCounts). A waited-out-extended hold reports
     // finishedMs past the window: correct and informative.
     this.log({
       source: TUMWATER_SOURCE,
@@ -652,7 +654,7 @@ export class Redeployer {
       from: this.build.sha,
       to: mainHead,
       finishedMs: now - this.drainSince,
-      abortedRuns: inFlight.roleInFlight,
+      abortedRuns: inFlight.abortable,
       finishWindowMs: this.drainWindowMs,
     });
     // The state stream left the hold; a later episode for this same head is a new transition.

@@ -183,17 +183,15 @@ export function isEligible(
   );
 }
 
-/** Fair scheduling order for one poll's eligible roles: the director always leads (it runs
- * the user's prompts), then the work tier (feature/bugfix/plan) before maintenance — a long-idle
+/** Fair scheduling order for one poll's eligible roles: the director always leads (roleTier
+ * gives it OPERATOR_TIER, below every other tier — it runs the user's prompts), then the work
+ * tier (feature/bugfix/plan) before maintenance — a long-idle
  * feature takes a slot over a just-run steward, because shipping work is what the
  * team exists to do — and within a tier the role that ran longest ago first, so roles alternate
  * instead of the same ones re-claiming freed slots. Never-run roles tie at zero and the stable
  * sort keeps them in role-catalog (priority) order. */
 export function fairOrder(runners: RoleRunner[]): RoleRunner[] {
   return [...runners].sort((a, b) => {
-    if ((a.role === DIRECTOR_ROLE) !== (b.role === DIRECTOR_ROLE)) {
-      return a.role === DIRECTOR_ROLE ? -1 : 1;
-    }
     const tier = roleTier(a.role) - roleTier(b.role);
     if (tier !== 0) return tier;
     return (a.state.lastRunEndedAt ?? 0) - (b.state.lastRunEndedAt ?? 0);

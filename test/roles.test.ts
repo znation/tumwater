@@ -4,12 +4,15 @@ import {
   DEFERRABLE_ROLES,
   DIRECTOR_ROLE,
   OBSERVER_ROLES,
+  OPERATOR_TIER,
   ROLES,
   allRoleIds,
   commitTier,
   roleById,
+  roleTier,
   unknownRoleMessage,
 } from "../src/roles/roles.js";
+import { MERGE_TIER } from "../src/merge/merge-author.js";
 import { roleInScope } from "../src/roles/runner-ids.js";
 import { roleLabel } from "../src/roles/role-labels.js";
 
@@ -147,6 +150,21 @@ test("commitTier classifies the work, maintenance, and un-tiered roles", () => {
   assert.equal(commitTier("bugfix-3"), "work");
   assert.equal(commitTier("clean-3"), undefined);
   assert.equal(commitTier("plan-2"), undefined);
+});
+
+test("roleTier puts the director at OPERATOR_TIER, one below the merge tier", () => {
+  // The director's run waits for a team permit at the front of the line (plans/director-counts.md
+  // part 1/6): OPERATOR_TIER leads merges (MERGE_TIER), verify runs and every role tier, so the
+  // next freed permit goes to the director first. The ordering is the contract the launch pass's
+  // acquireLease and fairOrder both ride.
+  assert.equal(roleTier(DIRECTOR_ROLE), OPERATOR_TIER);
+  assert.ok(OPERATOR_TIER < MERGE_TIER, "the director's tier leads the merge tier");
+  assert.equal(OPERATOR_TIER, -3);
+  // The other tiers are unchanged: work roles at 0 (instance ids fold to the base),
+  // everything else at 1.
+  assert.equal(roleTier("feature"), 0);
+  assert.equal(roleTier("feature-2"), 0);
+  assert.equal(roleTier("clean"), 1);
 });
 
 test("roleInScope matches an id directly or through its base role", () => {

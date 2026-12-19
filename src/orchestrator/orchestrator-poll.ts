@@ -7,6 +7,7 @@ import type { TumwaterConfig } from "../config/config-schema.js";
 import { publishInfoFields } from "../team/team-orchestrator-info.js";
 import type { OrchestratorInfo } from "../team/team-orchestrator-info-types.js";
 import { configuredInstances, runnerEnabled } from "../roles/runner-ids.js";
+import { DIRECTOR_ROLE } from "../roles/roles.js";
 import type { newLiveConfigReload } from "./config-live.js";
 import type { FallbackBreakerPolicy } from "../budget/fallback-breaker.js";
 import { reviewHoldKey, reviewPairKey, pollDeferralInputs, pollRunnerReasons } from "./orchestrator-scheduling.js";
@@ -92,9 +93,12 @@ export interface PollContext {
   modelCheck: ModelCheckGate | null;
   breakerPolicy: FallbackBreakerPolicy;
   breakerNow: () => number;
-  roleInFlight: Set<Promise<void>>;
-  rolePermitHolders: Set<RoleRunner>;
-  directorInFlight: Set<Promise<void>>;
+  /** The in-flight runs, one set for every role and the director alike (the restart drain
+   * splits the permit holders by `resumes` instead of two buckets). */
+  inFlight: Set<Promise<void>>;
+  /** The runs actually holding a permit — the restart drain's in-flight split and the
+   * restart abort's target. */
+  permitHolders: Set<RoleRunner>;
   roleRunDurationsMs: number[];
   emit: (event: HarnessEventInput) => void;
   warn: (message: string) => void;
@@ -241,6 +245,15 @@ export function stampHeartbeat(root: string, now: number = Date.now()): void {
   }
 }
 
+/** Whether the director is busy with a run right now — the automatic director-prompt
+ * requesters' (check declaration, PRINCIPLES.md consolidation) busy gate. Reads the director
+ * runner's `state.running`, which the launch pass reserves before the permit wait: true while
+ * the run is PARKED for a permit as well as while it is in flight (plans/director-counts.md
+ * part 1/6 — the run now takes a permit, so a busy director can wait like any run). */
+function directorRunBusy(ctx: PollContext): boolean {
+  return ctx.runners.find((r) => r.role === DIRECTOR_ROLE)?.state.running === true;
+}
+
 /** Live-reload, the director-queue migration, notify/retention/launchservices, CLI request
  * markers, abort settling, the branch-divergence watch, and the over-cap PRINCIPLES.md
  * consolidation request (one assignment
@@ -332,7 +345,7 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
   // only warns — it never ends the poll loop.
   {
     const consolidation = await requestPrinciplesConsolidation(root, {
-      directorBusy: ctx.directorInFlight.size > 0,
+      directorBusy: directorRunBusy(ctx),
     });
     if (!consolidation.requested && consolidation.error) {
       ctx.warn(`could not queue the PRINCIPLES.md consolidation: ${consolidation.error}`);
@@ -343,7 +356,7 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
   // The retry gate keeps a project with nothing to verify to one director run a day per main head.
   {
     const declaration = await requestCheckDeclaration(root, liveConfig, {
-      directorBusy: ctx.directorInFlight.size > 0,
+      directorBusy: directorRunBusy(ctx),
       mainHead,
     });
     if (declaration.error) {
@@ -499,8 +512,8 @@ export async function pollRedeploy(
   const action = await redeploy.poll(
     await redeployTarget(ctx.root, mainHead, redeploy.build.sha, watchVerifiesMain(ctx.root, liveConfig)),
     {
-      roleInFlight: ctx.rolePermitHolders.size,
-      directorInFlight: ctx.directorInFlight.size,
+      abortable: [...ctx.permitHolders].filter((r) => r.resumes).length,
+      waitedOut: [...ctx.permitHolders].filter((r) => !r.resumes).length,
       roleRunP75Ms: p75RunDurationMs(ctx.roleRunDurationsMs),
     },
     liveConfig.autoRestart,
@@ -511,13 +524,14 @@ export async function pollRedeploy(
   publishInfoFields(ctx.root, ctx.info, [["build", redeploy.status(now)]]);
   if (action === "restart") {
     state.restart = true;
-    // Only permit holders have a pi run to cut off (the director is guaranteed finished by
-    // then): a parked waiter meets the closed start gate whenever the shutdown hands it a
-    // permit, so it needs no abort — and aborting for it alone would also cut off an
-    // in-flight merge that no permit-holding run put at stake. The role-only controller
-    // keeps that promise: the merge, wired to the full signal, runs on into the hand-off
-    // window the wait announces (BUGS.md 2026-09-30).
-    if (ctx.rolePermitHolders.size > 0) ctx.internalRoleStop.abort();
+    // Only permit holders have a pi run to cut off (the waited-out director runs are
+    // guaranteed finished by then — the drain holds while any is in flight): a parked waiter
+    // meets the closed start gate whenever the shutdown hands it a permit, so it needs no
+    // abort — and aborting for it alone would also cut off an in-flight merge that no
+    // permit-holding run put at stake. The role-only controller keeps that promise: the
+    // merge, wired to the full signal, runs on into the hand-off window the wait announces
+    // (BUGS.md 2026-09-30).
+    if (ctx.permitHolders.size > 0) ctx.internalRoleStop.abort();
     return true;
   }
   state.holdForRestart = action === "hold";
@@ -637,9 +651,8 @@ export async function pollSchedule(
     probeRoles: inputs.probeRoles,
     budgetActive: gates.budgetActive,
     semaphore: ctx.semaphore,
-    rolePermitHolders: ctx.rolePermitHolders,
-    roleInFlight: ctx.roleInFlight,
-    directorInFlight: ctx.directorInFlight,
+    permitHolders: ctx.permitHolders,
+    inFlight: ctx.inFlight,
     roleRunDurationsMs: ctx.roleRunDurationsMs,
     startHeld: (role) =>
       runStartHeld(state) ||
@@ -701,8 +714,7 @@ export async function pollReserveAndExit(ctx: PollContext, state: PollState, { l
   const livePins = ctx.once.active ? (await readMergePins(root)).entries.length : 0;
   if (
     ctx.once.exitReady({
-      roleRuns: ctx.roleInFlight.size,
-      directorRuns: ctx.directorInFlight.size,
+      runs: ctx.inFlight.size,
       merges: mergeTasks(ctx.merges).length,
       queuedMerges: livePins,
     })

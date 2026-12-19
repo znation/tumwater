@@ -165,11 +165,11 @@ export function rolePhase(
         const parkedTime = duration(Date.now() - s.parkedSince);
         return `waiting to start ${parkedTime}`;
       }
-      // The director bypasses maxConcurrent (`usesSlot` is false for it), so its in-flight run
-      // is a state of its own: a distinct label that `isActivePhase`'s cap-mirroring set
-      // excludes while still carrying the live detail, so its work stays visible without
-      // counting as a permit holder (BUGS.md 2026-10-06). The bare label matches the working
-      // branch's no-root shape.
+      // retired-name-ok: `usesSlot` — the director's maxConcurrent bypass, retired by Director
+      // counts part 1/6 (every run takes a permit now). This line records the retirement the
+      // `director working` label below was built on (BUGS.md 2026-10-06): a distinct label that
+      // `isActivePhase`'s cap-mirroring set excludes while still carrying the live detail, so
+      // the director's work stays visible without counting as a permit holder. Part 2/6 rewrites.
       if (s.role === DIRECTOR_ROLE) {
         return root ? inFlightDetail(inFlightLabel(s, "director working"), runProgress(root, s, live)) : "director working";
       }

@@ -70,6 +70,13 @@ export class RoleRunner {
   get lastBackendFailure(): { at: number; kind: BackendFailureKind; provider?: string } | undefined {
     return this.usage.lastBackendFailure;
   }
+  /** Whether an interrupted run of this role RESUMES on the next process (plans/director-counts.md
+   * "A restart waits it out"): true for every role, false for the director — its runs never
+   * resume, so the restart drain waits a director run out instead of aborting it (the
+   * redeployer splits the permit holders by this, not by role id). */
+  get resumes(): boolean {
+    return this.role !== DIRECTOR_ROLE;
+  }
   /** Per-run and lifetime usage accounting (src/run/run-usage.ts): the turns/cost windows the
    * commit trailer and run_end event read, the lifetime totals folded into state, and the
    * observations above. Grown through foldUsage — the once-per-run choke point. */
@@ -170,9 +177,10 @@ export class RoleRunner {
     // graceful-abort bookkeeping (crash, kill -9, power loss). The interruption looks the
     // same on disk — pi session and worktree edits in place — so resume it the same way.
     // A persisted flag from a launch-pass reservation of an ENDED run is not an
-    // interruption (BUGS.md 2026-12-13): the clock tells the two apart.
+    // interruption (BUGS.md 2026-12-13): the clock tells the two apart. A director run
+    // never resumes (resumes is false for it): a restart waits it out instead.
     const persistedRunning = this.state.running === true;
-    if (persistedRunning && role !== DIRECTOR_ROLE && interruptedMidRun(this.state)) {
+    if (persistedRunning && this.resumes && interruptedMidRun(this.state)) {
       this.state.resumePending = true;
     }
     this.state.running = false;
