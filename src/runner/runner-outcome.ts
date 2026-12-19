@@ -30,7 +30,7 @@ import { isMergedInto } from "../git/git.js";
  * case this check exists for (isMergedInto counts equality as contained, so the run's own
  * held tip is dropped while a sibling's pin is kept). A git hiccup keeps the whole list:
  * staging never fails on a best-effort read. */
-async function pendingForStageCheck(ctx: RunnerRunContext, wt: string): Promise<readonly PendingPlanChange[]> {
+export async function pendingForStageCheck(ctx: RunnerRunContext, wt: string): Promise<readonly PendingPlanChange[]> {
   const all = pendingPlanChanges(ctx.root);
   try {
     const kept = await Promise.all(all.map(async (c) => ((await isMergedInto(wt, c.sha, "HEAD")) ? null : c)));
