@@ -36,27 +36,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Director counts, part 4/6: the director's runs lease a pooled worktree slot, and its dedicated `.tumwater/worktrees/director` checkout retires (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/runner/runner-run.ts src/git/worktree.ts src/git/worktree-pool-startup.ts src/doctor/doctor-contention-checks.ts and their tests)
 
-**Needs review 2026-12-19 by feature: plan defect — the "delete `ensureWorktree`, which has no
-other caller" bullet's premise holds only inside src, and the acceptance criterion "No
-`ensureWorktree` identifier remains in src" is unachievable within this entry's scope. Measured at
-main 690429b5: `grep -rn ensureWorktree test/` finds 243 references (240 code) across 42 test
-files — the function is the test suite's fixture workhorse for creating a role worktree (in
-test/cli-diff.test.ts, test/change-data.test.ts, test/gui-endpoints.test.ts and 38 others, none of
-them tests of this entry's four modules) — and test/worktree.test.ts pins its behavior directly:
-"creates a persistent branch and reuses it", "recovers from a deleted worktree directory", "recovers
-when its admin registration is pruned out from under it", "recovers when the worktree's .git pointer
-file is lost", and "concurrent ensureWorktree calls serialize" (the last exercising the private
-serializeSetup through it). Deleting the export breaks those 42 files' compilation; keeping them
-green needs either a fixture migration touching all 42 (outside this entry's touched list) or moving
-the function and its self-heal/serialization plumbing into test/fixtures, which orphans
-worktree.test.ts's behavior cluster and leaves serializeSetup's only coverage stranded. The plan
-role should relax the criterion to "no src caller remains" (the helper stays as a test-support
-export, which exports.test.ts accepts because test files count as users) or split the test-suite
-migration into its own entry. The other three bullets are buildable as written, anchors verified at
-690429b5: the director branch inside runOncePhase (src/runner/runner-run.ts:509), the `resumes`
-property (src/runner/runner.ts:77, landed with part 1/6), and the two `name !== DIRECTOR_ROLE`
-exclusions (src/git/worktree-pool-startup.ts:41, src/doctor/doctor-contention-checks.ts:103).**
-
 **Goal.** Since the worktree pool merged, the director is the only role with a checkout of its
 own; worktree.ts's `ensureWorktree` says it "serves the director only". Once part 1/6 has the
 director holding one of the `maxConcurrent` permits, it fits in the pool, which has
@@ -72,7 +51,12 @@ director holding one of the `maxConcurrent` permits, it fits in the pool, which 
 - `slotPinnedForResume` also takes whether the runner resumes (part 1/6's `RoleRunner.resumes`):
   a run that never resumes never pins its slot, because the director's interrupted prompt is
   re-queued fresh and nothing would ever release the pin.
-- src/git/worktree.ts: delete `ensureWorktree`, which has no other caller. Keep what
+- src/git/worktree.ts: `ensureWorktree` stays as a test-support export — test/ uses it as the
+  fixture workhorse for creating a role worktree (42 test files, including test/worktree.test.ts's
+  behavior cluster and its serializeSetup coverage), and exports.test.ts accepts it because test
+  files count as users. Retire its src-side use: drop the now-unused `ensureWorktree` import from
+  src/runner/runner-run.ts and update the function's doc comment, which still says it "serves the
+  director only", to say it has no src caller left and exists for the test fixtures. Keep what
   `ensureDetachedWorktree` and the legacy removal share.
 - src/git/worktree-pool-startup.ts `retireLegacyRoleWorktrees`: drop the `name !== DIRECTOR_ROLE`
   exclusion. The old `director` checkout then retires at startup like every pre-pool role dir: the
@@ -88,7 +72,8 @@ director holding one of the `maxConcurrent` permits, it fits in the pool, which 
 - Given a project with a usable `.tumwater/worktrees/director` checkout and a `tumwater/director`
   branch carrying an unmerged commit, startup removes the dir and the branch still carries the
   commit.
-- No `ensureWorktree` identifier remains in src.
+- No src file calls `ensureWorktree` anymore (the export itself remains for the test fixtures, and
+  its doc comment no longer claims it serves the director).
 
 **Out of scope.** Resuming a director run (it still never resumes).
 
