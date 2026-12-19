@@ -107,17 +107,15 @@ const LOSS_TOP = 5;
  * ranking.) */
 const CLUSTERED_RESULTS: ReadonlySet<string> = new Set(["error", "aborted", "quiet_killed"]);
 
-/** A loss cause while collecting; `roles` is a set until the final sort. */
-interface LossDraft {
-  kind: "error-cluster" | "no_change" | "review-rejected" | "merge-conflict" | "merge-blocked" | "refused" | "cutoff" | "self-check-reverted";
+/** A loss cause while collecting: the published cause's own fields — kind, example, runs,
+ * ms, costUsd, notionalCostUsd — with `roles` still a set until the ranked sort, plus
+ * `lastSeen`, the newest event's stamp `example` follows. One shape, so a new kind or
+ * priced field lands in the draft and the published cause together, and the draft→cause
+ * map below stays field-for-field in step. */
+type LossDraft = Omit<LossCause, "roles"> & {
   roles: Set<string>;
   lastSeen: number;
-  example: string;
-  runs: number;
-  ms: number;
-  costUsd: number;
-  notionalCostUsd?: number;
-}
+};
 
 /** A queued run's resolved merge outcome — the pin/outcome pair `resolveQueuedResult`
  * returns, used as the attempt window an event must fall inside to belong to it. */
