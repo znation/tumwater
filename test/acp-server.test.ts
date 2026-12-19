@@ -11,12 +11,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
-import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { runAcpServer, PROTOCOL_VERSION, NOT_SUPPORTED_TEXT } from "../src/acp/acp-server.js";
 import { INVALID_PARAMS_CODE, METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.js";
 import { installStdoutGuard } from "../src/acp/acp-command.js";
+import { queuedFiles } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
 import { cli } from "./helpers/cli-harness.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
@@ -283,8 +284,7 @@ test("session/prompt with plain text queues a director prompt and answers the te
   const result = await prompt;
   assert.equal(result.stopReason, "end_turn");
   assert.equal(await chunkText(client, 1), "the team is stopped; pick running or /start to start it");
-  const queued = fs.readdirSync(path.join(repo, ".tumwater", "inbox")).filter((f) => f.endsWith(".md"));
-  assert.equal(queued.length, 1);
+  assert.equal(queuedFiles(repo, DIRECTOR_ROLE).length, 1);
 });
 
 test("session/prompt with a plain string instead of a block array reads as empty text and gets the refusal", async () => {
