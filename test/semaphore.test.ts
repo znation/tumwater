@@ -420,7 +420,8 @@ test("releasing a paused lease, or one whose resume is still queued, owes nothin
 });
 
 // --- Maintenance permit floor (PLANS.md 2026-11-19: work runs hold every permit for hours and
-// maintenance roles wait behind them; the two-hour age bound is not enough) ---
+// maintenance roles wait behind them; the two-hour age bound proved not enough — subtracted
+// 2026-12-19, the floor bounds a maintenance wait by the next release) ---
 
 test("the maintenance floor hands the next free permit to the parked maintenance waiter ahead of a parked work waiter", async () => {
   // Cap 3, floor 1: three work holders fill the team; a maintenance waiter and then a work
