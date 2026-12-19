@@ -78,6 +78,29 @@ function checkedEntryTarget(
   return { kind, position: pair.position, title: pair.title };
 }
 
+/** The backlog entry-drawer handlers' shared prologue: readPostBody (400/413 sent on a null
+ * return) plus checkedEntryTarget's kind/position/title validation (the first failing 400 sent
+ * on a null return), so the cancel/retire/release/top/bottom/edit family states the
+ * body-discipline-and-target-check pair once instead of two guard lines per handler. Its null
+ * return means the response is already written and the handler must stop; callers keep their
+ * own `if (!read) return` bail. Exactly six call sites — handleBacklogCancel,
+ * handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogBottom, and
+ * handleBacklogEdit, the last reading newTitle/newBody off the returned body, so no caller
+ * casts body fields after the check. The file and question-answer handlers need only one of
+ * the two validator checks and deliberately call checkedBacklogKind or
+ * checkedEntryPositionAndTitle directly instead. */
+async function readEntryTargetBody(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  example: string,
+): Promise<{ body: Record<string, unknown>; kind: "bug" | "plan"; position: number; title: string } | null> {
+  const body = await readPostBody(req, res, example);
+  if (body === null) return null; // 4xx already sent — oversized, malformed, or not an object
+  const target = checkedEntryTarget(res, body);
+  if (target === null) return null; // 400 already sent
+  return { body, ...target };
+}
+
 /** Handle POST /api/question-answer: record the operator's answer to the Nth open question
  * exactly as `tumwater questions answer` does, through the non-exiting tryAnswerQuestion core.
  * The body carries the `title` the operator saw at `position`; a different title there, or no
@@ -144,11 +167,9 @@ export async function handleBacklogFile(req: http.IncomingMessage, res: http.Ser
  * poll). A cancelled plan that planned parts required adds `releasedNote` naming them, as
  * `plan --cancel` prints. No wake and no inbox prompt: removing work must not wake a role. */
 export async function handleBacklogCancel(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
-  if (!body) return;
-  const target = checkedEntryTarget(res, body);
-  if (target === null) return;
-  const { kind, position, title } = target;
+  const read = await readEntryTargetBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
+  if (!read) return;
+  const { kind, position, title } = read;
   const claims = allLiveClaims(root);
   const outcome = outcomeOrBadRequest<CancelEntryOutcome>(res, () => tryCancelEntry(root, kind, position, title));
   if (outcome === null) return;
@@ -177,11 +198,9 @@ export async function handleBacklogCancel(req: http.IncomingMessage, res: http.S
  * committed on main as `Retire plan: <title>` or `Retire bug: <title>`. No wake and no inbox
  * prompt: retiring work must not wake a role. */
 export async function handleBacklogRetire(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"kind": "bug"|"plan", "position": 1, "title": "<heading>"}');
-  if (!body) return;
-  const target = checkedEntryTarget(res, body);
-  if (target === null) return;
-  const { kind, position, title } = target;
+  const read = await readEntryTargetBody(req, res, '{"kind": "bug"|"plan", "position": 1, "title": "<heading>"}');
+  if (!read) return;
+  const { kind, position, title } = read;
   const retire = kind === "bug" ? tryRetireBug : tryRetirePlan;
   const outcome = outcomeOrBadRequest<RetireEntryOutcome>(res, () => retire(root, position, title));
   if (outcome === null) return;
@@ -225,11 +244,9 @@ async function respondBacklogWrite(
  * okGone, and an entry with no Refused or Needs review note answers status "not_refused" with no
  * write and no wake. */
 export async function handleBacklogRelease(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
-  if (!body) return;
-  const target = checkedEntryTarget(res, body);
-  if (target === null) return;
-  const { kind, position, title } = target;
+  const read = await readEntryTargetBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
+  if (!read) return;
+  const { kind, position, title } = read;
   const outcome = outcomeOrBadRequest<ReleaseEntryOutcome>(res, () => tryReleaseEntry(root, kind, position, title));
   if (outcome === null) return;
   if (outcome.status === "released") {
@@ -248,11 +265,9 @@ export async function handleBacklogRelease(req: http.IncomingMessage, res: http.
  * carries `heldNote`); position 1 answers status "already_first" with no write, and `gone` and
  * `moved` answer okGone. */
 export async function handleBacklogTop(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"kind": "bug", "position": 2, "title": "<heading>"}');
-  if (!body) return;
-  const target = checkedEntryTarget(res, body);
-  if (target === null) return;
-  const { kind, position, title } = target;
+  const read = await readEntryTargetBody(req, res, '{"kind": "bug", "position": 2, "title": "<heading>"}');
+  if (!read) return;
+  const { kind, position, title } = read;
   const outcome = outcomeOrBadRequest<MoveEntryOutcome>(res, () => tryMoveEntryToTop(root, kind, position, title));
   if (outcome === null) return;
   if (outcome.status === "moved_to_top") {
@@ -270,11 +285,9 @@ export async function handleBacklogTop(req: http.IncomingMessage, res: http.Serv
  * eligible, so no role is woken and no heldNote is added; the last position answers status
  * "already_last" with no write, and `gone` and `moved` answer okGone. */
 export async function handleBacklogBottom(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
-  if (!body) return;
-  const target = checkedEntryTarget(res, body);
-  if (target === null) return;
-  const { kind, position, title } = target;
+  const read = await readEntryTargetBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
+  if (!read) return;
+  const { kind, position, title } = read;
   const outcome = outcomeOrBadRequest<MoveEntryToBottomOutcome>(res, () => tryMoveEntryToBottom(root, kind, position, title));
   if (outcome === null) return;
   if (outcome.status === "moved_to_bottom") {
@@ -296,11 +309,9 @@ export async function handleBacklogBottom(req: http.IncomingMessage, res: http.S
  * edited entry that is still held adds `heldNote` (stillHeldNote). The body keeps its line
  * structure. No wake and no inbox prompt: whichever run picks the entry up refines it. */
 export async function handleBacklogEdit(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>", "newTitle": "...", "newBody": "..."}');
-  if (!body) return;
-  const target = checkedEntryTarget(res, body);
-  if (target === null) return;
-  const { kind, position, title } = target;
+  const read = await readEntryTargetBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>", "newTitle": "...", "newBody": "..."}');
+  if (!read) return;
+  const { kind, position, title, body } = read;
   const { newTitle, newBody } = body;
   if (typeof newTitle !== "string" || collapseWhitespace(newTitle) === "") {
     badRequest(res, "newTitle required");
