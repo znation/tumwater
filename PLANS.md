@@ -318,6 +318,146 @@ in src.
 
 **Anchors verified at main ab654a527.** The run-act region's view branch in src/ui/gui/gui-client-run-act.ts (the region's markers `// run-act:start` … `// run-act:end`): `if (act === "view") { if (arg === "settings") pendingDoctorScroll = true; location.hash = arg; return; }` with the branch's own comment naming the band's "Open Health check" control and the scroll request; the view-routing region in src/ui/gui/gui-client-boot.ts (markers `// view-routing:start` … `// view-routing:end`): `let pendingDoctorScroll = false;`, switchView's consumption arm `if (pendingDoctorScroll && v === "settings" && $("doctorcard")) { pendingDoctorScroll = false; $("doctorcard").scrollIntoView({ behavior: "smooth", block: "start" }); }` and the comment "Only that control sets the flag, so a normal Settings tab never moves", switchView's settings line `fetchSettings(); fetchDoctor(); fetchSalvage(); fetchRetirable(); fetchBrief(); fetchPrinciples(); fetchIssues();`, and route()'s fragment dispatch; the control's paint (`data-act='view' data-arg='settings'`, src/ui/gui/gui-client-team.ts's alert-actions band); the doctorcard's id (src/ui/gui/gui-client-settings.ts's buildSettingsView `id='doctorcard'`); the rig's pieces — clientScope/clientRegion (test/helpers/gui-client-scope.ts: regions concatenated in one new Function scope, injected keys bound as parameters, esc/serverMessage lines prepended), bootScope's fakeEl element pattern and its element list (test/gui-client-boot.test.ts); the disjoint top-level declarations of the two regions (enumerated from both files' region bodies); and the run-act region's single load-time statement (the ENTRY_GONE_TOAST string const — every other top-level line is a function declaration).
 
+### No-decision mode, part 1/3: the `autoDecide` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the no-decision mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #10; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-write.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests)
+
+**Goal.** GitHub issue #10 asks for a no-decision mode: a setting, persisted in the config and
+editable from the UI, under which the director picks the choice for every question that would
+surface to the user. This part builds the setting only — the new top-level boolean `autoDecide`
+(default `false`, so the question flow is unchanged until parts 2/3 and 3/3 land): it validates,
+defaults, rides the dashboard Settings card (Save posts to POST /api/config-set and the value
+persists in tumwater.json, live while the team runs), and is documented. No behavior change ships
+in this part.
+
+**Approach.**
+- src/config/config-schema.ts: `autoDecide: boolean;` in the TumwaterConfig type beside
+  `autoRestart`, and `"autoDecide"` in TOP_LEVEL_KEYS beside `"autoRestart"` (the docs table's
+  order follows the schema's order).
+- src/config/config.ts: the defaults object gains `autoDecide: false` beside `autoRestart: true`.
+- src/config/config-validation.ts: `checkBoolean(r, "", "autoDecide");` beside autoRestart's
+  check.
+- src/config/config-write.ts: the per-key validator for `autoDecide` accepts the boolean
+  `true`/`false` — the Settings row's field text JSON.parses to a boolean in the browser
+  (gui-client-settings.ts's `JSON.parse(input.value)` on Save) and handleConfigSet re-encodes it —
+  and refuses anything else with the existing per-key error shape.
+- src/config/config-editable-keys.ts: `"autoDecide"` appended to EDITABLE_CONFIG_KEYS after
+  `"check"`.
+- src/ui/gui/gui-client-settings.ts: `["autoDecide", "Auto-decide questions"]` appended to
+  SETTINGS_KEYS in the same position (the settings test pins the browser copy's keys and order to
+  the server constant). The row's text field renders `String(v)` — "true"/"false" — and the
+  JSON.parse round-trip is exact, so no client logic beyond the row changes.
+- tumwater.example.json: `"autoDecide": false` beside `"autoRestart": true`.
+- docs/config.md: a table row for `autoDecide` (test/config-doc.test.ts fails a missing or stale
+  row against the schema keys), saying what the mode does and pointing at the director's
+  no-decision behavior (parts 2/3 and 3/3).
+
+**Acceptance criteria.**
+- An unset config resolves `autoDecide` to `false`; a file setting `true`/`false` loads, and a
+  non-boolean value fails validation naming the key.
+- GET /api/config serves the key (the served-key-set pin covers it), and POST /api/config-set
+  with the boolean `true` then `false` round-trips through setConfigKey and the whole-candidate
+  validateConfig; a string value like `"yes"` is a 400 naming the key.
+- The settings test's key/order pin holds with the new row in both lists, and the rendered row's
+  value round-trips: "true" in the field saves boolean true and reloads as "true".
+- `tumwater config get autoDecide` reflects the file; the docs table row exists and matches the
+  schema.
+
+**Out of scope.** The director's no-decision behavior (part 2/3) and the question-posting wake
+(part 3/3): with the key on and those unlanded, nothing behaves differently yet.
+
+### No-decision mode, part 2/3: the director's prompt carries a no-decision-mode block — it sweeps QUESTIONS.md `## Open` and answers every open question itself, and never parks a new question for the user (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/prompt/prompt.ts src/run/run-prompt.ts README.md docs/steering.md and their tests)
+
+**Goal.** When `autoDecide` is true, every director run carries a standing instruction to decide
+instead of surface: (1) at run start it reads QUESTIONS.md's `## Open` and answers each open
+question — picking the choice that moves the work forward, normally the asker's recommendation —
+recording the decision by moving the entry to `## Answered` in the shape `tryAnswerQuestion`
+(src/backlog/backlog-question-answer.ts) writes, the decision text naming the chosen choice and
+that the director decided under no-decision mode, stamped with today's date; then it routes the
+follow-on work the answer implies per its routing rules. (2) It never appends a new question to
+`## Open`: a fork the "When to ask" rule would surface is decided by the director, the decision
+recorded where the work lives (a note on the routed entry, or PRINCIPLES.md when it is standing
+guidance), and the follow-on routed. Roles keep posting questions as usual — only the director's
+prompt changes; askers read the answer at their next run (the QUESTIONS.md skeleton already tells
+roles to check `## Answered` each run).
+
+**Approach.**
+- src/run/run-prompt.ts: the `buildDirectorPrompt` call passes the live config's `autoDecide` as
+  a new trailing argument (the config is already in scope at the call).
+- src/prompt/prompt.ts: `buildDirectorPrompt` gains a trailing optional `noDecisionMode?: boolean`;
+  omitted or false builds the prompt exactly as today. When true, a "No-decision mode is on" block
+  is pushed after the routing-rules part and before `commonRules` (the reply contract stays last).
+  The block states the three instructions above and the recording shape: the `## Answered` entry
+  keeps the question's title and body, adds the decision in tryAnswerQuestion's dated-decision
+  shape, and says the director decided under no-decision mode so a later operator can tell
+  auto-made decisions from operator ones.
+- README.md's "Answering questions" bullet and docs/steering.md's question-flow passage each gain
+  one clause naming `autoDecide` — the mode is opt-in and recorded, the team stays steered by
+  default.
+
+**Acceptance criteria.**
+- buildDirectorPrompt with noDecisionMode true carries the block; with it omitted or false the
+  built prompt carries no "No-decision mode" text (a pin test on both arms).
+- The block names all three instructions: sweep and answer every open `## Open` question; record
+  the decision in the `## Answered` entry in the tryAnswerQuestion shape with the no-decision-mode
+  attribution and today's date; never append a new question and record the decided fork where the
+  work lives.
+- The director run built through src/run/run-prompt.ts with `autoDecide: true` in the config
+  carries the block, and with the key unset or false does not.
+
+**Out of scope.** The wake seam (part 3/3): until it lands, role-posted questions wait for the
+director's next run (an operator prompt or queued request) rather than prompting one. The CLI/GUI
+answer paths and `wakeQuestionAsker` are untouched.
+
+### No-decision mode, part 3/3: a role run that leaves QUESTIONS.md with more open questions than main's copy queues one director prompt to answer them, so no-decision mode never waits for an operator prompt (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/run/run-verdict.ts a new src/inbox/no-decision-sweep.ts and their tests)
+
+**Goal.** The director runs on inbox demand, so a question a role posts would wait for the next
+operator prompt. With `autoDecide` on, when a finished role run's worktree QUESTIONS.md holds more
+`## Open` questions than main's copy, the harness queues exactly one director prompt — fixed
+framing naming the new questions' titles and telling the director to pick each question's choice
+and record it — through the same injectable queue seam `applyDirectorRequest` uses
+(src/inbox/director-request.ts's `QueueFn`/`submitRolePrompt`), so the director answers it on its
+next run. The existing director routing rule ("an answer to an open question: move that entry …
+to ## Answered … and apply or route any follow-on work") plus the queued prompt's own framing
+carry the mechanics, so this part works with or without part 2/3's standing block.
+
+**Approach.**
+- New src/inbox/no-decision-sweep.ts:
+  `queueSweepIfQuestionsAdded(root, wt, mainBranch, config, queue = submitRolePrompt)` — null when
+  `autoDecide` is not true; otherwise count the open questions in the worktree's QUESTIONS.md and
+  in main's copy (`git show <mainBranch>:QUESTIONS.md` through src/git/git-run.ts/git-diff.ts —
+  the harness owns git; an unreadable or missing main copy counts 0), both through one fence-aware
+  `## Open` heading count. Add the content-based counter beside src/backlog/backlog.ts's
+  `sectionEntries`-based `openQuestionEntries`, reusing backlog-md.ts's fence-aware heading helpers
+  so the count matches the readers exactly. Count higher → compose the fixed-framing prompt (titles
+  list, ellipsized per director-request.ts's `fitBody`/`DIRECTOR_PROMPT_MAX_CHARS` pattern with the
+  visible over-cap note) and queue it; return whether it queued.
+- src/run/run-verdict.ts: call it from the verdict path beside `consumeDirectorRequest` (before
+  every staging path), gated on `ctx.config?.autoDecide === true` and
+  `ctx.role !== DIRECTOR_ROLE`; a warning on a queue failure follows consumeDirectorRequest's
+  `ctx.warn` shape and never blocks staging.
+- Loop safety: the director's answer run only moves entries out of `## Open`, so its own worktree
+  count never exceeds main's and it never re-triggers; the role exclusion additionally keeps a
+  director run that files a question (an operator asking the director to record one) from waking
+  the director for its own entry — the director's next-run sweep answers it under part 2/3. A
+  queued prompt is fresh demand (not self-requeued), so the director's inbox gate runs it
+  immediately, subject to min-run-interval.
+
+**Acceptance criteria.**
+- With `autoDecide` unset or false, a run that adds an open question queues nothing.
+- With `autoDecide` true, a non-director run whose worktree QUESTIONS.md holds one more open
+  question than main's queues exactly one director prompt naming that question's title; equal or
+  lower counts queue nothing (including a director-role run, which never queues even when its diff
+  adds a question).
+- The composed prompt stays under DIRECTOR_PROMPT_MAX_CHARS (a many-titles body truncates with the
+  visible over-cap note).
+- The queue seam is injectable: unit tests drive it with a fake queue (the director-request.ts test
+  pattern), including the missing-main-file and unreadable-worktree-file arms; a verdict-level test
+  drives resolveRunVerdict with the flag on and off.
+
+**Out of scope.** No change to the CLI/GUI answer paths, `wakeQuestionAsker`, or the QUESTIONS.md
+skeleton; no retry loop when the director fails to answer a queued question (the
+min-run-interval/backoff machinery already gates its runs, and the next question-posting run or
+the director's own sweep retriggers the answer).
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
