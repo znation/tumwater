@@ -196,6 +196,23 @@ test("a director run built with autoDecide carries the no-decision-mode block; u
   assert.ok(!explicit.prompt.includes("No-decision mode"), "an explicit false carries no block");
 });
 
+// Maintenance mode rides the live config (plans issue #11 part 3/3): the plan run built through
+// assembleRunPrompt carries the mode's block exactly when the config's maintenanceMode is true,
+// and the gate is plan-only — a feature run's prompt carries no block with the key on.
+test("a plan run built with maintenanceMode carries the block; the default config and other roles do not", () => {
+  const onConfig = defaultConfig();
+  onConfig.maintenanceMode = true;
+  const on = promptFor(root(), "plan", { config: onConfig });
+  assert.ok(on);
+  assert.match(on.prompt, /Maintenance mode is on/);
+  const off = promptFor(root(), "plan");
+  assert.ok(off);
+  assert.ok(!off.prompt.includes("Maintenance mode"), "the default config (maintenanceMode false) carries no block");
+  const featureOn = promptFor(root(), "feature", { config: onConfig });
+  assert.ok(featureOn);
+  assert.ok(!featureOn.prompt.includes("Maintenance mode"), "the gate is plan-only: a feature run carries no block");
+});
+
 test("a director's instructions override rides the preview peek without consuming the inbox", () => {
   const dir = root();
   enqueueRolePrompt(dir, DIRECTOR_ROLE, "add dark mode");

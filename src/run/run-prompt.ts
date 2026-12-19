@@ -228,6 +228,7 @@ function buildRoleRunPrompt(
     lessonsDigest,
     pendingPlans,
     extraInstructions: config.roles[base]?.instructions,
+    maintenanceMode: config.maintenanceMode,
     check,
     gateCommand: gateCommandOf(config),
     briefFile: brief,

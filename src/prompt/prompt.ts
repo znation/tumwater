@@ -553,6 +553,10 @@ interface RunPromptInput {
    * this run (plans/reviewer-as-role.md part 4/4). Omitted: no standing rejection — the prompt is
    * byte-unchanged. */
   rejectedReview?: string;
+  /** The config's `maintenanceMode` (plans issue #11 part 3/3), passed by the caller that holds
+   * the config. Only the plan role's prompt carries the maintenance-mode block; every other
+   * role's prompt is byte-identical with the flag true, false, or omitted. Omitted: off. */
+  maintenanceMode?: boolean;
 }
 
 /** The retired names a model still meets in code, git history and logs, mapped to today's terms
@@ -726,7 +730,26 @@ function runTaskBlocks(input: RunPromptInput): string[] {
   if (input.lessonsDigest) parts.push(input.lessonsDigest.trim());
   if (input.extraInstructions)
     parts.push(`Additional standing instructions from the user:\n${input.extraInstructions.trim()}`);
+  // Maintenance mode is plan-only: the plan role is a single built-in instance (INSTANCE_ROLES
+  // holds feature and bugfix only), so a plan run's resolved role carries the bare id "plan".
+  if (input.maintenanceMode === true && input.role.id === "plan") parts.push(maintenanceModeBlock());
   return parts;
+}
+
+/** The standing maintenance-mode block a plan run carries when the config's `maintenanceMode`
+ * is on (plans issue #11 part 3/3): no new plan for a new user-facing feature, internal-facing
+ * work and improvements to existing features as the planning surface, and the existing
+ * `## Planned` entries left in place as the user's steering surface. */
+function maintenanceModeBlock(): string {
+  return `Maintenance mode is on (the config's \`maintenanceMode\`): the team is in a maintenance run.
+- Never write a new plan for a new user-facing feature. While the mode stays on, the planning
+  surface is internal-facing work — refactors, tests, docs, tooling — and improvements to
+  existing features.
+- Leave every existing \`## Planned\` entry in place: they are the user's steering surface,
+  and they build when the mode turns off. Do not retire, rewrite, or reorder them because of
+  the mode.
+- Your other duties are unchanged: rework or retire defective plans, split oversized ones, and
+  keep the queue honest.`;
 }
 
 /** The note-write instruction (and, while the role is still seeding its lessons, the

@@ -5,6 +5,52 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Maintenance mode, part 3/3: the plan role's prompt carries a maintenance-mode block — it writes plans for internal-facing work and improvements to existing features only, and never writes a new plan for a new user-facing feature (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/prompt/prompt.ts and its tests) — done 2026-12-19 by the feature role
+
+**Goal.** Issue #11 asks that in maintenance mode "the plan role run, but not plan new features,
+only internal-facing work or (typically non-user-facing) improvements to existing features". This
+part makes the setting bind for that role: when `maintenanceMode` is true, a plan-role run's
+prompt carries a standing block saying so — no new plan for a new user-facing feature; plans only
+for internal-facing work (refactors, tests, docs, tooling) or improvements to existing features;
+existing `## Planned` entries stay untouched — they are the operator's steering surface, they
+build when the mode turns off, and the feature-role hold in part 2/3 keeps them waiting meanwhile.
+The plan role's other duties are unchanged: rework or retire defective plans, split oversized
+ones, keep the queue honest. The director's routing is untouched: a feature request the user
+sends during the mode still lands in `## Planned` as written — the entry waits, the operator sees
+it, and turning the mode off builds it.
+
+**Approach.**
+- src/prompt/prompt.ts: a new block builder (e.g. `maintenanceModeBlock`) pushed inside
+  `runTaskBlocks` after the `extraInstructions` line, gated on `input.config.maintenanceMode ===
+  true` and the plan role — the base id `"plan"` (a WORK_ROLES member in src/roles/roles.ts; the
+  plan role is a single built-in instance, so the run's role carries that id — the implementer
+  pins the exact field against resolveRoleForPrompt's base resolution in src/run/run-prompt.ts).
+  The block states the three rules above in the prompt's plain imperative voice and names the
+  mode (`maintenanceMode`) so the role can tell the operator where the switch lives. (Built
+  differently than anchored: RunPromptInput carries no `config` — prompt.ts stays config-free —
+  so the flag rides a new `maintenanceMode?: boolean` field on RunPromptInput, the pattern the
+  other config-derived fields (planTargetNote, extraInstructions, check) already use, and
+  run-prompt.ts passes `config.maintenanceMode`; the gate is `input.role.id === "plan"`, which
+  resolveRoleForPrompt's base resolution guarantees for a plan run since only feature and bugfix
+  may carry instances. A wiring pin in test/run-prompt.test.ts covers the config pass-through.)
+- tests: a pin on both arms — a plan-role prompt with `maintenanceMode: true` carries the block
+  (naming internal-facing work, improvements to existing features, and leaving `## Planned`
+  untouched), and with the key unset or false carries no "Maintenance mode" text; a feature- or
+  bugfix-role prompt with the key true carries no block (the gate is plan-only).
+
+**Acceptance criteria.**
+- buildRunPrompt for the plan role with `maintenanceMode: true` carries the block; with it
+  omitted or false the built prompt carries no "Maintenance mode" text (a pin test on both arms).
+- The block names all three rules: no new plan for a new user-facing feature; internal-facing
+  work and improvements to existing features are the planning surface; existing `## Planned`
+  entries are left in place.
+- A non-plan role's built prompt is identical with the key true and false (a pin compares the two
+  builds for that role).
+- The plan role's flag-off build is unchanged from today (no stray block or whitespace).
+
+**Out of scope.** No change to the director's routing rules, the QUESTIONS.md flow, the
+feature-role hold (part 2/3), or the Settings row (part 1/3).
+
 ### No-decision mode, part 3/3: a role run that leaves QUESTIONS.md with more open questions than main's copy queues one director prompt to answer them, so no-decision mode never waits for an operator prompt (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/run/run-verdict.ts a new src/inbox/no-decision-sweep.ts and their tests) — done 2026-12-19 by the feature role
 
 **Goal.** The director runs on inbox demand, so a question a role posts would wait for the next

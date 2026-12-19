@@ -103,47 +103,6 @@ mode turns off.
 change to claim release or to the maintenance allowance (`maintenancePerWorkMerge`) vocabulary
 this reason must not be confused with.
 
-### Maintenance mode, part 3/3: the plan role's prompt carries a maintenance-mode block — it writes plans for internal-facing work and improvements to existing features only, and never writes a new plan for a new user-facing feature (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/prompt/prompt.ts and its tests)
-
-**Goal.** Issue #11 asks that in maintenance mode "the plan role run, but not plan new features,
-only internal-facing work or (typically non-user-facing) improvements to existing features". This
-part makes the setting bind for that role: when `maintenanceMode` is true, a plan-role run's
-prompt carries a standing block saying so — no new plan for a new user-facing feature; plans only
-for internal-facing work (refactors, tests, docs, tooling) or improvements to existing features;
-existing `## Planned` entries stay untouched — they are the operator's steering surface, they
-build when the mode turns off, and the feature-role hold in part 2/3 keeps them waiting meanwhile.
-The plan role's other duties are unchanged: rework or retire defective plans, split oversized
-ones, keep the queue honest. The director's routing is untouched: a feature request the user
-sends during the mode still lands in `## Planned` as written — the entry waits, the operator sees
-it, and turning the mode off builds it.
-
-**Approach.**
-- src/prompt/prompt.ts: a new block builder (e.g. `maintenanceModeBlock`) pushed inside
-  `runTaskBlocks` after the `extraInstructions` line, gated on `input.config.maintenanceMode ===
-  true` and the plan role — the base id `"plan"` (a WORK_ROLES member in src/roles/roles.ts; the
-  plan role is a single built-in instance, so the run's role carries that id — the implementer
-  pins the exact field against resolveRoleForPrompt's base resolution in src/run/run-prompt.ts).
-  `input.config` is already on RunPromptInput, so run-prompt.ts needs no change. The block states
-  the three rules above in the prompt's plain imperative voice and names the mode
-  (`maintenanceMode`) so the role can tell the operator where the switch lives.
-- tests: a pin on both arms — a plan-role prompt with `maintenanceMode: true` carries the block
-  (naming internal-facing work, improvements to existing features, and leaving `## Planned`
-  untouched), and with the key unset or false carries no "Maintenance mode" text; a feature- or
-  bugfix-role prompt with the key true carries no block (the gate is plan-only).
-
-**Acceptance criteria.**
-- buildRunPrompt for the plan role with `maintenanceMode: true` carries the block; with it
-  omitted or false the built prompt carries no "Maintenance mode" text (a pin test on both arms).
-- The block names all three rules: no new plan for a new user-facing feature; internal-facing
-  work and improvements to existing features are the planning surface; existing `## Planned`
-  entries are left in place.
-- A non-plan role's built prompt is identical with the key true and false (a pin compares the two
-  builds for that role).
-- The plan role's flag-off build is unchanged from today (no stray block or whitespace).
-
-**Out of scope.** No change to the director's routing rules, the QUESTIONS.md flow, the
-feature-role hold (part 2/3), or the Settings row (part 1/3).
-
 ### Pin the dashboard page's pre-paint theme script to the read side of the tumwater- prefix round trip — the inline `<script>` in the head of src/ui/gui/gui-page.ts's GUI_PAGE (the page's first script block, the only one before the `<style>` tag: `try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}`) — to the contract it implements: a new test lifts the script block out of the served page, runs it in one new Function scope with localStorage and document stand-ins, and fires four arms — the saved-dark arm (getItem answering "tumwater-theme" with "dark" records exactly one getItem with "tumwater-theme" and exactly one setAttribute ("data-theme", "dark") on the documentElement stand-in, the script returning without throwing), the saved-light arm (the recorded setAttribute ("data-theme", "light")), the unrecognized-value arm (getItem answering "solarized" records the getItem and zero setAttribute calls — the attribute stays unset, so the page keeps following the system preference and the boot blob's current-theme read still sees empty), and the throwing-storage arm (a getItem that throws leaves the script completing without throwing and recording zero setAttribute calls) (planned 2026-12-19 by the plan role; standalone — no sibling series; the payload-to-render family's theme-persistence read side, the round trip's last unpinned surface: the landed themetoggle entry pins the write side's listener (store("theme", next)) and the landed viewer-prefs entry pins the wrappers' "tumwater-" prefix and best-effort catch, and both name "the pre-paint script's read side (src/ui/gui/gui-page.ts's inline head script)" an out-of-scope future candidate this entry takes — no test pins the script at all, a test/ grep for "tumwater-theme" and "pre-paint" at main 9799483e2 finding only the two entries' header comments and the viewer-prefs rig's write-side assertions (which pin store/recall in gui-client.ts, not this script), so dropping the "tumwater-" prefix reads a bare "theme" key the write side never writes (the saved theme — the themetoggle's persisted choice — is lost on every reload), dropping the guard applies any stored string as data-theme and breaks the two-valued light/dark attribute the gui-styles.ts palette rules (:root:not([data-theme="light"]) and :root[data-theme="dark"]) and gui-client-boot.ts's current-theme read (getAttribute("data-theme") || matchMedia fallback) rely on, dropping the try/catch turns disabled storage (private mode, quota) into a throw during page parse, and writing any attribute but "data-theme" or targeting anything but document.documentElement deadens the re-apply; this entry's test file is new (test/gui-page-pre-paint-theme.test.ts) and edits no src — it shares no file with the landed viewer-prefs entry's test (test/gui-client-viewer-prefs.test.ts), the two pinning the same verbatim "tumwater-theme" string from opposite ends of the round trip, each reddening independently on a one-sided rename)
 
 **Goal.** Close the theme-persistence round trip's read side. The dashboard's saved theme

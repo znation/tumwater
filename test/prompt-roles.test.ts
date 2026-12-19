@@ -58,6 +58,35 @@ test("buildDirectorPrompt carries the no-decision-mode block only when the mode 
   );
   assert.ok(!off.includes("No-decision mode"), "false: no block");
 });
+// Maintenance mode (config `maintenanceMode`, plans issue #11 part 3/3): the mode's standing
+// block rides the plan-role prompt only when the flag is true — the three rules it must name are
+// the no-new-user-facing-feature rule, the internal-facing-work-and-improvements planning
+// surface, and the untouched ## Planned entries. Every other role's prompt ignores the flag.
+test("the plan role's prompt carries the maintenance-mode block only when the mode is on", () => {
+  const plan = roleById("plan");
+  assert.ok(plan);
+  const on = buildRunPrompt({ role: plan, maintenanceMode: true });
+  assert.match(on, /Maintenance mode is on \(the config's `maintenanceMode`\)/);
+  const flat = oneLine(on);
+  assert.match(flat, /Never write a new plan for a new user-facing feature/);
+  assert.match(flat, /internal-facing work .* and improvements to existing features/);
+  assert.match(flat, /Leave every existing `## Planned` entry in place/);
+  assert.match(flat, /they build when the mode turns off/);
+  assert.match(flat, /Your other duties are unchanged/);
+  const omitted = buildRunPrompt({ role: plan });
+  assert.ok(!omitted.includes("Maintenance mode"), "omitted: no block, as before the flag existed");
+  const off = buildRunPrompt({ role: plan, maintenanceMode: false });
+  assert.ok(!off.includes("Maintenance mode"), "false: no block");
+  assert.equal(off, omitted, "false is byte-identical to omitted: no stray block or whitespace");
+  for (const id of ["feature", "bugfix"]) {
+    const role = roleById(id);
+    assert.ok(role);
+    const roleOn = buildRunPrompt({ role, maintenanceMode: true });
+    const roleOff = buildRunPrompt({ role });
+    assert.equal(roleOn, roleOff, `${id}: the gate is plan-only — the prompt is identical true vs false`);
+    assert.ok(!roleOn.includes("Maintenance mode"), `${id}: the block is plan-only`);
+  }
+});
 test("the readme role leaves PRINCIPLES.md to the director and steward", () => {
   const role = roleById("readme");
   assert.ok(role);
