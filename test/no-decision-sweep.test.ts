@@ -71,6 +71,26 @@ test("a worktree one question above main's queues exactly one director prompt na
   assert.equal(events[0]!.source, "director", "the event names the director");
 });
 
+/** The whole composed prompt verbatim: the loose pins above accept a reworded ask that still
+ * says "no-decision mode", but the ask's mechanics are the contract the director reads — the
+ * module doc promises them — so this test pins preamble, body line, and ask in full. */
+test("the sweep prompt's fixed framing is verbatim: preamble, titled body, and the routing ask", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_QUESTION);
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true });
+
+  const expected = [
+    "No-decision mode is on: a finished role run added open questions to QUESTIONS.md that main's copy does not carry yet. Decide them yourself instead of waiting for the user:",
+    "",
+    "- Should the widget ship blue? (asked 2026-12-19 by the qa role)",
+    "",
+    "For each question listed above, pick the choice that moves the work forward (normally the asker's recommendation), then answer it under your routing rule for an answer to an open question: move the entry from QUESTIONS.md's ## Open to ## Answered, recording the decision with today's date and that you decided under no-decision mode, and apply or route any follow-on work the answer implies.",
+  ].join("\n");
+  assert.equal(queuedRolePrompts(root, "director")[0], expected, "the composed prompt is the fixed framing verbatim");
+});
+
 test("a count raised only by a duplicated title still queues a prompt naming it", async () => {
   const { root, wt } = await initializedWorktree("improve");
   // Main carries the question once; the worktree's copy carries the SAME heading twice.
