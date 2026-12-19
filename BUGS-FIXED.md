@@ -27,7 +27,7 @@ reddened when the row went stale.
 Fix: the row itself was already rewritten by the readme sync (776d08b9): it now describes the
 landed gate — the scheduling poll declines every feature-role start with the recorded
 `maintenance-mode` skip reason and the dashboard cell `idle: maintenance mode is on — feature
-work waits` (src/scheduling/skip.ts:74-75, src/ui/status-model.ts:291) — and the stale phrase is
+work waits` (src/scheduling/skip.ts:82-85, src/ui/status-model.ts:291) — and the stale phrase is
 gone tree-wide. This run keeps it fixed: the new test/docs-config-maintenance-mode-row.test.ts
 fails against the stale row (observed red with f94d5a5d's row swapped in) and passes against the
 landed one, extracting the row's skip reason and dashboard-cell quote and requiring both to exist
