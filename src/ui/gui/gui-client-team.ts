@@ -303,10 +303,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
   }
   // stats:start
   function promptShareParenthetical(t) {
-    if (!t.promptTokens) return "";
-    const shares = [];
-    if (t.cacheReadTokens > 0) shares.push(Math.min(100, Math.round((100 * t.cacheReadTokens) / t.promptTokens)) + "% cached");
-    if (t.preEditPromptTokens > 0) shares.push(Math.min(100, Math.round((100 * t.preEditPromptTokens) / t.promptTokens)) + "% pre-edit");
+    const shares = promptShares(t.promptTokens, t.cacheReadTokens, t.preEditPromptTokens);
     return shares.length ? " (" + shares.join(" · ") + ")" : "";
   }
   function statTile(t) {

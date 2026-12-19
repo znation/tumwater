@@ -166,6 +166,15 @@ const FORMAT_JS = String.raw`  // format:start
   const shortSha = (sha) => (typeof sha === "string" ? sha : typeof sha === "number" && Number.isFinite(sha) ? String(sha) : "?").slice(0, 8);
   // A cap: whole dollars stay bare ($15), fractional ones keep their cents — format.ts's usdCap.
   const fmtCap = (n) => "$" + n.toFixed(2).replace(/\.00$/, "");
+  // The "N% cached"/"N% pre-edit" share strings of a prompt-token reading — the shares of
+  // text/format.ts's promptShareParenthetical (wholePercent's clamp included), the browser
+  // client's own copy since it cannot import that TS module. A share prints only when its
+  // counter and the prompt total are positive, and the percent clamps to the prompt total.
+  // The team stats tile, the Usage report's prompt tile and the role drawer's Spend row share
+  // the list and keep their own framing around it. A one-line const keeps the test helper's
+  // regex extract exact: the report seams that run a blob without the format region inject
+  // this served helper through reportFormatStubs.
+  const promptShares = (prompt, cache, preEdit) => { const shares = []; if (prompt > 0 && cache > 0) shares.push(Math.round((100 * Math.min(cache, prompt)) / prompt) + "% cached"); if (prompt > 0 && preEdit > 0) shares.push(Math.round((100 * Math.min(preEdit, prompt)) / prompt) + "% pre-edit"); return shares; };
   // The number-agreeing word form when the count prints elsewhere in the markup — phrases.ts's
   // agree, shared by plural below and gui-client-team.ts's stats tiles, whose noun sits in
   // <small>.

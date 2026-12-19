@@ -49,13 +49,11 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   }
   // report-tip:end
 
-  // The " · N% cached · M% pre-edit" tail of the prompt-tokens tile: a share prints only when
-  // its counter is positive and the prompt total is positive (the shares already clamp to the
-  // prompt total above), so an all-zero reading leaves the tile with no tail.
+  // The " · N% cached · M% pre-edit" tail of the prompt-tokens tile: the format region's
+  // promptShares builds the share strings (each clamped to the prompt total), so an all-zero
+  // reading leaves the tile with no tail.
   function promptShareNote(prompt, cache, preEdit) {
-    const shares = [];
-    if (prompt > 0 && cache > 0) shares.push(Math.min(100, Math.round((100 * cache) / prompt)) + "% cached");
-    if (prompt > 0 && preEdit > 0) shares.push(Math.min(100, Math.round((100 * preEdit) / prompt)) + "% pre-edit");
+    const shares = promptShares(prompt, cache, preEdit);
     return shares.length ? " · " + shares.join(" · ") : undefined;
   }
 

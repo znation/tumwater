@@ -34,6 +34,17 @@ export const CAPITALIZE_LINE = (/^\s*const capitalize = .*$/m.exec(GUI_CLIENT_JS
  * must provide the primitive the history window phrase reaches for. */
 export const TIMESPAN_LINE = (/^\s*const timeSpan = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
 
+/** The script's shared prompt-token share builder, as served — format region's promptShares, a
+ * one-line const the team stats tile, the Usage report's prompt tile and the role drawer's Spend
+ * row all build their "N% cached"/"N% pre-edit" shares through. The report seams run blobs with
+ * no format region and inject stand-ins, so reportFormatStubs carries this served function
+ * itself (evaluated here) and the shares cannot drift on a stub. */
+const PROMPT_SHARES_FN: (prompt: number, cache: number, preEdit: number) => string[] = (() => {
+  const line = (/^\s*const promptShares = .*$/m.exec(GUI_CLIENT_JS))?.[0];
+  if (line === undefined) throw new Error("no one-line promptShares const in the dashboard script");
+  return new Function(`return (${line.replace(/^\s*const promptShares = /, "").replace(/;$/, "")});`)();
+})();
+
 /** Run `regions` (in order, after esc and the serverMessage primitive) in one scope with
  * `inject` bound as free variables, and return the declarations named in `names`. */
 export function clientScope<T>(regions: string[], names: string[], inject: Record<string, unknown> = {}): T {
@@ -98,14 +109,16 @@ export function sidebarScope(
   return { renderSidebar, panels };
 }
 
-/** Shared report-test stand-ins: the trivial formatters the report/usage regions reach for.
- * One home so the ~9 report-test call sites cannot drift on the stub — identity token counts,
- * two-decimal dollars, the Number(x) || 0 scalar guard, and the "<n> <one>" pluralizer. */
+/** Shared report-test stand-ins: the trivial formatters the report/usage regions reach for, plus
+ * the served promptShares (the report blob's reportSummary builds its share strings through it at
+ * runtime). One home so the ~9 report-test call sites cannot drift on the stub — identity token
+ * counts, two-decimal dollars, the Number(x) || 0 scalar guard, and the "<n> <one>" pluralizer. */
 export const reportFormatStubs = {
   fmtTokens: (n: number) => String(n),
   fmtUsd: (n: number) => "$" + n.toFixed(2),
   num: (x: unknown) => Number(x) || 0,
   plural: (n: number, one: string) => `${n} ${one}`,
+  promptShares: PROMPT_SHARES_FN,
 };
 
 /** Identity markdown stub — the renderer is not under test in the report seams. */

@@ -226,9 +226,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
       let spend = fmtUsd(real) + " · " + fmtTokens(tokens) + " tokens";
       if (prompt > 0) {
         spend += " · " + fmtTokens(prompt) + " prompt tokens";
-        const parts = [];
-        if (cache > 0) parts.push(Math.round((100 * Math.min(cache, prompt)) / prompt) + "% cached");
-        if (preEdit > 0) parts.push(Math.round((100 * Math.min(preEdit, prompt)) / prompt) + "% pre-edit");
+        const parts = promptShares(prompt, cache, preEdit);
         if (parts.length > 0) spend += " (" + parts.join(" · ") + ")";
       }
       if (notional !== 0) spend += " · " + fmtUsd(notional) + " notional";
