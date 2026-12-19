@@ -383,6 +383,151 @@ skeleton; no retry loop when the director fails to answer a queued question (the
 min-run-interval/backoff machinery already gates its runs, and the next question-posting run or
 the director's own sweep retriggers the answer).
 
+### Maintenance mode, part 1/3: the `maintenanceMode` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the maintenance mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #11; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests)
+
+**Goal.** GitHub issue #11 asks for a maintenance mode: a mode, surfaced in the UI and persisted
+in the config, under which no new feature development happens (the feature role(s) do not run),
+while the plan role still runs and plans only internal-facing work or improvements to existing
+features. This part builds the setting only — the new top-level boolean `maintenanceMode`
+(default `false`, so nothing behaves differently until parts 2/3 and 3/3 land): it validates,
+defaults, rides the dashboard Settings card (Save posts to POST /api/config-set and the value
+persists in tumwater.json, live while the team runs), and is documented. The key is named
+`maintenanceMode`, not `maintenance`: the codebase already spends "maintenance" for the
+maintenance-role tier and the code-maintenance allowance (`maintenancePerWorkMerge`, the
+`maintenance-due-cap` skip reason, plans/work-ratio.md), so a bare `maintenance` key would read
+as that allowance. No behavior change ships in this part.
+
+**Approach.**
+- src/config/config-schema.ts: `maintenanceMode: boolean;` in the TumwaterConfig type beside
+  `autoRestart`, and `"maintenanceMode"` in TOP_LEVEL_KEYS beside `"autoRestart"` (the docs
+  table's order follows the schema's order).
+- src/config/config.ts: the defaults object gains `maintenanceMode: false` beside
+  `autoRestart: true`.
+- src/config/config-validation.ts: `checkBoolean(r, "", "maintenanceMode");` beside autoRestart's
+  check.
+- src/config/config-write.ts / src/config/config-keys.ts: no per-key validator —
+  PER_KEY_VALIDATORS holds only `quietHours`, and autoRestart rides the whole-candidate
+  validateConfig inside writeConfigMutation; `maintenanceMode` gets the same screen (a non-boolean
+  fails validation naming the key, which is the refusal shape POST /api/config-set already
+  surfaces).
+- src/config/config-editable-keys.ts: `"maintenanceMode"` appended to EDITABLE_CONFIG_KEYS after
+  `"check"` (the set's current tail).
+- src/ui/gui/gui-client-settings.ts: `["maintenanceMode", "Maintenance mode"]` appended to
+  SETTINGS_KEYS in the same position (the settings test pins the browser copy's keys and order to
+  the server constant). The row's text field renders `String(v)` — "true"/"false" — and the
+  JSON.parse round-trip is exact, so no client logic beyond the row changes.
+- tumwater.example.json: `"maintenanceMode": false` beside the other top-level booleans.
+- docs/config.md: a table row for `maintenanceMode` (test/config-doc.test.ts fails a missing or
+  stale row against the schema keys), saying what the mode does — feature-role runs are held and
+  the plan role plans internal work only (parts 2/3 and 3/3) — and distinguishing it from the
+  `maintenancePerWorkMerge` allowance row already in the table.
+
+**Acceptance criteria.**
+- An unset config resolves `maintenanceMode` to `false`; a file setting `true`/`false` loads, and
+  a non-boolean value fails validation naming the key.
+- GET /api/config serves the key, and POST /api/config-set with the boolean `true` then `false`
+  round-trips through setConfigKey and the whole-candidate validateConfig; a string value like
+  `"yes"` is refused naming the key.
+- The settings test's key/order pin holds with the new row in both lists, and the rendered row's
+  value round-trips: "true" in the field saves boolean true and reloads as "true".
+- `tumwater config get maintenanceMode` reflects the file; the docs table row exists and matches
+  the schema.
+
+**Out of scope.** The feature-role hold (part 2/3) and the plan-role prompt block (part 3/3): with
+the key on and those unlanded, nothing behaves differently yet.
+
+### Maintenance mode, part 2/3: the scheduling poll holds every feature-role start while `maintenanceMode` is on — a new feature run is declined with a recorded "maintenance-mode" skip reason and a dashboard cell naming the mode, while bugfix, plan and every other role keep running (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/scheduling/skip.ts src/runner/runner-state-types.ts src/ui/status-model.ts and their tests)
+
+**Goal.** Issue #11 asks that maintenance mode mean "no new feature development, presumably not
+running the feature role(s)". This part makes the setting bind: while `maintenanceMode` is true,
+the scheduling poll declines every start of a feature-role runner — each instance, keyed on
+`baseRoleOf(runner.role) === "feature"` — while bugfix, plan, the director and the maintenance
+roles are unaffected, and the decline is observable: the runner carries a skip reason the
+dashboard renders as a maintenance cell, instead of reading "due — starts on the next poll". The
+hold is a start gate like every hold beside it: in-flight feature runs finish, and an idle
+instance's claim on a planned entry is released by the existing stale-claim machinery
+(src/scheduling/claims.ts's CLAIM_IDLE_MAX_MS path), so entries wait in `## Planned` until the
+mode turns off.
+
+**Approach.**
+- src/scheduling/skip.ts: a new gate in `skipRunner` right after the `heldFromStarting` check:
+  when `runner.config.maintenanceMode === true` and `baseRoleOf(runner.role) === "feature"`
+  (baseRoleOf from src/roles/runner-ids.ts), record `noteSkip(root, runner, "maintenance-mode")`
+  and return `{ skip: true }`. Unconditional — no demand exemption: the mode is the operator's
+  standing project stance, and the operator forces a feature run by turning it off (the per-role
+  pause gate beside it exempts nothing either). The owed-review check stays ahead of the gate — a
+  review finishes committed work, as a merge does, so it starts under the hold like it does under
+  every other start hold.
+- src/runner/runner-state-types.ts: `"maintenance-mode"` into the SkipReason union and the
+  SKIP_REASONS list (the doc comment's "nine reasons" becomes ten). runner-state-load.ts's
+  healVocabulary reads SKIP_REASONS, so load-time healing covers the new reason with no change
+  there — the implementer confirms.
+- src/ui/status-model.ts: a case for `"maintenance-mode"` in roleRowCells's skipReason switch,
+  e.g. `idle: maintenance mode is on — feature work waits`. The switch's neighbor "waiting:
+  maintenance allowance spent this poll" (maintenance-due-cap) keeps its wording; the two
+  vocabularies stay distinguishable.
+- tests: a scheduling-skip test with the flag on and off (a due feature runner is declined and
+  the reason recorded; a bugfix or plan runner is due unchanged; flag unset declines nothing),
+  and test/status-model.test.ts's cell pin gains the new case. docs/invariants.md: check the
+  sections citing status-model's roleRowCells/heldPhase before changing the cell vocabulary, and
+  update it in the same commit if a guarantee moves.
+
+**Acceptance criteria.**
+- With `maintenanceMode` unset or false, a due feature runner meets no new gate — the poll behaves
+  exactly as today.
+- With `maintenanceMode` true, a due feature runner returns skip with `maintenance-mode` recorded
+  in its state, and the status model renders the maintenance cell for that reason; bugfix, plan,
+  director and maintenance-role runners are unaffected by the flag.
+- The gate records no reason for a non-feature role, and the owed-review path still runs ahead of
+  it (a feature-role runner owed a review still claims the review).
+- A persisted state carrying `skipReason: "maintenance-mode"` loads intact (healVocabulary keeps
+  it); a reason outside the list is still dropped.
+
+**Out of scope.** The plan-role prompt block (part 3/3), the Settings row (part 1/3), and any
+change to claim release or to the maintenance allowance (`maintenancePerWorkMerge`) vocabulary
+this reason must not be confused with.
+
+### Maintenance mode, part 3/3: the plan role's prompt carries a maintenance-mode block — it writes plans for internal-facing work and improvements to existing features only, and never writes a new plan for a new user-facing feature (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/prompt/prompt.ts and its tests)
+
+**Goal.** Issue #11 asks that in maintenance mode "the plan role run, but not plan new features,
+only internal-facing work or (typically non-user-facing) improvements to existing features". This
+part makes the setting bind for that role: when `maintenanceMode` is true, a plan-role run's
+prompt carries a standing block saying so — no new plan for a new user-facing feature; plans only
+for internal-facing work (refactors, tests, docs, tooling) or improvements to existing features;
+existing `## Planned` entries stay untouched — they are the operator's steering surface, they
+build when the mode turns off, and the feature-role hold in part 2/3 keeps them waiting meanwhile.
+The plan role's other duties are unchanged: rework or retire defective plans, split oversized
+ones, keep the queue honest. The director's routing is untouched: a feature request the user
+sends during the mode still lands in `## Planned` as written — the entry waits, the operator sees
+it, and turning the mode off builds it.
+
+**Approach.**
+- src/prompt/prompt.ts: a new block builder (e.g. `maintenanceModeBlock`) pushed inside
+  `runTaskBlocks` after the `extraInstructions` line, gated on `input.config.maintenanceMode ===
+  true` and the plan role — the base id `"plan"` (a WORK_ROLES member in src/roles/roles.ts; the
+  plan role is a single built-in instance, so the run's role carries that id — the implementer
+  pins the exact field against resolveRoleForPrompt's base resolution in src/run/run-prompt.ts).
+  `input.config` is already on RunPromptInput, so run-prompt.ts needs no change. The block states
+  the three rules above in the prompt's plain imperative voice and names the mode
+  (`maintenanceMode`) so the role can tell the operator where the switch lives.
+- tests: a pin on both arms — a plan-role prompt with `maintenanceMode: true` carries the block
+  (naming internal-facing work, improvements to existing features, and leaving `## Planned`
+  untouched), and with the key unset or false carries no "Maintenance mode" text; a feature- or
+  bugfix-role prompt with the key true carries no block (the gate is plan-only).
+
+**Acceptance criteria.**
+- buildRunPrompt for the plan role with `maintenanceMode: true` carries the block; with it
+  omitted or false the built prompt carries no "Maintenance mode" text (a pin test on both arms).
+- The block names all three rules: no new plan for a new user-facing feature; internal-facing
+  work and improvements to existing features are the planning surface; existing `## Planned`
+  entries are left in place.
+- A non-plan role's built prompt is identical with the key true and false (a pin compares the two
+  builds for that role).
+- The plan role's flag-off build is unchanged from today (no stray block or whitespace).
+
+**Out of scope.** No change to the director's routing rules, the QUESTIONS.md flow, the
+feature-role hold (part 2/3), or the Settings row (part 1/3).
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
