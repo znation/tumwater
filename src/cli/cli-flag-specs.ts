@@ -258,19 +258,15 @@ export const REASON_FLAG: FlagSpec = {
   missingValue: REASON_VALUE_ERROR,
 };
 
-/** The `--since <duration>` flag spec shared by the three windowed read-only views (logs,
- * history, report): one definition of the flag's spelling and value shape, beside ROLE_FLAG
- * and durationFlagSpec, so the gate's accepted vocabulary and parseDurationFlag's error messages
- * cannot drift apart. The error wording differs per command — every failure names its own
- * command with the flag (`logs --since needs a value`, `logs --since needs a duration like
- * 45s, 90m, 1h30m, or 2d (got …)`), the same label the command body's parseSinceFlag rides into
- * its messages and the over-cap check already uses — so the spec is a factory taking it,
- * the same pattern grepFlagSpec arms its missing-value error with. validate re-runs the shape
- * parser at the gate; each window's 7-day cap and its rival-flag rules stay in the command
- * body beside the window read they bound. */
-export function sinceFlagSpec(label: string): FlagSpec {
+/** The one builder of the two windowed duration flags — `--since` opens a window, `--until`
+ * ends it: the `<duration>` value shape, the command-named missing-value error, and the gate's
+ * re-run of the shape parser, in one place so the two specs cannot drift apart, the same
+ * one-definition rule the file's other flag specs follow. `label` (e.g. "logs --since") names
+ * the command with the flag in every message, the command-named pattern durationFlagSpec
+ * records. */
+function windowDurationFlagSpec(name: "--since" | "--until", label: string): FlagSpec {
   return {
-    names: ["--since"],
+    names: [name],
     value: true,
     valueName: "<duration>",
     missingValue: `${label} needs a value`,
@@ -280,18 +276,23 @@ export function sinceFlagSpec(label: string): FlagSpec {
   };
 }
 
+/** The `--since <duration>` flag spec shared by the three windowed read-only views (logs,
+ * history, report), built by windowDurationFlagSpec. The error wording differs per command —
+ * every failure names its own command with the flag (`logs --since needs a value`, `logs
+ * --since needs a duration like 45s, 90m, 1h30m, or 2d (got …)`), the same label the command
+ * body's parseSinceFlag rides into its messages and the over-cap check already uses — so the
+ * spec is a factory taking it, the same pattern grepFlagSpec arms its missing-value error
+ * with. validate re-runs the shape parser at the gate; each window's 7-day cap and its
+ * rival-flag rules stay in the command body beside the window read they bound. */
+export function sinceFlagSpec(label: string): FlagSpec {
+  return windowDurationFlagSpec("--since", label);
+}
+
 /** The `--until <duration>` flag spec of `logs`, `history` and `report`: ends the `--since`
- * window that long ago. `label` names the command with the flag (e.g. "logs --until"). */
+ * window that long ago, built by windowDurationFlagSpec. `label` names the command with the
+ * flag (e.g. "logs --until"). */
 export function untilFlagSpec(label: string): FlagSpec {
-  return {
-    names: ["--until"],
-    value: true,
-    valueName: "<duration>",
-    missingValue: `${label} needs a value`,
-    validate: (value) => {
-      parseDurationFlag(label, value);
-    },
-  };
+  return windowDurationFlagSpec("--until", label);
 }
 
 /** The `-n <count>` flag spec, shared by the two tail views that take a row count (logs,
