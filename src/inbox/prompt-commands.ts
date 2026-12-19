@@ -512,8 +512,8 @@ export async function cmdPrompt(root: string, args: string[], seams: FollowViewS
   // --list takes a comma list (parseRoleListFlag below); every other mode keeps one id.
   if (parsed.role !== null && parsed.mode !== "list") parsed.role = canonicalRoleId(parsed.role);
   // `--role <id>` scopes every mode to one role's queue; the value is validated here, with
-  // the same message every other --role consumer uses. The director is always valid: its
-  // queue is the historical inbox (inbox.ts).
+  // the same message every other --role consumer uses. The director is always valid: its queue
+  // is the built-in inbox/director/ directory, which needs no config entry to exist (inbox.ts).
   //
   // Where the id set comes from differs by mode, following parseRoleScope's split: --list and
   // --show are read-only views, so a transiently broken tumwater.json must not take them down —

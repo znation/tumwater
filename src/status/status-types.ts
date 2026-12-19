@@ -284,8 +284,9 @@ export interface StatusSnapshot {
    * fact about the team that nothing inside the team can otherwise see. */
   build: BuildStatus | null;
   /** Prompts queued per role (`tumwater prompt --role <id>`),
-   * keyed by role id for every enabled role except the director — the director's queue IS the
-   * shared `inbox` above, so counting it here too would double-report the same prompts. Every
+   * keyed by role id for every enabled role except the director — the director's prompts already
+   * ride the `inbox` field above, so counting them here too would double-report the same
+   * prompts. Every
    * enabled role appears (0 included) so `status --json` consumers see one stable shape, like
    * `mergeQueue`; the dashboards render a `p:N` marker and the GUI's per-row prompt affordance
    * from it. Counts only — full previews stay in each queue file, readable via

@@ -19,7 +19,7 @@ test("collectInboxes counts the director queue and the per-role queues", async (
   enqueueRolePrompt(repo, "clean", "one");
   enqueueRolePrompt(repo, "clean", "two");
   const got = collectInboxes(repo, roles, Date.now());
-  assert.equal(got.inbox, 1, "the director prompt is the shared inbox");
+  assert.equal(got.inbox, 1, "the director prompt rides the inbox field");
   assert.equal(got.inboxPrompts.length, 1);
   assert.equal(got.roleInbox.clean, 2);
   assert.ok(!("director" in got.roleInbox), "the director's queue is not in roleInbox");

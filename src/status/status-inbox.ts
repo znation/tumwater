@@ -41,7 +41,7 @@ export function collectInboxes(root: string, roles: string[], now: number): Inbo
   // (prompt-not-before.ts) over the same cached text — so a deferred prompt never inflates
   // either the header badge or a per-role marker while it is still listed and cancelable.
   // One directory listing pass per role per poll fills the per-role counts; the director is
-  // excluded because its queue is the shared inbox above. A role with prompts queued also
+  // excluded because the `inbox` field above counts its queue. A role with prompts queued also
   // fills its cancel-addressable entries — the stat-keyed prompt cache keeps an unchanged
   // file at one stat per poll. Entries follow the full list, deferred prompts included (the
   // Queued tab lists and cancels them; only the deliverable count above excludes them).

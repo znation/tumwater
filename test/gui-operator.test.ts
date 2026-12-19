@@ -799,7 +799,7 @@ test("the prompt endpoints defer a prompt by duration and reject bad defer field
 });
 
 // The payload's roleInbox: per-role queue counts for every enabled role except the director
-// (its queue IS the shared inbox), matching the on-disk queues the CLI's --list reads.
+// (its prompts ride the inbox field), matching the on-disk queues the CLI's --list reads.
 test("the status payload carries per-role queue counts (roleInbox)", async () => {
   const repo = makeRepo();
   await initProject(repo, "gui roleInbox test");
@@ -809,7 +809,7 @@ test("the status payload carries per-role queue counts (roleInbox)", async () =>
   const payload = (await statusPayload(repo)) as { roleInbox: Record<string, number>; inbox: number };
   assert.equal(payload.roleInbox.feature, 1);
   assert.equal(payload.roleInbox.bugfix, 2);
-  assert.ok(!("director" in payload.roleInbox), "the director's queue is the shared inbox, not roleInbox");
+  assert.ok(!("director" in payload.roleInbox), "the director's queue is counted in inbox, not roleInbox");
   assert.equal(payload.inbox, 0);
 });
 

@@ -224,7 +224,7 @@ test("snapshot counts each role's own prompt queue and leaves the director to in
   const snap = await snapshot(repo);
   assert.equal(snap.roleInbox.clean, 1);
   assert.equal(snap.roleInbox.dedupe, 2);
-  assert.ok(!("director" in snap.roleInbox), "the director's queue is the shared inbox, not roleInbox");
+  assert.ok(!("director" in snap.roleInbox), "the director's queue is counted in inbox, not roleInbox");
   assert.equal(snap.inbox, 0);
   // And it agrees with the queue files the CLI's --list reads.
   assert.deepEqual(queuedRolePrompts(repo, "dedupe"), ["two", "three"]);
@@ -260,7 +260,7 @@ test("snapshot's director inbox deliverability advances with its pinned clock", 
   await initProject(repo, "inbox clock seam test");
   const now = Date.now();
   const until = now + 30 * 60_000;
-  // A deferred director prompt (tumwater prompt --at): keyed to the shared inbox, not a role.
+  // A deferred director prompt (tumwater prompt --at): rides the inbox field, not a role.
   submitPrompt(repo, "later", undefined, until);
   // Still deferred at the pinned instant: not deliverable, so not counted — but still listed,
   // so the Queued tab can show and cancel it, exactly as a deferred role prompt rides
