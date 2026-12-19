@@ -113,13 +113,13 @@ test("A run: the persistent branch template equals branchName with the role subs
   assert.equal(template, `${prefix}<role>`, `branchName's prefix "${prefix}" disagrees with the doc's "${template}"`);
 });
 
-test("A run: the director worktree is what worktreePath builds for DIRECTOR_ROLE", () => {
+test("A run: the legacy director worktree the doc names is what worktreePath builds for DIRECTOR_ROLE", () => {
   const run = sectionText(DOC, "A run");
   const claimed = claim1(quotedClaim(
     run,
-    "docs a-run: the director worktree claim",
-    /director instead keeps its own `([^`]+)`/,
-  ), "director worktree claim");
+    "docs a-run: the legacy director worktree claim",
+    /the legacy `([^`]+)` checkout retires/,
+  ), "legacy director worktree claim");
   const built = tailUnderRoot(worktreePath("/repo", DIRECTOR_ROLE));
   assert.equal(
     claimed,

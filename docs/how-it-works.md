@@ -33,7 +33,9 @@ from your own interactive agent, which is how tumwater is meant to be run — is
 1. Lease a workspace from the shared pool (`.tumwater/worktrees/_slot-<n>`; `worktreeSlots`
    of them, default `maxConcurrent` + 1). The role's persistent branch `tumwater/<role>` is
    checked out as-is when present, so its unmerged commit survives, and created from main
-   otherwise. The director instead keeps its own `.tumwater/worktrees/director`.
+   otherwise. Every role, the director included, leases from this pool: the legacy
+   `.tumwater/worktrees/director` checkout retires at the next startup, its branch keeping
+   any commit.
 2. Run pi in a fresh session with a role-specific "find one thing to do" prompt. Nothing carries
    over between runs except the role's own notes (see Prompts); durable knowledge lives in
    the repo's markdown files. The workspace sits inside your checkout, so a path that drops
@@ -191,8 +193,8 @@ never has to wait a parked check out.
   day by a run that never resumed is the doctor's `workspaces` row's stale-pin clause,
   cleared by resuming the role or retiring its leftovers. While every workspace is leased,
   `tumwater status`, the status header and the dashboard's team panel show `workspaces
-  <leased>/<worktreeSlots>`, plus `, <n> waiting` when runs queue for one. Outside the pool sit the director's
-  own `.tumwater/worktrees/director`, the merge step's `_merge`, the review gate's `_gate-main`,
+  <leased>/<worktreeSlots>`, plus `, <n> waiting` when runs queue for one. Outside the pool sit
+  the merge step's `_merge`, the review gate's `_gate-main`,
   the main watch's full-check mirror `_main-full`, and the update mirror and witness (`_main`,
   `_build`). Size the disk for about `worktreeSlots` + 3 warm checkouts of the project.
 - **Parallel work instances.** `roles.feature.instances` and `roles.bugfix.instances` (1–8,
