@@ -350,6 +350,14 @@ export function openQuestionEntries(root: string): BacklogEntry[] {
   return sectionEntries(root, "QUESTIONS.md", "Open");
 }
 
+/** The open-question titles of a QUESTIONS.md content string — the same fence-aware `## Open`
+ * parse (parseEntryDetails) openQuestions reads from disk, so a content source that is not a
+ * worktree file (main's committed copy, read through `git show`) counts and names exactly as
+ * the on-disk readers do. Empty content or a missing section yields []. */
+export function openQuestionsFromText(md: string): string[] {
+  return parseEntryDetails(md, "Open").map((e) => e.title);
+}
+
 /** Answered questions as full entries (title + body), in file order — oldest first, since
  * tryAnswerQuestion appends. Missing or unreadable → []. */
 export function answeredQuestionEntries(root: string): BacklogEntry[] {

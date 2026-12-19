@@ -5,6 +5,69 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### No-decision mode, part 3/3: a role run that leaves QUESTIONS.md with more open questions than main's copy queues one director prompt to answer them, so no-decision mode never waits for an operator prompt (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/run/run-verdict.ts a new src/inbox/no-decision-sweep.ts and their tests) — done 2026-12-19 by the feature role
+
+**Goal.** The director runs on inbox demand, so a question a role posts would wait for the next
+operator prompt. With `autoDecide` on, when a finished role run's worktree QUESTIONS.md holds more
+`## Open` questions than main's copy, the harness queues exactly one director prompt — fixed
+framing naming the new questions' titles and telling the director to pick each question's choice
+and record it — through the same injectable queue seam `applyDirectorRequest` uses
+(src/inbox/director-request.ts's `QueueFn`/`submitRolePrompt`), so the director answers it on its
+next run. The existing director routing rule ("an answer to an open question: move that entry …
+to ## Answered … and apply or route any follow-on work") plus the queued prompt's own framing
+carry the mechanics, so this part works with or without part 2/3's standing block.
+
+**Approach.**
+- New src/inbox/no-decision-sweep.ts:
+  `queueSweepIfQuestionsAdded(root, wt, mainBranch, config, queue = submitRolePrompt)` — async,
+  null when `autoDecide` is not true or nothing was added; otherwise count the open questions in
+  the worktree's QUESTIONS.md and in main's copy (`git show <mainBranch>:QUESTIONS.md` through
+  src/git/git-run.ts's `gitTry` — the harness owns git; an unreadable or missing main copy counts
+  0), both through one fence-aware `## Open` count. Add the content-based open-question titles
+  reader beside src/backlog/backlog.ts's `sectionEntries`-based `openQuestionEntries`
+  (`openQuestionsFromText` — its length is the count; the framing names the titles too), reusing
+  backlog-md.ts's fence-aware heading helpers via `parseEntryDetails` so the count matches the
+  readers exactly. Count higher → compose the fixed-framing prompt (titles list, ellipsized
+  through director-request.ts's `fitBody` — exported and parameterized with the framing overhead —
+  under DIRECTOR_PROMPT_MAX_CHARS with the visible over-cap note) and queue it; return
+  `{ queued: true }`, `{ error }` on a queue throw, or null — applyDirectorRequest's shape.
+- src/run/run-verdict.ts: call it from the verdict path beside `consumeDirectorRequest` (before
+  every staging path), gated on `ctx.config?.autoDecide === true` and
+  `ctx.role !== DIRECTOR_ROLE`; a warning on a queue failure follows consumeDirectorRequest's
+  `ctx.warn` shape and never blocks staging.
+- Loop safety: the director's answer run only moves entries out of `## Open`, so its own worktree
+  count never exceeds main's and it never re-triggers; the role exclusion additionally keeps a
+  director run that files a question (an operator asking the director to record one) from waking
+  the director for its own entry — the director's next-run sweep answers it under part 2/3. A
+  queued prompt is fresh demand (not self-requeued), so the director's inbox gate runs it
+  immediately, subject to min-run-interval.
+
+**Acceptance criteria.**
+- With `autoDecide` unset or false, a run that adds an open question queues nothing.
+- With `autoDecide` true, a non-director run whose worktree QUESTIONS.md holds one more open
+  question than main's queues exactly one director prompt naming that question's title; equal or
+  lower counts queue nothing (including a director-role run, which never queues even when its diff
+  adds a question).
+- The composed prompt stays under DIRECTOR_PROMPT_MAX_CHARS (a many-titles body truncates with the
+  visible over-cap note).
+- The queue seam is injectable: unit tests drive it with a fake queue (the director-request.ts test
+  pattern), including the missing-main-file and unreadable-worktree-file arms; a verdict-level test
+  drives resolveRunVerdict with the flag on and off.
+
+**Out of scope.** No change to the CLI/GUI answer paths, `wakeQuestionAsker`, or the QUESTIONS.md
+skeleton; no retry loop when the director fails to answer a queued question (the
+min-run-interval/backoff machinery already gates its runs, and the next question-posting run or
+the director's own sweep retriggers the answer).
+
+**Build notes (2026-12-19).** Built as approached, with three anchor corrections: the main-copy
+read landed on git-run.ts's `gitTry` (git-diff.ts's diff helpers were not needed — `git show` is
+one call); the "content-based counter" landed as `openQuestionsFromText`, a titles reader whose
+length is the count, because the prompt frames the new questions' titles; and `fitBody` is
+director-request.ts's now-exported helper (parameterized with the framing overhead) rather than a
+restated pattern, so the surrogate-safe cut lives once. The return is applyDirectorRequest's
+`{ queued: true } | { error } | null` shape so the verdict warns on the error exactly as it warns
+on a director-request rejection.
+
 ### No-decision mode, part 2/3: the director's prompt carries a no-decision-mode block — it sweeps QUESTIONS.md `## Open` and answers every open question itself, and never parks a new question for the user (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/prompt/prompt.ts src/run/run-prompt.ts README.md docs/steering.md and their tests) — done 2026-12-19 by the feature role
 
 **Goal.** When `autoDecide` is true, every director run carries a standing instruction to decide

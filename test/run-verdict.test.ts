@@ -15,7 +15,7 @@ import { readQaCoverage } from "../src/observer/qa-coverage.js";
 import { readCiParity } from "../src/observer/ci-parity.js";
 import { readRemoteCi } from "../src/observer/remote-ci.js";
 import { readFeedbackFilings } from "../src/observer/feedback-filings.js";
-import { failRenameSyncOn } from "./helpers/fs-faults.js";
+import { failRenameSyncOn, patchFsMethod } from "./helpers/fs-faults.js";
 import { writeConfig } from "./fixtures/repo-fixtures.js";
 import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import { piRunResult } from "./fakes/fake-pi.js";
@@ -670,4 +670,79 @@ test("a total-silence quiet-killed run ends quiet_killed with no cause (the hung
   const outcome = await resolveRunVerdict(ctx);
   assert.equal(outcome?.result, "quiet_killed");
   assert.equal(outcome?.resumeCause, undefined, "no named cause: the runner uses its hung-tool default");
+});
+
+// The no-decision question sweep (PLANS.md's No-decision mode part 3/3): resolveRunVerdict's
+// queueNoDecisionSweep call — beside the request consumers, before every staging path — queues
+// one director prompt when a role run's worktree left more open QUESTIONS.md questions than
+// main's copy, and only with autoDecide on. Each test puts a REAL question file on disk, so
+// removing the autoDecide gate or the director-role exclusion fails the test.
+
+const ONE_OPEN_QUESTION = `# Questions
+
+## Open
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The options and the asker's recommendation.
+
+## Answered
+
+_None yet._
+`;
+
+test("with autoDecide on, a role run that added an open question queues one director sweep prompt", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_OPEN_QUESTION);
+
+  const { ctx } = makeCtx(root, wt, "improve", { config: { ...loadConfig(root), autoDecide: true } });
+  const outcome = await resolveRunVerdict(ctx);
+  assert.equal(outcome, null, "the verdict is unaffected — the run stays fulfillable for staging");
+  const queued = queuedRolePrompts(root, "director");
+  assert.equal(queued.length, 1, "exactly one director prompt");
+  assert.ok(queued[0]!.includes("Should the widget ship blue?"), "the prompt names the new question");
+});
+
+test("with autoDecide off or absent, the same run queues nothing", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_OPEN_QUESTION);
+
+  const off = makeCtx(root, wt, "improve", { config: { ...loadConfig(root), autoDecide: false } });
+  await resolveRunVerdict(off.ctx);
+  assert.deepEqual(queuedRolePrompts(root, "director"), []);
+
+  // The unit harness's ctx carries no config at all: the optional read gates the sweep too.
+  const bare = makeCtx(root, wt, "improve");
+  await resolveRunVerdict(bare.ctx);
+  assert.deepEqual(queuedRolePrompts(root, "director"), []);
+});
+
+test("a director run that added a question never queues a sweep prompt for itself", async () => {
+  const { root, wt } = await initializedWorktree(DIRECTOR_ROLE);
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_OPEN_QUESTION);
+
+  const { ctx } = makeCtx(root, wt, DIRECTOR_ROLE, { config: { ...loadConfig(root), autoDecide: true } });
+  await resolveRunVerdict(ctx);
+  assert.deepEqual(queuedRolePrompts(root, "director"), [], "the director role is excluded at the call site");
+});
+
+test("a failed sweep queue warns and never blocks the verdict", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_OPEN_QUESTION);
+  const { ctx, warns } = makeCtx(root, wt, "improve", { config: { ...loadConfig(root), autoDecide: true } });
+
+  // The queue write is the verdict's only rename: fail it for the duration and the sweep's
+  // catch turns the throw into the warning — the verdict itself stands.
+  const undo = patchFsMethod("renameSync", () => () => {
+    throw new Error("inbox broken");
+  });
+  let outcome: unknown = null;
+  try {
+    outcome = await resolveRunVerdict(ctx);
+  } finally {
+    undo();
+  }
+  assert.equal(outcome, null, "staging is never blocked by a failed sweep queue");
+  assert.equal(warns.length, 1, "exactly one warning");
+  assert.match(warns[0]!, /no-decision sweep failed: inbox broken/);
+  assert.deepEqual(queuedRolePrompts(root, "director"), []);
 });

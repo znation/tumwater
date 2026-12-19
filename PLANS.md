@@ -52,57 +52,6 @@ director holding one of the `maxConcurrent` permits, it fits in the pool, which 
 
 **Out of scope.** Resuming a director run (it still never resumes).
 
-### No-decision mode, part 3/3: a role run that leaves QUESTIONS.md with more open questions than main's copy queues one director prompt to answer them, so no-decision mode never waits for an operator prompt (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/run/run-verdict.ts a new src/inbox/no-decision-sweep.ts and their tests)
-
-**Goal.** The director runs on inbox demand, so a question a role posts would wait for the next
-operator prompt. With `autoDecide` on, when a finished role run's worktree QUESTIONS.md holds more
-`## Open` questions than main's copy, the harness queues exactly one director prompt — fixed
-framing naming the new questions' titles and telling the director to pick each question's choice
-and record it — through the same injectable queue seam `applyDirectorRequest` uses
-(src/inbox/director-request.ts's `QueueFn`/`submitRolePrompt`), so the director answers it on its
-next run. The existing director routing rule ("an answer to an open question: move that entry …
-to ## Answered … and apply or route any follow-on work") plus the queued prompt's own framing
-carry the mechanics, so this part works with or without part 2/3's standing block.
-
-**Approach.**
-- New src/inbox/no-decision-sweep.ts:
-  `queueSweepIfQuestionsAdded(root, wt, mainBranch, config, queue = submitRolePrompt)` — null when
-  `autoDecide` is not true; otherwise count the open questions in the worktree's QUESTIONS.md and
-  in main's copy (`git show <mainBranch>:QUESTIONS.md` through src/git/git-run.ts/git-diff.ts —
-  the harness owns git; an unreadable or missing main copy counts 0), both through one fence-aware
-  `## Open` heading count. Add the content-based counter beside src/backlog/backlog.ts's
-  `sectionEntries`-based `openQuestionEntries`, reusing backlog-md.ts's fence-aware heading helpers
-  so the count matches the readers exactly. Count higher → compose the fixed-framing prompt (titles
-  list, ellipsized per director-request.ts's `fitBody`/`DIRECTOR_PROMPT_MAX_CHARS` pattern with the
-  visible over-cap note) and queue it; return whether it queued.
-- src/run/run-verdict.ts: call it from the verdict path beside `consumeDirectorRequest` (before
-  every staging path), gated on `ctx.config?.autoDecide === true` and
-  `ctx.role !== DIRECTOR_ROLE`; a warning on a queue failure follows consumeDirectorRequest's
-  `ctx.warn` shape and never blocks staging.
-- Loop safety: the director's answer run only moves entries out of `## Open`, so its own worktree
-  count never exceeds main's and it never re-triggers; the role exclusion additionally keeps a
-  director run that files a question (an operator asking the director to record one) from waking
-  the director for its own entry — the director's next-run sweep answers it under part 2/3. A
-  queued prompt is fresh demand (not self-requeued), so the director's inbox gate runs it
-  immediately, subject to min-run-interval.
-
-**Acceptance criteria.**
-- With `autoDecide` unset or false, a run that adds an open question queues nothing.
-- With `autoDecide` true, a non-director run whose worktree QUESTIONS.md holds one more open
-  question than main's queues exactly one director prompt naming that question's title; equal or
-  lower counts queue nothing (including a director-role run, which never queues even when its diff
-  adds a question).
-- The composed prompt stays under DIRECTOR_PROMPT_MAX_CHARS (a many-titles body truncates with the
-  visible over-cap note).
-- The queue seam is injectable: unit tests drive it with a fake queue (the director-request.ts test
-  pattern), including the missing-main-file and unreadable-worktree-file arms; a verdict-level test
-  drives resolveRunVerdict with the flag on and off.
-
-**Out of scope.** No change to the CLI/GUI answer paths, `wakeQuestionAsker`, or the QUESTIONS.md
-skeleton; no retry loop when the director fails to answer a queued question (the
-min-run-interval/backoff machinery already gates its runs, and the next question-posting run or
-the director's own sweep retriggers the answer).
-
 ### Maintenance mode, part 2/3: the scheduling poll holds every feature-role start while `maintenanceMode` is on — a new feature run is declined with a recorded "maintenance-mode" skip reason and a dashboard cell naming the mode, while bugfix, plan and every other role keep running (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/scheduling/skip.ts src/runner/runner-state-types.ts src/ui/status-model.ts and their tests)
 
 **Goal.** Issue #11 asks that maintenance mode mean "no new feature development, presumably not

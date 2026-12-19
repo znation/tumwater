@@ -17,6 +17,7 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { isDirty, deleteRef } from "../git/git.js";
 import { applyConfigRequest } from "../config/config-request.js";
 import { applyDirectorRequest } from "../inbox/director-request.js";
+import { queueSweepIfQuestionsAdded } from "../inbox/no-decision-sweep.js";
 import { diagnoseNoChange, extractNoChangeAnswer } from "../verdict/no-change.js";
 import { handleRefusal, refusalContradiction } from "../verdict/refusal.js";
 import { extractSummary } from "./commit-message.js";
@@ -140,6 +141,25 @@ function consumeDirectorRequest(ctx: RunVerdictContext): void {
   }
 }
 
+/** Queue the no-decision question sweep (PLANS.md's No-decision mode part 3/3): with autoDecide
+ * on, a finished role run that left more open questions in its worktree's QUESTIONS.md than
+ * main's copy queues one director prompt to answer them — here, after the abort return and
+ * before every staging path, beside the two request consumers, so the prompt is queued whether
+ * the run stages or not. The director role never sweeps: its answer run only moves entries out
+ * of `## Open` (so its own count never exceeds main's), and a director run that files a
+ * question for the operator must not wake the director for its own entry. A queue failure
+ * warns like the consumers' warnings and never blocks staging; resolveRunVerdict never throws,
+ * so an unexpected sweep failure warns too. */
+async function queueNoDecisionSweep(ctx: RunVerdictContext): Promise<void> {
+  if (ctx.config?.autoDecide !== true || ctx.role === DIRECTOR_ROLE) return;
+  try {
+    const out = await queueSweepIfQuestionsAdded(ctx.root, ctx.wt, ctx.mainBranch, ctx.config);
+    if (out !== null && "error" in out) ctx.warn(`no-decision sweep failed: ${out.error}`);
+  } catch (err) {
+    ctx.warn(`no-decision sweep failed: ${errorMessage(err)}`);
+  }
+}
+
 /** Classify what the finished run left behind; null means the run is fulfillable and staging
  * should take over. Never throws: every branch returns an outcome, recording what went wrong
  * in `state.lastError` or a warning event. */
@@ -159,6 +179,7 @@ export async function resolveRunVerdict(ctx: RunVerdictContext): Promise<RunOutc
   ctx.pending.clear();
   await consumeConfigRequest(ctx);
   consumeDirectorRequest(ctx);
+  await queueNoDecisionSweep(ctx);
   const early = await earlyVerdict(ctx);
   if (early !== undefined) return early;
   const changed = await isDirty(ctx.wt);

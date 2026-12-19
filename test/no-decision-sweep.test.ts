@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { queueSweepIfQuestionsAdded } from "../src/inbox/no-decision-sweep.js";
+import { loadConfig } from "../src/config/config.js";
+import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
+import { inboxSize, queuedRolePrompts } from "../src/inbox/inbox.js";
+import { eventsOfType } from "./fixtures/log-fixtures.js";
+import {
+  commitIn,
+  initializedWorktree,
+  skipIfRoot,
+} from "./fixtures/repo-fixtures.js";
+
+/** Unit coverage for src/inbox/no-decision-sweep.ts (PLANS.md's No-decision mode part 3/3): a
+ * finished role run that left more open questions in its worktree's QUESTIONS.md than main's
+ * committed copy queues exactly one director prompt to answer them — never with autoDecide off,
+ * never on equal or lower counts, and never for the director role itself (excluded at the
+ * run-verdict.ts call site). */
+
+/** A QUESTIONS.md body with one open question under `## Open` — the shape a role run leaves
+ * behind when it posts a question for the operator. */
+const ONE_QUESTION = `# Questions
+
+## Open
+
+### Should the widget ship blue? (asked 2026-12-19 by the qa role)
+The options and the asker's recommendation.
+
+## Answered
+
+_None yet._
+`;
+
+/** The config with the no-decision mode on, off the project's resolved defaults. */
+function autoDecideOn(root: string) {
+  return { ...loadConfig(root), autoDecide: true };
+}
+
+test("autoDecide unset or false queues nothing even when the worktree adds a question", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_QUESTION);
+
+  // The resolved default carries autoDecide false; the explicit false arm reads the same.
+  assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", loadConfig(root)), null);
+  assert.equal(
+    await queueSweepIfQuestionsAdded(root, wt, "main", { ...loadConfig(root), autoDecide: false }),
+    null,
+  );
+  assert.equal(inboxSize(root, "director"), 0, "no director prompt was queued");
+});
+
+test("a worktree one question above main's queues exactly one director prompt naming it", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_QUESTION);
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true });
+
+  const queued = queuedRolePrompts(root, "director");
+  assert.equal(queued.length, 1, "exactly one director prompt");
+  const text = queued[0]!;
+  assert.ok(text.includes("Should the widget ship blue?"), "the new question's title is named");
+  assert.ok(text.startsWith("No-decision mode is on:"), "the fixed preamble rides first");
+  assert.ok(text.includes("no-decision mode"), "the fixed ask rides last");
+
+  const events = eventsOfType(root, "prompt_enqueued");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]!.source, "director", "the event names the director");
+});
+
+test("equal counts queue nothing: an untouched worktree matches main's copy", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  // The worktree's QUESTIONS.md is main's committed copy verbatim (the fixture's skeleton).
+  assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root)), null);
+  assert.equal(inboxSize(root, "director"), 0);
+});
+
+test("a worktree below main's count queues nothing", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  // Main gains a question the worktree's stale copy does not carry: the count is lower, so
+  // nothing is queued — the sweep fires only on a count the run itself raised.
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), ONE_QUESTION);
+  commitIn(root, "seed an open question on main");
+
+  assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root)), null);
+  assert.equal(inboxSize(root, "director"), 0);
+});
+
+test("a missing main copy counts zero and still sweeps the worktree's question", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_QUESTION);
+
+  // A branch main does not have: `git show` fails, the main copy counts 0, and the worktree's
+  // question still queues — the unreadable-main arm never strands a question.
+  const out = await queueSweepIfQuestionsAdded(root, wt, "no-such-branch", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true });
+  assert.ok(queuedRolePrompts(root, "director")[0]!.includes("Should the widget ship blue?"));
+});
+
+test("a missing or unreadable worktree QUESTIONS.md queues nothing", async (t) => {
+  const { root, wt } = await initializedWorktree("improve");
+  const file = path.join(wt, "QUESTIONS.md");
+
+  fs.rmSync(file); // The run's file vanished: missing reads as no questions.
+  assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root)), null);
+
+  if (skipIfRoot(t)) return;
+  fs.writeFileSync(file, ONE_QUESTION);
+  fs.chmodSync(file, 0o000); // Unreadable: the same null read, never a throw.
+  try {
+    assert.equal(await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root)), null);
+  } finally {
+    fs.chmodSync(file, 0o644);
+  }
+  assert.equal(inboxSize(root, "director"), 0);
+});
+
+test("a many-titles body truncates under the cap with the visible over-cap note", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  const many = Array.from(
+    { length: 150 },
+    (_, i) =>
+      `### Question number ${i} about the widget's color and shape choices (asked 2026-12-19 by the qa role)`,
+  ).join("\n\n");
+  fs.writeFileSync(
+    path.join(wt, "QUESTIONS.md"),
+    `# Questions\n\n## Open\n\n${many}\n\n## Answered\n\n_None yet._\n`,
+  );
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true }, "an over-cap body is truncated and queued, not dropped");
+  const text = queuedRolePrompts(root, "director")[0]!;
+  assert.ok(text.length <= DIRECTOR_PROMPT_MAX_CHARS, "the composed prompt fits the cap");
+  assert.ok(text.includes("…[body over the prompt cap; truncated]"), "the visible note signals the cap");
+  assert.ok(text.includes("Question number 0 "), "the first title survives the cut");
+  assert.ok(!text.includes("Question number 149 "), "the tail was truncated, not queued whole");
+});
+
+test("a fenced question heading is quoted content the count never sees", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(
+    path.join(wt, "QUESTIONS.md"),
+    `# Questions\n\n## Open\n\n### Should the widget ship blue? (asked 2026-12-19 by the qa role)\n\n` +
+      `\`\`\`\n### This quoted line is not a question\n\`\`\`\n\n## Answered\n\n_None yet._\n`,
+  );
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true });
+  const text = queuedRolePrompts(root, "director")[0]!;
+  assert.ok(text.includes("Should the widget ship blue?"), "the real question is named");
+  assert.ok(!text.includes("This quoted line is not a question"), "the fenced heading is never counted or named");
+});
+
+test("an injected queue throw returns its error", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_QUESTION);
+  const broken = (_root: string, _role: string, _text: string): string => {
+    throw new Error("inbox broken");
+  };
+
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root), broken);
+  assert.deepEqual(out, { error: "inbox broken" });
+  assert.equal(inboxSize(root, "director"), 0, "nothing was queued");
+});
+
+test("the default queue seam is submitRolePrompt: a real submit enqueues under director", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  fs.writeFileSync(path.join(wt, "QUESTIONS.md"), ONE_QUESTION);
+  const out = await queueSweepIfQuestionsAdded(root, wt, "main", autoDecideOn(root));
+  assert.deepEqual(out, { queued: true });
+  assert.equal(inboxSize(root, "director"), 1, "the prompt queued under director through the real seam");
+});

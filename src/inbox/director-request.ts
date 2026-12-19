@@ -32,9 +32,12 @@ type QueueFn = typeof submitRolePrompt;
 /** Bring a request body under the cap so the composed prompt always fits: unchanged when it
  * fits, otherwise cut to leave room for OVER_CAP_NOTE, so the composed text never exceeds
  * DIRECTOR_PROMPT_MAX_CHARS. The cut that would split a surrogate pair backs off one unit, so
- * the kept prefix never ends on a lone high surrogate (truncate's rule). */
-function fitBody(body: string): string {
-  const budget = DIRECTOR_PROMPT_MAX_CHARS - FRAMING_OVERHEAD - OVER_CAP_NOTE.length;
+ * the kept prefix never ends on a lone high surrogate (truncate's rule). `overhead` is the
+ * composed prompt's framing around the body — the caller's preamble, ask, and the newlines
+ * between the parts; this module's own framing is the default, and the no-decision sweep
+ * (no-decision-sweep.ts) passes its own. */
+export function fitBody(body: string, overhead: number = FRAMING_OVERHEAD): string {
+  const budget = DIRECTOR_PROMPT_MAX_CHARS - overhead - OVER_CAP_NOTE.length;
   if (body.length <= budget) return body;
   let cut = budget;
   if (cutSplitsSurrogatePair(body, cut)) cut -= 1; // Never emit a lone high surrogate.
