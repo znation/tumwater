@@ -156,9 +156,10 @@ export const TRUST_PROBE_MAX_OUTPUT_BYTES = 1024 * 1024;
  * silently skipped at run time, so the run carries neither guard (together-or-neither,
  * INV-CW6). It rejects on a timeout (`timeoutMs`), on the child exiting before the reply, on a
  * JSON-RPC `error`, on stdout passing `TRUST_PROBE_MAX_OUTPUT_BYTES` before the reply, and on
- * codex listing no session-flag PreToolUse hook with a definition's command. The child's
- * process group is SIGKILLed whether the lookup settles by success, failure, or timeout, so no
- * `app-server` outlives the call. */
+ * codex listing no session-flag PreToolUse hook with a definition's command — the rejection
+ * names the missing definition's `matcher`, so a batch whose reply dropped one hook says which.
+ * The child's process group is SIGKILLed whether the lookup settles by success, failure, or
+ * timeout, so no `app-server` outlives the call. */
 function lookupCodexHookTrusts(opts: CodexHookTrustsOptions): Promise<CodexHookTrust[]> {
   const timeoutMs = opts.timeoutMs ?? 15_000;
   return new Promise<CodexHookTrust[]>((resolve, reject) => {
@@ -198,8 +199,15 @@ function lookupCodexHookTrusts(opts: CodexHookTrustsOptions): Promise<CodexHookT
       }
       if (m.id !== 2) return;
       const trusts = opts.definitions.map((definition) => findTrust(m.result, definition));
-      if (trusts.some((trust) => trust === null)) {
-        finish(new Error("codex listed no session-flag PreToolUse hook with this command"));
+      const missing = trusts.findIndex((trust) => trust === null);
+      if (missing !== -1) {
+        // Name the dropped definition: a batch carries the write guard's and the kill guard's
+        // hooks, and "this command" alone leaves the operator to guess which went missing.
+        finish(
+          new Error(
+            `codex listed no session-flag PreToolUse hook with this command (matcher ${JSON.stringify(opts.definitions[missing]!.matcher)})`,
+          ),
+        );
         return;
       }
       finish(null, trusts as CodexHookTrust[]);

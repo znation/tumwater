@@ -11,9 +11,11 @@ import { createHash } from "node:crypto";
 import {
   TRUST_PROBE_MAX_OUTPUT_BYTES,
   codexHookTrust,
+  codexHookTrusts,
   lookupCodexHookTrust,
 } from "../src/agent/codex/codex-hook-trust.js";
 import { codexWriteGuardDefinition } from "../src/agent/codex/codex-write-guard.js";
+import { codexKillGuardDefinition } from "../src/agent/codex/codex-kill-guard.js";
 import { identityAlive } from "../src/process/process.js";
 import { fakeCodexAppServer } from "./fakes/fake-codex.js";
 import { codexHookTrustPath } from "../src/paths.js";
@@ -201,6 +203,31 @@ test("a hooks/list result whose data is not an array rejects as having no matchi
     await assert.rejects(
       lookupCodexHookTrust({ bin: fake.bin, env: process.env, cwd, definition: def, timeoutMs: 5_000 }),
       /codex listed no session-flag PreToolUse hook with this command/,
+    );
+  } finally {
+    fake.restore();
+  }
+});
+
+test("a batch lookup whose reply drops the second definition's hook rejects naming that matcher", async () => {
+  const cwd = tmpdir();
+  const writeDef = codexWriteGuardDefinition();
+  const killDef = codexKillGuardDefinition();
+  const fake = fakeCodexAppServer({
+    resultData: {
+      data: [
+        {
+          hooks: [
+            { source: "sessionFlags", eventName: "preToolUse", command: writeDef.command, key: "K0", currentHash: "sha256:AAA" },
+          ],
+        },
+      ],
+    },
+  });
+  try {
+    await assert.rejects(
+      codexHookTrusts(undefined, { bin: fake.bin, env: process.env, cwd, definitions: [writeDef, killDef], timeoutMs: 5_000 }),
+      /codex listed no session-flag PreToolUse hook with this command \(matcher "\^Bash\$"\)/,
     );
   } finally {
     fake.restore();
