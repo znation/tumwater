@@ -38,6 +38,11 @@ test("get prints one key's resolved value as JSON", async () => {
   const n = await attemptAsync(() => cmdConfig(root, ["get", "maxDailyCostUsd"]));
   assert.ok(!n.exited);
   assert.equal(n.stdout, "5\n", "a number value prints as its JSON form");
+  // The maintenance-mode key (GitHub issue #11) reflects the file like any other boolean.
+  writeConfig(root, { maintenanceMode: true });
+  const m = await attemptAsync(() => cmdConfig(root, ["get", "maintenanceMode"]));
+  assert.ok(!m.exited);
+  assert.equal(m.stdout, "true\n", "a boolean value prints as its JSON form");
 });
 
 test("get of an absent optional key prints JSON null, not the word undefined", async () => {

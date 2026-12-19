@@ -265,6 +265,7 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
     checkNumber(r, "", "thrashMinutes", NON_NEGATIVE);
 
     checkBoolean(r, "", "autoRestart");
+    checkBoolean(r, "", "maintenanceMode");
   };
   // New-project bootstrap (plans/work-ratio.md, "New-project bootstrap"): an absent section
   // means no bootstrap. `untilPlansDone` is a count of plans that must reach `## Done`, so it is

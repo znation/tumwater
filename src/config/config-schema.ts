@@ -479,6 +479,10 @@ export interface TumwaterConfig {
    * move past the running build and main is green, rebuild, drain, and restart onto the new code
    * (default true). Off, the dashboards still flag the build as stale but nothing restarts. */
   autoRestart: boolean;
+  /** Maintenance mode (GitHub issue #11): the team's standing project stance — on, the
+   * feature-role runs are held and the plan role plans internal-facing work only; off (the
+   * default), everything runs as usual. */
+  maintenanceMode: boolean;
   /** New-project bootstrap (plans/work-ratio.md, "New-project bootstrap"): set by `tumwater
    * init` when it seeds a project from nothing, and read by the bootstrap gate (part 2/2) to
    * hold the maintenance roles until this many plans have moved to PLANS.md's `## Done`.
@@ -542,6 +546,7 @@ export const TOP_LEVEL_KEYS = [
   "thrashMinutes",
   "idleBackoff",
   "autoRestart",
+  "maintenanceMode",
   "bootstrap",
   "review",
   "githubIssues",

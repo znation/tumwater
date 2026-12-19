@@ -71,7 +71,7 @@ function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
 
 test("renderSettings renders one row per curated key, esc'd, with the key's config name shown", () => {
   const { renderSettings, SETTINGS_KEYS } = settingsScope();
-  const html = renderSettings({ provider: "a&b", model: "gpt-5", fallback: "omlx/free", maxDailyCostUsd: 30, maxConcurrent: 6, "roles.feature.instances": 3, "roles.bugfix.instances": 2, worktreeSlots: 9, quietHours: null, notify: undefined, backends: { pi: { bin: "pi" } }, check: { command: "npm test" } });
+  const html = renderSettings({ provider: "a&b", model: "gpt-5", fallback: "omlx/free", maxDailyCostUsd: 30, maxConcurrent: 6, "roles.feature.instances": 3, "roles.bugfix.instances": 2, worktreeSlots: 9, quietHours: null, notify: undefined, backends: { pi: { bin: "pi" } }, check: { command: "npm test" }, maintenanceMode: true });
   // The browser list is a hand copy of the server constant; pin key and order to it so the
   // two cannot drift — an added editable key must appear here too.
   assert.deepEqual(SETTINGS_KEYS.map(([key]) => key), [...EDITABLE_CONFIG_KEYS]);
@@ -115,6 +115,10 @@ test("renderSettings renders one row per curated key, esc'd, with the key's conf
   // JSON, exactly as backends does, under its Declared check label.
   assert.match(html, /<label for='set-check'>Declared check \(JSON\)<span class='settings-key'>check<\/span><\/label>/);
   assert.match(html, /id='set-check' value='\{&quot;command&quot;:&quot;npm test&quot;\}'/);
+  // The maintenance-mode row (GitHub issue #11): a boolean renders as its String() form —
+  // "true" in the field — under its Maintenance mode label.
+  assert.match(html, /<label for='set-maintenanceMode'>Maintenance mode<span class='settings-key'>maintenanceMode<\/span><\/label>/);
+  assert.match(html, /id='set-maintenanceMode' value='true'/);
 });
 
 test("renderConfigDiff lists each entry's key and JSON value, esc'd, and cuts a long value to 200 characters", () => {
@@ -248,6 +252,18 @@ test("saveSetting posts the row's key and value and flashes the outcome", async 
   });
   await saveInstances({ dataset: { key: "roles.feature.instances" }, querySelector: () => ({ value: "3" }) });
   assert.deepEqual(postsInstances, [{ path: "/api/config-set", body: { key: "roles.feature.instances", value: 3 } }]);
+  // The maintenance-mode row (GitHub issue #11) posts the boolean its field's text parses to:
+  // "true" in the field saves boolean true — the JSON.parse round-trip is exact for booleans.
+  const postsMode: Array<{ path: string; body: unknown }> = [];
+  const { saveSetting: saveMode } = settingsScope({
+    postJson: async (path: string, body: unknown) => {
+      postsMode.push({ path, body });
+      return { ok: true, key: "maintenanceMode", value: true, oldValue: false };
+    },
+    showFlash: () => {},
+  });
+  await saveMode({ dataset: { key: "maintenanceMode" }, querySelector: () => ({ value: "true" }) });
+  assert.deepEqual(postsMode, [{ path: "/api/config-set", body: { key: "maintenanceMode", value: true } }]);
   // An exponent spelling on an instance row is refused in the browser, naming the key.
   const exponentFlashes: string[] = [];
   const { saveSetting: saveExponent } = settingsScope({

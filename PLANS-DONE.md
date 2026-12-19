@@ -5,6 +5,68 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Maintenance mode, part 1/3: the `maintenanceMode` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the maintenance mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #11; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests) — done 2026-12-19 by the feature role
+
+**Goal.** GitHub issue #11 asks for a maintenance mode: a mode, surfaced in the UI and persisted
+in the config, under which no new feature development happens (the feature role(s) do not run),
+while the plan role still runs and plans only internal-facing work or improvements to existing
+features. This part builds the setting only — the new top-level boolean `maintenanceMode`
+(default `false`, so nothing behaves differently until parts 2/3 and 3/3 land): it validates,
+defaults, rides the dashboard Settings card (Save posts to POST /api/config-set and the value
+persists in tumwater.json, live while the team runs), and is documented. The key is named
+`maintenanceMode`, not `maintenance`: the codebase already spends "maintenance" for the
+maintenance-role tier and the code-maintenance allowance (`maintenancePerWorkMerge`, the
+`maintenance-due-cap` skip reason, plans/work-ratio.md), so a bare `maintenance` key would read
+as that allowance. No behavior change ships in this part.
+
+**Approach.**
+- src/config/config-schema.ts: `maintenanceMode: boolean;` in the TumwaterConfig type beside
+  `autoRestart`, and `"maintenanceMode"` in TOP_LEVEL_KEYS beside `"autoRestart"` (the docs
+  table's order follows the schema's order).
+- src/config/config.ts: the defaults object gains `maintenanceMode: false` beside
+  `autoRestart: true`.
+- src/config/config-validation.ts: `checkBoolean(r, "", "maintenanceMode");` beside autoRestart's
+  check.
+- src/config/config-write.ts / src/config/config-keys.ts: no per-key validator —
+  PER_KEY_VALIDATORS holds only `quietHours`, and autoRestart rides the whole-candidate
+  validateConfig inside writeConfigMutation; `maintenanceMode` gets the same screen (a non-boolean
+  fails validation naming the key, which is the refusal shape POST /api/config-set already
+  surfaces).
+- src/config/config-editable-keys.ts: `"maintenanceMode"` appended to EDITABLE_CONFIG_KEYS after
+  `"check"` (the set's current tail).
+- src/ui/gui/gui-client-settings.ts: `["maintenanceMode", "Maintenance mode"]` appended to
+  SETTINGS_KEYS in the same position (the settings test pins the browser copy's keys and order to
+  the server constant). The row's text field renders `String(v)` — "true"/"false" — and the
+  JSON.parse round-trip is exact, so no client logic beyond the row changes.
+- tumwater.example.json: `"maintenanceMode": false` beside the other top-level booleans.
+- docs/config.md: a table row for `maintenanceMode` (test/config-doc.test.ts fails a missing or
+  stale row against the schema keys), saying what the mode does — feature-role runs are held and
+  the plan role plans internal work only (parts 2/3 and 3/3) — and distinguishing it from the
+  `maintenancePerWorkMerge` allowance row already in the table.
+
+**Acceptance criteria.**
+- An unset config resolves `maintenanceMode` to `false`; a file setting `true`/`false` loads, and
+  a non-boolean value fails validation naming the key.
+- GET /api/config serves the key, and POST /api/config-set with the boolean `true` then `false`
+  round-trips through setConfigKey and the whole-candidate validateConfig; a string value like
+  `"yes"` is refused naming the key.
+- The settings test's key/order pin holds with the new row in both lists, and the rendered row's
+  value round-trips: "true" in the field saves boolean true and reloads as "true".
+- `tumwater config get maintenanceMode` reflects the file; the docs table row exists and matches
+  the schema.
+
+**Out of scope.** The feature-role hold (part 2/3) and the plan-role prompt block (part 3/3): with
+the key on and those unlanded, nothing behaves differently yet.
+
+**Built 2026-12-19 by the feature role.** One file beyond the files-touched list: docs/cli.md's
+Configure row — its curated-key list is pinned to EDITABLE_CONFIG_KEYS by
+test/docs-cli-configure.test.ts (a sorted-set compare), so the new key joins that list in the
+same change or the suite reddens. The entry's other anchors held as written: no per-key validator
+in config-write.ts/config-keys.ts (the whole-candidate validateConfig screens the key, as it does
+autoRestart), and the settings test's key/order pin is a dynamic deepEqual against
+EDITABLE_CONFIG_KEYS, so the new row needed no pin edit — only the render and save assertions the
+acceptance criteria name.
+
 ### Pin the dashboard script's per-viewer preference wrappers to the tumwater- prefix and the best-effort storage contract they implement — the DOM_JS segment of src/ui/gui/gui-client.ts's `function store(key, value)` + `function recall(key)` (outside any marked region — the segment's markers are click-delegate, panel-build, err-message, show-flash and copy-text, and the pair sits between err-message:end and the show-flash pair the landed flash-bar entry added) — to the contract they implement: wrap both functions and their "Per-viewer preferences" comment in their own `// viewer-prefs:start`/`// viewer-prefs:end` marker pair and add test/gui-client-viewer-prefs.test.ts, which runs clientScope(["viewer-prefs"], ["store", "recall"], …) over a rig injecting a recording localStorage stand-in and fires all four arms — the store arm (store("theme", "dark") records exactly one setItem with ("tumwater-theme", "dark") and returns without throwing), the recall arm (recall("backlog") over a getItem answering "plans" records exactly one getItem with "tumwater-backlog" and returns "plans"), the store-swallow arm (a setItem that throws leaves store("theme", "light") returning normally), and the recall-swallow arm (a getItem that throws returns strict null) (planned 2026-12-17 by the plan role; standalone — no sibling series; the payload-to-render family's preference-persistence surface: the landed themetoggle entry names "store's and recall's own localStorage wrappers — the 'tumwater-' prefix and the best-effort try/catch (src/ui/gui/gui-client.ts's DOM_JS region)" an out-of-scope future candidate this entry takes, leaving the pre-paint script's read side (src/ui/gui/gui-page.ts's inline head script — a different file and a different extraction rig) for later; no test pins the real bodies — the composer rig's "The real store/recall wrap the underlying localStorage in try/catch" comment stands over its own re-implementation (test/gui-client-composer.test.ts's local store/recall consts, injected as stand-ins, with a throwing "storage unavailable" variant of the injected storage), the themetoggle and boot rigs inject a store recorder, and a localStorage grep across test/ finds exactly one hit outside the composer test — test/paseo-plugin.test.ts's DOM-audit rule forbidding localStorage in the plugin's client code, a different surface — so dropping the "tumwater-" prefix writes bare keys the pre-paint head script never reads (it reads "tumwater-theme" verbatim, so the saved theme — and every per-viewer preference — is lost on reload), dropping either try/catch turns disabled storage (private mode, quota) into a throw at scope build (gui-client-backlog.ts's `let backlogTab = recall("backlog") || "";` runs while the backlog region builds, killing the whole dashboard build), and swapping setItem/getItem corrupts both directions; this entry's src change is two comment lines and its test file is new — the waiting viewscroll entry (unmerged branch 46a2adc) is test-only (creates test/gui-client-boot-viewscroll.test.ts, edits no src) and shares no file, and the pair sits above the landed show-flash pair with no logic between, the diffs' hunks disjoint) — done 2026-12-19 by the feature role
 
 **Goal.** store and recall are the dashboard's whole preference-persistence layer: every per-viewer setting the page remembers across reloads passes through them — the theme (the boot blob's themetoggle persists it with store("theme", next)), the backlog card's tab/grep/ready/held/role (read at scope build and written on every control change), the feed's outcome/window/filter/role/type/grep, and the composer's per-target drafts. Their contract is two behaviors: the "tumwater-" key prefix that namespaces every key on the origin — the page's inline pre-paint head script (src/ui/gui/gui-page.ts) reads localStorage.getItem("tumwater-theme") verbatim to paint the saved theme before first paint — and best-effort storage: a storage that throws (private mode, disabled, quota) never reaches the caller, store returning normally and recall returning null. Nothing pins the real bodies: every rig that touches them injects a stand-in — the composer test's own re-implementation, the themetoggle entry's store recorder, the report/team/history seams' noopRecall/noopStore (test/helpers/gui-client-scope.ts) — so a dropped prefix, a dropped try/catch or a swapped setItem/getItem reaches every viewer with every suite green.

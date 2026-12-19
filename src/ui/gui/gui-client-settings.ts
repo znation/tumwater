@@ -44,6 +44,9 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     ["backends", "Agent backends (JSON)"],
     // The no-check alert's surfaced remedy: set check.command here and the alert clears.
     ["check", "Declared check (JSON)"],
+    // Maintenance mode (GitHub issue #11): the standing project stance — a boolean row whose
+    // field renders "true"/"false" and whose JSON.parse round-trip is exact.
+    ["maintenanceMode", "Maintenance mode"],
   ];
   // One row per key: the current value into an inline field (esc'd, like every rendered
   // value on the page), Save submits the row's form. A null (unset) key renders empty —

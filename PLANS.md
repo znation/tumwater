@@ -324,59 +324,6 @@ skeleton; no retry loop when the director fails to answer a queued question (the
 min-run-interval/backoff machinery already gates its runs, and the next question-posting run or
 the director's own sweep retriggers the answer).
 
-### Maintenance mode, part 1/3: the `maintenanceMode` top-level config key — browser-editable from the Settings card, persisted in tumwater.json — records the maintenance mode the team runs against (planned 2026-12-19 by the director role; mirrors GitHub issue #11; standalone — no requires; touches src/config/config-schema.ts src/config/config.ts src/config/config-validation.ts src/config/config-editable-keys.ts src/ui/gui/gui-client-settings.ts tumwater.example.json docs/config.md and their tests)
-
-**Goal.** GitHub issue #11 asks for a maintenance mode: a mode, surfaced in the UI and persisted
-in the config, under which no new feature development happens (the feature role(s) do not run),
-while the plan role still runs and plans only internal-facing work or improvements to existing
-features. This part builds the setting only — the new top-level boolean `maintenanceMode`
-(default `false`, so nothing behaves differently until parts 2/3 and 3/3 land): it validates,
-defaults, rides the dashboard Settings card (Save posts to POST /api/config-set and the value
-persists in tumwater.json, live while the team runs), and is documented. The key is named
-`maintenanceMode`, not `maintenance`: the codebase already spends "maintenance" for the
-maintenance-role tier and the code-maintenance allowance (`maintenancePerWorkMerge`, the
-`maintenance-due-cap` skip reason, plans/work-ratio.md), so a bare `maintenance` key would read
-as that allowance. No behavior change ships in this part.
-
-**Approach.**
-- src/config/config-schema.ts: `maintenanceMode: boolean;` in the TumwaterConfig type beside
-  `autoRestart`, and `"maintenanceMode"` in TOP_LEVEL_KEYS beside `"autoRestart"` (the docs
-  table's order follows the schema's order).
-- src/config/config.ts: the defaults object gains `maintenanceMode: false` beside
-  `autoRestart: true`.
-- src/config/config-validation.ts: `checkBoolean(r, "", "maintenanceMode");` beside autoRestart's
-  check.
-- src/config/config-write.ts / src/config/config-keys.ts: no per-key validator —
-  PER_KEY_VALIDATORS holds only `quietHours`, and autoRestart rides the whole-candidate
-  validateConfig inside writeConfigMutation; `maintenanceMode` gets the same screen (a non-boolean
-  fails validation naming the key, which is the refusal shape POST /api/config-set already
-  surfaces).
-- src/config/config-editable-keys.ts: `"maintenanceMode"` appended to EDITABLE_CONFIG_KEYS after
-  `"check"` (the set's current tail).
-- src/ui/gui/gui-client-settings.ts: `["maintenanceMode", "Maintenance mode"]` appended to
-  SETTINGS_KEYS in the same position (the settings test pins the browser copy's keys and order to
-  the server constant). The row's text field renders `String(v)` — "true"/"false" — and the
-  JSON.parse round-trip is exact, so no client logic beyond the row changes.
-- tumwater.example.json: `"maintenanceMode": false` beside the other top-level booleans.
-- docs/config.md: a table row for `maintenanceMode` (test/config-doc.test.ts fails a missing or
-  stale row against the schema keys), saying what the mode does — feature-role runs are held and
-  the plan role plans internal work only (parts 2/3 and 3/3) — and distinguishing it from the
-  `maintenancePerWorkMerge` allowance row already in the table.
-
-**Acceptance criteria.**
-- An unset config resolves `maintenanceMode` to `false`; a file setting `true`/`false` loads, and
-  a non-boolean value fails validation naming the key.
-- GET /api/config serves the key, and POST /api/config-set with the boolean `true` then `false`
-  round-trips through setConfigKey and the whole-candidate validateConfig; a string value like
-  `"yes"` is refused naming the key.
-- The settings test's key/order pin holds with the new row in both lists, and the rendered row's
-  value round-trips: "true" in the field saves boolean true and reloads as "true".
-- `tumwater config get maintenanceMode` reflects the file; the docs table row exists and matches
-  the schema.
-
-**Out of scope.** The feature-role hold (part 2/3) and the plan-role prompt block (part 3/3): with
-the key on and those unlanded, nothing behaves differently yet.
-
 ### Maintenance mode, part 2/3: the scheduling poll holds every feature-role start while `maintenanceMode` is on — a new feature run is declined with a recorded "maintenance-mode" skip reason and a dashboard cell naming the mode, while bugfix, plan and every other role keep running (planned 2026-12-19 by the director role; mirrors GitHub issue #11; requires part 1/3 landed; touches src/scheduling/skip.ts src/runner/runner-state-types.ts src/ui/status-model.ts and their tests)
 
 **Goal.** Issue #11 asks that maintenance mode mean "no new feature development, presumably not

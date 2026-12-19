@@ -400,6 +400,25 @@ test("autoRestart defaults on and is validated as a boolean", () => {
   assert.doesNotThrow(() => validateConfig({ autoRestart: false }));
 });
 
+test("maintenanceMode defaults off, loads from a file, and is validated as a boolean", () => {
+  // Maintenance mode (GitHub issue #11): off by default, so a config that never names the key
+  // behaves exactly as before it existed — the feature-role hold and the plan-role prompt block
+  // are parts 2/3 and 3/3 of the series.
+  assert.equal(defaultConfig().maintenanceMode, false);
+  assert.throws(
+    () => validateConfig({ maintenanceMode: "yes" }),
+    /maintenanceMode must be true or false \(got "yes"\)/,
+  );
+  assert.doesNotThrow(() => validateConfig({ maintenanceMode: true }));
+  assert.doesNotThrow(() => validateConfig({ maintenanceMode: false }));
+  // A file setting the key loads with its value, either boolean.
+  const dir = tmpdir();
+  writeConfig(dir, { maintenanceMode: true });
+  assert.equal(loadConfig(dir).maintenanceMode, true);
+  writeConfig(dir, { maintenanceMode: false });
+  assert.equal(loadConfig(dir).maintenanceMode, false);
+});
+
 // --- User-defined roles (plans/user-defined-loops.md) ---
 
 test("defaultConfig carries no customRoles and no longer exempts tumwater.json from review", () => {

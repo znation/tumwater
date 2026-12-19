@@ -154,6 +154,10 @@ export function defaultConfig(): ResolvedModelConfig {
     // A self-hosting team redeploys itself onto a green main (src/redeploy/redeploy.ts): the
     // alternative — a process that never reloads its own code — ran ten days stale in dogfood.
     autoRestart: true,
+    // Maintenance mode (GitHub issue #11): off by default, so a config that never names the key
+    // behaves exactly as before it existed; the feature-role hold and the plan-role prompt block
+    // land in parts 2/3 and 3/3 of the series.
+    maintenanceMode: false,
     // Config changes no longer ride the commit path (plans/portability.md §3/7): the director
     // writes a request file the harness applies to the live config before any commit, so no
     // diff can ever touch tumwater.json and the exemption — once the only thing keeping an

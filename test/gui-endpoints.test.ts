@@ -1144,6 +1144,32 @@ test("handleConfigSet writes the run-concurrency knobs and refuses a type-invali
   assert.equal((served.data as Record<string, unknown>).worktreeSlots, null);
 });
 
+test("handleConfigSet round-trips the maintenanceMode boolean and refuses a string", async () => {
+  const root = tmpdir();
+  // Unset in the file: GET serves the resolved default false, like every default-carrying key.
+  const before = await serveConfig(root);
+  assert.equal((before.data as Record<string, unknown>).maintenanceMode, false);
+  // Set true: the answer carries the resolved prior value, GET serves it back, and the file
+  // holds it — the write went through setConfigKey, which the running team polls live.
+  const on = await serveConfigSet(root, { key: "maintenanceMode", value: true });
+  assert.equal(on.captured.status, 200);
+  assert.deepEqual(on.data, { ok: true, key: "maintenanceMode", value: true, oldValue: false });
+  const servedOn = await serveConfig(root);
+  assert.equal((servedOn.data as Record<string, unknown>).maintenanceMode, true);
+  assert.equal((readJson(configPath(root)) as Record<string, unknown>).maintenanceMode, true);
+  // Set back false: the file follows.
+  const off = await serveConfigSet(root, { key: "maintenanceMode", value: false });
+  assert.equal(off.captured.status, 200);
+  assert.equal((readJson(configPath(root)) as Record<string, unknown>).maintenanceMode, false);
+  // A string value fails the whole-candidate validateConfig naming the key, and the file is
+  // left byte-identical — the same refusal shape every other curated key's bad value answers.
+  const beforeBad = fs.readFileSync(configPath(root), "utf8");
+  const bad = await serveConfigSet(root, { key: "maintenanceMode", value: "yes" });
+  assert.equal(bad.captured.status, 400);
+  assert.match((bad.data as { error: string }).error, /maintenanceMode/);
+  assert.equal(fs.readFileSync(configPath(root), "utf8"), beforeBad, "the refused write leaves the file byte-identical");
+});
+
 test("handleConfigSet writes the declared check and refuses an invalid one byte-identically", async () => {
   const root = tmpdir();
   const ok = await serveConfigSet(root, { key: "check", value: { command: "npm test" } });
