@@ -6505,14 +6505,18 @@ the whole-list numbering and repaints its no-match line".
 
 **Guarantee.** `isDeclinedHold` (src/github/github-issues-state.ts) is the one gate deciding when a
 director-declined issue still holds its row: true exactly when the ledger's `declined` record for the
-row's number carries an `updatedAt` equal (exact string equality, never `Date.parse`) to the row's own
-`updatedAt` — a GitHub edit is the signal that the issue is worth another look, and a record stamped
-with a string GitHub never carries matches nothing, so it fails open and the issue is offered again.
-Both readers ask it: `githubIssuesSummary`'s `unmirrored` fold drops such a row, and
-`nextIssuePrompt` (src/github/issue-queue.ts) skips it. The same readers ask one more gate for a
+row's number carries an `updatedAt` equal (exact string equality, never `Date.parse`) to the row's
+change stamp — `changeStamp` (src/github/github-issues-state.ts): the row's `changedAt` when the scan
+set one, else its `updatedAt`. An edit a maintainer stands behind is the signal that the issue is
+worth another look; an untrusted comment's bump moves GitHub's `updatedAt` but not the stamp, so it
+cannot re-offer the issue. A record stamped with a string the row never carries matches nothing, so
+it fails open and the issue is offered again. Both readers ask it: `githubIssuesSummary`'s
+`unmirrored` fold drops such a row, and `nextIssuePrompt` (src/github/issue-queue.ts) skips it — and
+also skips a row whose comment read is still owed (`commentsOwed`: the row carries comments and its
+`commentsReadAt` lags its `updatedAt`), so a thread the scan has not filtered is never offered. The same readers ask one more gate for a
 mirrored row: `isMirroredChanged` (src/github/github-issues-state.ts) is true exactly when the row
 is mirrored, the ledger's `mirrored` record for its number carries an `updatedAt` differing from
-the row's own (exact string equality again, so a mismatch fails open toward offering), and then
+the row's change stamp (exact string equality again, so a mismatch fails open toward offering), and then
 `nextIssuePrompt` offers the issue again — its preamble naming the edit or comment — so the
 director updates the existing entry in place, and the fold counts it as waiting. The scan
 (src/github/issue-scan.ts `recordMirroredBaselines`) writes that record when it first observes the
@@ -6524,8 +6528,9 @@ an issue merely inside its `queued` hold still counts as waiting. The fold's oth
 (`untrusted`, `waitingPush`, `mirrorLabel`, `gh`, `reason`) are untouched, so the gray/amber scan
 banners and the amber `github-gh` banner cannot move with this change.
 
-**Binds.** `src/github/github-issues-state.ts` (`isDeclinedHold`, `isMirroredChanged`,
-`githubIssuesSummary`, `GithubIssuesSummary.unmirrored`, `GithubIssuesLedger.mirrored`),
+**Binds.** `src/github/github-issues-state.ts` (`isDeclinedHold`, `isMirroredChanged`, `changeStamp`,
+`commentsOwed`, `githubIssuesSummary`, `GithubIssuesSummary.unmirrored`,
+`GithubIssuesLedger.mirrored`),
 `src/github/issue-scan.ts` (`recordMirroredBaselines`),
 `src/github/issue-queue.ts` (`nextIssuePrompt`, `composePrompt`),
 `src/ui/team-alert-status.ts` (`pushGithubMirrorAlert`).
