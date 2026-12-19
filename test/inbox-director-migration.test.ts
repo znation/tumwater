@@ -67,6 +67,29 @@ test("the migration moves root-level prompts and their attachment into inbox/dir
   assert.equal(taken.promptId, olderStem);
 });
 
+test("the migration rebases only the writer's reference lines: a body mention of the image path stays content", () => {
+  const root = tmpdir();
+  const file = writeRootPrompt(root, Date.now(), 0, "placeholder");
+  const stem = path.basename(file, ".md");
+  const image = path.join(inboxDir(root), `${stem}.png`);
+  fs.writeFileSync(image, "not really a png");
+  // The body names the attachment's path as plain text (content); the writer's reference
+  // line sits below it, the shape imageReferenceLines appends at the end.
+  fs.writeFileSync(file, `tumwater:prompt-id ${stem}\nthe screenshot at ${image} shows it\n\n[image attached: ${image}]`);
+
+  const notes = migrateRootInboxPrompts(root);
+  assert.deepEqual(notes.failed, []);
+
+  const target = roleInboxDir(root, DIRECTOR_ROLE);
+  const moved = path.join(target, path.basename(file));
+  assert.ok(fs.existsSync(moved) && !fs.existsSync(image), "the prompt and its image moved");
+  // The whole file: the body mention stays content, the reference line names the new home.
+  assert.equal(
+    fs.readFileSync(moved, "utf8"),
+    `tumwater:prompt-id ${stem}\nthe screenshot at ${image} shows it\n\n[image attached: ${path.join(target, `${stem}.png`)}]`,
+  );
+});
+
 test("the migration is idempotent, leaves non-prompt root entries alone, and keeps a held name", () => {
   const root = tmpdir();
   const file = writeRootPrompt(root, 1000, 0, "a prompt");

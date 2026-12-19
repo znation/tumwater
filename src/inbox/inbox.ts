@@ -509,23 +509,30 @@ function moveMigratedFile(from: string, to: string, notes: MigrationPassNotes): 
  * naming a same-stem image sibling of the queue file at the inbox root now names that sibling
  * under `inbox/director/`. Only lines the writer's shape marks as references, and only siblings
  * that actually reached the target directory, are rebased — a hand-typed reference pointing
- * elsewhere is content, and a sibling that could not move leaves its line naming the root path
- * where the file still is. The rewrite is one atomic write, and only when a line changed; a
- * prompt whose file vanished mid-pass reads as null and is left alone. */
+ * elsewhere is content, as is a body mention of the path; a sibling that could not move leaves
+ * its line naming the root path where the file still is. The rewrite is one atomic write, and
+ * only when a line changed; a prompt whose file vanished mid-pass reads as null and is left
+ * alone. */
 function rebaseMigratedImageReferences(movedFile: string, fromDir: string, notes: MigrationPassNotes): void {
   const text = readTextIfExists(movedFile);
   if (text === null) return; // The prompt vanished mid-pass — nothing left to rebase.
   const toDir = path.dirname(movedFile);
   const stem = path.basename(movedFile, ".md");
   const rootDir = path.resolve(fromDir);
-  let out = text;
-  for (const referenced of imageReferencePaths(text)) {
+  // Line by line, the way movePromptImages rewrites: a whole-text replace would let a body
+  // mention of the path — content, not a reference — absorb the substitution and leave the
+  // writer's reference line naming a file that has already moved.
+  const lines = text.split("\n");
+  lines.forEach((line, i) => {
+    const referenced = imageReferencePaths(line)[0]; // one line: the writer's shape or content
+    if (referenced === undefined) return;
     const resolved = path.resolve(referenced);
-    if (path.dirname(resolved) !== rootDir || !isPromptImageSibling(stem, path.basename(resolved))) continue;
+    if (path.dirname(resolved) !== rootDir || !isPromptImageSibling(stem, path.basename(resolved))) return;
     const moved = path.join(toDir, path.basename(resolved));
-    if (!fs.existsSync(moved)) continue; // The sibling stayed at the root; the line still names it.
-    out = out.replace(referenced, moved);
-  }
+    if (!fs.existsSync(moved)) return; // The sibling stayed at the root; the line still names it.
+    lines[i] = line.replace(referenced, moved);
+  });
+  const out = lines.join("\n");
   if (out === text) return;
   try {
     writeTextAtomic(movedFile, out);
