@@ -61,21 +61,6 @@ export async function recordIssueOutcome(
   });
 }
 
-/** Give an issue back to the mirror's queue early when the director run the queue started never
- * settled it (BUGS.md 2026-11-22). The queue's `queued` record holds an issue out of the offer
- * for 24 h, a rule written for a prompt that is still sitting in the director's inbox; a run that
- * dequeued the prompt and died without recording a verdict (a checkpoint abort, an error, an
- * abort) leaves the issue neither mirrored nor declined and waits the full day for its next
- * offer, one issue at a time. This restarts that record's hold at `now` and shortens it to
- * `ISSUE_RETRY_HOLD_MS`: the next poll after one retry interval can re-offer the issue, while the
- * returned prompt is being retried the restarted hold keeps the poll from queueing a duplicate.
- * `userPrompt` is the prompt the run ran (null for a role runner); only a prompt the mirror
- * composed — one opening `GitHub issue #<n>` — names an issue, so a director run on any other
- * request changes nothing. The caller calls this only for a run that recorded no verdict — a
- * recorded decline or fix already holds the issue by its own record. Nothing is written when
- * there is no ledger, or when the issue has no `queued` record — a record `queueOneIssue`
- * rewrites fresh on the next queue, so a shortened hold never outlives the re-queue. Returns
- * whether a record was shortened. */
 /** The two hold-restart writes' shared body: resolve the prompt's issue number, then under the
  * ledger lock restart that issue's `queued` record's hold at `now` — writing the shortened
  * `recheckAfterMs` span when `retryHoldMs` is given, dropping any shortened span when it is not.
@@ -101,6 +86,21 @@ function restartQueuedHold(
   }) !== null;
 }
 
+/** Give an issue back to the mirror's queue early when the director run the queue started never
+ * settled it (BUGS.md 2026-11-22). The queue's `queued` record holds an issue out of the offer
+ * for 24 h, a rule written for a prompt that is still sitting in the director's inbox; a run that
+ * dequeued the prompt and died without recording a verdict (a checkpoint abort, an error, an
+ * abort) leaves the issue neither mirrored nor declined and waits the full day for its next
+ * offer, one issue at a time. This restarts that record's hold at `now` and shortens it to
+ * `ISSUE_RETRY_HOLD_MS`: the next poll after one retry interval can re-offer the issue, while the
+ * returned prompt is being retried the restarted hold keeps the poll from queueing a duplicate.
+ * `userPrompt` is the prompt the run ran (null for a role runner); only a prompt the mirror
+ * composed — one opening `GitHub issue #<n>` — names an issue, so a director run on any other
+ * request changes nothing. The caller calls this only for a run that recorded no verdict — a
+ * recorded decline or fix already holds the issue by its own record. Nothing is written when
+ * there is no ledger, or when the issue has no `queued` record — a record `queueOneIssue`
+ * rewrites fresh on the next queue, so a shortened hold never outlives the re-queue. Returns
+ * whether a record was shortened. */
 export function releaseIssueRetryHold(
   root: string,
   userPrompt: string | null,
