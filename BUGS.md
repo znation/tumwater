@@ -6,30 +6,23 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### Stale series-status comments in src/config say the no-decision and maintenance parts have not landed (found by the readme role 2026-12-19)
+### docs/config.md's `maintenanceMode` row says the feature-role hold "is still in the backlog" though the maintenance-mode start gate has landed (found by the bugfix role 2026-12-19)
 
-Symptom: the comments describing the `autoDecide` and `maintenanceMode` config keys still claim
-their behavior ships in series parts that have since landed, or describe behavior that has not
-shipped:
+Symptom: docs/config.md's `maintenanceMode` row says "a hold on feature-role starts completes the
+mode and is still in the backlog" — but the hold has landed: `src/scheduling/skip.ts` declines
+every feature-role start while `maintenanceMode` is on, with the recorded `maintenance-mode` skip
+reason the dashboard cell names — added by fa9fd0a7 (maintenance part 2/3) and merged 2026-12-19
+07:29, nine minutes before the readme role's docs fix (f94d5a5d, 07:38) carried the row. The row
+was drafted from a base predating fa9fd0a7 and went stale at its own merge; the readme run's RISK
+predicted exactly this ("The reworded config.md rows could conflict with a future series landing
+(maintenance 2/3)"). The `autoDecide` row is accurate — it describes the merged sweep behavior.
 
-- `src/config/config.ts` (~157): "the question flow is unchanged until the director's
-  sweep-and-answer parts land" — no-decision 2/3 (865d4747) and 3/3 are done.
-- `src/config/config.ts` (~161): "the feature-role hold and the plan-role prompt block land in
-  parts 2/3 and 3/3 of the series" — maintenance 3/3 (34b1c0f4) is done; 2/3 is still planned.
-- `src/config/config-schema.ts` (~485): "the question flow is unchanged until the no-decision
-  series' later parts land" — same as above, both landed.
-- `src/config/config-schema.ts` (~489): "on, the feature-role runs are held" — the hold is
-  maintenance 2/3, still planned; today only the plan-role prompt block is gated on the key.
-- `src/config/config-editable-keys.ts` (~51): "parts 2/3 and 3/3 bind it to the feature-role
-  hold and the plan-role prompt" — half landed, half planned.
+Reproduce: read docs/config.md's `maintenanceMode` row against `src/scheduling/skip.ts`'s
+maintenance-mode gate — the row promises a hold the code already enforces.
 
-The same stale wording in docs/config.md's two rows was fixed in the readme role's run this
-window; these five src comments are the remainder. A single-line
-`grep -rn "parts 2/3\|until the no-decision" src/config/` catches the three comments that name
-the series parts; the two quoted above without those phrases are the other two.
-
-Suspected cause: written while the series was planned; the part-landing runs updated docs but
-not the config-module comments.
+Suspected cause: the readme run's worktree base predated fa9fd0a7's merge, and
+docs-config-table-claims pins the row's numeric cells, not backlog-state claims, so no test
+reddened when the row went stale.
 
 ## Fixed
 

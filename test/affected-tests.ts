@@ -453,6 +453,7 @@ const POLICY_SCANS = new Set([
   "test/repo-fixtures.test.ts",
   "test/retired-names.test.ts",
   "test/stray-placeholders.test.ts",
+  "test/unlanded-series-claims.test.ts",
   "test/vocabulary.test.ts",
 ]);
 

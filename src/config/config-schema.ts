@@ -482,8 +482,8 @@ export interface TumwaterConfig {
    * (default true). Off, the dashboards still flag the build as stale but nothing restarts. */
   autoRestart: boolean;
   /** No-decision mode (mirrors GitHub issue #10): when true, the director decides every question
-   * that would surface to the user instead of parking it. Default false — the question flow is
-   * unchanged until the no-decision series' later parts land. */
+   * that would surface to the user instead of parking it, and a finished run that left new open
+   * questions queues the director's sweep (src/inbox/no-decision-sweep.ts). Default false. */
   autoDecide: boolean;
   /** Maintenance mode (GitHub issue #11): the team's standing project stance — on, the
    * feature-role runs are held and the plan role plans internal-facing work only; off (the

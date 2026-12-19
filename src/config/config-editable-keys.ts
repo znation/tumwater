@@ -48,6 +48,6 @@ export const EDITABLE_CONFIG_KEYS = [
   // Settings card's Auto-decide questions row; persisted in tumwater.json, live while running.
   "autoDecide",
   // Maintenance mode (GitHub issue #11): the operator's standing project stance, toggled from the
-  // Settings card; parts 2/3 and 3/3 bind it to the feature-role hold and the plan-role prompt.
+  // Settings card; on, it holds every feature-role start and shapes the plan role's prompt.
   "maintenanceMode",
 ] as const;

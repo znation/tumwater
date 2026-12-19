@@ -5,6 +5,55 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Stale series-status comments in src/config say the no-decision and maintenance parts have not landed (found by the readme role 2026-12-19) — fixed 2026-12-19 by the bugfix role
+
+Symptom: the comments describing the `autoDecide` and `maintenanceMode` config keys still claim
+their behavior ships in series parts that have since landed, or describe behavior that has not
+shipped:
+
+- `src/config/config.ts` (~157): "the question flow is unchanged until the director's
+  sweep-and-answer parts land" — no-decision 2/3 (865d4747) and 3/3 are done.
+- `src/config/config.ts` (~161): "the feature-role hold and the plan-role prompt block land in
+  parts 2/3 and 3/3 of the series" — maintenance 3/3 (34b1c0f4) is done; 2/3 is still planned.
+- `src/config/config-schema.ts` (~485): "the question flow is unchanged until the no-decision
+  series' later parts land" — same as above, both landed.
+- `src/config/config-schema.ts` (~489): "on, the feature-role runs are held" — the hold is
+  maintenance 2/3, still planned; today only the plan-role prompt block is gated on the key.
+- `src/config/config-editable-keys.ts` (~51): "parts 2/3 and 3/3 bind it to the feature-role
+  hold and the plan-role prompt" — half landed, half planned.
+
+The same stale wording in docs/config.md's two rows was fixed in the readme role's run this
+window; these five src comments are the remainder. A single-line
+`grep -rn "parts 2/3\|until the no-decision" src/config/` catches the three comments that name
+the series parts; the two quoted above without those phrases are the other two.
+
+Suspected cause: written while the series was planned; the part-landing runs updated docs but
+not the config-module comments.
+
+**Fix:** The four stale comments now describe the shipped behavior. The `autoDecide` comment in
+`src/config/config.ts` and the `autoDecide` doc comment in `src/config/config-schema.ts` say that
+when the key is on the director decides every question instead of surfacing it, and a finished run
+that left new open questions queues the director's sweep (`src/inbox/no-decision-sweep.ts`); the
+`maintenanceMode` comment in `src/config/config.ts` says that when it is on the scheduling poll
+declines every feature-role start (`src/scheduling/skip.ts`) and the plan role's prompt carries a
+maintenance block; the `maintenanceMode` comment in `src/config/config-editable-keys.ts` names the
+same two bindings in the present tense. The entry's fourth bullet — `src/config/config-schema.ts`'s
+"on, the feature-role runs are held" — needed no rewrite: the hold landed as maintenance 2/3
+(fa9fd0a7, `src/scheduling/skip.ts` declining every feature-role start with the recorded
+`maintenance-mode` reason) after the entry was drafted, so that comment already describes shipped
+behavior and stands unchanged. The new scan test/unlanded-series-claims.test.ts pins the
+invariant — no comment under src/ or test/ pairs a series part with work that has not landed — and
+joins POLICY_SCANS and the affected-tests pin's scans list (INV-DB1); it watched both directions,
+failing against the pre-fix comments with exactly the four stale ones as its offenders
+(`src/config/config.ts:157` and `:160`, `src/config/config-schema.ts:484`,
+`src/config/config-editable-keys.ts:50`) and passing with the rewrites. The source change is
+comment-only; no behavior touches. While verifying, this run found docs/config.md's
+`maintenanceMode` row stale again — it still calls the feature-role hold "still in the backlog"
+after fa9fd0a7 landed — filed as the separate open entry above.
+
+**Validation gap:** none — the suite reproduced it: the new scan failed on the four stale comments
+and passed with the rewritten ones, no fake or real run needed.
+
 ### The team-workspace refusal never fires in a real role worktree: the workspace's own harness-created `.tumwater` shadows the team root in `nearestTumwaterRoot`, so gated commands run against the workspace instead of refusing (found by the qa role 2026-12-17) — fixed 2026-12-19 by the bugfix role
 
 **Symptom.** `tumwater backlog` run inside a team workspace (`<root>/.tumwater/worktrees/<slot>`) prints the backlog instead of the refusal the gate exists to give (`this is a tumwater workspace of the team at <root>, not a project — run tumwater from <root>`), whenever the workspace carries its own `.tumwater` directory — which run activity creates there: the pi extension writes `.tumwater/log/tool-output/` for truncated tool output and checks write `.tumwater/state/check-permits` (the worktree this bug was found in carried both mid-run, and six of the team's fifteen worktrees carry a `.tumwater` today while idle slots stay without one — so the gate fires for some workspaces and stays silent for others). The command then treats the workspace as a project root: it reads the workspace's own backlog files and the workspace's harness `.tumwater/state` (no runner claims), so the view silently misses the team's live state (no in-progress marks, role-branch file contents) instead of pointing at the team root. The same shared gate (`refuseTeamWorkspace` → `owningTeamRoot`) guards `issues`, `quarantine`, `reviews`, `role`, `salvage`, `questions`, `principles` and `plan`/`bug --list`/`--show`, so the shadowing silences the refusal for all of them; the destructive modes behind that gate (`quarantine --release`, `reviews --accept`, `salvage --drop`) would address the workspace's own state store rather than the team's. The gate's tests pass because the `teamWorkspace()` fixture's slot carries no `.tumwater` directory.

@@ -158,6 +158,7 @@ test("the real tree's registered policy scans survive a budget that fits only on
     "test/repo-fixtures.test.ts",
     "test/retired-names.test.ts",
     "test/stray-placeholders.test.ts",
+    "test/unlanded-series-claims.test.ts",
     "test/vocabulary.test.ts",
   ];
   const pick = selectAffected(graph, ["src/paths.ts"]);
