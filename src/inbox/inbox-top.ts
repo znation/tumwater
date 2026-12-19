@@ -1,7 +1,7 @@
 import path from "node:path";
 import { logEventBestEffort, warnEventBestEffort } from "../events/events.js";
 import { highestStampName, lowestStampName, queueFileStamps, removeQueueFile } from "../files/file-queue.js";
-import { readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { readRegularTextIfExists, writeTextAtomic } from "../files/files.js";
 import { roleInboxDir } from "../paths.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { assertQueueFileName } from "./inbox-cancel.js";
@@ -53,7 +53,7 @@ function moveFileToStem<T extends "topped" | "bottomed">(
   type: "prompt_topped" | "prompt_bottomed",
   status: T,
 ): { status: T; preview: string } | { status: "gone" } {
-  const text = readTextIfExists(file);
+  const text = readRegularTextIfExists(file);
   if (text === null) return { status: "gone" }; // Dequeued or cancelled mid-listing.
   // The prompt's stable id (its marker — which rides byte-for-byte to the new stem — or the
   // old file's stem) is read from the pre-move text and names the event, so the reorder keeps

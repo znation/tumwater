@@ -9,7 +9,8 @@ import path from "node:path";import {
   queuedRolePrompts,
   queuedRowsMatching,
   queuedRolePromptEntries,
-  deferredRolePrompts
+  deferredRolePrompts,
+  takeQueuedFile
 } from "../src/inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import {
@@ -48,6 +49,37 @@ test("inbox is FIFO and dequeues to empty", () => {
   assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), "first");
   assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), "second");
   assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), null);
+});
+
+test("a symlinked queued prompt never injects the outside file's text into the run prompt", () => {
+  const dir = tmpdir();
+  const inbox = roleInboxDir(dir, DIRECTOR_ROLE);
+  fs.mkdirSync(inbox, { recursive: true });
+  // A stamp-shaped name sorts before any enqueue's name, so the symlink would be dequeued
+  // first if a queue reader followed it; its target lives outside the inbox tree, the way a
+  // hostile entry planted by another process could point at a host secret (INV-G3's lstat
+  // policy: a symlink holds no text of its own, and its target is not what the queue put there).
+  const outside = path.join(dir, "..", "host-secret.txt");
+  fs.writeFileSync(outside, "PRIVATE HOST CONTENTS\n");
+  const raced = path.join(inbox, "0000000000001-000000-1.md");
+  fs.symlinkSync(outside, raced);
+  enqueueRolePrompt(dir, DIRECTOR_ROLE, "real prompt");
+
+  // Every listing and delivery reader skips the symlink: it is not a queue entry, and its
+  // target's text rides into no listing, count, or preview.
+  assert.deepEqual(queuedRolePrompts(dir, DIRECTOR_ROLE), ["real prompt"]);
+  assert.equal(peekRolePrompt(dir, DIRECTOR_ROLE), "real prompt");
+  assert.equal(inboxSize(dir, DIRECTOR_ROLE), 1);
+  const entries = queuedRolePromptEntries(dir, DIRECTOR_ROLE);
+  assert.equal(entries.length, 1, "the symlinked file is not a listable entry");
+  assert.equal(entries[0]!.preview, "real prompt");
+  // The dequeue — the run prompt's source — pops the real prompt, never the symlink's target.
+  assert.equal(dequeueRolePrompt(dir, DIRECTOR_ROLE), "real prompt");
+  // The exact-path seam (the resume reclaim) refuses the symlink too, and leaves it and its
+  // target untouched: a hostile entry is skipped, never consumed or followed.
+  assert.equal(takeQueuedFile(raced), null);
+  assert.ok(fs.lstatSync(raced).isSymbolicLink(), "the symlink was left untouched");
+  assert.equal(fs.readFileSync(outside, "utf8"), "PRIVATE HOST CONTENTS\n", "the target was never read away");
 });
 
 test("enqueueRolePrompt writes the queue file atomically — exact content, no tmp remnant", () => {

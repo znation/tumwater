@@ -1,4 +1,4 @@
-import { readTextIfExists, unlinkAllMissingTolerant, writeTextAtomic } from "../files/files.js";
+import { readRegularTextIfExists, unlinkAllMissingTolerant, writeTextAtomic } from "../files/files.js";
 import { logEventBestEffort } from "../events/events.js";
 import path from "node:path";
 import { promptPreview, queuedFileAtPosition } from "./inbox.js";
@@ -82,7 +82,7 @@ function editPromptAtFile(root: string, role: string, file: string, newText: str
   const text = newText.trim();
   const lengthProblem = promptLengthProblem(text, role);
   if (lengthProblem) throw new Error(lengthProblem); // Before any read or write, like submitRolePrompt.
-  const oldFileText = readTextIfExists(file);
+  const oldFileText = readRegularTextIfExists(file);
   if (oldFileText === null) return { status: "gone" }; // Dequeued or cancelled mid-listing.
   // The marker is plumbing: the edit replaces only the content beneath it. notBeforeMs
   // reads the writer's exact marker shape, so content that merely resembles a marker is
@@ -156,7 +156,7 @@ export function editQueuedFile(root: string, role: string, name: string, newText
  * keeps the dashboard's lazy fetch off the per-poll path. */
 export function readQueuedPromptBody(root: string, role: string, name: string): string | null {
   assertQueueFileName(name);
-  const text = readTextIfExists(path.join(roleInboxDir(root, role), name));
+  const text = readRegularTextIfExists(path.join(roleInboxDir(root, role), name));
   if (text === null) return null;
   return stripImageReferenceLines(stripNotBeforeMarker(text)).trimEnd();
 }

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { logEventBestEffort } from "../events/events.js";
-import { readTextIfExists } from "../files/files.js";
+import { readRegularTextIfExists } from "../files/files.js";
 import { roleInboxDir } from "../paths.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { gotSuffix } from "../text/text.js";
@@ -184,7 +184,7 @@ type CancelByIdOutcome = CancelOutcome | { status: "not_found" };
  * the id. Returns { status: "not_found" } when no file in the role's queue carries the id. */
 export function cancelQueuedPrompt(root: string, role: string, promptId: string): CancelByIdOutcome {
   for (const file of queuedFiles(root, role)) {
-    const text = readTextIfExists(file);
+    const text = readRegularTextIfExists(file);
     if (text === null) continue; // Vanished mid-search: a normal race, skip it.
     if (promptIdFor(text, file) !== promptId) continue;
     return takeCancelledPrompt(root, role, file);

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { dirEntryNames, ensureParentDir, readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { dirEntryNames, ensureParentDir, readRegularTextIfExists, writeTextAtomic } from "../files/files.js";
 import { listQueueFiles, queueFileName, queueFileStamp, queueFileStamps, removeQueueFile } from "../files/file-queue.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { errCode } from "../errno.js";
@@ -183,7 +183,7 @@ const promptCache = new Map<string, StatKeyedValue<string>>();
  * both the listing passes and the deliverability filters (inboxSize, queuedRolePromptCount,
  * dequeueRolePrompt) go through, so an unchanged file costs one stat wherever it is touched. */
 function cachedPromptText(file: string): string | null {
-  return cachedByStat(promptCache, file, file, () => readTextIfExists(file), (t) => t);
+  return cachedByStat(promptCache, file, file, () => readRegularTextIfExists(file), (t) => t);
 }
 
 /** One queued prompt paired with the queue-file basename that addresses it: the file name is
@@ -387,10 +387,11 @@ export function queuedRolePromptCount(root: string, role: string): number {
  * (oldest-first pop), and PendingPrompt's resume reclaim — which calls this for one exact
  * queue file instead of popping oldest-first, so the prompt recorded at requeue time is the
  * one reclaimed, whatever else was enqueued or cancelled meanwhile — so the race policy lives
- * once. */
+ * once. A path that is not a regular file (a symlink squatting in the queue directory) reads
+ * as gone and is never followed, the lstat policy INV-G3 pins for prompt-input readers. */
 export function takeQueuedFile(file: string): string | null {
-  const text = readTextIfExists(file);
-  if (text === null) return null; // Cancelled mid-listing.
+  const text = readRegularTextIfExists(file);
+  if (text === null) return null; // Vanished mid-listing, or not a regular file — never followed.
   if (!removeQueueFile(file)) return null; // A concurrent cancel won the race — do not run a cancelled prompt.
   return text;
 }
@@ -469,7 +470,7 @@ export function migrateRootInboxPrompts(root: string): MigrationPassNotes {
   for (const name of entries.filter((entry) => entry.endsWith(".md")).sort()) {
     const from = path.join(dir, name);
     try {
-      if (!fs.statSync(from).isFile()) continue; // A directory named like a prompt is not one.
+      if (!fs.lstatSync(from).isFile()) continue; // A directory or symlink named like a prompt is not one.
     } catch {
       continue; // Vanished before the stat.
     }
@@ -514,7 +515,7 @@ function moveMigratedFile(from: string, to: string, notes: MigrationPassNotes): 
  * only when a line changed; a prompt whose file vanished mid-pass reads as null and is left
  * alone. */
 function rebaseMigratedImageReferences(movedFile: string, fromDir: string, notes: MigrationPassNotes): void {
-  const text = readTextIfExists(movedFile);
+  const text = readRegularTextIfExists(movedFile);
   if (text === null) return; // The prompt vanished mid-pass — nothing left to rebase.
   const toDir = path.dirname(movedFile);
   const stem = path.basename(movedFile, ".md");

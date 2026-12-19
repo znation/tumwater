@@ -177,6 +177,22 @@ export function readTextIfExists(file: string): string | null {
   }
 }
 
+/** readTextIfExists with readRegularTextOrNull's lstat guard: a queue entry that is not a
+ * regular file — a symlink squatting in a queue directory, whose target could name a sensitive
+ * host path — reads as absent and is never followed, while a regular file keeps
+ * readTextIfExists's vanish-vs-fail policy (ENOENT null, any other error rethrown). The reader
+ * for the prompt-queue family (inbox.ts's take and list paths, the cancel/edit/top readers, the
+ * director migration), where a hostile entry must read as absent everywhere a real prompt
+ * reads, so its text can never ride into a run prompt, a listing, or a rewritten file. */
+export function readRegularTextIfExists(file: string): string | null {
+  try {
+    if (!fs.lstatSync(file).isFile()) return null; // not a regular file: never followed
+  } catch {
+    return null; // Vanished or unstatable since the listing — the queues' race policy.
+  }
+  return readTextIfExists(file);
+}
+
 /** Unlink each file, tolerating only "already absent" (ENOENT) and rethrowing any other
  * error — the unwind policy shared by the inbox paths that roll back saved images after a
  * failed submit or a failed multi-image save: a file vanished mid-roll-back needs no action,
