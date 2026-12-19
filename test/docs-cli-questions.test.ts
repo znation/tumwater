@@ -243,7 +243,7 @@ test("docs-cli-questions: the --file answer form reads `-` from stdin and keeps 
   quotedClaim(
     row,
     "docs-cli-questions: the --file answer form",
-    /`--file <path>`, `-` for stdin, records a multiline decision with its lines kept/,
+    /`--file <path>`, or a lone `-` decision for stdin, records a multiline decision with its lines kept/,
   );
   // `-` is stdin (read once per process); any other value is a path.
   const promptFile = fileUnder(ROOT, "src/cli/cli-prompt-file.ts");

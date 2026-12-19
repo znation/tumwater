@@ -286,11 +286,19 @@ async function answerFromEditor(root: string, n: number, jsonFlag: boolean): Pro
   await commitAndReportAnswer(root, n, jsonFlag, answered.title, answered.decision);
 }
 
-/** The positional `answer <n> "<decision>"` flow: collapse the words to one line and commit. */
+/** The positional `answer <n> "<decision>"` flow: collapse the words to one line and commit.
+ * A lone `-` decision is the documented stdin form (docs/cli.md: "`-` for stdin"): the decision
+ * comes from stdin with its lines kept, the same path `--file -` takes — a literal `-` is never
+ * recorded as the decision. */
 async function answerFromDecision(root: string, n: number, words: string[], jsonFlag: boolean): Promise<void> {
   const decision = words.slice(2).join(" ").trim();
   if (decision === "")
     fail('questions answer needs a decision: questions answer <n> "<decision>"');
+  if (decision === "-") {
+    const answered = answerQuestionFromText(root, n, readPromptFileArg("-"));
+    await commitAndReportAnswer(root, n, jsonFlag, answered.title, answered.decision);
+    return;
+  }
   // answerQuestion collapses the free-form decision to one line before writing it; report
   // that written text in the --json payload so it matches the file, not the caller's spacing.
   const { title, decision: writtenDecision } = answerQuestion(root, n, decision);

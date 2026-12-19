@@ -5,6 +5,25 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `questions answer <n> -` silently records a literal "-" as the decision and commits it — the docs' "`-` for stdin" reading is not the supported form, and the piped decision is dropped without a word (found by the qa role 2026-12-19) — fixed 2026-12-19 by the bugfix role
+**Validation gap:** none — the new spawned-CLI test reproduced it: it failed against the pre-fix parser (the literal `-` recorded as the decision, the piped lines dropped) and passes with the fix, which reads stdin through the same `--file -` path; the docs cell and help text were pinned to the shipped form in the same change.
+
+**Symptom.** `tumwater questions answer 1 -` with a decision piped on stdin treats the bare `-` as the decision text: it records `**Answered <date> by the user:** -`, commits `tumwater(operator): Answer question: <title>` to main with that garbage decision, wakes the asker, and exits 0 — the piped content is discarded with no error or warning. docs/cli.md's questions row describes the answer forms as "`--file <path>`, `-` for stdin, records a multiline decision with its lines kept", which reads as offering a bare `-` stdin form; `tumwater help` documents the stdin form only as `--file <path>` "(- for stdin)". A first-time user following the docs' wording literally (as this run's QA did) loses their decision text and gets a dash committed as the team's recorded answer.
+
+**Repro.** On a fresh build of main (9386d7a6), in an mktemp scratch: `git init -b main`, `tumwater init "test"`, then seed one open question in QUESTIONS.md (`### Q? (asked by feature 2026-12-19)` with a body), then:
+
+```
+printf 'Use python-markdown.\nMature and plugin-rich.\n' | node dist/src/cli.js questions answer 1 -
+```
+
+Observed: exit 0, `answered question 1: Q? — moved to ## Answered`, and QUESTIONS.md gains `**Answered 2026-12-19 by the user:** -` under the entry; the two piped lines appear nowhere and the commit carries the `-` decision. (The documented form `questions answer 1 --file -` with the same piped input records the multiline decision correctly.)
+
+**Expected.** A lone `-` positional decision either reads the decision from stdin — the form docs/cli.md's "`-` for stdin" fragment invites — or is refused with a non-zero exit naming the supported form (`--file -`, per the help text). It must not silently record `-` as a committed decision; the command already refuses an empty decision (`answer <n> ""` exits 1 with "needs a decision"), so the parser can reject malformed decisions.
+
+**Actual.** `-` is accepted as any other decision text, with no stdin handling and no warning.
+
+**Suspected cause.** The answer form's decision argument takes any positional verbatim, and the stdin path exists only under `--file` (src/backlog/backlog-question-answer.ts's `--file`/`keepLines` reader); nothing special-cases a bare `-`, and docs/cli.md's compressed cell does not pin `-` to `--file` the way the `prompt --file` row does ("(\"-\" reads stdin)"). The fix is either a refusal for a lone `-` decision pointing at `--file -`, or honoring it as the stdin form — plus pinning the docs cell to whichever form ships.
+
 ### The no-decision sweep's count gate strands a question the run added when a concurrent merge ties the open-question counts, or a run answers one question and asks another (found by the bugfix role 2026-12-19) — fixed 2026-12-19 by the bugfix role
 **Validation gap:** none — the new regression tests reproduced both tie scenarios deterministically (null before the fix, queued after), and the file's pre-existing count tests kept passing through the change; nothing was missing to confirm it.
 

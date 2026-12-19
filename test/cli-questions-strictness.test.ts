@@ -196,6 +196,27 @@ test("questions answer --file - reads stdin", async () => {
   assert.match(fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8"), /by the user:\*\*\n\n- keep A\n/);
 });
 
+test("questions answer 1 - reads the decision from stdin, never records a literal dash", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions lone dash stdin");
+  fs.writeFileSync(path.join(repo, "QUESTIONS.md"), OPEN_ONE);
+  // The docs' "`-` for stdin" reading is the supported form: a lone `-` decision reads the
+  // piped text with its lines kept, the same path `--file -` takes. It used to record the
+  // literal `-` as the committed decision and drop the piped text without a word.
+  const r = spawnSync(process.execPath, [CLI, "questions", "answer", "1", "-"], { cwd: repo, input: MULTI, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /answered question 1/);
+  const md = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");
+  assert.match(md, /\*\*Answered [^\n]* by the user:\*\*\n\n- keep A\n- drop B\n\nbecause X\n/);
+  assert.doesNotMatch(md, /by the user:\*\* -\n/, "the literal dash was not recorded as the decision");
+  // A multi-word decision still keeps its words as prose; only the lone `-` is stdin.
+  fs.writeFileSync(path.join(repo, "QUESTIONS.md"), OPEN_ONE);
+  const multi = await cli(repo, "questions", "answer", "1", "prefer", "-");
+  assert.equal(multi.code, 0, multi.stderr);
+  const md2 = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");
+  assert.match(md2, /by the user:\*\* prefer -\n/);
+});
+
 test("questions unknown flags list every valid flag and hint a near miss", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli questions flag typo");

@@ -812,9 +812,10 @@ Usage:
                                    a --json after the decision is recorded as part of it;
                                    roles read the answer at their next run
   tumwater questions answer [--json] <n> --file <path>
-                                   Read the decision from the file (- for stdin) with its
-                                   lines kept; a ## or ### heading line outside a code fence,
-                                   or an unclosed fence, is refused
+                                   Read the decision from the file (- for stdin, as a lone
+                                   - decision also does) with its lines kept; a ## or ###
+                                   heading line outside a code fence, or an unclosed fence,
+                                   is refused
   tumwater questions answer [--json] <n>
                                    With no decision, open the question in $VISUAL/$EDITOR;
                                    only the text above the marker line is recorded
