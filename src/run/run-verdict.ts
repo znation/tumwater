@@ -146,7 +146,7 @@ function consumeDirectorRequest(ctx: RunVerdictContext): void {
  * does not carry queues one director prompt to answer them — here, after the abort return and
  * before every staging path, beside the two request consumers, so the prompt is queued whether
  * the run stages or not. The director role never sweeps: its answer run only moves entries out
- * of `## Open` (so its own count never exceeds main's), and a director run that files a
+ * of `## Open` (so its edits never add a title main lacks), and a director run that files a
  * question for the operator must not wake the director for its own entry. A queue failure
  * warns like the consumers' warnings and never blocks staging; resolveRunVerdict never throws,
  * so an unexpected sweep failure warns too. */

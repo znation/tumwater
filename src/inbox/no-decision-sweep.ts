@@ -1,12 +1,12 @@
 /** The no-decision question sweep (PLANS.md's No-decision mode part 3/3): the director runs on
  * inbox demand, so a question a role posts would otherwise wait for the next operator prompt.
- * With `autoDecide` on, a finished role run whose worktree QUESTIONS.md holds more `## Open`
- * questions than main's committed copy queues exactly one director prompt — fixed framing
+ * With `autoDecide` on, a finished role run whose worktree QUESTIONS.md holds an open question
+ * main's committed copy does not carry queues exactly one director prompt — fixed framing
  * naming the new questions' titles — through the same injectable queue seam applyDirectorRequest
  * uses, so the director answers them on its next run.
  *
- * Loop safety: the director's answer run only moves entries out of `## Open`, so its own
- * worktree count never exceeds main's and it never re-triggers; the caller (run-verdict.ts)
+ * Loop safety: the director's answer run only moves entries out of `## Open`, so its own edits
+ * never add a title main's copy lacks and it never re-triggers; the caller (run-verdict.ts)
  * additionally excludes the director role, so a director run that files a question for the
  * operator never wakes the director for its own entry. A queued prompt is fresh demand, not a
  * self-requeue: the director's inbox gate runs it immediately, subject to min-run-interval. */
