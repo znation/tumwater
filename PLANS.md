@@ -318,6 +318,86 @@ it, and turning the mode off builds it.
 **Out of scope.** No change to the director's routing rules, the QUESTIONS.md flow, the
 feature-role hold (part 2/3), or the Settings row (part 1/3).
 
+### Pin the dashboard page's pre-paint theme script to the read side of the tumwater- prefix round trip — the inline `<script>` in the head of src/ui/gui/gui-page.ts's GUI_PAGE (the page's first script block, the only one before the `<style>` tag: `try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}`) — to the contract it implements: a new test lifts the script block out of the served page, runs it in one new Function scope with localStorage and document stand-ins, and fires four arms — the saved-dark arm (getItem answering "tumwater-theme" with "dark" records exactly one getItem with "tumwater-theme" and exactly one setAttribute ("data-theme", "dark") on the documentElement stand-in, the script returning without throwing), the saved-light arm (the recorded setAttribute ("data-theme", "light")), the unrecognized-value arm (getItem answering "solarized" records the getItem and zero setAttribute calls — the attribute stays unset, so the page keeps following the system preference and the boot blob's current-theme read still sees empty), and the throwing-storage arm (a getItem that throws leaves the script completing without throwing and recording zero setAttribute calls) (planned 2026-12-19 by the plan role; standalone — no sibling series; the payload-to-render family's theme-persistence read side, the round trip's last unpinned surface: the landed themetoggle entry pins the write side's listener (store("theme", next)) and the landed viewer-prefs entry pins the wrappers' "tumwater-" prefix and best-effort catch, and both name "the pre-paint script's read side (src/ui/gui/gui-page.ts's inline head script)" an out-of-scope future candidate this entry takes — no test pins the script at all, a test/ grep for "tumwater-theme" and "pre-paint" at main 9799483e2 finding only the two entries' header comments and the viewer-prefs rig's write-side assertions (which pin store/recall in gui-client.ts, not this script), so dropping the "tumwater-" prefix reads a bare "theme" key the write side never writes (the saved theme — the themetoggle's persisted choice — is lost on every reload), dropping the guard applies any stored string as data-theme and breaks the two-valued light/dark attribute the gui-styles.ts palette rules (:root:not([data-theme="light"]) and :root[data-theme="dark"]) and gui-client-boot.ts's current-theme read (getAttribute("data-theme") || matchMedia fallback) rely on, dropping the try/catch turns disabled storage (private mode, quota) into a throw during page parse, and writing any attribute but "data-theme" or targeting anything but document.documentElement deadens the re-apply; this entry's test file is new (test/gui-page-pre-paint-theme.test.ts) and edits no src — it shares no file with the landed viewer-prefs entry's test (test/gui-client-viewer-prefs.test.ts), the two pinning the same verbatim "tumwater-theme" string from opposite ends of the round trip, each reddening independently on a one-sided rename)
+
+**Goal.** Close the theme-persistence round trip's read side. The dashboard's saved theme
+survives a reload through two halves: the write half — the boot blob's themetoggle listener
+calls store("theme", next) and the DOM_JS wrapper prefixes it "tumwater-" on localStorage (the
+landed themetoggle and viewer-prefs entries pin both) — and the read half — the page's inline
+pre-paint head script reads localStorage.getItem("tumwater-theme") verbatim, guards the value to
+"light"/"dark", and writes data-theme on document.documentElement before first paint, so the
+saved palette applies with no flash. The read half has no pin: a test/ grep for "tumwater-theme"
+and "pre-paint" finds only header comments and the write-side rig's assertions, so a one-sided
+change ships green — a dropped prefix reads a key nothing writes (every saved theme lost on
+reload), a dropped guard applies any stored string as the theme attribute, a dropped catch turns
+disabled storage into a parse-time throw.
+
+**Approach.** One new test file, no src edit. Lift the head script out of GUI_PAGE (the page's
+first `<script>…</script>` block — the only script before the `<style>` tag; the template's second
+script block inlines GUI_CLIENT_JS near its end), assert the lift is non-empty the way the
+themetoggle rig asserts its statement, and run the script body in one
+new Function("localStorage", "document", …) scope over two stand-ins: a localStorage stand-in
+recording each getItem's key and answering the seeded value (or throwing, in the throwing arm),
+and a document stand-in whose documentElement records setAttribute calls (the themetoggle file's
+RootStub shape). The script is synchronous and runs to completion on invocation — no handler
+capture needed — and the arms fire it and read the two logs.
+
+**Acceptance criteria.** Four arms plus the lift guard, each an observable outcome:
+
+1. **A saved dark theme re-applies.** getItem answers "dark" — the run records exactly one
+   getItem, with "tumwater-theme", and exactly one setAttribute, ("data-theme", "dark"), on the
+   documentElement stand-in; the script returns without throwing.
+2. **A saved light theme re-applies.** getItem answers "light" — the recorded setAttribute is
+   ("data-theme", "light").
+3. **An unrecognized saved value is not applied.** getItem answers "solarized" — the getItem is
+   recorded ("tumwater-theme") and zero setAttribute calls land: the attribute stays unset, so
+   the page follows the system preference (gui-styles.ts's prefers-color-scheme block governs)
+   and the boot blob's current-theme read still sees no attribute and falls back to matchMedia.
+4. **Disabled storage never throws at parse.** getItem throws — the lifted script runs to
+   completion without throwing and records zero setAttribute calls; the page still parses.
+5. **The lift is anchored.** A rename or reformat that loses the head script's `<script>…</script>`
+   block leaves the lifted text empty and the rig's assert reddens (the themetoggle rig's
+   missing-statement shape).
+
+A one-sided change reddens this file: dropping or renaming the "tumwater-" prefix fails arms 1–3's
+getItem pin; dropping the guard fails arm 3 (a setAttribute with the unrecognized value lands);
+dropping the try/catch fails arm 4 (the throw escapes the run); writing "theme" instead of
+"data-theme", or targeting document.body instead of document.documentElement, fails arms 1–2's
+write pin.
+
+**Out of scope** (pinned elsewhere, or recorded as future candidates): the write side —
+store/recall's wrappers and the "tumwater-" prefix (the landed viewer-prefs entry,
+test/gui-client-viewer-prefs.test.ts) and the themetoggle listener's store("theme", next)
+handoff and current-theme read (the landed themetoggle entry, test/gui-client-boot-themetoggle.test.ts);
+the data-theme CSS rules (src/ui/gui/gui-styles.ts's palette blocks and the theme-sun/theme-moon
+icon swaps); the themetoggle button's own markup (src/ui/gui/gui-page.ts); real localStorage or
+browser emulation — the stand-ins record and throw by hand, the suite stays offline on node
+built-ins.
+
+**Independence and dedupe.** Standalone — no requires; test-only (creates
+test/gui-page-pre-paint-theme.test.ts, edits no src), so it shares no file with any waiting
+entry or the landed themetoggle and viewer-prefs entries' tests; the only shared point with
+concurrent merges is the END-of-##-Planned append. A PLANS-DONE.md and PLANS.md grep for
+"pre-paint", "head script", "data-theme" and "tumwater-theme" classifies every hit: the landed
+themetoggle and viewer-prefs entries name this read side an out-of-scope future candidate ("the
+pre-paint script's read side … separate surfaces this entry leaves for later", "recorded as a
+future candidate"), and no finished or planned entry pins the script; the test/ listing finds no
+gui-page-*.test.ts and no test file running the head script.
+
+**Anchors verified at main 9799483e2.** The script — src/ui/gui/gui-page.ts's GUI_PAGE head,
+`<script>try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}</script>`
+immediately before `<style>${GUI_STYLES}</style>` (the page's two `<script>` blocks: this one and
+the GUI_CLIENT_JS inline near the template's end; each quoted fragment occurs exactly once in the
+file); the write side — GUI_CLIENT_BOOT_JS's themetoggle listener's store("theme", next) (src/ui/gui/gui-client-boot.ts)
+and the DOM_JS wrapper's "tumwater-" prefix (src/ui/gui/gui-client.ts, marked
+// viewer-prefs:start/end); the attribute's consumers — src/ui/gui/gui-styles.ts's
+`@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) … }` and
+`:root[data-theme="dark"] …` blocks, and src/ui/gui/gui-client-boot.ts's
+`root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)")…)` current-theme
+read; the rig precedents — test/gui-client-boot-themetoggle.test.ts's extract-plus-new-Function
+stand-in pattern (RootStub's setAttribute log) and test/gui-client-viewer-prefs.test.ts's
+recording localStorage stand-in; the zero-pin fact above.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
