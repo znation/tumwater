@@ -168,6 +168,23 @@ test("owningTeamRoot names the team root for a slot carrying the harness's own .
   assert.equal(owningTeamRoot(slot), root);
 });
 
+test("owningTeamRoot never claims the slot shape's owner when it is the OS temp root", () => {
+  // The slot-shape branch answers X for `<X>/.tumwater/worktrees/<slot>` even when the slot
+  // holds the harness's own .tumwater — but the temp-root poison rule (INV-AC5) extends to the
+  // answer: a slot under the OS temp root itself answers undefined, never the temp root. Same
+  // redirect as the walk-level pin below — a tmpdir() child becomes the temp root for the call.
+  const poison = tmpdir("temp-root-poison-");
+  const slot = path.join(poison, STATE_DIR, "worktrees", "_slot-1");
+  fs.mkdirSync(path.join(slot, STATE_DIR, "state"), { recursive: true }); // the harness's own
+  const restore = setEnv("TMPDIR", poison); // os.tmpdir() re-reads TMPDIR on each call
+  try {
+    assert.equal(owningTeamRoot(slot), undefined,
+      "a slot under the temp root answers undefined, not the temp root itself");
+  } finally {
+    restore();
+  }
+});
+
 // nearestTumwaterRoot is the one lookup answering "which team root owns this directory?" —
 // owningTeamRoot and teamRootOf both delegate the search to it. Its three outcomes are each a
 // different real answer, but the only live test sees the {root, undefined} that owningTeamRoot
