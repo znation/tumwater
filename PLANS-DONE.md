@@ -5,6 +5,108 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin the run-act region's questions/queued/backlog acts to the team-view navigation contract they implement — the `if (act === "questions" || act === "queued" || act === "backlog")` branch of src/ui/gui/gui-client-run-act.ts (navigate with `location.hash = "team"` unless `activeView` is already "team", switch the Backlog card with setBacklogTab — the act's own name for questions/queued, entryRef(arg).file for a backlog arg — land the named row with toggleEntry(file, index) for a backlog arg, and scroll #backlogcard into view exactly once with { behavior: "smooth", block: "start" }) — to the navigation outcome it implements: a new test loads the run-act region into one clientScope and fires five arms — the questions arm from a non-team view (the location stand-in reads "#team", exactly one setBacklogTab with "questions", no toggleEntry call, exactly one scrollIntoView with { behavior: "smooth", block: "start" } on the backlogcard stand-in), the queued arm mirroring it with "queued", the backlog-with-arg arm (runAct("backlog", "bugs:1") — hash "#team", the call log records tab "bugs" then entry "bugs:1", toggleEntry receiving ("bugs", 1), one smooth/start scroll), the backlog-without-arg arm — the Backlog stat tile's shape (hash "#team", zero tab and toggle calls, one smooth/start scroll), and the team-view arm (activeView "team" — the location stand-in stays empty, the tab still switches, one smooth/start scroll) (planned 2026-12-19 by the plan role; standalone — no sibling series; the payload-to-render family's run-act navigation surface: it takes the landed view-scroll entry's out-of-scope note naming this branch's `$("backlogcard").scrollIntoView` "a future candidate to record its options the way this entry records the doctorcard's", and with it the branch's two other unpinned halves — the questions and queued acts, which no test fires (a test/ grep for runAct("questions"), runAct("queued") and the looser runAct(.questions, runAct(.queued finds no line), and the `activeView !== "team"` navigation line, which the one test that fires this branch — test/gui-client-boot.test.ts's refused-banner test — never runs because it injects activeView "team", whose recording-less `$: () => ({ scrollIntoView: () => {} })` stub observes neither the scroll target nor its options (a test/ grep for backlogcard finds no line); the three emitters are server-side and pinned there — test/team-alert-backlog.test.ts's { label: "Answer", act: "questions" } and the team-alert tests' refused-banner { label: "Open backlog", act: "backlog", arg: … } shapes, beside gui-client-team.ts's Backlog stat tile — so a dropped navigation line, a questions/queued act that stops switching tabs, a backlog arg that stops landing its row, or a changed scroll options object reaches every dashboard viewer with every suite green; creates test/gui-client-run-act-backlog-nav.test.ts and edits no src — the run-act region is already marked — and shares no file with the waiting or in-flight entries) — done 2026-12-19 by the feature role
+
+**Goal.** Three dashboard controls route the operator to the Backlog card through one run-act
+branch: the questions banner's Answer button (act "questions", src/ui/team-alert-backlog.ts),
+the refused banner's Open backlog action (act "backlog" with a file:index arg, src/ui/team-alert-shared.ts),
+and the Backlog stat tile (act "backlog" with no arg, src/ui/gui/gui-client-team.ts) — the queued
+act is the branch's dispatcher-side sibling of questions ("queued" is one of the card's BACKLOG
+tab keys; no src control emits it today). The branch's contract has three halves — navigate to the
+team view, switch the card (and land the named row for a backlog arg), scroll #backlogcard into
+view once — and only the middle one is partially pinned: test/gui-client-boot.test.ts's
+refused-banner test fires the backlog act's arg and no-arg cases but injects `activeView: "team"`
+(so the `location.hash = "team"` navigation line never runs) and stubs `$` with a recording-less
+`{ scrollIntoView: () => {} }` (so neither the scroll target nor its options is ever observed),
+and no test fires the questions or queued acts at all. A dropped navigation line leaves the
+operator's tile click silently doing nothing off the team view; a questions/queued act that stops
+calling setBacklogTab leaves the card on its old tab; a changed scroll options object changes how
+the card lands — each reaching every dashboard viewer with every suite green.
+
+**Approach.** One new test file, no src edit. The rig follows test/gui-client-boot-viewscroll.test.ts:
+`clientScope(["run-act"], ["runAct"], inject)` over test/helpers/gui-client-scope.ts, with
+entryRef loaded from the region itself — a top-level declaration of the run-act region, so the
+"bugs:1" → { file: "bugs", index: 1 } parse is the real code, not an injected stand-in — and the
+region's only load-time statement being the ENTRY_GONE_TOAST string const (its remaining top-level
+entries are function declarations), so evaluating the scope calls no un-injected name. Inject:
+activeView (the arm's value), setBacklogTab and toggleEntry recorders sharing one call log,
+`$` answering "backlogcard" with a stand-in whose scrollIntoView pushes its options onto a scroll
+log, and a `location` stand-in with the boot-viewscroll file's getter/setter shape — assigning a
+bare view name stores it as "#" + the name and reading returns the stored string, so the assert
+sees the browser's "#team" rather than a bare "team" a bare-string stand-in would hand it. Five
+arms, each firing runAct on a fresh rig.
+
+**Acceptance criteria.** Five arms, each an observable outcome:
+
+1. **The questions act navigates from a non-team view and switches the card.** Given a rig with
+   activeView "history" and the recorders, firing runAct("questions", "") leaves the location
+   stand-in reading "#team", records exactly one setBacklogTab with "questions", records no
+   toggleEntry call, and records exactly one scrollIntoView on the backlogcard stand-in with
+   options { behavior: "smooth", block: "start" }.
+2. **The queued act mirrors the questions act.** The same fire with "queued" — the location
+   stand-in reads "#team", exactly one setBacklogTab with "queued", no toggleEntry call, exactly
+   one smooth/start scroll.
+3. **The backlog act with a file:index arg navigates, switches to that file's tab and lands the
+   row.** runAct("backlog", "bugs:1") from activeView "history" — the location stand-in reads
+   "#team", the call log records exactly ["tab bugs", "entry bugs:1"] (toggleEntry receiving
+   ("bugs", 1) after setBacklogTab("bugs")), and the scroll log holds exactly one
+   { behavior: "smooth", block: "start" }.
+4. **The backlog act without an arg navigates and scrolls without touching the card's tab.**
+   runAct("backlog", "") from activeView "history" — the location stand-in reads "#team", zero
+   tab and toggle calls are recorded, and exactly one smooth/start scroll is recorded (the Backlog
+   stat tile's shape).
+5. **The team-view arm never writes the hash.** A rig with activeView "team" firing
+   runAct("questions", "") — the location stand-in reads "" (no navigation write), exactly one
+   setBacklogTab with "questions", no toggleEntry call, exactly one smooth/start scroll.
+
+**Files touched.** test/gui-client-run-act-backlog-nav.test.ts (new). No src file: the run-act
+region is already marked (`// run-act:start` / `// run-act:end` in src/ui/gui/gui-client-run-act.ts),
+so the rig needs no marker pair.
+
+**Out of scope** (pinned elsewhere, or recorded as future candidates): the refused-banner test's
+existing tab/toggle-order pin (test/gui-client-boot.test.ts — stays, shares no file with this
+entry); the view branch's pendingDoctorScroll consumption and the doctorcard scroll (the landed
+view-scroll entry, test/gui-client-boot-viewscroll.test.ts); the click dispatcher and the viewnav
+re-click listener (the landed dispatch and viewnav entries); setBacklogTab's real body — the
+backlogTab variable, store("backlog", tab) and the repaint (test/gui-client-team.test.ts's
+backlogScope and test/gui-client-backlog-match-payload.test.ts's served-document runs);
+toggleEntry's row-opening body; the emitters' action shapes (test/team-alert-backlog.test.ts's
+Answer action and the team-alert tests' refused-banner actions — server-side surfaces this rig
+does not load); the stat tile's painted markup (test/gui-client-team.test.ts's paint asserts); and
+the answer/answer-record acts (test/gui-client-boot.test.ts, test/gui-client-answer-draft.test.ts).
+
+**Independence and dedupe.** Standalone — no requires; test-only, creating one new file and
+editing no src. No waiting or in-flight change touches it: ## Planned holds Director counts part
+4/6 (src/runner/runner-run.ts, src/git/worktree.ts, src/git/worktree-pool-startup.ts,
+src/doctor/doctor-contention-checks.ts and their tests), Maintenance mode part 2/3
+(src/scheduling/skip.ts, src/runner/runner-state-types.ts, src/ui/status-model.ts and their
+tests), the pending feature-4 change that removes Maintenance mode part 3/3 (src/prompt/prompt.ts
+and its tests), and the pre-paint theme entry (creates test/gui-page-pre-paint-theme.test.ts) —
+none shares a file with this entry, and its test file shares no name with any gui-client test file
+either creates. Greps at main fdc3106b, each classified: runAct("questions"), runAct("queued") and
+the looser runAct(.questions, runAct(.queued across test/ find no line; backlogcard across test/
+finds no line; across PLANS-DONE.md the hits are the view-scroll entry's out-of-scope note naming
+this candidate and three lines of unrelated backlog-card entries (the Search entry's #backlogcard
+markup and Search-box lines and a feature entry's #backlogcard header line); location.hash =
+"team" across PLANS-DONE.md finds zero lines; questions and queued across
+test/gui-client-boot-dispatch.test.ts and test/gui-client-boot-viewnav.test.ts find no line.
+
+**Anchors verified at main fdc3106b.** The branch — src/ui/gui/gui-client-run-act.ts's `if (act ===
+"questions" || act === "queued" || act === "backlog")` (the `location.hash = "team"` navigation
+guarded by `activeView !== "team"`; setBacklogTab(act) for questions/queued; entryRef(arg) →
+setBacklogTab(file) + toggleEntry(file, index) under `act === "backlog" && arg`; the region's only
+backlogcard reference, `$("backlogcard").scrollIntoView({ behavior: "smooth", block: "start" })`);
+entryRef — the same region's top-level declaration (`arg.split(":")` → { file, index: Number(index) });
+the tab keys — src/ui/gui/gui-client-backlog.ts's BACKLOG (questions, plans, bugs, queued) and
+setBacklogTab's body; the emitters — src/ui/team-alert-backlog.ts's `{ label: "Answer", act:
+"questions" }`, src/ui/team-alert-shared.ts's `{ label: "Open backlog", act: "backlog", arg: ... }`,
+and src/ui/gui/gui-client-team.ts's Backlog stat tile (act "backlog", no arg); the rig precedents —
+test/helpers/gui-client-scope.ts's clientScope (injected keys bound as new Function parameters)
+and test/gui-client-boot-viewscroll.test.ts's location getter/setter stand-in and scrollIntoView
+log; the existing partial pin — test/gui-client-boot.test.ts's "the refused banner's backlog
+action opens the named file's tab and lands on its row" (injecting activeView "team" and
+`$: () => ({ scrollIntoView: () => {} })`).
+
 ### Pin the dashboard page's pre-paint theme script to the read side of the tumwater- prefix round trip — the inline `<script>` in the head of src/ui/gui/gui-page.ts's GUI_PAGE (the page's first script block, the only one before the `<style>` tag: `try{var t=localStorage.getItem("tumwater-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}`) — to the contract it implements: a new test lifts the script block out of the served page, runs it in one new Function scope with localStorage and document stand-ins, and fires four arms — the saved-dark arm (getItem answering "tumwater-theme" with "dark" records exactly one getItem with "tumwater-theme" and exactly one setAttribute ("data-theme", "dark") on the documentElement stand-in, the script returning without throwing), the saved-light arm (the recorded setAttribute ("data-theme", "light")), the unrecognized-value arm (getItem answering "solarized" records the getItem and zero setAttribute calls — the attribute stays unset, so the page keeps following the system preference and the boot blob's current-theme read still sees empty), and the throwing-storage arm (a getItem that throws leaves the script completing without throwing and recording zero setAttribute calls) (planned 2026-12-19 by the plan role; standalone — no sibling series; the payload-to-render family's theme-persistence read side, the round trip's last unpinned surface: the landed themetoggle entry pins the write side's listener (store("theme", next)) and the landed viewer-prefs entry pins the wrappers' "tumwater-" prefix and best-effort catch, and both name "the pre-paint script's read side (src/ui/gui/gui-page.ts's inline head script)" an out-of-scope future candidate this entry takes — no test pins the script at all, a test/ grep for "tumwater-theme" and "pre-paint" at main 9799483e2 finding only the two entries' header comments and the viewer-prefs rig's write-side assertions (which pin store/recall in gui-client.ts, not this script), so dropping the "tumwater-" prefix reads a bare "theme" key the write side never writes (the saved theme — the themetoggle's persisted choice — is lost on every reload), dropping the guard applies any stored string as data-theme and breaks the two-valued light/dark attribute the gui-styles.ts palette rules (:root:not([data-theme="light"]) and :root[data-theme="dark"]) and gui-client-boot.ts's current-theme read (getAttribute("data-theme") || matchMedia fallback) rely on, dropping the try/catch turns disabled storage (private mode, quota) into a throw during page parse, and writing any attribute but "data-theme" or targeting anything but document.documentElement deadens the re-apply; this entry's test file is new (test/gui-page-pre-paint-theme.test.ts) and edits no src — it shares no file with the landed viewer-prefs entry's test (test/gui-client-viewer-prefs.test.ts), the two pinning the same verbatim "tumwater-theme" string from opposite ends of the round trip, each reddening independently on a one-sided rename) — done 2026-12-19 by the feature role
 
 **Goal.** Close the theme-persistence round trip's read side. The dashboard's saved theme
