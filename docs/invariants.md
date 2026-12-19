@@ -7033,14 +7033,15 @@ Two such loops were filed (the director's on 2026-11-19, a work role's `relief_w
 positive and whose state carries a `lastRunEndedAt` — true when every deliverable prompt in that
 role's queue whose name carries a `queueFileStamp` is stamped at or before the run that just
 ended (a hand-placed unstamped name yields no stamp, so it counts in the inbox and reads as
-self-requeued) — and both eligibility arms, `directorGate`'s and the work-role `inboxGate`,
-resolve such an inbox through `dueOnMinInterval` instead of admitting it. A prompt an operator
+self-requeued) — and the shared eligibility chain's `inboxGate` — one arm for the director and
+every work role alike — resolves such an inbox through `dueOnMinInterval` instead of admitting it.
+A prompt an operator
 submitted after that run ended (stamped later) reads false and is due immediately, and
 `tumwater wake --role <id>` clears the clock with `clearBackoff` (`nextRunAt = now`), so a held
 prompt is never starved — the operator's demand outranks the hold.
 
 **Binds.** `src/scheduling/skip.ts` (`skipRunner`'s `inboxSelfRequeued`),
-`src/scheduling/scheduling.ts` (`inboxGate`, `directorGate`, `dueOnMinInterval`),
+`src/scheduling/scheduling.ts` (`inboxGate`, `dueOnMinInterval`),
 `src/inbox/inbox.ts` (`deliverablePromptStamps`).
 
 **Pinned by.** `test/scheduling.test.ts` — "a director whose inbox holds only its own self-requeue

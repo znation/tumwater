@@ -339,6 +339,25 @@ test("the director only runs when the inbox has work", () => {
   assert.equal(eligible.reason, "inbox");
 });
 
+test("a promptless director is never due on a clock: no startup, no scheduled, no main-moved wake", () => {
+  // plans/director-counts.md part 5/6: RoleRunner.scheduled is false for the director, so the
+  // chain's clock gates decline — the promptless director runs only on a queued prompt or a
+  // kept merge pin (its state never carries a resumePending).
+  const r = runner("director");
+  const now = Date.now();
+  // Never run (runs 0, nextRunAt 0): the startup arm would fire for any clock role.
+  assert.equal(isEligible(r, now, "abc", 0).run, false);
+  // A later poll past an elapsed clock: the scheduled arm would fire.
+  r.state.runs = 3;
+  r.state.nextRunAt = now - 1;
+  assert.equal(isEligible(r, now, "abc", 0).run, false);
+  // Once mode's clock override admits a productive role at backoffSeconds 0; not the director.
+  assert.equal(isEligible(r, now, "abc", 0, { once: true }).run, false);
+  // A main move wakes every clock role; the director's lastMainHead differs.
+  r.state.lastMainHead = "abc";
+  assert.equal(isEligible(r, now, "def", 0).run, false);
+});
+
 test("a director holding a kept merge pin is due on the min-run clock, never before it", () => {
   const r = runner("director");
   const now = Date.now();
@@ -365,8 +384,9 @@ test("a director whose own change still drains holds its inbox until the merge s
   assert.deepEqual(isEligible(r, now, "abc", 1, { ownPinDraining: true, inboxSelfRequeued: true }), { run: false });
   // Once the merge settles (the stash clears), the same inbox runs.
   assert.deepEqual(isEligible(r, now, "abc", 1, { ownPinDraining: false }), { run: true, reason: "inbox" });
-  // The hold reaches only the director: a role's own queued prompt is unaffected.
-  assert.deepEqual(isEligible(runner("feature"), now, "abc", 1, { ownPinDraining: true }), { run: true, reason: "inbox" });
+  // The hold is an input, not a role check: skip.ts computes ownPinDraining for the director
+  // only, but the arm holds whichever role carries it.
+  assert.deepEqual(isEligible(runner("feature"), now, "abc", 1, { ownPinDraining: true }), { run: false });
 });
 
 test("the director ignores the min gap and backoff: queued prompts run back to back", () => {

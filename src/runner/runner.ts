@@ -77,6 +77,14 @@ export class RoleRunner {
   get resumes(): boolean {
     return this.role !== DIRECTOR_ROLE;
   }
+  /** Whether this role runs on the clock — the startup run, the per-role interval, and the
+   * `main moved` wake — or only on demand: true for every role, false for the director, which
+   * has no find prompt and is due only on a queued prompt or a kept merge pin (its runs never
+   * resume, so no resume demand exists — plans/director-counts.md "Follow-on simplifications").
+   * The eligibility chain's clock gates (gapGate, scheduledGate) decline on it. */
+  get scheduled(): boolean {
+    return this.role !== DIRECTOR_ROLE;
+  }
   /** Per-run and lifetime usage accounting (src/run/run-usage.ts): the turns/cost windows the
    * commit trailer and run_end event read, the lifetime totals folded into state, and the
    * observations above. Grown through foldUsage — the once-per-run choke point. */

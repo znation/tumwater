@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { defaultConfig } from "../src/config/config.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { pollRunnerReasons } from "../src/orchestrator/orchestrator-scheduling.js";
 import type { SchedulingPassCtx } from "../src/scheduling/scope.js";
 import { mergeStartHeld } from "../src/orchestrator/orchestrator-poll.js";
@@ -48,12 +49,14 @@ import { HOUR } from "./helpers/oracles.js";
 
 const T0 = 1_000_000_000;
 
-/** A runner as the scheduling pass reads it (structural stand-in: role, config, and the
- * RunnerState fields isEligible touches — idle, never ran, due now). */
+/** A runner as the scheduling pass reads it (structural stand-in: role, config, the
+ * RunnerState fields isEligible touches — idle, never ran, due now — and the scheduled flag
+ * the clock gates read, derived from the role exactly as RoleRunner does). */
 function fakeRunner(role: string, config: TumwaterConfig): RoleRunner {
   return {
     role,
     config,
+    scheduled: role !== DIRECTOR_ROLE,
     state: {
       role,
       running: false,

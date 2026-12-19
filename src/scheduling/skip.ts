@@ -82,7 +82,10 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
     planBacklogOpen: !planBacklogFull,
     // A pin at the conflict cap whose lineage is not yet handed back is owed an authoring run
     // (the promptless path would skip it unchanged every poll), so only a prompt makes it due.
+    // Scoped to the director per runner: the leftover arm is shared (scheduling.ts
+    // leftoverGate), and only the director's pin is owed an authoring run.
     leftoverPending:
+      runner.role === DIRECTOR_ROLE &&
       pinnedDirector &&
       !(
         (runner.state.mergeConflicts?.count ?? 0) >= MERGE_CONFLICT_LIMIT &&

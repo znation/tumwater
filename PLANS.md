@@ -77,39 +77,6 @@ director holding one of the `maxConcurrent` permits, it fits in the pool, which 
 
 **Out of scope.** Resuming a director run (it still never resumes).
 
-### Director counts, part 5/6: the director's eligibility runs through the same gate chain as every role (planned 2026-12-19 by the operator; design in plans/director-counts.md "Follow-on simplifications"; requires Director counts part 1/6 landed; touches src/scheduling/scheduling.ts src/scheduling/skip.ts src/runner/runner.ts and their tests)
-
-**Goal.** `isEligible` (src/scheduling/scheduling.ts) sends the director to its own `directorGate`.
-Every other role goes through `resumeGate ?? inboxGate ?? gapGate ?? scheduledGate`, and
-`directorGate` is mostly `inboxGate` again (the self-requeued clock is identical). Its two real
-differences become inputs and a property, so there is one chain.
-
-**Approach.**
-- The director's two extra holds move into the shared chain as option-driven arms that any role
-  could use. Their inputs are still computed in skip.ts, only for the director as today:
-  - `ownPinDraining` holds the inbox inside `inboxGate`;
-  - `leftoverPending` becomes a `leftoverGate` placed after `inboxGate`, due on the min-interval
-    clock.
-- A read-only `RoleRunner.scheduled` property (false for the director: it has no find prompt) makes
-  `gapGate` and `scheduledGate` decline, so a promptless director is never due on a clock, and
-  never on `startup` or `main moved`.
-- `resumeGate` never fires for the director (its `resumePending` is never set), so nothing there
-  changes.
-- Delete `directorGate` and the `runner.role === DIRECTOR_ROLE` branch in `isEligible`. The option
-  docs drop "Reaches only the director arm".
-
-**Acceptance criteria.**
-- The existing director eligibility cases keep their verdicts: a fresh inbox prompt is due as
-  `inbox`; a self-requeued inbox waits for `nextRunAt`; `ownPinDraining` holds the inbox;
-  `leftoverPending` is due on `nextRunAt` as `leftover`; an empty inbox with nothing leftover is
-  not due.
-- A never-run director with an empty inbox is not due (no `startup` run), and a main move does not
-  wake it.
-- No `directorGate` identifier remains, and `isEligible` names no role.
-
-**Out of scope.** The gate exemptions (pause, quiet hours, budget, holds) in skip.ts, which stay
-the director's on purpose.
-
 ### No-decision mode, part 2/3: the director's prompt carries a no-decision-mode block — it sweeps QUESTIONS.md `## Open` and answers every open question itself, and never parks a new question for the user (planned 2026-12-19 by the director role; mirrors GitHub issue #10; requires part 1/3 landed; touches src/prompt/prompt.ts src/run/run-prompt.ts README.md docs/steering.md and their tests)
 
 **Goal.** When `autoDecide` is true, every director run carries a standing instruction to decide
