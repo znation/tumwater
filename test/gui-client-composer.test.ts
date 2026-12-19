@@ -216,6 +216,40 @@ test("the composer keeps one unsent draft per target and swaps hint and placehol
   assert.equal(input.placeholder, "Tell the team what to do next…");
 });
 
+// The picker's change listener is the only path from the dropdown to setTarget: every test
+// above calls setTarget directly, so without these the registration at gui-client-composer.ts
+// could be deleted and the whole suite stay green while target switching went dead in the
+// browser.
+test("picking a role in the target picker switches the composer through the change listener", () => {
+  const s = composerScope();
+  s.scope.renderComposer(STATUS);
+  const select = s.el("prompttarget");
+  const input = s.input();
+  select.value = "qa";
+  s.fire(select, "change");
+  assert.equal(input.placeholder, "Tell the qa role what to do on its next run…");
+  assert.match(s.el("prompthint").innerHTML, /Goes to the qa inbox for its next run; the role wakes right away\./);
+  // The handler reads the picker's live value on every event: a second pick switches again.
+  select.value = "bugfix";
+  s.fire(select, "change");
+  assert.equal(input.placeholder, "Tell the bugfix role what to do on its next run…");
+});
+
+test("a target switched from the picker keeps each target's unsent draft", () => {
+  const s = composerScope();
+  s.scope.renderComposer(STATUS);
+  const select = s.el("prompttarget");
+  const input = s.input();
+  input.value = "fix the flake";
+  s.fire(input, "input");
+  select.value = "qa";
+  s.fire(select, "change");
+  assert.equal(input.value, "", "the role target starts from its own empty draft");
+  select.value = "director";
+  s.fire(select, "change");
+  assert.equal(input.value, "fix the flake", "switching back through the picker restores the draft");
+});
+
 test("the character counter appears past 80% of the cap and turns red past it, and the box autosizes", () => {
   const s = composerScope();
   const input = s.input();
