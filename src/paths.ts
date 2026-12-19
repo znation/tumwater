@@ -583,12 +583,26 @@ export function nearestTumwaterRoot(sessionDir: string): string | undefined {
  * it, or a directory with no root above. A read-only lookup for messages — and, where the answer
  * is already guaranteed to name a real root, for placement decisions (worktree-clean.ts puts a
  * worktree's quarantine under the root it answers): it never mints one, returning a root only
- * when `dir` already sits under an existing root's worktreesDir (same caution as teamRootOf). */
+ * when `dir` already sits under an existing root's worktreesDir (same caution as teamRootOf).
+ * A role worktree's harness `.tumwater` does not shadow the root: the slot shape
+ * `<X>/.tumwater/worktrees/<slot>` answers X even when the slot holds a `.tumwater` of its own
+ * (BUGS.md 2026-12-17 — run activity leaves one behind in real worktrees). */
 export function owningTeamRoot(dir: string): string | undefined {
   const root = nearestTumwaterRoot(dir);
   if (root === undefined) return undefined;
   const rel = path.relative(worktreesDir(root), dir);
-  return rel !== "" && !path.isAbsolute(rel) && !rel.startsWith("..") ? root : undefined;
+  if (rel !== "" && !path.isAbsolute(rel) && !rel.startsWith("..")) return root;
+  // The walk stopped at `dir` itself — `dir` holds a `.tumwater` directory. When `dir` is a
+  // worktree slot, `<X>/.tumwater/worktrees/<slot>`, that directory is the harness's own (pi's
+  // truncated tool output, check-permit state), not a team root: X's worktreesDir holds `dir`,
+  // so X owns it — the answer the walk gives a slot without one of its own. The OS temp root
+  // stays poison here as everywhere else (isOsTempRoot).
+  if (root === dir && path.basename(path.dirname(dir)) === "worktrees"
+    && path.basename(path.dirname(path.dirname(dir))) === STATE_DIR) {
+    const owner = path.dirname(path.dirname(path.dirname(dir)));
+    return isOsTempRoot(owner) ? undefined : owner;
+  }
+  return undefined;
 }
 
 /** The team root that owns `sessionDir`: the `.tumwater` directory that contains it. A run's

@@ -6,28 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The team-workspace refusal never fires in a real role worktree: the workspace's own harness-created `.tumwater` shadows the team root in `nearestTumwaterRoot`, so gated commands run against the workspace instead of refusing (found by the qa role 2026-12-17)
-
-**Symptom.** `tumwater backlog` run inside a team workspace (`<root>/.tumwater/worktrees/<slot>`) prints the backlog instead of the refusal the gate exists to give (`this is a tumwater workspace of the team at <root>, not a project — run tumwater from <root>`), whenever the workspace carries its own `.tumwater` directory — which run activity creates there: the pi extension writes `.tumwater/log/tool-output/` for truncated tool output and checks write `.tumwater/state/check-permits` (the worktree this bug was found in carried both mid-run, and six of the team's fifteen worktrees carry a `.tumwater` today while idle slots stay without one — so the gate fires for some workspaces and stays silent for others). The command then treats the workspace as a project root: it reads the workspace's own backlog files and the workspace's harness `.tumwater/state` (no runner claims), so the view silently misses the team's live state (no in-progress marks, role-branch file contents) instead of pointing at the team root. The same shared gate (`refuseTeamWorkspace` → `owningTeamRoot`) guards `issues`, `quarantine`, `reviews`, `role`, `salvage`, `questions`, `principles` and `plan`/`bug --list`/`--show`, so the shadowing silences the refusal for all of them; the destructive modes behind that gate (`quarantine --release`, `reviews --accept`, `salvage --drop`) would address the workspace's own state store rather than the team's. The gate's tests pass because the `teamWorkspace()` fixture's slot carries no `.tumwater` directory.
-
-**Repro.** On a fresh build of main (de629459):
-
-```
-R=$(mktemp -d)/root && mkdir -p "$R/.tumwater/worktrees/_slot-1"
-cd "$R/.tumwater/worktrees/_slot-1" && git init -q -b main . && git config user.email t@t && git config user.name t
-echo hi > README.md && git add -A && git commit -qm seed
-node <build>/dist/src/cli.js backlog        # A: refuses, naming the team root
-mkdir -p .tumwater/log/tool-output         # what pi run activity creates in a worktree
-node <build>/dist/src/cli.js backlog        # B: no refusal — prints the backlog, exit 0
-```
-
-Observed live too during this run: from a real team worktree then carrying `.tumwater/log/tool-output` and `.tumwater/state/check-permits`, `node dist/src/cli.js backlog` printed the backlog instead of refusing (the A/B fixture above is the deterministic repro).
-
-**Expected.** Case B refuses exactly as case A does — the gate's own test asserts the refusal from a role worktree (test/cli-issues.test.ts, "issues run from a role worktree refuses the way quarantine does"), and the refusal exits 1 through the shared `fail` path.
-
-**Actual.** Only the absence of `.tumwater` in the slot makes the refusal fire; a workspace with the harness's own `.tumwater` runs the command against the workspace.
-
-**Suspected cause.** `owningTeamRoot` (src/paths.ts) delegates to `nearestTumwaterRoot`, which returns the directory itself the moment it holds a `.tumwater` directory — a worktree's harness-created `.tumwater` becomes the "nearest root", and the worktree is not under its own `worktreesDir`, so the walk yields undefined and the gate stays silent. The gate needs to recognize a `<anything>/.tumwater/worktrees/<slot>` path shape (or walk past a `.tumwater` that is itself inside a worktrees directory) rather than stop at the first `.tumwater` it finds.
+_None yet._
 
 ## Fixed
 

@@ -594,6 +594,16 @@ test("issues run from a role worktree refuses the way quarantine does", async ()
   }
 });
 
+test("issues refuses from a role worktree carrying the harness's own .tumwater", async () => {
+  // A real worktree's harness `.tumwater` (pi tool output, check permits) used to shadow the
+  // team root in owningTeamRoot, silencing the shared gate — BUGS.md 2026-12-17.
+  const { root, slot } = teamWorkspace();
+  fs.mkdirSync(path.join(slot, ".tumwater", "log", "tool-output"), { recursive: true });
+  const r = await cli(slot, "issues");
+  assert.equal(r.code, 1, r.stderr);
+  assert.ok(r.stderr.includes(teamWorkspaceMessage(root)));
+});
+
 test("issues drops a malformed row out of a hand-edited ledger instead of failing", async () => {
   // `readJsonFile` only checks "a plain object", so a hand-edited ledger can hold `null`, a
   // string, a half-written row or a row with a non-string label in its `open` list. Every reader

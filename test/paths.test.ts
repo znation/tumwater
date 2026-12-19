@@ -158,6 +158,16 @@ test("owningTeamRoot names the team root only for a directory inside its worktre
   assert.equal(owningTeamRoot(path.join(root, "src")), undefined);
 });
 
+test("owningTeamRoot names the team root for a slot carrying the harness's own .tumwater", () => {
+  // Run activity leaves a `.tumwater` in real role worktrees — pi's truncated tool output under
+  // log/tool-output, check-permit writes under state — and it must not shadow the team root in
+  // the gate's lookup (BUGS.md 2026-12-17).
+  const { root, slot } = teamWorkspace();
+  fs.mkdirSync(path.join(slot, STATE_DIR, "log", "tool-output"), { recursive: true });
+  fs.mkdirSync(path.join(slot, STATE_DIR, "state"), { recursive: true });
+  assert.equal(owningTeamRoot(slot), root);
+});
+
 // nearestTumwaterRoot is the one lookup answering "which team root owns this directory?" —
 // owningTeamRoot and teamRootOf both delegate the search to it. Its three outcomes are each a
 // different real answer, but the only live test sees the {root, undefined} that owningTeamRoot
