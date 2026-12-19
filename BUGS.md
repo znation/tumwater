@@ -6,7 +6,9 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### post-merge review of 80bd42a6 never reached a verdict (found by the review role 2026-12-19)
+
+The post-merge review of commit `80bd42a673ff5a17f21b368a49b70368ca2629c6` (Reword four stale src/config series-status comments; add a phrase-scan guard) never reached a verdict: fix did not merge: withdrawn. The reviewer's finding on the reviewed change: Comment rewords verified accurate against src/scheduling/skip.ts, src/prompt/prompt.ts, and src/inbox/no-decision-sweep.ts; the unchanged fifth comment is accurate as claimed.; The new scan's patterns match no other tree text, its classifier and unit tests are correct by hand-trace, and its POLICY_SCANS/pin/INV-DB1 registration is consistent.; The one defect — an open BUGS entry whose symptom was already fixed by the change's own parent commit — is repaired in the worktree: entry removed, archive sentence corrected.. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
 
 ## Fixed
 
