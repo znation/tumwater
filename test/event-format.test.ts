@@ -1528,6 +1528,23 @@ test("eventMessage renders the missing newly-routed backend binary as a warning 
   assert.equal(line, "warning: newly routed codex backend — its binary was not found");
 });
 
+// The image/reroute family's remaining arms carry fragment-only pins too: restart_refused's
+// line is pinned to "staying on version aaaaaaaa" without its "until it can" tail, and
+// image_reroute's pins sit on either side of the "— next run goes there" connective, with the
+// preflight arm's "to read its image" between its two fragment pins — wording drift in any of
+// them turns no test red. Each site gets its full message pinned (the review_dropped shape).
+test("eventMessage renders restart_refused naming both builds and the until-it-can tail", () => {
+  const line = eventMessage({ ts: 0, source: "tumwater", type: "restart_refused", from: "a".repeat(40), to: "b".repeat(40), reason: "not initialized" } as never);
+  assert.equal(line, "restart onto update bbbbbbbb refused — the new version could not start here: not initialized; staying on version aaaaaaaa until it can");
+});
+
+test("eventMessage renders both image_reroute arms as full lines", () => {
+  const followup = eventMessage({ ts: 0, source: "feature", type: "image_reroute", run: 7, from: "local/text", to: "local/vision", tier: "strong", preflight: false } as never);
+  assert.equal(followup, "image rerouted to local/vision (strong) — next run goes there after a blind read on local/text");
+  const preflight = eventMessage({ ts: 0, source: "feature", type: "image_reroute", run: 8, to: "local/vision", tier: "strong", preflight: true } as never);
+  assert.equal(preflight, "image attachment routed to local/vision (strong) to read its image — no failed run");
+});
+
 // The session-cleanup pair (PLANS.md "Visible session cleanup, part 1/3"): src/orchestrator/
 // retention.ts logs one maintenance_start and one maintenance_done per half of a blocking prune
 // pass that has work, and event-format-hold.ts renders both. Routine state change, like
