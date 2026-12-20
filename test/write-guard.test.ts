@@ -127,7 +127,7 @@ test("the pi extension blocks a stray edit or write and lets other tools and in-
 
 test("the pi extension handler reads a torn or missing ctx cwd as the run's own directory", () => {
   // pi's per-event ctx cwd is unvalidated, so the tool_call wiring must read it through ctxCwd:
-  // a torn value must not reach the path check, where guardToolCall's catch would swallow the
+  // a torn value must not reach the path check, where the guard's fail-open catch would swallow the
   // resulting throw and silently un-block the guard. The decision is compared against what an
   // explicit process.cwd() ctx makes, so the pin holds from any checkout the suite runs in
   // (stray exactly when the run's directory is a team worktree; inert from the primary checkout,
