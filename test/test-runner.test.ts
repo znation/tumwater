@@ -571,7 +571,7 @@ test(
       const real = realGitFromXcrun(300);
       const elapsed = Date.now() - started;
       assert.equal(real, null, "an unanswered probe leaves PATH alone");
-      assert.ok(elapsed < 10_000, `probe took ${elapsed}ms; it was not bounded`);
+      assert.ok(elapsed < 10_000, `probe took ${elapsed}ms; it was not bounded`); // timing-bound-ok: boundedness contract — the 300 ms probe bound, widened after the load flake
     });
   },
 );

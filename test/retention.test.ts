@@ -548,7 +548,7 @@ test("RetentionPruner: stop() kills the running codex deletes, resolves promptly
   } finally {
     delete process.env.TUMWATER_CODEX_BIN;
   }
-  assert.ok(elapsed < 2000, `stop resolves within a couple of seconds: ${elapsed}ms`);
+  assert.ok(elapsed < 2000, `stop resolves within a couple of seconds: ${elapsed}ms`); // timing-bound-ok: boundedness contract — an aborted pass settles at once, far under the 30 s stub
   const started = fs.readFileSync(pidsFile, "utf8").trim().split("\n").map(Number);
   assert.ok(started.length < ids.length, `no delete starts after the stop: ${started.length} of ${ids.length}`);
   for (const pid of started) assert.throws(() => process.kill(pid, 0), `stub ${pid} is no longer running`);

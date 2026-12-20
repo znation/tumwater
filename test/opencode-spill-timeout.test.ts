@@ -59,7 +59,7 @@ test("opencodeSpillDir's git probe is SIGKILL-bounded: a wedged git cannot hang 
     `the child must finish inside the bound, but it hung on the wedged git and was killed ` +
       `after ${elapsed} ms (signal ${child.signal}) — the probe's timeout is not SIGKILL-bounded`,
   );
-  assert.ok(elapsed < 9_000, `the child took ${elapsed} ms; the 5 s probe bound must end it sooner`);
+  assert.ok(elapsed < 9_000, `the child took ${elapsed} ms; the 5 s probe bound must end it sooner`); // timing-bound-ok: boundedness contract — the 5 s probe bound plus kill margin
   // The safe fallback: no root commit read means no spill dir, and the callers skip spill work.
   assert.equal(child.stdout.trim(), '""', `opencodeSpillDir must fall back to the empty string`);
 });

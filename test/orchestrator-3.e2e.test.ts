@@ -772,7 +772,7 @@ test("a restart's hand-off aborts the verification that outlives its deadline in
     assert.ok(restartAt >= 0 && waitAt > restartAt, "the wait is announced once the swap is done");
     assert.ok(lapseAt > waitAt && stopAt > lapseAt, "the lapse names what was awaited, before the stop");
     const handoffMs = events[stopAt]!.ts - events[restartAt]!.ts;
-    assert.ok(handoffMs < 20_000, `the hand-off did not wait out the minute-long reviewers (${handoffMs}ms)`);
+    assert.ok(handoffMs < 20_000, `the hand-off did not wait out the minute-long reviewers (${handoffMs}ms)`); // timing-bound-ok: boundedness contract — must not wait out the minute-long reviewers
 
     // The aborted verify is recorded like any shutdown abort: clean `aborted` with its pin kept
     // for the new build's recovery; dedupe, never started, stays queued with its own pin.

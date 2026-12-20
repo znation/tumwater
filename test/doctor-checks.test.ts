@@ -1217,7 +1217,10 @@ test("a wedged git cannot hang the empty-files row: the probe is bounded and the
     const elapsed = Date.now() - started;
     assert.equal(out.level, "fail");
     assert.match(out.detail, /did not finish within 0\.5 s/);
-    assert.ok(elapsed < 5000, `the probe was not bounded: it took ${elapsed}ms`);
+    assert.ok(
+      elapsed < 5000, // timing-bound-ok: boundedness contract — the 0.5 s probe bound
+      `the probe was not bounded: it took ${elapsed}ms`,
+    );
   }
   finally {
     fs.rmSync(scratch, { recursive: true, force: true });
@@ -1295,7 +1298,10 @@ test("a wedged git cannot hang the tracked-and-ignored row: the probe is bounded
     const elapsed = Date.now() - started;
     assert.equal(out.level, "fail");
     assert.match(out.detail, /did not finish within 0\.5 s/);
-    assert.ok(elapsed < 5000, `the probe was not bounded: it took ${elapsed}ms`);
+    assert.ok(
+      elapsed < 5000, // timing-bound-ok: boundedness contract — the 0.5 s probe bound
+      `the probe was not bounded: it took ${elapsed}ms`,
+    );
   }
   finally {
     fs.rmSync(scratch, { recursive: true, force: true });

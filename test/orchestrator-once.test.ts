@@ -39,7 +39,7 @@ test("once: withHangGuard honors an explicit timeoutMs instead of only the 30 s 
     (err: Error) => {
       assert.match(String(err.message), /custom guard fired/);
       const elapsed = Date.now() - t0;
-      assert.ok(elapsed < 2000, `custom guard fired after ${elapsed} ms, expected well under the 30 s default`);
+      assert.ok(elapsed < 2000, `custom guard fired after ${elapsed} ms, expected well under the 30 s default`); // timing-bound-ok: boundedness contract — a 60 ms guard, far under the 30 s default
       return true;
     },
   );

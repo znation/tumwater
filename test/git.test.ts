@@ -548,7 +548,7 @@ test("runGit SIGKILLs a git that ignores SIGTERM, taking its grandchild with it"
         err instanceof Error && err.message === "git status failed: timed out after 2000ms",
     );
     const elapsed = Date.now() - started;
-    assert.ok(elapsed < 5_000, `settled in ${elapsed}ms, not after the 30s sleeps`);
+    assert.ok(elapsed < 5_000, `settled in ${elapsed}ms, not after the 30s sleeps`); // timing-bound-ok: boundedness contract — the 2 s deadline + grace settles far under this
     assert.ok(fs.existsSync(pidFile), "the fake git wrote grand.pid before the group kill (start race)");
     grand = Number(fs.readFileSync(pidFile, "utf8").trim());
     assert.ok(Number.isInteger(grand) && grand > 0, `recorded grandchild pid: ${grand}`);

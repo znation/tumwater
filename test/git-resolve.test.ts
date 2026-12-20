@@ -20,7 +20,10 @@ test(
       const resolved = resolvedGitBin(300);
       const elapsed = Date.now() - started;
       assert.equal(resolved, "git", "an unanswered probe falls back to spawning git by name");
-      assert.ok(elapsed < 10_000, `resolution took ${elapsed}ms; the probe was not bounded`);
+      assert.ok(
+        elapsed < 10_000, // timing-bound-ok: boundedness contract — the 300 ms probe bound
+        `resolution took ${elapsed}ms; the probe was not bounded`,
+      );
     });
   },
 );
