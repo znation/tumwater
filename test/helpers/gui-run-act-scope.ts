@@ -8,12 +8,11 @@
  * and the two interfaces. */
 import type http from "node:http";
 import { captureJson, fakeReq } from "../fakes/fake-res.js";
+import { postRecorder, type RecordedAsk } from "./gui-client-scope.js";
 
-/** One recorded ask: the path the region posted and the body it posted. */
-export interface RunActAsk {
-  path: string;
-  body: unknown;
-}
+/** One recorded ask: the path the region posted and the body it posted — the shared ask
+ * type, named for the run-act seam whose rigs record it. */
+export type RunActAsk = RecordedAsk;
 
 /** The names a run-act scope hands back: the region's act driver. */
 export interface RunActFns {
@@ -28,29 +27,24 @@ export interface RunActFns {
  * `showFlash` recording the flash the region paints directly. Set `state.doc` per arm to
  * answer a rig back with the served document itself. */
 export function runActPosts(): {
-  asks: RunActAsk[];
+  asks: RecordedAsk[];
   flashes: string[];
   state: { doc: unknown };
   showFlash: (m: string) => void;
   postAction: (path: string, body: unknown, done: (d: unknown) => string) => void;
 } {
-  const asks: RunActAsk[] = [];
-  const flashes: string[] = [];
-  const state: { doc: unknown } = { doc: {} };
-  const showFlash = (m: string): void => {
-    flashes.push(m);
-  };
+  const rec = postRecorder();
   const postAction = (path: string, body: unknown, done: (d: unknown) => string): void => {
-    asks.push({ path, body });
-    const d = state.doc;
+    rec.asks.push({ path, body });
+    const d = rec.state.doc;
     const error = (d as { error?: unknown } | null)?.error;
     if (typeof error === "string") {
-      flashes.push("error: " + path + " failed: HTTP 409 — " + error);
+      rec.flashes.push("error: " + path + " failed: HTTP 409 — " + error);
       return;
     }
-    flashes.push(done(d));
+    rec.flashes.push(done(d));
   };
-  return { asks, flashes, state, showFlash, postAction };
+  return { asks: rec.asks, flashes: rec.flashes, state: rec.state, showFlash: rec.showFlash, postAction };
 }
 
 /** The serve idiom of the payload-seam files: the recorded ask's body through

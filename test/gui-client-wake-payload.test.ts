@@ -27,13 +27,7 @@ import { initProject } from "../src/init/init.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { readJson, readScheduledWakes } from "./helpers/json-read.js";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
-
-/** One recorded ask: the path the blob posted and the body it posted. */
-interface WakeAsk {
-  path: string;
-  body: unknown;
-}
+import { clientScope, iconStub, postRecorder, type RecordedAsk } from "./helpers/gui-client-scope.js";
 
 interface RowScopeFns {
   rowAction(action: string, role: string, forSeconds?: number): Promise<void>;
@@ -46,15 +40,13 @@ interface RowScopeFns {
  * a showFlash recorder, and click helpers that fire the region's captured onClick handler at
  * synthetic targets whose closest answers only the named selector. */
 function wakeLaterScope(): {
-  asks: WakeAsk[];
+  asks: RecordedAsk[];
   flashes: string[];
   state: { doc: unknown };
   clickChoice(wakein: string): Promise<void>;
   clickCancel(): Promise<void>;
 } {
-  const asks: WakeAsk[] = [];
-  const flashes: string[] = [];
-  const state: { doc: unknown } = { doc: {} };
+  const { asks, flashes, state, postJson, showFlash } = postRecorder();
   const handlers: Array<(t: unknown, ev: unknown) => void> = [];
   const hit = (sel: string, dataset: Record<string, string> = {}) => ({
     closest: (q: string) => (q === sel ? { dataset } : null),
@@ -67,11 +59,8 @@ function wakeLaterScope(): {
     openPopover: () => {},
     onClick: (fn: (t: unknown, ev: unknown) => void) => handlers.push(fn),
     closeMenus: () => {},
-    postJson: async (path: string, body: unknown) => {
-      asks.push({ path, body });
-      return state.doc;
-    },
-    showFlash: (m: string) => void flashes.push(m),
+    postJson,
+    showFlash,
     refresh: () => {},
   });
   assert.equal(handlers.length, 1, "the wake-later region registered its click handler");
@@ -95,23 +84,18 @@ function wakeLaterScope(): {
  * same record-and-answer postJson and flash recorder. */
 function rowScope(): {
   scope: RowScopeFns;
-  asks: WakeAsk[];
+  asks: RecordedAsk[];
   flashes: string[];
   state: { doc: unknown };
 } {
-  const asks: WakeAsk[] = [];
-  const flashes: string[] = [];
-  const state: { doc: unknown } = { doc: {} };
+  const { asks, flashes, state, postJson, showFlash } = postRecorder();
   const scope = clientScope<RowScopeFns>(
     ["format", "err-message", "post-action", "row-actions"],
     ["rowAction"],
     {
       closeMenus: () => {},
-      postJson: async (path: string, body: unknown) => {
-        asks.push({ path, body });
-        return state.doc;
-      },
-      showFlash: (m: string) => void flashes.push(m),
+      postJson,
+      showFlash,
       refresh: () => {},
       rerender: () => {},
       setTarget: () => {},

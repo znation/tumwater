@@ -28,13 +28,7 @@ import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
-
-/** One recorded ask: the path the blob posted and the body it posted. */
-interface AbortAsk {
-  path: string;
-  body: unknown;
-}
+import { clientScope, postRecorder, type RecordedAsk } from "./helpers/gui-client-scope.js";
 
 interface RowScopeFns {
   rowAction(action: string, role: string, forSeconds?: number): Promise<void>;
@@ -48,23 +42,18 @@ interface RowScopeFns {
  * rowAction("abort-all", "all") once per click; this rig drives that function directly. */
 function rowScope(): {
   scope: RowScopeFns;
-  asks: AbortAsk[];
+  asks: RecordedAsk[];
   flashes: string[];
   state: { doc: unknown };
 } {
-  const asks: AbortAsk[] = [];
-  const flashes: string[] = [];
-  const state: { doc: unknown } = { doc: {} };
+  const { asks, flashes, state, postJson, showFlash } = postRecorder();
   const scope = clientScope<RowScopeFns>(
     ["format", "err-message", "post-action", "row-actions"],
     ["rowAction"],
     {
       closeMenus: () => {},
-      postJson: async (path: string, body: unknown) => {
-        asks.push({ path, body });
-        return state.doc;
-      },
-      showFlash: (m: string) => void flashes.push(m),
+      postJson,
+      showFlash,
       refresh: () => {},
       rerender: () => {},
       setTarget: () => {},
@@ -97,7 +86,7 @@ const messageOf = (data: unknown): string => (data as { message: string }).messa
 
 /** Drive the button's two-click contract over a rig: the first click arms and posts nothing,
  * the second fires the one recorded ask. */
-async function twoClicks(rig: { scope: RowScopeFns; asks: AbortAsk[] }): Promise<void> {
+async function twoClicks(rig: { scope: RowScopeFns; asks: RecordedAsk[] }): Promise<void> {
   await rig.scope.rowAction("abort-all", "all");
   assert.deepEqual(rig.asks, [], "the first click only arms — it posts nothing");
   await rig.scope.rowAction("abort-all", "all");

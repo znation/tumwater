@@ -27,19 +27,13 @@ import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { readJson } from "./helpers/json-read.js";
-import { byId, clientScope, iconStub } from "./helpers/gui-client-scope.js";
+import { byId, clientScope, iconStub, postRecorder, type RecordedAsk } from "./helpers/gui-client-scope.js";
 
 interface StopControlFns {
   stopControlHtml(d: object | null): string;
   renderStopControl(d: object): void;
   openStopMenu(): void;
   postStopSchedule(body: unknown): Promise<void>;
-}
-
-/** One recorded ask: the path the blob posted and the body it posted. */
-interface StopAsk {
-  path: string;
-  body: unknown;
 }
 
 /** The operatorScope rig of test/gui-client.test.ts, narrowed to the stop-control surface:
@@ -56,7 +50,7 @@ interface StopAsk {
  * painted flash. */
 function stopScope(): {
   scope: StopControlFns;
-  asks: StopAsk[];
+  asks: RecordedAsk[];
   flashes: string[];
   panels: Record<string, string>;
   stopwrapAppended: unknown[];
@@ -64,8 +58,6 @@ function stopScope(): {
   clickBadge(): Promise<void>;
   clickChoice(stopin: string): Promise<void>;
 } {
-  const asks: StopAsk[] = [];
-  const flashes: string[] = [];
   const panels: Record<string, string> = {};
   const stopwrapAppended: unknown[] = [];
   const els: Record<string, { appendChild(pop: unknown): void }> = {
@@ -79,6 +71,7 @@ function stopScope(): {
     lastStatus: { running: true },
     doc: {},
   };
+  const { asks, flashes, postJson, showFlash } = postRecorder(state);
   const clickListeners: Array<(ev: { target: unknown; preventDefault(): void }) => void> = [];
   class ElementStub {}
   const scope = clientScope<StopControlFns>(
@@ -109,11 +102,8 @@ function stopScope(): {
       },
       lastPaint: {},
       icon: iconStub,
-      postJson: async (path: string, body: unknown) => {
-        asks.push({ path, body });
-        return state.doc;
-      },
-      showFlash: (m: string) => void flashes.push(m),
+      postJson,
+      showFlash,
       closeMenus: () => {},
       refresh: () => {},
       openMenu: null,

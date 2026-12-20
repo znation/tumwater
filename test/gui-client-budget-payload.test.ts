@@ -7,7 +7,7 @@ import { initProject } from "../src/init/init.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
-import { byId, clientScope, iconStub } from "./helpers/gui-client-scope.js";
+import { byId, clientScope, iconStub, postRecorder, type RecordedAsk } from "./helpers/gui-client-scope.js";
 
 // The dashboard's budget badge editor seam, joined both ways: the body saveBudget actually
 // records through the operatorScope rig is fed into the very handleBudget the live server
@@ -37,15 +37,13 @@ interface CapEditorFns {
 // per-arm answer; showFlash captures the painted flash.
 function budgetScope(): {
   scope: CapEditorFns;
-  asks: Array<{ path: string; body: unknown }>;
+  asks: RecordedAsk[];
   flashes: string[];
   els: Record<string, unknown>;
   state: { doc: unknown };
 } {
-  const asks: Array<{ path: string; body: unknown }> = [];
-  const flashes: string[] = [];
+  const { asks, flashes, state, postJson, showFlash } = postRecorder();
   const els: Record<string, unknown> = {};
-  const state: { doc: unknown } = { doc: {} };
   const scope = clientScope<CapEditorFns>(
     [
       "format",
@@ -67,11 +65,8 @@ function budgetScope(): {
       paintPanel: () => true,
       lastPaint: {},
       icon: iconStub,
-      postJson: async (path: string, body: unknown) => {
-        asks.push({ path, body });
-        return state.doc;
-      },
-      showFlash: (m: string) => void flashes.push(m),
+      postJson,
+      showFlash,
       closeMenus: () => {},
       refresh: () => {},
       openMenu: null,

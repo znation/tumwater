@@ -54,6 +54,35 @@ export function clientScope<T>(regions: string[], names: string[], inject: Recor
   return run(...keys.map((k) => inject[k]));
 }
 
+/** One recorded ask: the path a rig posted and the body it posted. */
+export interface RecordedAsk { path: string; body: unknown }
+
+/** The payload-seam rigs' record-and-answer stand-ins, one home so their recording shape
+ * cannot drift from the seam each pins: postJson records { path, body } into asks and answers
+ * with state.doc — the test swaps the served document in per arm; showFlash records the
+ * painted message into flashes. A rig whose state carries more (the stop-schedule rig's
+ * lastStatus) passes its own object; the default state is { doc: {} }. */
+export function postRecorder(state: { doc: unknown } = { doc: {} }): {
+  asks: RecordedAsk[];
+  flashes: string[];
+  state: { doc: unknown };
+  postJson: (path: string, body: unknown) => Promise<unknown>;
+  showFlash: (message: string) => void;
+} {
+  const asks: RecordedAsk[] = [];
+  const flashes: string[] = [];
+  return {
+    asks,
+    flashes,
+    state,
+    postJson: async (path: string, body: unknown) => {
+      asks.push({ path, body });
+      return state.doc;
+    },
+    showFlash: (message: string) => { flashes.push(message); },
+  };
+}
+
 /** The Settings view rig's region chain, in load order: the five regions every settings-view
  * rig loads, and the docs-cli tests that run a settings region (the doctor, steer-git, control-
  * action and archive cards). One list so a region added or renamed in the served script lands

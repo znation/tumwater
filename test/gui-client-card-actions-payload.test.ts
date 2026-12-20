@@ -28,16 +28,10 @@ import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
-
-/** One recorded ask: the path the blob posted and the body it posted. */
-interface CardAsk {
-  path: string;
-  body: unknown;
-}
+import { clientScope, iconStub, postRecorder, type RecordedAsk } from "./helpers/gui-client-scope.js";
 
 interface CardRig {
-  asks: CardAsk[];
+  asks: RecordedAsk[];
   flashes: string[];
   state: { doc: unknown };
   click(id: "wakeall" | "resetall"): Promise<void>;
@@ -49,9 +43,7 @@ interface CardRig {
  * the card-actions region exporting no declarations, so names is []. The record pass answers
  * {} — the fallback wording — until an answer-back rig is served the real document. */
 function cardActionsScope(): CardRig {
-  const asks: CardAsk[] = [];
-  const flashes: string[] = [];
-  const state: { doc: unknown } = { doc: {} };
+  const { asks, flashes, state, postJson, showFlash } = postRecorder();
   const listeners = new Map<string, () => void>();
   clientScope<object>(["format", "err-message", "post-action", "card-actions"], [], {
     $: (id: string) => ({
@@ -66,11 +58,8 @@ function cardActionsScope(): CardRig {
     openPopover: () => {},
     onClick: () => {},
     closeMenus: () => {},
-    postJson: async (path: string, body: unknown) => {
-      asks.push({ path, body });
-      return state.doc;
-    },
-    showFlash: (m: string) => void flashes.push(m),
+    postJson,
+    showFlash,
     refresh: () => {},
   });
   assert.ok(

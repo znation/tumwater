@@ -26,6 +26,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_ROLES_JS } from "../src/ui/gui/gui-client-roles.js";
+import type { RecordedAsk } from "./helpers/gui-client-scope.js";
 
 type RolesListener = (ev: unknown) => void;
 
@@ -33,12 +34,6 @@ type RolesListener = (ev: unknown) => void;
 interface InsertRecord {
   position: string;
   html: string;
-}
-
-/** One recorded ask: the path rowAction posted and the body it posted. */
-interface AbortAsk {
-  path: string;
-  body: unknown;
 }
 
 /** The insert-and-arm rig options: `header` answers "roles-title" with a parentElement (the
@@ -67,7 +62,7 @@ function wiringScope(options: WiringScopeOptions = {}) {
     },
   });
   const inserts: InsertRecord[] = [];
-  const posts: AbortAsk[] = [];
+  const posts: RecordedAsk[] = [];
   const docEls: Record<string, {
     addEventListener: (type: string, fn: RolesListener) => void;
   }> = {};

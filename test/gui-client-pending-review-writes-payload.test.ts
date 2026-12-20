@@ -11,7 +11,7 @@ import { writeEvents } from "./fixtures/log-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { GUI_CLIENT_PENDING_JS } from "../src/ui/gui/gui-client-pending.js";
 import {
-  clientRegion, ESC_LINE, byId, iconStub, errorPanelDiv, noopStore,
+  clientRegion, ESC_LINE, byId, iconStub, errorPanelDiv, noopStore, type RecordedAsk,
 } from "./helpers/gui-client-scope.js";
 import { sleep } from "./helpers/wait.js";
 
@@ -73,8 +73,6 @@ function standInEl(): StandInEl {
     addEventListener: (type: string, fn: (ev: unknown) => void) => { listeners.push({ type, fn }); },
   };
 }
-
-interface RecordedAsk { path: string; body: unknown }
 
 interface PendingWritesRig {
   fetchPending(): Promise<void>;
