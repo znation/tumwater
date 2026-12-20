@@ -689,6 +689,20 @@ test("parseConfigKey names model.<tier> and rejects a bogus tier", () => {
     assert.match(badField.error, /unknown backend field "binary" for backends\.claude \(valid fields: bin, args, configDir\)/);
 });
 
+// segmentAt's one observable site: a present-but-empty segment reads as "" (not a missing one),
+// so `backends.<id>.` is refused as a backend field naming the valid ones, never falling
+// through to the generic dotted-shape rejection a missing segment would draw.
+test("parseConfigKey refuses a present-but-empty backends field by naming the valid ones", () => {
+  const pi = parseConfigKey("backends.pi.");
+  assert.equal(pi.kind, "error");
+  if (pi.kind === "error")
+    assert.equal(pi.error, 'unknown backend field "" for backends.pi (valid fields: bin, args)');
+  const claude = parseConfigKey("backends.claude.");
+  assert.equal(claude.kind, "error");
+  if (claude.kind === "error")
+    assert.equal(claude.error, 'unknown backend field "" for backends.claude (valid fields: bin, args, configDir)');
+});
+
 // The cross-process read-modify-write race (BUGS.md 2026-10-07): `tumwater config set` (CLI),
 // a standalone dashboard server, and the running team are separate processes. Without a lock,
 // two writers each load the same snapshot and the later whole-file write drops the earlier one.
