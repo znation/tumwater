@@ -384,16 +384,20 @@ function filedOrFail(filing: OperatorFiling): FiledEntry {
  * context (an operator filing carries none) and PLANS-DONE.md as its archive — a candidate
  * re-adding a finished plan is exactly what the archive arm exists for — the finished-archive
  * duplicates with PLANS-DONE.md as both archive sides, the stray-placeholder finding, and the
- * write-door-only same-title rule (sameTitleRefusal, the entry's one new sentence). For
- * BUGS.md: the re-filed-fixed-bug finding (BUGS-FIXED.md as the archive) and the
- * stray-placeholder finding. The staging finding functions are reused as-is — their sentences
- * already name the existing entry and the repair — and the first finding wins. The archive
- * read happens inside the primary-worktree lock with the candidate's own read, so the check
- * judges the exact bytes the write would commit. */
+ * write-door-only same-title rule (sameTitleRefusal) for ## Planned. For BUGS.md: the
+ * re-filed-fixed-bug finding (BUGS-FIXED.md as the archive), the stray-placeholder finding,
+ * and the same-title rule for ## Open. The staging finding functions are reused as-is — their
+ * sentences already name the existing entry and the repair — and the first finding wins. The
+ * archive read happens inside the primary-worktree lock with the candidate's own read, so the
+ * check judges the exact bytes the write would commit. */
 export function writeDoorFinding(root: string, fileName: string, base: string, head: string): string | undefined {
   if (fileName === "BUGS.md") {
     const archive = readTextIfExists(path.join(root, "BUGS-FIXED.md")) ?? "";
-    return refiledFixedBugFinding(head, base, archive) ?? strayPlaceholderFinding(fileName, head, base);
+    return (
+      refiledFixedBugFinding(head, base, archive) ??
+      strayPlaceholderFinding(fileName, head, base) ??
+      sameTitleRefusal("BUGS.md", "Open", base, head)
+    );
   }
   const archive = readTextIfExists(path.join(root, "PLANS-DONE.md")) ?? "";
   const archivedTitles = parseEntryDetails(archive, "Done").map((e) => e.title);
@@ -407,25 +411,30 @@ export function writeDoorFinding(root: string, fileName: string, base: string, h
     duplicatePlanFinding(head, base, [], base, archive) ??
     finished[0] ??
     strayPlaceholderFinding(fileName, head, base) ??
-    sameTitleRefusal(base, head)
+    sameTitleRefusal("PLANS.md", "Planned", base, head)
   );
 }
 
-/** The write-door-only same-title rule: PLANS.md `## Planned` entry keys (entryKey —
- * stamp-insensitive, the identity duplicatePlanFinding uses) in the candidate (head) versus
- * the file's current text (base), refusing when the candidate holds a key the base already
- * holds more often than the base did. duplicatePlanFinding cannot catch a same-title refile:
- * its "Only new entries count" skip stays quiet for any entry whose title the base already
- * holds — by design at staging, where a duplicate already on main is the plan role's to
- * retire — so an operator filing that appends a second copy of an entry PLANS.md already
- * holds would pass unrefused there. This fires only on the copy the filing adds: a
- * pre-existing duplicate the filing leaves untouched, and a brand-new filing, both pass. It
- * lives with the check helper here, not among the staging findings, so staging and
- * test/stage-check.test.ts stay untouched. */
-function sameTitleRefusal(base: string, head: string): string | undefined {
+/** The write-door-only same-title rule, shared by both arms: a file's `## <sectionTitle>`
+ * entry keys (entryKey — stamp-insensitive, the identity duplicatePlanFinding uses) in the
+ * candidate (head) versus the file's current text (base), refusing when the candidate holds a
+ * key the base already holds more often than the base did. The PLANS arm cannot catch a
+ * same-title refile any other way — duplicatePlanFinding's "Only new entries count" skip stays
+ * quiet for any entry whose title the base already holds, by design at staging, where a
+ * duplicate already on main is the plan role's to retire — and the BUGS arm carries no
+ * duplicate finding at all, so without this rule a same-key bug twin filed through the door
+ * would land unrefused. It fires only on the copy the write adds: a pre-existing duplicate the
+ * write leaves untouched, and a brand-new filing, both pass. It lives with the check helper
+ * here, not among the staging findings, so staging and test/stage-check.test.ts stay untouched. */
+function sameTitleRefusal(
+  fileName: string,
+  sectionTitle: string,
+  base: string,
+  head: string,
+): string | undefined {
   const counts = (md: string): Map<string, number> => {
     const map = new Map<string, number>();
-    for (const e of parseEntryDetails(md, "Planned")) {
+    for (const e of parseEntryDetails(md, sectionTitle)) {
       const key = entryKey(e.title);
       map.set(key, (map.get(key) ?? 0) + 1);
     }
@@ -436,11 +445,11 @@ function sameTitleRefusal(base: string, head: string): string | undefined {
   for (const [key, n] of now) {
     const held = was.get(key) ?? 0;
     if (held === 0 || n <= held) continue;
-    const existing = parseEntryDetails(base, "Planned").find((e) => entryKey(e.title) === key);
+    const existing = parseEntryDetails(base, sectionTitle).find((e) => entryKey(e.title) === key);
     return (
-      `PLANS.md already holds "${truncate(existing?.title ?? key, 160)}" under ## Planned — this ` +
-      "write would add a second copy of the same entry; edit the existing entry in place (its " +
-      "text and its stamp) instead of filing or editing in another copy"
+      `${fileName} already holds "${truncate(existing?.title ?? key, 160)}" under ## ${sectionTitle} — ` +
+      "this write would add a second copy of the same entry; edit the existing entry in place " +
+      "(its text and its stamp) instead of filing or editing in another copy"
     );
   }
   return undefined;
