@@ -1,6 +1,9 @@
-/** The shared test-fake catalog's own pin (test/fakes/, PLANS.md 2026-10-04): each fake
- * module's contract, exercised with no real process table, network, model, or clock — the
- * shapes the recurring `no-fake` validation gap could not confirm until the catalog existed. */
+/** The shared test-fake catalog's own pin (test/fakes/, PLANS.md 2026-10-04): the contracts
+ * of the shapes it pins — the transient-failure script and texts, the fake clock and sleep
+ * recorder, the event-log builders — exercised with no network, model, or real clock; the
+ * catalog's other modules are exercised through the suite's own tests instead. The pinned
+ * shapes are the ones the recurring `no-fake` validation gap could not confirm until the
+ * catalog existed. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";

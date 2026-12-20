@@ -150,8 +150,9 @@ reproducer instead of rebuilding one:
      keeps two confirmations as recipes — the delay-injection mutation probe and the
      repeat-until-green confirmation.
    - \`test/fakes/\` — the catalog of test fakes and shims (the model shims, gh, the command
-     runner, the fake clock, transient failures, and the rest) that retires the \`no-fake\` gap,
-     pinned module by module by \`test/fakes-catalog.test.ts\`.
+     runner, the fake clock, transient failures, and the rest) that retires the \`no-fake\` gap:
+     \`test/fakes-catalog.test.ts\` pins its clock, transient-failure and event-log shapes, and
+     the suite's own tests exercise the rest.
    - \`tmpdir()\` in \`test/fixtures/repo-fixtures.ts\` — the sanctioned temp-dir helper, behind
      the leak scan that fails a raw \`mkdtempSync\` under \`os.tmpdir()\`.
 When the shape you need is not covered, do not fork a one-off probe: build the new piece inside

@@ -181,5 +181,14 @@ considered and set aside on purpose, and every state change is dated so stalenes
   rename the cancel arm stays green by design — handleStopSchedule's cancel branch sends its own
   sendJson, not sendRequestResult — and with the served-document pin updated to the drifted
   shape the answer-back flash assertion is what reddens.
+- 2026-12-19 (clean role): the fakes catalog's pin covers 3 of its 12 modules —
+  test/fakes-catalog.test.ts exercises only transient, time and log; process.ts has never been
+  pinned there (it rides test/fixtures/doctor-fixtures.ts into the doctor tests), and the model
+  shims, gh, command runner, fake-res and session-record are exercised through their consumer
+  tests. The confirm-families guidance fragment (landed 05a6ba364) and the catalog test's header
+  both claimed the pin covered every module; the clean role reworded both to name what the pin
+  covers. For coverage: extending the catalog pin to the remaining nine modules — one contract
+  test each, per the fragment's grow-the-family rule — is the open gap; the 2026-10-04 landing
+  (8bce70cb1) shipped process.ts unpinned from the start.
 
 ## Done
