@@ -131,8 +131,8 @@ export function recheckQuietHost(sample: LoadSampler = sampleHostLoad): HostLoad
  * and, when the host is not quiet, skips the test with the load-named deferral reason and
  * returns false — the caller returns at once on false, so a starved host never runs the test
  * body. The sampler and clock inject through as awaitQuietHost's, so a test pins the skip
- * reason offline. Used at the head of every test in the five gating e2e files:
- * orchestrator-3, -budget, -once, -permits and -resize. */
+ * reason offline. Used at the head of every test in orchestrator-budget, -once, -permits and
+ * -resize; orchestrator-3 gates its two drain tests with it. */
 export async function admitQuietHostOrSkip(
   t: Pick<TestContext, "skip">,
   waitMs = QUIET_HOST_WAIT_MS,
