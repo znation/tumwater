@@ -16,6 +16,7 @@ import {
 } from "./merge-git.js";
 import { resolveBacklogInsertConflicts } from "./merge-backlog-conflicts.js";
 import { dropReaddedArchiveCopies } from "./merge-readded-archives.js";
+import { dropReaddedPlannedCopies } from "./merge-readded-planned.js";
 import { dropStrayPlaceholders } from "./merge-stray-placeholders.js";
 import { abortSync } from "../git/worktree.js";
 import { detectBuildCheck } from "../build/build-check-detect.js";
@@ -168,6 +169,16 @@ async function tryMerge(
     // archive repair above; a repair that cannot complete restores the tree and the merge
     // proceeds as before.
     await dropStrayPlaceholders(wt, await headOf(ctx.root, ctx.mainBranch));
+    // The in-lock planned-twin repair (PLANS.md's ## Planned, planned 2026-12-19 by the plan
+    // role): the same rebase can replay a planned heading main's tip already holds — the plan
+    // run's rebuild copied PLANS.md from a newer tip than its git base, git applies the pasted
+    // block as its own hunk with no conflict, and the twin would land with the scan and a role's
+    // hand retirement as the only response. Drop the replayed copies — grouped by the one
+    // identity duplicatePlannedEntries uses — from the tree and amend the head before it is
+    // read, so the fast-forward below lands a clean queue; a repair that cannot complete
+    // restores the tree and the merge proceeds as before. Under the lock, so main's tip cannot
+    // move mid-check.
+    await dropReaddedPlannedCopies(wt, await headOf(ctx.root, ctx.mainBranch));
     // The worktree's POST-REBASE HEAD: a pinned bare sha does not move when git
     // rebase rewrites it — ff'ing main to the original pin would fail as merge_blocked whenever
     // main moved between commit and merge, which under concurrency is the common case (review

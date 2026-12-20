@@ -804,3 +804,73 @@ test("a stray placeholder main already holds that the landing diff does not reac
   assert.ok(doc.includes("_None yet._"), "main's own stray placeholder is not this change's to repair");
   assert.ok(doc.includes("- a new objection"), "the change's own edit lands");
 });
+
+// The in-lock planned-twin repair (PLANS.md's ## Planned, planned 2026-12-19 by the plan role):
+// a stale-based change replays a planned heading main's tip already holds — the plan run's
+// rebuild copied PLANS.md from a newer tip than its git base — and the merge lock drops the
+// replayed copy before the fast-forward, so the live-planned-duplicates scan never reddens
+// main on the landing and the claim queue never offers the same entry twice.
+
+test("a stale-based change that re-adds a planned entry heading main holds merges with the replayed copy dropped", async () => {
+  // The bug's shape: the branch's base holds the queue with one entry, main plans the same
+  // heading meanwhile at a different spot, and the branch's commit pastes the heading back at
+  // the top of `## Planned` — its own diff adds the heading once over its base, so every diff
+  // rule judging it against that base passes, and the rebase applies the pasted block as its
+  // own hunk with no conflict. The in-lock repair drops the replayed copy before the
+  // fast-forward, grouped by the entry key the scan groups by.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), plansText([planEntry(PLANNED_OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the backlog");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(root, "PLANS.md", plansText([planEntry(PLANNED_OLD_TITLE, "The old thing."), planEntry(PLANNED_NEW_TITLE, "The main copy of the widget window.")]));
+  fs.writeFileSync(
+    path.join(wt, "PLANS.md"),
+    plansText([planEntry(PLANNED_NEW_TITLE, "The replayed copy of the widget window."), planEntry(PLANNED_OLD_TITLE, "The old thing.")]),
+  );
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "stale-based work");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "stale-based work");
+
+  assert.equal(result, "changed", "the change merges — the repair rewrites the tree, it never blocks");
+  const doc = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.equal(
+    doc.split(`### ${PLANNED_NEW_TITLE}`).length - 1,
+    1,
+    "main's queue holds the heading once — the replayed copy was dropped, not merged through",
+  );
+  assert.ok(doc.includes("The main copy of the widget window."), "main's own copy of the entry survives");
+  assert.ok(!doc.includes("The replayed copy of the widget window."), "the pasted copy is gone");
+  assert.ok(doc.includes("The old thing."), "the shared entry stays");
+  assert.equal(fs.readFileSync(path.join(root, "hello.txt"), "utf8"), "hi\n", "the change's own work still lands");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the amended head");
+  assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
+});
+
+test("a change that adds a new planned entry main never held merges with every entry intact", async () => {
+  // The had-before rule's other face: a heading main never held is new work, never a re-add, so
+  // the repair's surplus stays empty, nothing is dropped, and the new entry lands beside
+  // main's.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), plansText([planEntry(PLANNED_OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the backlog");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(root, "PLANS.md", plansText([planEntry(PLANNED_OLD_TITLE, "The old thing."), planEntry(PLANNED_NEW_TITLE, "The main copy of the widget window.")]));
+  fs.writeFileSync(
+    path.join(wt, "PLANS.md"),
+    plansText([planEntry("New entry: the new thing (planned 2026-12-17 by the plan role)", "The new thing."), planEntry(PLANNED_OLD_TITLE, "The old thing.")]),
+  );
+  commitIn(wt, "new plan entry");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "new plan entry");
+
+  assert.equal(result, "changed");
+  const doc = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(doc.includes("The new thing."), "the change's new entry lands");
+  assert.ok(doc.includes("The main copy of the widget window."), "main's entry stays");
+  assert.ok(doc.includes("The old thing."), "the shared entry stays");
+  assert.equal(doc.split(`### ${PLANNED_NEW_TITLE}`).length - 1, 1, "main's copy is not duplicated");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the head");
+});

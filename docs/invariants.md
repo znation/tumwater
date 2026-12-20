@@ -7181,3 +7181,46 @@ section merges with the placeholder dropped" and "a stray placeholder main alrea
 the landing diff does not reach merges with the damage left";
 `test/merge-stray-placeholders.test.ts` — "the repair drops the placeholder the added ranges
 stacked beside entries, with one of the pair of blanks".
+
+## The merge lock lands a clean live queue: a change cannot replay a planned heading main already holds
+
+A role branch authored on a base behind main can replay a `## Planned` heading main's tip already
+holds — the plan run's rebuild copied PLANS.md from a newer tip than its git base, the
+2026-12-15 incident's shape — git applies the pasted block as its own hunk with no conflict,
+every diff rule judges the change against the base it was authored on, and the merge keeps both
+copies: the claim queue offers the same entry twice and two feature instances can build the same
+file. The live-planned-duplicates scan detects the twin only after main moves, so today the twin
+lands and a role retires it by hand. `mergeToMain` repairs the tree in the lock instead.
+
+### INV-DL1: the tree that fast-forwards onto main holds no planned heading the change re-adds past main's tip
+
+**Guarantee.** Under the merge lock, between `rebaseOntoMain` and the fast-forward,
+`dropReaddedPlannedCopies` compares the queue file's rebased text against main's tip text: for
+every `## Planned` identity the tree holds more copies of than main's tip does — the entry key
+(`entryKey`) and, for a series title, the series part label (`seriesPart` → `partKey`), the two
+identity spaces `duplicatePlannedEntries` groups by — restricted to identities main already holds
+at least once, so a new entry or a new part of a running series is never dropped (the had-before
+rule `readdedHeadings` applies) — the entry blocks the landing diff's added lines overlap are
+removed from the file, at most the surplus per identity, in file order, a dropped block
+decrementing every identity it belongs to, and the head is amended to carry the clean tree.
+Main's own copies are never touched, a duplicate the landing diff does not reach stays for the
+scan and the main watch's red-main hand-off, and the amend carries `--allow-empty`, so a change
+whose whole content was the pasted copy fast-forwards as an empty commit instead of stranding the
+branch. A repair that cannot complete — git could not produce the diff, the amend failed —
+restores the tree and lets the merge proceed as before: a failed repair never blocks a mergeable
+change. The check runs on every merge, the conflict path's second attempt included, so a twin the
+rebase replayed is repaired before main moves and the scan has nothing to find.
+
+**Binds.** `src/merge/merge-readded-planned.ts` (`dropReaddedPlannedCopies`,
+`repairReaddedPlannedCopies`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`rebaseOntoMain` and the fast-forward).
+
+**Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that re-adds a planned entry
+heading main holds merges with the replayed copy dropped" and "a change that adds a new planned
+entry main never held merges with every entry intact";
+`test/merge-readded-planned.test.ts` — "the repair drops the replayed copy of a planned heading
+main holds and keeps main's copy", "a re-add under a drifted stamp groups by the entry key and
+drops", "two copies sharing one series part label under different titles group by the label and
+the replayed copy drops", "a duplicate the landing diff does not reach stays for the main watch",
+and "a symlinked PLANS.md reads as absent — the planned-twin repair never follows it out of the
+worktree".

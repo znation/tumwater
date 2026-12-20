@@ -1,11 +1,11 @@
 /** The in-lock repairs' shared tail: the stray-placeholder repair
- * (merge-stray-placeholders.ts) and the archive-duplicate repair (merge-readded-archives.ts)
- * both read the landing diff for one file, plan a repair from it, write the repaired file into
- * the merge worktree, stage it, and amend the head so the fast-forward lands the repair, and a
- * step that throws must restore the path so the merge proceeds exactly as before — a failed
- * repair never blocks a merge. One helper owns the diff read, the plan seam, and the
- * amend-and-restore sequence, so the two repairs' behavior cannot drift apart. Pure git argv
- * and one atomic write — no model run. */
+ * (merge-stray-placeholders.ts), the archive-duplicate repair (merge-readded-archives.ts) and
+ * the planned-twin repair (merge-readded-planned.ts) each read the landing diff for one file,
+ * plan a repair from it, write the repaired file into the merge worktree, stage it, and amend
+ * the head so the fast-forward lands the repair, and a step that throws must restore the path
+ * so the merge proceeds exactly as before — a failed repair never blocks a merge. One helper
+ * owns the diff read, the plan seam, and the amend-and-restore sequence, so the repairs'
+ * behavior cannot drift apart. Pure git argv and one atomic write — no model run. */
 
 import path from "node:path";
 import { writeTextAtomic } from "../files/files.js";
@@ -51,8 +51,8 @@ export async function amendRepairedFile(
  * before — when git could not produce the diff, the plan found nothing this change's diff
  * reaches, or the amend could not complete (amendRepairedFile restores the tree in that arm).
  * Each repair keeps its own pre-diff gates at its call site, so the common case — nothing to
- * repair — costs the gate's read and no diff. Two call sites: dropStrayForFile and
- * dropReaddedForArchive. */
+ * repair — costs the gate's read and no diff. Three call sites: dropStrayForFile,
+ * dropReaddedForArchive and dropReaddedPlannedCopies. */
 export async function repairFromMergeDiff(
   wt: string,
   mainTip: string,
