@@ -7,7 +7,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { renderStatus } from "../src/ui/status-render.js";
+import { alertLines, renderStatus } from "../src/ui/status-render.js";
+import type { TeamAlert } from "../src/ui/team-alert-shared.js";
 import { say } from "../src/terminal.js";
 import { attempt } from "./helpers/exit-capture.js";
 import { displayWidth } from "../src/text/text-width.js";
@@ -745,6 +746,51 @@ test("status renders no banner block on an alert-free team", () => {
   // team keeps the banner block empty, so the output is byte-identical to a pre-banner status.
   assert.equal(lines[1], "");
   assert.match(lines[2] ?? "", /^role\b/, "the line after the header blank is the table, not a banner");
+});
+
+// alertLines' banner contract, pinned directly: the CLI calls it with max = alerts.length, so
+// the overflow arm never fires through renderStatus — the old TUI drove it, and with the TUI
+// gone nothing else did. These tests hold the block's documented shape: one line per alert
+// (mark, title, detail), at most max of them, the rest counted on a last line.
+const alert = (key: string, tone: TeamAlert["tone"], title: string, detail = ""): TeamAlert =>
+  ({ key, tone, title, detail, actions: [] });
+
+const alertTexts = (lines: ReturnType<typeof alertLines>): string[] =>
+  lines.map((line) => line.map((s) => s.text).join(""));
+
+test("alertLines shows max-1 banners and counts the overflow on a final line", () => {
+  const alerts = [
+    alert("a", "red", "First alert", "first detail"),
+    alert("b", "amber", "Second alert"),
+    alert("c", "indigo", "Third alert", "third detail"),
+    alert("d", "blue", "Fourth alert", "fourth detail"),
+  ];
+  const lines = alertTexts(alertLines(alerts, 200));
+  // Default max is 3: the count line takes the third slot, so only max-1 banners survive —
+  // the first two, in order — and the count names the remaining two.
+  assert.equal(lines.length, 3, "two banners plus the count line");
+  assert.equal(lines[0], "! First alert — first detail");
+  assert.equal(lines[1], "! Second alert", "an alert without detail carries no dash suffix");
+  assert.equal(lines[2], "  +2 more — the dashboard lists them all");
+});
+
+test("alertLines renders one line per alert with its mark, up to max, and no count line at the boundary", () => {
+  const alerts = [
+    alert("a", "red", "Red alert", "d1"),
+    alert("b", "amber", "Amber alert", "d2"),
+    alert("c", "indigo", "Indigo alert", "d3"),
+    alert("d", "blue", "Blue alert", "d4"),
+    alert("e", "gray", "Gray alert", "d5"),
+  ];
+  // The overflow keys on alerts.length > max: exactly max alerts render one line each —
+  // each tone's mark (! ! ? i i), its title and its detail — with no "+0 more" line.
+  assert.deepEqual(alertTexts(alertLines(alerts, 200, alerts.length)), [
+    "! Red alert — d1",
+    "! Amber alert — d2",
+    "? Indigo alert — d3",
+    "i Blue alert — d4",
+    "i Gray alert — d5",
+  ]);
 });
 
 test("a role-scoped status table keeps the listed roles and their instances", () => {
