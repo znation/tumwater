@@ -182,6 +182,309 @@ test("land replays both sides' backlog inserts when main moved under the same se
   assert.ok(!done.includes("<<<<<<<") && !plans.includes("<<<<<<<"), "a conflict marker reached main");
 });
 
+// The in-lock backlog repairs on the land arm (src/merge/merge-to-main.ts's repair family):
+// a stale-based operator range whose replay re-adds an archive heading main's tip already holds,
+// stacks entries onto a placeholder-emptied section, or replays a planned twin reaches main
+// with those copies dropped and the head amended, the way the team merge's in-lock passes do.
+// The pins mirror test/merge-to-main.test.ts's repair pins, against the repoWithFeat rig.
+
+/** The archive fixtures' shared shape: the file's heading and `## Done`, then the entries. */
+function archiveText(entries: readonly string[]): string {
+  return `# PLANS-DONE\n\n## Done\n\n${entries.join("")}`;
+}
+
+/** One finished archive entry: a done-dated heading and a Goal body. */
+function archiveEntry(title: string, body: string): string {
+  return `### ${title} — done 2026-12-15 by the feature role\n\n**Goal.** ${body}\n\n`;
+}
+
+const WIDGET_TITLE =
+  "Widget counter: count the widget clicks (planned 2026-12-15 by the plan role)";
+const OLD_TITLE = "Old entry: the old thing (planned 2026-12-14 by the plan role)";
+
+/** The PLANS.md fixtures' shared shape: the file's heading, `## Planned`'s entries, then
+ * `## Objections`. */
+function plansText(planned: readonly string[]): string {
+  return `# Plans\n\n## Planned\n\n${planned.join("")}## Objections\n\n- nothing\n`;
+}
+
+/** One planned entry: a heading and a Goal body. */
+function planEntry(title: string, body: string): string {
+  return `### ${title}\n\n**Goal.** ${body}\n\n`;
+}
+
+/** The BUGS-FIXED fixtures' shared shape: the file's heading and `## Fixed`, then the records. */
+function fixedText(records: readonly string[]): string {
+  return `# Fixed bugs\n\n## Fixed\n\n${records.join("")}`;
+}
+
+/** One fixed-bug record: a fixed-dated heading and a Symptom body. */
+function fixedRecord(title: string, body: string): string {
+  return `### ${title} — fixed 2026-12-15 by the bugfix role\n\n**Symptom.** ${body}\n\n`;
+}
+
+test("land replays an archive heading main's archive holds with the replayed copy dropped", async () => {
+  // The stale-base shape on the land arm: feat's base holds the archive with one entry, main
+  // archives the same heading meanwhile at a different spot, and feat's commit pastes the
+  // heading back at the top — the cherry-pick applies the pasted block as its own hunk with no
+  // conflict — and the replay arm's in-lock repair drops the replayed copy and amends the head
+  // before the fast-forward, the way the team merge's repair passes do.
+  const root = makeRepo(tmpdir());
+  seedCommit(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing.")]), "seed the archive");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS-DONE.md",
+    archiveText([archiveEntry(WIDGET_TITLE, "The replayed copy of the widget count."), archiveEntry(OLD_TITLE, "The old thing.")]),
+    "stale-based paste",
+  );
+  seedCommit(feat, "hello.txt", "hi\n", "feat work");
+  seedCommit(
+    root,
+    "PLANS-DONE.md",
+    archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count.")]),
+    "main archives the widget count",
+  );
+  const before = mainSha(root);
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (result.ok) assert.equal(result.replayed, true);
+  assert.notEqual(mainSha(root), before, "main moved");
+  const doc = sh(root, "git", "show", "main:PLANS-DONE.md");
+  assert.equal(
+    doc.split(`### ${WIDGET_TITLE}`).length - 1,
+    1,
+    "main's archive holds the heading once — the replayed copy was dropped, not landed",
+  );
+  assert.ok(doc.includes("The main copy of the widget count."), "main's own copy of the entry survives");
+  assert.ok(!doc.includes("The replayed copy of the widget count."), "the pasted copy is gone");
+  assert.equal(sh(root, "git", "show", "main:hello.txt"), "hi", "the change's own work still lands");
+  assert.equal(result.ok ? result.headSha : "", mainSha(root), "main fast-forwarded to the amended head");
+});
+
+test("land replays a fixed-bug heading main's archive holds with the replayed copy dropped", async () => {
+  // The archive pair's BUGS side fires symmetrically: a replayed bug heading main's tip
+  // BUGS-FIXED.md already holds drops the same way at land as the PLANS-DONE side above.
+  const root = makeRepo(tmpdir());
+  const OLD_BUG = "Old bug: the old crash (found by the qa role 2026-12-14)";
+  const CRASH_BUG = "Widget crash: the widget crashes on close (found by the qa role 2026-12-15)";
+  seedCommit(root, "BUGS-FIXED.md", fixedText([fixedRecord(OLD_BUG, "The old crash.")]), "seed the fixed archive");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "BUGS-FIXED.md",
+    fixedText([fixedRecord(CRASH_BUG, "The replayed copy of the crash."), fixedRecord(OLD_BUG, "The old crash.")]),
+    "stale-based paste",
+  );
+  seedCommit(
+    root,
+    "BUGS-FIXED.md",
+    fixedText([fixedRecord(OLD_BUG, "The old crash."), fixedRecord(CRASH_BUG, "The main copy of the crash.")]),
+    "main fixes the widget crash",
+  );
+  const before = mainSha(root);
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.notEqual(mainSha(root), before, "main moved");
+  const doc = sh(root, "git", "show", "main:BUGS-FIXED.md");
+  assert.equal(
+    doc.split(`### ${CRASH_BUG}`).length - 1,
+    1,
+    "the fixed-bug heading is held once — the replayed copy was dropped",
+  );
+  assert.ok(doc.includes("The main copy of the crash."), "main's own record survives");
+  assert.ok(!doc.includes("The replayed copy of the crash."), "the pasted record is gone");
+});
+
+test("land drops the pasted archive heading its insert-only conflict stacked onto main's side", async () => {
+  // The incident's other birth shape on the land arm: feat and main both insert at the top of
+  // the archive's ## Done, so the cherry-pick stops on an insert-only conflict and the
+  // deterministic pass stacks the replayed side over main's — the pasted heading lands beside
+  // the copy main already holds. The replay arm's repair runs on the resolved tree and drops it
+  // there too; with the paste the range's whole content, the amended head is empty and the
+  // fast-forward still carries it.
+  const root = makeRepo(tmpdir());
+  seedCommit(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing.")]), "seed the archive");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS-DONE.md",
+    archiveText([archiveEntry(WIDGET_TITLE, "The replayed copy of the widget count."), archiveEntry(OLD_TITLE, "The old thing.")]),
+    "stale-based paste",
+  );
+  seedCommit(
+    root,
+    "PLANS-DONE.md",
+    archiveText([
+      archiveEntry("Newest: the newest thing (planned 2026-12-15 by the plan role)", "The newest thing."),
+      archiveEntry(WIDGET_TITLE, "The main copy of the widget count."),
+      archiveEntry(OLD_TITLE, "The old thing."),
+    ]),
+    "main inserts at the section top",
+  );
+  const before = mainSha(root);
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.notEqual(mainSha(root), before, "the empty amended head still fast-forwards");
+  const doc = sh(root, "git", "show", "main:PLANS-DONE.md");
+  assert.equal(doc.split(`### ${WIDGET_TITLE}`).length - 1, 1, "the stacked duplicate was dropped");
+  assert.ok(!doc.includes("The replayed copy of the widget count."), "the pasted copy is gone");
+  assert.ok(doc.includes("The main copy of the widget count."), "main's own copy survives");
+  assert.ok(doc.includes("The newest thing."), "main's newer entry survives");
+});
+
+test("land replays a planned twin main's queue holds with the replayed copy dropped", async () => {
+  // The third pass's shape on the land arm: feat's commit pastes a `## Planned` heading main's
+  // tip already holds back at the top of the section — under a drifted planned stamp, which the
+  // entry key strips — and the replay arm's repair drops the replayed copy, grouped by the
+  // identity duplicatePlannedEntries uses, before the fast-forward.
+  const root = makeRepo(tmpdir());
+  const WINDOW_TITLE = "Widget window: watch the widget window";
+  const MAIN_STAMP = " (planned 2026-12-17 by the plan role)";
+  const DRIFTED_STAMP = " (planned 2026-12-19 by the plan role)";
+  const PLANNED_OLD = "Old entry: the old thing (planned 2026-12-16 by the plan role)";
+  seedCommit(root, "PLANS.md", plansText([planEntry(PLANNED_OLD, "The old thing.")]), "seed the backlog");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS.md",
+    plansText([planEntry(WINDOW_TITLE + DRIFTED_STAMP, "The replayed copy of the widget window."), planEntry(PLANNED_OLD, "The old thing.")]),
+    "stale-based paste",
+  );
+  seedCommit(feat, "hello.txt", "hi\n", "feat work");
+  seedCommit(
+    root,
+    "PLANS.md",
+    plansText([planEntry(PLANNED_OLD, "The old thing."), planEntry(WINDOW_TITLE + MAIN_STAMP, "The main copy of the widget window.")]),
+    "main plans the widget window",
+  );
+  const before = mainSha(root);
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.notEqual(mainSha(root), before, "main moved");
+  const doc = sh(root, "git", "show", "main:PLANS.md");
+  assert.equal(
+    doc.split(`### ${WINDOW_TITLE}`).length - 1,
+    1,
+    "main's queue holds the heading once — the drifted-stamp twin was dropped by the entry key",
+  );
+  assert.ok(doc.includes("The main copy of the widget window."), "main's own copy survives");
+  assert.ok(!doc.includes("The replayed copy of the widget window."), "the pasted twin is gone");
+  assert.ok(doc.includes("The old thing."), "the shared entry stays");
+  assert.equal(sh(root, "git", "show", "main:hello.txt"), "hi", "the change's own work still lands");
+});
+
+test("land replays entries onto a placeholder-emptied section with the placeholder dropped", async () => {
+  // The second pass's shape on the land arm: main empties the section to the `_None yet._`
+  // placeholder meanwhile; the cherry-pick stops on the section and the entry-by-entry pass
+  // stacks the change's entries under main's placeholder header — the replay arm's repair
+  // drops the placeholder before the fast-forward, so the stray-placeholder scan has nothing
+  // to find on the landing.
+  const root = makeRepo(tmpdir());
+  const PLANNED_NEW = "Widget window: watch the widget window (planned 2026-12-17 by the plan role)";
+  const PLANNED_OLD = "Old entry: the old thing (planned 2026-12-16 by the plan role)";
+  seedCommit(root, "PLANS.md", plansText([planEntry(PLANNED_OLD, "The old thing.")]), "seed the backlog");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS.md",
+    plansText([planEntry(PLANNED_NEW, "The new thing."), planEntry(PLANNED_OLD, "The old thing.")]),
+    "new plan entry",
+  );
+  seedCommit(feat, "hello.txt", "hi\n", "feat work");
+  seedCommit(
+    root,
+    "PLANS.md",
+    "# Plans\n\n## Planned\n\n_None yet._\n\n## Objections\n\n- nothing\n",
+    "main empties the section",
+  );
+  const before = mainSha(root);
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.notEqual(mainSha(root), before, "main moved");
+  const doc = sh(root, "git", "show", "main:PLANS.md");
+  assert.ok(doc.includes("The new thing."), "the change's entry lands");
+  assert.ok(!doc.includes("_None yet._"), "the placeholder stacked beside the entry was dropped");
+  assert.ok(!doc.includes("The old thing."), "main emptied the section — the old entry stays gone");
+  assert.equal(sh(root, "git", "show", "main:hello.txt"), "hi", "the change's own work still lands");
+});
+
+test("land replays new entries main never held with every entry intact", async () => {
+  // The had-before rule's other face on the land arm: a heading main never held is new work,
+  // never a re-add, so all three passes drop nothing and every entry lands beside main's.
+  const root = makeRepo(tmpdir());
+  const NEW_ARCHIVE = "New entry: the new thing (planned 2026-12-15 by the plan role)";
+  const MAIN_ARCHIVE = "Main entry: the main thing (planned 2026-12-15 by the plan role)";
+  const NEW_PLAN = "New plan: the new thing (planned 2026-12-17 by the plan role)";
+  const MAIN_PLAN = "Main plan: the main thing (planned 2026-12-17 by the plan role)";
+  seedCommit(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing.")]), "seed the archive");
+  seedCommit(root, "PLANS.md", plansText([planEntry(OLD_TITLE, "The old thing.")]), "seed the backlog");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS-DONE.md",
+    archiveText([archiveEntry(NEW_ARCHIVE, "The new thing."), archiveEntry(OLD_TITLE, "The old thing.")]),
+    "new archive entry",
+  );
+  seedCommit(
+    feat,
+    "PLANS.md",
+    plansText([planEntry(NEW_PLAN, "The new thing."), planEntry(OLD_TITLE, "The old thing.")]),
+    "new plan entry",
+  );
+  seedCommit(
+    root,
+    "PLANS-DONE.md",
+    archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(MAIN_ARCHIVE, "The main thing.")]),
+    "main archives its entry",
+  );
+  seedCommit(
+    root,
+    "PLANS.md",
+    plansText([planEntry(OLD_TITLE, "The old thing."), planEntry(MAIN_PLAN, "The main thing.")]),
+    "main plans its entry",
+  );
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const done = sh(root, "git", "show", "main:PLANS-DONE.md");
+  assert.ok(done.includes("The new thing."), "the change's new archive entry lands");
+  assert.ok(done.includes("The main thing."), "main's archive entry stays");
+  assert.ok(done.includes("The old thing."), "the shared archive entry stays");
+  assert.equal(done.split(`### ${NEW_ARCHIVE}`).length - 1, 1, "the new archive heading is not duplicated");
+  const plans = sh(root, "git", "show", "main:PLANS.md");
+  assert.ok(plans.includes("The new thing."), "the change's new plan entry lands");
+  assert.ok(plans.includes("The main thing."), "main's plan entry stays");
+  assert.ok(plans.includes("The old thing."), "the shared plan entry stays");
+  assert.equal(plans.split(`### ${NEW_PLAN}`).length - 1, 1, "the new plan heading is not duplicated");
+});
+
+test("land leaves a stray placeholder main already holds that the replay's diff does not reach", async () => {
+  // The added-range rule's other face: main already holds the stray shape (damage from a
+  // pre-repair landing) and the range edits PLANS.md's other section only — the replay's
+  // landing diff adds nothing inside the stray section, so the repair leaves main's own bytes
+  // to the main watch instead of silently rewriting them.
+  const root = makeRepo(tmpdir());
+  seedCommit(
+    root,
+    "PLANS.md",
+    "# Plans\n\n## Planned\n\n_None yet._\n\n### Old entry (planned 2026-12-16 by the plan role)\n\n**Goal.** The old thing.\n\n## Objections\n\n- nothing\n",
+    "seed the stray backlog",
+  );
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS.md",
+    "# Plans\n\n## Planned\n\n_None yet._\n\n### Old entry (planned 2026-12-16 by the plan role)\n\n**Goal.** The old thing.\n\n## Objections\n\n- a new objection\n",
+    "touch the other section",
+  );
+  seedCommit(root, "main.txt", "main\n", "main moves on");
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const doc = sh(root, "git", "show", "main:PLANS.md");
+  assert.ok(doc.includes("_None yet._"), "main's own stray placeholder is not this change's to repair");
+  assert.ok(doc.includes("- a new objection"), "the change's own edit lands");
+});
+
 test("land waits for a merge lock another holder owns and lands after it releases", async () => {
   const root = makeRepo(tmpdir());
   const { feat } = repoWithFeat(root);

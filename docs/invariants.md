@@ -7139,16 +7139,25 @@ git could not produce the diff, the amend failed — restores the tree and lets 
 as before: the duplicate may land, which the main watch reports, but a failed repair never
 blocks a mergeable change. The check runs on every merge, the conflict path's second attempt
 included, so a deterministic insert-only resolution that stacked a pasted entry onto main's
-side is repaired before main moves too.
+side is repaired before main moves too. The check runs in `tumwater land`'s replay arm too:
+`steerToMain` (`src/operator/operator-land.ts`) calls the same pass under the merge lock after
+the successful replay and before the fast-forward — re-reading the worktree head after the
+drops, because they amend it — so a stale-base operator commit cannot land a heading main
+already archived.
 
 **Binds.** `src/merge/merge-readded-archives.ts` (`dropReaddedArchiveCopies`,
 `addedLineRanges`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
-`rebaseOntoMain` and the fast-forward).
+`rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
+replay-arm call between the successful replay and the fast-forward).
 
 **Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that re-adds an archive
 heading main holds merges with the replayed copy dropped", "an insert-only conflict that stacks
 a pasted archive heading onto main's side merges with the duplicate dropped", and "a change that
 adds a new archive heading main never held merges with every entry intact";
+`test/operator-land.test.ts` — "land replays an archive heading main's archive holds with the
+replayed copy dropped", "land replays a fixed-bug heading main's archive holds with the
+replayed copy dropped", "land drops the pasted archive heading its insert-only conflict stacked
+onto main's side", and "land replays new entries main never held with every entry intact";
 `test/merge-readded-archives.test.ts` — "addedLineRanges numbers each run of added lines by its
 new-file lines, split on context".
 
@@ -7170,15 +7179,23 @@ archive repair applies. A repair that cannot complete — git could not produce 
 amend failed — restores the tree and lets the merge proceed as before: a failed repair never
 blocks a mergeable change. The check runs on every merge, the conflict path's second attempt
 included, so the entry-by-entry resolution that stacks a change's entries onto a
-placeholder-emptied section is repaired before main moves too.
+placeholder-emptied section is repaired before main moves too. The check runs in
+`tumwater land`'s replay arm too: `steerToMain` (`src/operator/operator-land.ts`) calls the same
+pass under the merge lock after the successful replay and before the fast-forward — re-reading
+the worktree head after the drops, because they amend it — so a replay that stacked entries
+onto a placeholder-emptied section lands with the placeholder dropped.
 
 **Binds.** `src/merge/merge-stray-placeholders.ts` (`dropStrayPlaceholders`,
 `repairStrayPlaceholders`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
-`rebaseOntoMain` and the fast-forward).
+`rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
+replay-arm call between the successful replay and the fast-forward).
 
 **Pinned by.** `test/merge-to-main.test.ts` — "a change stacked onto a placeholder-emptied
 section merges with the placeholder dropped" and "a stray placeholder main already holds that
 the landing diff does not reach merges with the damage left";
+`test/operator-land.test.ts` — "land replays entries onto a placeholder-emptied section with
+the placeholder dropped" and "land leaves a stray placeholder main already holds that the
+replay's diff does not reach";
 `test/merge-stray-placeholders.test.ts` — "the repair drops the placeholder the added ranges
 stacked beside entries, with one of the pair of blanks".
 
@@ -7209,15 +7226,22 @@ whose whole content was the pasted copy fast-forwards as an empty commit instead
 branch. A repair that cannot complete — git could not produce the diff, the amend failed —
 restores the tree and lets the merge proceed as before: a failed repair never blocks a mergeable
 change. The check runs on every merge, the conflict path's second attempt included, so a twin the
-rebase replayed is repaired before main moves and the scan has nothing to find.
+rebase replayed is repaired before main moves and the scan has nothing to find. The check runs in
+`tumwater land`'s replay arm too: `steerToMain` (`src/operator/operator-land.ts`) calls the same
+pass under the merge lock after the successful replay and before the fast-forward — re-reading
+the worktree head after the drops, because they amend it — so a stale-base operator commit
+cannot land a planned twin main's queue already holds.
 
 **Binds.** `src/merge/merge-readded-planned.ts` (`dropReaddedPlannedCopies`,
 `repairReaddedPlannedCopies`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
-`rebaseOntoMain` and the fast-forward).
+`rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
+replay-arm call between the successful replay and the fast-forward).
 
 **Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that re-adds a planned entry
 heading main holds merges with the replayed copy dropped" and "a change that adds a new planned
 entry main never held merges with every entry intact";
+`test/operator-land.test.ts` — "land replays a planned twin main's queue holds with the
+replayed copy dropped" and "land replays new entries main never held with every entry intact";
 `test/merge-readded-planned.test.ts` — "the repair drops the replayed copy of a planned heading
 main holds and keeps main's copy", "a re-add under a drifted stamp groups by the entry key and
 drops", "two copies sharing one series part label under different titles group by the label and

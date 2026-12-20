@@ -87,7 +87,8 @@ Edits to one entry at a time go through the write commands — `tumwater plan`, 
 bigger, edit PLANS.md or BUGS.md in your own branch or worktree, commit there, and run `tumwater
 land`: it takes the same merge lock a team merge takes, so it waits behind an in-flight merge, then
 fast-forwards main or replays your commit(s) onto a main that has moved, settling backlog insert
-conflicts and refusing (exit 1) a code conflict. `tumwater land --dry-run` previews it.
+conflicts, dropping re-added finished, twin and stray-placeholder copies on the replay the way
+a team merge does, and refusing (exit 1) a code conflict. `tumwater land --dry-run` previews it.
 
 Do not `git merge` or `git pull` on the base branch in the checkout the team runs in. That merge
 takes no lock, so it can move main, or leave the working tree mid-merge, while the pipeline is
