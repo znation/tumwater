@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { agentCapabilities } from "../src/acp/acp-server.js";
+import { INVALID_PARAMS_CODE } from "../src/acp/acp-rpc.js";
 import { loadSessionState } from "../src/acp/acp-session-state.js";
 import { logEvent } from "../src/events/events.js";
 import { eventsLogPath, orchestratorStatePath, acpSessionStatePath } from "../src/paths.js";
@@ -244,6 +245,31 @@ test("resume with an unknown session id asks for a new agent", async () => {
   await assert.rejects(
     rig.client.request("session/resume", { sessionId: "../../etc/passwd", cwd: dir }),
     /open a new agent/,
+  );
+  rig.client.close();
+});
+
+// The fragment pins above leave the wire contract itself free: the refusal's full wording and
+// its code are what loadSessionState's doc calls the one error every "no saved state" case
+// answers, and what a peer reads off the wire. Each arm gets the exact frame, byte for byte.
+test("resume's two miss arms answer the one unknown-session refusal in full", async () => {
+  const dir = acpRepo();
+  const rig = serverRig({ states: [{ state: "running", pid: 101 }] });
+  // The malformed-id arm: the id fails isAcpSessionId, so the refusal is built with no state read.
+  await assert.rejects(rig.client.request("session/resume", { sessionId: "../../etc/passwd", cwd: dir }));
+  const malformed = await rig.client.nextError();
+  assert.equal(malformed.code, INVALID_PARAMS_CODE);
+  assert.equal(
+    malformed.message,
+    "unknown session ../../etc/passwd: no saved session state in this checkout — open a new agent instead",
+  );
+  // The state-miss arm: a well-formed id whose state file is absent answers the same wording.
+  await assert.rejects(rig.client.request("session/resume", { sessionId: "tw-aabbccdd", cwd: dir }));
+  const missing = await rig.client.nextError();
+  assert.equal(missing.code, INVALID_PARAMS_CODE);
+  assert.equal(
+    missing.message,
+    "unknown session tw-aabbccdd: no saved session state in this checkout — open a new agent instead",
   );
   rig.client.close();
 });
