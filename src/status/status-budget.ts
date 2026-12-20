@@ -28,7 +28,8 @@ type PiProviders = ReturnType<typeof readPiProviders>;
 
 /** The spend/billing-shaped slice of a status snapshot: the daily budget object, one
  * subscription-window block per subscription backend in use plus the team-global free-ness
- * answer, and the two per-role pause sets the budget verdicts drive. */
+ * answer, the two per-role pause sets the budget verdicts drive, and the per-role cap
+ * standings `capPaused` derives from. */
 interface BudgetSlice {
   /** The snapshot's own budget field, by reference: the slice and the snapshot cannot drift
    * on the block's fields (the contract and its docs live on StatusSnapshot.budget). */
