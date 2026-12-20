@@ -8,6 +8,7 @@ import type { TumwaterConfig } from "../config/config-schema.js";
 import type { RunOutcome } from "./run-outcome.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
+import type { RemoteResult } from "../verdict/reply-contract.js";
 import { commitAll, headOf, isDirty } from "../git/git.js";
 import { resetWorktreeToMain } from "../git/worktree.js";
 import {
@@ -541,16 +542,6 @@ interface RunFiled {
   title: string;
 }
 
-/** The pi reply's remote-CI record, as extracted by reply-contract.ts's extractRemoteResult
- * and tagged with the target repo (plans/remote-ci.md "The ledger"); mirrored here so the
- * run staging needs no export from reply-contract. */
-interface RunRemote {
-  repo?: string;
-  result: "passed" | "failed" | "pending" | "unavailable";
-  sha?: string;
-  reason?: string;
-}
-
 /** The shared role wiring a changed worktree's staging needs (src/runner/runner-outcome.ts):
  * the per-run authoring-run counters as a snapshot, plus the callbacks that touch the
  * role — warnings, the summary follow-up run, the pre-queue self-check with its fix-up
@@ -592,7 +583,7 @@ export interface RunStageContext {
    * prompt carried no Remote CI block (plans/remote-ci.md "The ledger"). Recorded on the
    * changed path too — the record is what GitHub reported on a pushed sha, which the run's
    * own diff cannot make false — so a run that fixes a remote red still advances the ledger. */
-  remote: RunRemote | null;
+  remote: RemoteResult | null;
   warn(message: string): void;
   /** One bounded follow-up turn in the still-open session, to produce a missing SUMMARY. */
   requestSummary(wt: string, overLength?: number): Promise<PiRunResult | null>;

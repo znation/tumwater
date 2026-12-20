@@ -24,6 +24,7 @@ import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import type { StagedDescription } from "../src/prompt/gate-prompts.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
+import type { RemoteResult } from "../src/verdict/reply-contract.js";
 import { truncate } from "../src/text/text.js";
 import { readEvents } from "../src/events/event-read.js";
 import { readRevertRecords } from "../src/run/self-check-reverts.js";
@@ -55,12 +56,7 @@ interface CtxOverrides {
   finalText?: string;
   flow?: { flow: string; result: "passed" | "bug" } | null;
   filed?: { issue: number; title: string } | null;
-  remote?: {
-    repo?: string;
-    result: "passed" | "failed" | "pending" | "unavailable";
-    sha?: string;
-    reason?: string;
-  } | null;
+  remote?: RemoteResult | null;
   followUp?: PiRunResult | null;
   /** When true, requestSummary commits every change in the worktree before it replies. */
   followUpCommits?: boolean;

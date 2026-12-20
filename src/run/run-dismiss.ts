@@ -18,6 +18,7 @@ import { errorMessage } from "../text/text.js";
 import { recordFiled } from "../observer/feedback-filings.js";
 import { readRemoteCi, recordRemoteCi } from "../observer/remote-ci.js";
 import { recordFlow } from "../observer/qa-coverage.js";
+import type { RemoteResult } from "../verdict/reply-contract.js";
 
 /** The dismissal path as a recorder reads it: the role to attribute the issue_filed event and
  * the warn sink for a failed write. Both run-stage.ts's and run-verdict.ts's contexts
@@ -56,7 +57,7 @@ export function recordDismissedFlow(
 export function recordDismissedRemote(
   ctx: RunDismissCtx,
   root: string,
-  remote: { repo?: string; result: "passed" | "failed" | "pending" | "unavailable"; sha?: string; reason?: string },
+  remote: RemoteResult,
 ): void {
   // `repo` is tagged by the runner only when the run's prompt carried the Remote CI block —
   // a record without it cannot be attributed to a repo, so it records nothing (the runner
