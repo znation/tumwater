@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildDirectorPrompt, buildRunPrompt } from "../src/prompt/prompt.js";
 import { ROLES, roleById } from "../src/roles/roles.js";
 import {
@@ -28,6 +29,9 @@ import {
 } from "../src/roles/role-guidance.js";
 import { oneLine } from "./helpers/oracles.js";
 import { sh, tmpdir } from "./fixtures/repo-fixtures.js";
+import { fileUnder, repoRoot } from "./helpers/repo-root.js";
+
+const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 // Contract for src/roles/role-guidance.ts's shared prompt constants (plans/repair-traces.md and
 // friends): the decomposition, validation-gap, confirm-families, needs-review, plan-sizing, and
@@ -213,6 +217,38 @@ test("the confirm-families guidance names the three families and both bugfix cha
     buildRunPrompt({ role, assigned: true }).includes(CONFIRM_FAMILIES_GUIDANCE),
     "the assigned prompt carries it",
   );
+});
+
+// The guidance promises the fixer a named reproducer to find, so the names it points at are
+// part of the contract: a family rename would stale both bugfix charters' pointers while the
+// paths pin above stays green. Each named identifier must be exported by the family file that
+// holds it, and the named fakes pin must exist.
+test("the confirm-families guidance names exports the families actually provide", () => {
+  const root = repoRoot(TEST_DIR);
+  const race = fileUnder(root, "test/fixtures/race-fixtures.ts");
+  for (const name of ["holdChildUnderSaturation", "slowFirstCallShim", "collisionPinnedCommit"]) {
+    assert.ok(CONFIRM_FAMILIES_GUIDANCE.includes(name), `the guidance names ${name}`);
+    assert.ok(
+      race.includes(`export function ${name}(`),
+      `${name} is exported by test/fixtures/race-fixtures.ts`,
+    );
+  }
+  assert.ok(CONFIRM_FAMILIES_GUIDANCE.includes("RACE_COLLISION_STAMP"), "the guidance names RACE_COLLISION_STAMP");
+  assert.ok(
+    race.includes("export const RACE_COLLISION_STAMP"),
+    "RACE_COLLISION_STAMP is exported by test/fixtures/race-fixtures.ts",
+  );
+  assert.ok(CONFIRM_FAMILIES_GUIDANCE.includes("tmpdir()"), "the guidance names tmpdir()");
+  const fixtures = fileUnder(root, "test/fixtures/repo-fixtures.ts");
+  assert.ok(
+    fixtures.includes("export function tmpdir("),
+    "tmpdir is exported by test/fixtures/repo-fixtures.ts",
+  );
+  assert.ok(
+    CONFIRM_FAMILIES_GUIDANCE.includes("test/fakes-catalog.test.ts"),
+    "the guidance names the fakes-catalog pin",
+  );
+  assert.ok(fs.existsSync(path.join(root, "test/fakes-catalog.test.ts")), "the fakes-catalog pin exists");
 });
 
 test("the backlog-free roles carry the shared search guidance with a role-specific git log filter", () => {
