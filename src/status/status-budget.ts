@@ -22,7 +22,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import type { OrchestratorInfo } from "../team/team-orchestrator-info-types.js";
 import type { StatusRoleRow } from "./status-roles.js";
-import type { RoleCapStanding } from "./status-types.js";
+import type { RoleCapStanding, StatusSnapshot } from "./status-types.js";
 
 type PiProviders = ReturnType<typeof readPiProviders>;
 
@@ -30,14 +30,9 @@ type PiProviders = ReturnType<typeof readPiProviders>;
  * subscription-window block per subscription backend in use plus the team-global free-ness
  * answer, and the two per-role pause sets the budget verdicts drive. */
 interface BudgetSlice {
-  budget: {
-    spentUsd: number;
-    capUsd: number;
-    capHitAt: number | null;
-    free: boolean;
-    fallback: { backend?: string; provider?: string; model?: string } | null;
-    tiers?: Partial<Record<string, string>> | null;
-  };
+  /** The snapshot's own budget field, by reference: the slice and the snapshot cannot drift
+   * on the block's fields (the contract and its docs live on StatusSnapshot.budget). */
+  budget: StatusSnapshot["budget"];
   subscriptionWindows: SubscriptionWindowBlock[];
   /** True when every paying seam is free — the windows replace the daily-spend badge rather
    * than just joining it (see StatusSnapshot.subscriptionWindows). */
