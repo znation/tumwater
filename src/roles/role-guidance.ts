@@ -151,8 +151,9 @@ reproducer instead of rebuilding one:
      repeat-until-green confirmation.
    - \`test/fakes/\` — the catalog of test fakes and shims (the model shims, gh, the command
      runner, the fake clock, transient failures, and the rest) that retires the \`no-fake\` gap:
-     \`test/fakes-catalog.test.ts\` pins its clock, transient-failure and event-log shapes, and
-     the suite's own tests exercise the rest.
+     \`test/fakes-catalog.test.ts\` pins every module's contract — the four model shims, gh, the
+     command runner, the response capture, the process probe, the session record, the clock, the
+     transient failures and the event log — so a changed shape reddens the pin, not a consumer.
    - \`tmpdir()\` in \`test/fixtures/repo-fixtures.ts\` — the sanctioned temp-dir helper, behind
      the leak scan that fails a raw \`mkdtempSync\` under \`os.tmpdir()\`.
 When the shape you need is not covered, do not fork a one-off probe: build the new piece inside
