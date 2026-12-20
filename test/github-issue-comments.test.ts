@@ -291,6 +291,27 @@ test("the prompt fences the trusted comments after the body, names the reporter,
   assert.equal(nextIssuePrompt(ledgerWith([ledgerRow(5)]), new Set(), [], NOW)!.text.includes("<issue-comments>"), false);
 });
 
+test("the left-out line is singular for exactly one older trusted comment the scan dropped", () => {
+  const ledger = ledgerWith([
+    ledgerRow(9, {
+      bodyExcerpt: "it crashes",
+      commentsOmitted: 1,
+      comments: [
+        { author: "maint", authorAssociation: "MEMBER", createdAt: "2026-11-20T03:00:00Z", body: "confirmed" },
+      ],
+    }),
+  ]);
+  const text = nextIssuePrompt(ledger, new Set(), [], NOW)!.text;
+  // omittedLine's count-1 arm reads singular; the block above pins count 2 and the cap test's
+  // `comments?` regex admits both forms, so this exact pin is the only one that fails if count 1
+  // ever renders "comments".
+  assert.ok(text.includes(
+    "<issue-comments>\n(1 earlier trusted comment left out)\n\n" +
+      "maint (MEMBER) on 2026-11-20T03:00:00Z:\nconfirmed\n\n" +
+      "</issue-comments>",
+  ));
+});
+
 test("a long body and a long thread share the prompt cap: the newest comment survives and the prompt fits", () => {
   const comments = Array.from({ length: 6 }, (_, i): GithubIssueComment => ({
     author: "maint",
