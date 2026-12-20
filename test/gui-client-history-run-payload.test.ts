@@ -197,6 +197,16 @@ function escLabel(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 }
 
+// The client's diff-line contract restated on escLabel: the served patch's lines, each escaped,
+// with the added, removed and hunk lines wrapped in the palette's line spans.
+function patchLabel(s: string): string {
+  return s.split("\n").map((line) =>
+    line.startsWith("+") && !line.startsWith("+++") ? "<span class='diff-add'>" + escLabel(line) + "</span>" :
+    line.startsWith("-") && !line.startsWith("---") ? "<span class='diff-del'>" + escLabel(line) + "</span>" :
+    line.startsWith("@@") ? "<span class='diff-hunk'>" + escLabel(line) + "</span>" :
+    escLabel(line)).join("\n");
+}
+
 test("the served /api/run document paints the row drill-down card through the view's fetch path", async () => {
   const { root, sha } = await seedRunRepo();
   const rows = await serveRows(root, "?n=50&summary=1");
@@ -306,7 +316,7 @@ test("the patch and transcript toggles and the Newest failure card paint their s
   assert.equal(paths.filter((p) => p === "/api/run?role=feature&run=1&patch=1").length, 1,
     "the patch ask is runApiUrl's &patch=1 query, asked once");
   const patchHtml = els["histbody"]!.innerHTML;
-  assert.ok(patchHtml.includes("<pre class='mono hist-detail-patch'>" + escLabel(patched.patch ?? "") + "</pre>"),
+  assert.ok(patchHtml.includes("<pre class='mono hist-detail-patch'>" + patchLabel(patched.patch ?? "") + "</pre>"),
     "the patch pre carries the served patch text");
   assert.ok(patchHtml.includes("data-hist-patch='feature#1'>Hide patch</button>"),
     "the button flips to Hide patch while the patch is open");

@@ -74,9 +74,15 @@ function openDrawer(names: string[], opts: DrawerEnvOpts = {}): { scope: DrawerS
   return { scope: drawerScope<DrawerScope>(names, env.env), ...env };
 }
 
-/** The escaped text the section's diff pre carries: the document's patch with the trailing
- * newlines diffPre trims, escaped as served. */
-const preText = (t: { esc(s: unknown): string }, doc: string) => t.esc(doc.replace(/\n+$/, ""));
+/** The coloured text the section's diff pre carries: the document's patch with the trailing
+ * newlines diffPre trims, split into lines, each escaped, and the added, removed and hunk
+ * lines wrapped in the palette's line spans — the client's diffHtml contract restated. */
+const preText = (t: { esc(s: unknown): string }, doc: string) =>
+  doc.replace(/\n+$/, "").split("\n").map((line) =>
+    line.startsWith("+") && !line.startsWith("+++") ? "<span class='diff-add'>" + t.esc(line) + "</span>" :
+    line.startsWith("-") && !line.startsWith("---") ? "<span class='diff-del'>" + t.esc(line) + "</span>" :
+    line.startsWith("@@") ? "<span class='diff-hunk'>" + t.esc(line) + "</span>" :
+    t.esc(line)).join("\n");
 
 /** The plural word the served counts paint, spelled the way format's plural does. */
 const countWord = (n: number, one: string) => n + " " + one + (n === 1 ? "" : "s");

@@ -933,7 +933,7 @@ test("salvageViewClick fetches the row's patch once, opens only that row, and a 
   // escaped — the <script> in patch 1's text must stay text when row 1 is opened below.
   await salvageViewClick("2");
   assert.deepEqual(fetched.slice(1), ["/api/salvage-show?position=2"]);
-  assert.match(els["salvagecard"]!.innerHTML, /<pre class='mono diff'>\+second\n<\/pre>/);
+  assert.match(els["salvagecard"]!.innerHTML, /<pre class='mono diff'><span class='diff-add'>\+second<\/span>\n<\/pre>/);
   assert.match(els["salvagecard"]!.innerHTML, /<div class='sub'>2\. b\.patch — saved just now, 17 B<\/div>/);
   // A stat-less patch paints no stat block.
   assert.equal(els["salvagecard"]!.innerHTML.match(/<pre class='mono'>/g), null, "a null stat paints no stat block");
@@ -1052,15 +1052,27 @@ test("renderSalvage splices the open body only into the row its file still match
   ] };
   const open = { position: 1, file: "b.patch", body: { position: 1, file: "b.patch", savedAt: now - 1000, size: "17 B", stat: null, patch: "+kept\n" } };
   const html = renderSalvage(d, () => false, open, "");
-  // The patch text reaches the pre verbatim, its trailing newline intact.
-  assert.match(html, /<pre class='mono diff'>\+kept\n<\/pre>/);
+  // The added line reaches the pre in its coloured span, its trailing newline intact.
+  assert.match(html, /<pre class='mono diff'><span class='diff-add'>\+kept<\/span>\n<\/pre>/);
   // The body sits inside the b.patch row, not the c.patch row.
   const bRow = html.slice(html.indexOf("b.patch"), html.indexOf("c.patch"));
-  assert.match(bRow, /<pre class='mono diff'>\+kept\n<\/pre>/);
+  assert.match(bRow, /<pre class='mono diff'><span class='diff-add'>\+kept<\/span>\n<\/pre>/);
   assert.doesNotMatch(html.slice(html.indexOf("c.patch")), /<pre class='mono diff'>/);
   // A body whose file no longer matches any listed row is dropped: a patch read never appears
   // under a different patch's header.
   assert.doesNotMatch(renderSalvage(d, () => false, { position: 1, file: "gone.patch", body: open.body }, ""), /<pre class='mono diff'>/);
+});
+
+test("renderSalvage paints a patch body with no diff markers without any line span", () => {
+  const { renderSalvage } = settingsScope();
+  const now = Date.now();
+  const d = { patches: [{ position: 1, file: "a.patch", savedAt: now, bytes: 5, size: "5 B" }] };
+  const open = { position: 1, file: "a.patch",
+    body: { position: 1, file: "a.patch", savedAt: now, size: "5 B", stat: null, patch: "plain line\nsecond & <line>\n" } };
+  const html = renderSalvage(d, () => false, open, "");
+  // No line carries a +, - or @@ lead, so the pre holds the escaped text alone, as before.
+  assert.match(html, /<pre class='mono diff'>plain line\nsecond &amp; &lt;line&gt;\n<\/pre>/);
+  assert.doesNotMatch(html, /diff-add|diff-del|diff-hunk/);
 });
 
 test("renderRetirable renders an Enable button for every row, a Retire button only for the leftover row, and esc's ids", () => {

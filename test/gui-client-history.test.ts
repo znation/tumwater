@@ -788,7 +788,7 @@ test("the drill-down's Show patch button loads the patch on demand and toggles i
   await toggleHistPatch("clean#9");
   assert.equal(urls.length, 2, "an errored patch refetches");
   assert.match(urls[0]!, /&patch=1$/);
-  assert.match(card(), /hist-detail-patch'>\+a &lt; b</);
+  assert.match(card(), /hist-detail-patch'><span class='diff-add'>\+a &lt; b<\/span>/);
   assert.match(card(), />Hide patch</);
 
   await toggleHistPatch("clean#9");

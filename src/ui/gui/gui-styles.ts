@@ -439,6 +439,11 @@ export const GUI_STYLES = String.raw`
   .transcript .l-warn { color: var(--amber); }
   .diff { max-height: 340px; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border-radius: 8px;
           border: 1px solid var(--line); background: var(--surface-2); font-size: 12px; white-space: pre; }
+  /* The three patch views' diff lines: the palette colours the added, removed and hunk lines,
+     the same variables the .t-green/.t-red tone classes read, so both palettes follow. */
+  .diff-add { color: var(--green); }
+  .diff-del { color: var(--red); }
+  .diff-hunk { color: var(--text-3); }
   table.pending .c-dirty { width: 130px; }
 
   /* ---- toast ---- */

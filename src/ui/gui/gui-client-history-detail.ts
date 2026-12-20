@@ -149,7 +149,7 @@ export const GUI_CLIENT_HISTORY_DETAIL_JS = String.raw`
   function histPatchHtml(entry, key) {
     const p = entry.patch || {};
     const base = histFieldScaffoldHtml("patch", p, key);
-    if (base.open) base.out += "<pre class='mono hist-detail-patch'>" + esc(p.text) + "</pre>";
+    if (base.open) base.out += "<pre class='mono hist-detail-patch'>" + diffHtml(p.text) + "</pre>";
     return base.out;
   }
   // The card key is "role#run"; every drill-down fetch names its run the same way — split the

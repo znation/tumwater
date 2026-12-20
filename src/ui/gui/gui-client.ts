@@ -327,6 +327,19 @@ const FORMAT_JS = String.raw`  // format:start
     if (body && body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
     return "<pre class='mono'>" + esc(body ? body.text : "") + "</pre>";
   };
+  // The diff's coloured line rendering, shared by the three patch views — the salvage card's
+  // View slot, the role drawer's committed-change and dirty-tree diffs, and the History
+  // detail's pinned-run patch: split the text into lines, escape each with esc, and wrap the
+  // added lines (leading +, never the +++ file header) in a .diff-add span, the removed lines
+  // (leading -, never the --- header) in a .diff-del span, and the @@ hunk headers in a
+  // .diff-hunk span; context lines, file headers and "\ No newline" lines stay plain. The
+  // stylesheet's three rules colour the spans from the palette variables, so both palettes
+  // follow with no new colour definitions.
+  const diffHtml = (text) => String(text).split("\n").map((line) =>
+    line.startsWith("+") && !line.startsWith("+++") ? "<span class='diff-add'>" + esc(line) + "</span>" :
+    line.startsWith("-") && !line.startsWith("---") ? "<span class='diff-del'>" + esc(line) + "</span>" :
+    line.startsWith("@@") ? "<span class='diff-hunk'>" + esc(line) + "</span>" :
+    esc(line)).join("\n");
   // format:end
 `;
 

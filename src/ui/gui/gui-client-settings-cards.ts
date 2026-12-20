@@ -219,15 +219,15 @@ export const GUI_CLIENT_SETTINGS_CARDS_JS = String.raw`  // settings-cards:start
   // the row's own header line ("<n>. <file>", "saved <ago>, <size>") in the card's existing
   // fmtAgo/size wording, the git apply --stat block only when the patch is a real diff, and
   // the patch text itself in the shared <pre class='mono diff'> the log drawer already uses for
-  // a body — everything esc'd, so a patch containing markup reaches the DOM as text. A read the
-  // server refused (off-list position, vanished file) is the server's own sentence in an empty
-  // panel, not a half-built header.
+  // a body — the lines coloured by the format region's diffHtml, everything esc'd, so a patch
+  // containing markup reaches the DOM as text. A read the server refused (off-list position,
+  // vanished file) is the server's own sentence in an empty panel, not a half-built header.
   function salvageViewHtml(body) {
     if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
     return "<div class='sub'>" + body.position + ". " + esc(body.file) + " — saved " +
       fmtAgo(body.savedAt) + ", " + esc(body.size) + "</div>" +
       (body.stat ? "<pre class='mono'>" + esc(body.stat) + "</pre>" : "") +
-      "<pre class='mono diff'>" + esc(body.patch) + "</pre>";
+      "<pre class='mono diff'>" + diffHtml(body.patch) + "</pre>";
   }
   // The row's View button: the browser twin of tumwater salvage --show <n> — a read-only GET
   // /api/salvage-show?position=<n> whose reply fills that row's slot. One row is open at a time

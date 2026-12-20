@@ -30,9 +30,9 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   const kvRow = (k, v, title) => "<div><dt>" + esc(k) + "</dt><dd title='" + esc(title || v) + "'>" + esc(v) + "</dd></div>";
   // A diff block in the Change section (the committed change and the dirty-tree uncommitted
   // diff, drawerChangeHtml's two arms): trim the trailing newline the diff carriage-returned,
-  // escape the rest, and wrap it in the shared .diff pre. Formerly copy-pasted into both arms
-  // so the trim/escape could drift between them.
-  const diffPre = (text) => "<pre class='mono diff'>" + esc(String(text).replace(/\n+$/, "")) + "</pre>";
+  // colour the lines with the format region's diffHtml, and wrap them in the shared .diff pre.
+  // Formerly copy-pasted into both arms so the trim could drift between them.
+  const diffPre = (text) => "<pre class='mono diff'>" + diffHtml(String(text).replace(/\n+$/, "")) + "</pre>";
   // The live byte-size readout for the notes editor (the read-only "Note: N of 4096 bytes"
   // line beside a saved note keeps the server's noteBytes figure; this measures the draft).
   // Browser twin of the server's Buffer.byteLength(note, "utf8").
