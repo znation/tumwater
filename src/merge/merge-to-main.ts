@@ -15,10 +15,7 @@ import {
   rebaseOntoMainLeaveConflicts,
 } from "./merge-git.js";
 import { resolveBacklogInsertConflicts } from "./merge-backlog-conflicts.js";
-import { dropReaddedArchiveCopies } from "./merge-readded-archives.js";
-import { dropReaddedFinishedCopies } from "./merge-readded-finished.js";
-import { dropReaddedPlannedCopies } from "./merge-readded-planned.js";
-import { dropStrayPlaceholders } from "./merge-stray-placeholders.js";
+import { runBacklogRepairs } from "./merge-backlog-repairs.js";
 import { abortSync } from "../git/worktree.js";
 import { detectBuildCheck } from "../build/build-check-detect.js";
 import { withLock } from "../concurrency/lock.js";
@@ -153,43 +150,13 @@ async function tryMerge(
     // resolution already sits on main's tip), so it is gated by recheckResolved instead.
     const preRebaseHead = await headOf(wt, "HEAD");
     if (!(await rebaseOntoMain(wt, ctx.mainBranch))) return "merge_conflict";
-    // The in-lock archive repair (BUGS.md 2026-12-15): the rebase above is the rewrite that can
-    // replay a pasted archive heading main's tip already holds — git applies the block as its own
-    // hunk with no conflict, and every diff rule judged the change against the base it was
-    // authored on, so the duplicate would land with the main watch's warning as the only
-    // response. Drop those copies from the tree and amend the head before it is read, so the
-    // fast-forward below lands a clean archive; a repair that cannot complete restores the tree
-    // and the merge proceeds as before. Under the lock, so main's tip cannot move mid-check.
-    await dropReaddedArchiveCopies(wt, await headOf(ctx.root, ctx.mainBranch));
-    // The in-lock live-backlog repair (BUGS.md, found by the selfcheck role 2026-12-17): the
-    // same rebase can replay a change onto a main whose section was meanwhile emptied to the
-    // `_None yet._` placeholder, stacking the change's entries onto the placeholder side — the
-    // backlog conflict resolutions keep both sides, and the placeholder-beside-entry bytes would
-    // land with the always-run scan reddening main as the only response. Drop the stray
-    // placeholders the landing diff stacked beside entries and amend the head, beside the
-    // archive repair above; a repair that cannot complete restores the tree and the merge
-    // proceeds as before.
-    await dropStrayPlaceholders(wt, await headOf(ctx.root, ctx.mainBranch));
-    // The in-lock planned-twin repair (PLANS.md's ## Planned, planned 2026-12-19 by the plan
-    // role): the same rebase can replay a planned heading main's tip already holds — the plan
-    // run's rebuild copied PLANS.md from a newer tip than its git base, git applies the pasted
-    // block as its own hunk with no conflict, and the twin would land with the scan and a role's
-    // hand retirement as the only response. Drop the replayed copies — grouped by the one
-    // identity duplicatePlannedEntries uses — from the tree and amend the head before it is
-    // read, so the fast-forward below lands a clean queue; a repair that cannot complete
-    // restores the tree and the merge proceeds as before. Under the lock, so main's tip cannot
-    // move mid-check.
-    await dropReaddedPlannedCopies(wt, await headOf(ctx.root, ctx.mainBranch));
-    // The in-lock finished-replay repair (PLANS.md, planned 2026-12-20 by the plan role): the
-    // same rebase can replay a live heading main's tip archive already holds as finished — main
-    // moved the entry between the branch base and the merge, so the had-before rule counts the
-    // key against the emptied live section and the replay reads as new work, the design-doc-headers
-    // shape — while the staging finding and the scan both stay blind to the race. Drop those
-    // blocks — keyed by the archive arm's finished identity — from the tree and amend the head
-    // before it is read, so the fast-forward below lands a clean backlog; a repair that cannot
-    // complete restores the tree and the merge proceeds as before. Under the lock, so main's tip
-    // cannot move mid-check.
-    await dropReaddedFinishedCopies(wt, await headOf(ctx.root, ctx.mainBranch));
+    // The in-lock backlog repairs, the family's four passes in the driver's order
+    // (merge-backlog-repairs.ts): the rebase above is the rewrite that can replay backlog
+    // headings main's tip already holds — archive copies, stray placeholders beside entries,
+    // planned twins and finished replays — so drop them from the tree and amend the head before
+    // the fast-forward below reads it; a repair that cannot complete restores the tree and the
+    // merge proceeds as before. Under the lock, so one read of main's tip serves all four.
+    await runBacklogRepairs(wt, await headOf(ctx.root, ctx.mainBranch));
     // The worktree's POST-REBASE HEAD: a pinned bare sha does not move when git
     // rebase rewrites it — ff'ing main to the original pin would fail as merge_blocked whenever
     // main moved between commit and merge, which under concurrency is the common case (review

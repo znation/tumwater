@@ -8,10 +8,7 @@ import { shortSha } from "../text/format.js";
 import { conflictedFiles } from "../merge/merge-git.js";
 import { ffMainToOrWhy } from "../merge/merge-git.js";
 import { resolveBacklogInsertConflicts } from "../merge/merge-backlog-conflicts.js";
-import { dropReaddedArchiveCopies } from "../merge/merge-readded-archives.js";
-import { dropStrayPlaceholders } from "../merge/merge-stray-placeholders.js";
-import { dropReaddedPlannedCopies } from "../merge/merge-readded-planned.js";
-import { dropReaddedFinishedCopies } from "../merge/merge-readded-finished.js";
+import { runBacklogRepairs } from "../merge/merge-backlog-repairs.js";
 import { ensureDetachedWorktree, removeWorktreeDir } from "../git/worktree.js";
 
 /** `tumwater land [<ref>]`: put the operator's own commit(s) on main under the team's merge
@@ -281,26 +278,12 @@ export async function steerToMain(root: string, ref = "HEAD"): Promise<SteerOutc
       const replay = await replayIn(wt, commits);
       if (!replay.ok) return { ok: false, error: replay.error };
       // The in-lock backlog repairs the team merge runs (src/merge/merge-to-main.ts's lock
-      // section): the replay above can re-add an archive heading main's tip already holds —
-      // the cherry-pick applies the pasted block as its own hunk, or the insert-only pass
-      // stacks it — so drop the replayed copies from the tree and amend the head before the
-      // fast-forward reads it. A repair that cannot complete restores the tree and the land
-      // proceeds exactly as before; the scans stay the after-the-fact record.
-      await dropReaddedArchiveCopies(wt, liveMain);
-      // The same replay can stack entries onto a section main emptied to the `_None yet._`
-      // placeholder — drop the stray placeholders the landing diff stacked beside them and
-      // amend the head; a repair that cannot complete restores the tree and the land proceeds.
-      await dropStrayPlaceholders(wt, liveMain);
-      // The same replay can re-add a `## Planned` heading main's tip already holds — drop the
-      // replayed twins, grouped by the identity duplicatePlannedEntries uses, and amend the
-      // head; a repair that cannot complete restores the tree and the land proceeds.
-      await dropReaddedPlannedCopies(wt, liveMain);
-      // The same replay can re-add a live heading main's tip archive already holds as finished —
-      // main moved the entry into the archive between the base and the land, so the had-before
-      // rule counts the key against the emptied live section and the replay reads as new work —
-      // drop those blocks, keyed by the archive arm's finished identity, and amend the head; a
-      // repair that cannot complete restores the tree and the land proceeds.
-      await dropReaddedFinishedCopies(wt, liveMain);
+      // section, through the same driver): the replay above can re-add backlog content main's
+      // tip already holds — archive copies, stray placeholders beside entries, planned twins
+      // and finished replays — so drop them from the tree and amend the head before the
+      // fast-forward reads it; a repair that cannot complete restores the tree and the land
+      // proceeds exactly as before.
+      await runBacklogRepairs(wt, liveMain);
       // The worktree's POST-REPAIR HEAD: the drops amend it, and a sha pinned before the
       // repairs does not move when git rewrites it — the team path's post-rebase-head read
       // carries the lesson, so the fast-forward target is re-read here.

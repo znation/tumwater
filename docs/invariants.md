@@ -7146,7 +7146,8 @@ drops, because they amend it — so a stale-base operator commit cannot land a h
 already archived.
 
 **Binds.** `src/merge/merge-readded-archives.ts` (`dropReaddedArchiveCopies`,
-`addedLineRanges`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`addedLineRanges`), `src/merge/merge-backlog-repairs.ts` (`runBacklogRepairs`, the four passes
+in one order), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
 `rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
 replay-arm call between the successful replay and the fast-forward).
 
@@ -7186,7 +7187,8 @@ the worktree head after the drops, because they amend it — so a replay that st
 onto a placeholder-emptied section lands with the placeholder dropped.
 
 **Binds.** `src/merge/merge-stray-placeholders.ts` (`dropStrayPlaceholders`,
-`repairStrayPlaceholders`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`repairStrayPlaceholders`), `src/merge/merge-backlog-repairs.ts` (`runBacklogRepairs`, the four
+passes in one order), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
 `rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
 replay-arm call between the successful replay and the fast-forward).
 
@@ -7233,7 +7235,8 @@ the worktree head after the drops, because they amend it — so a stale-base ope
 cannot land a planned twin main's queue already holds.
 
 **Binds.** `src/merge/merge-readded-planned.ts` (`dropReaddedPlannedCopies`,
-`repairReaddedPlannedCopies`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`repairReaddedPlannedCopies`), `src/merge/merge-backlog-repairs.ts` (`runBacklogRepairs`, the
+four passes in one order), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
 `rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
 replay-arm call between the successful replay and the fast-forward).
 
@@ -7284,9 +7287,10 @@ and every `tumwater land` replay, the conflict path's second attempt included, s
 repaired before main moves and the scan has nothing to find.
 
 **Binds.** `src/merge/merge-readded-finished.ts` (`dropReaddedFinishedCopies`,
-`repairReaddedFinishedCopies`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
-`rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s replay
-arm, the fourth drop after `dropReaddedPlannedCopies`).
+`repairReaddedFinishedCopies`), `src/merge/merge-backlog-repairs.ts` (`runBacklogRepairs`, the
+four passes in one order), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s
+replay-arm call between the successful replay and the fast-forward).
 
 **Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that replays a heading the
 archive holds as finished merges with the replay dropped", "a change that adds a new heading the
