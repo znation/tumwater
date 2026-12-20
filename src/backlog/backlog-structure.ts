@@ -480,7 +480,17 @@ interface DuplicateGroup {
  * a `### ` line quoted inside a fenced code block is body text, never an entry. The plan role
  * retires the extra copy (its charter names the rule); this function only finds the group. */
 export function duplicatePlannedEntries(md: string): DuplicateGroup[] {
-  const lines = sectionBodyLines(md, "Planned");
+  return duplicateSectionEntries(md, "Planned");
+}
+
+/** The duplicate-entry groups of backlog section `section` ("Planned" or "Open"), in
+ * first-appearance order, or [] when none: two or more `### ` entries sharing an entryKey,
+ * or a series part label (seriesPart → partKey). The one walk both duplicatePlannedEntries
+ * and duplicateOpenBugEntries share — the section name is their only difference. The body
+ * is read through sectionBodyLines, the same fence-aware walk the section readers use, so
+ * a `### ` line quoted inside a fenced code block is body text, never an entry. */
+function duplicateSectionEntries(md: string, section: string): DuplicateGroup[] {
+  const lines = sectionBodyLines(md, section);
   const groups = new Map<string, DuplicateGroup>();
   const out: DuplicateGroup[] = []; // in the order each group is first seen
   const push = (key: string, title: string): void => {
@@ -511,42 +521,17 @@ export function duplicatePlannedEntries(md: string): DuplicateGroup[] {
 
 /** The duplicate `## Open` groups of BUGS.md markdown `md`, in first-appearance order, or []
  * when none: two or more open bugs sharing an entryKey, or a series part label
- * (seriesPart → partKey). The bugs-side twin of duplicatePlannedEntries — the same group map
- * and push over the same two identity spaces, on the same fence-aware sectionBodyLines walk
- * with "Open" instead of "Planned" — so a byte-identical re-add, a re-add under a drifted
- * stamp, and two copies sharing one bug-series part label under different titles all group,
- * and a `### ` line quoted inside a fenced block stays body text. The identity functions are
+ * (seriesPart → partKey). The bugs-side twin of duplicatePlannedEntries — both share the
+ * duplicateSectionEntries walk (the section name is their only difference) — so a
+ * byte-identical re-add, a re-add under a drifted stamp, and two copies sharing one
+ * bug-series part label under different titles all group, and a `### ` line quoted inside
+ * a fenced block stays body text. The identity functions are
  * file-agnostic (entryKey, seriesPart and partKey read the heading line alone), and the claim
  * allocator walks `## Open` through the same walk, so this is the family's identity applied to
  * the bugs section, not a new identity. The live-bug-duplicates scan reads the live tree
  * through this function; the bugfix role retires the extra copy; this function only finds it. */
 export function duplicateOpenBugEntries(md: string): DuplicateGroup[] {
-  const lines = sectionBodyLines(md, "Open");
-  const groups = new Map<string, DuplicateGroup>();
-  const out: DuplicateGroup[] = []; // in the order each group is first seen
-  const push = (key: string, title: string): void => {
-    let g = groups.get(key);
-    if (g === undefined) {
-      g = { key, titles: [] };
-      groups.set(key, g);
-      out.push(g);
-    }
-    g.titles.push(title);
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (!line.startsWith("### ")) continue;
-    // The identity reads the heading line alone (entryKey and seriesPart both stamp-free it);
-    // a wrapped heading's continuation holds no identity of its own.
-    const title = headingTitle(line, "### ");
-    // Two independent identity spaces, pushed exactly as duplicatePlannedEntries pushes them:
-    // the entry key (stamp removed, collapsed, lowercased) and, for a series title, the part
-    // label. A pair sharing EITHER is a duplicate group; one entry can open two groups.
-    push(entryKey(title), title);
-    const part = seriesPart(title);
-    if (part !== null) push(partKey(part.series, part.part), title);
-  }
-  return out.filter((g) => g.titles.length > 1);
+  return duplicateSectionEntries(md, "Open");
 }
 
 /** Per-file cache of PLANS.md's duplicate `## Planned` groups (duplicatePlannedEntriesFor). */
