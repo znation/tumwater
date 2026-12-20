@@ -226,13 +226,27 @@ export function discardRequestFile(
   return error;
 }
 
+/** Read a one-shot request file's text — the shared head of the two request consumers
+ * (config/config-request.ts's applyConfigRequest, inbox/director-request.ts's
+ * applyDirectorRequest): the lstat-guarded read means a symlink or other non-regular file
+ * squatting at the path reads as absent, its target's text never rides into the request's
+ * work (INV-G3's lstat policy), and the squatting entry is removed — the link itself, never
+ * its target — so nothing survives at the path into the run's diff. Returns null when no
+ * readable request file exists; a missing path (the common case) needs no removal, and the
+ * caller's delete-on-every-path step (discardRequestFile) covers the write paths. */
+export function readOneShotRequestFile(file: string): string | null {
+  const raw = readRegularTextOrNull(file); // a symlink at the path never follows
+  if (raw === null) discardSquattedRequestFile(file);
+  return raw;
+}
+
 /** Remove the non-regular file squatting at a consumed one-shot request path — a symlink
  * (unlink drops the link itself, never the target), a FIFO, a gitlink — so a planted entry
  * cannot survive into the run's diff at the path a real request file is always deleted from.
- * The request readers (inbox/director-request.ts, config/config-request.ts) call it when their
- * lstat-guarded read reads the path as absent; a missing path (the common case) and a regular
- * file — even an unreadable one — are left exactly as they are. */
-export function discardSquattedRequestFile(file: string): void {
+ * readOneShotRequestFile calls it when its lstat-guarded read reads the path as absent; a
+ * missing path (the common case) and a regular file — even an unreadable one — are left
+ * exactly as they are. */
+function discardSquattedRequestFile(file: string): void {
   try {
     if (!fs.lstatSync(file).isFile()) fs.unlinkSync(file); // the link, never the target
   } catch {

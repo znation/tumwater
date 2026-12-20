@@ -1,5 +1,5 @@
 import { directorRequestPath } from "../paths.js";
-import { readRegularTextOrNull, discardRequestFile, discardSquattedRequestFile } from "../files/files.js";
+import { readOneShotRequestFile, discardRequestFile } from "../files/files.js";
 import { cutSplitsSurrogatePair, errorMessage } from "../text/text.js";
 import { DIRECTOR_PROMPT_MAX_CHARS, submitRolePrompt } from "./inbox-submit.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -73,14 +73,8 @@ export function applyDirectorRequest(
   queue: QueueFn = submitRolePrompt,
 ): { queued: true } | { error: string } | null {
   const requestFile = directorRequestPath(wt);
-  const raw = readRegularTextOrNull(requestFile); // a symlink at the path never follows
-  if (raw === null) {
-    // No request this run. A non-regular file squatting at the path reads as absent — its
-    // target's text must never ride into the director's prompt — and is removed so it cannot
-    // enter the run's diff either; a missing path, the common case, needs no removal.
-    discardSquattedRequestFile(requestFile);
-    return null;
-  }
+  const raw = readOneShotRequestFile(requestFile);
+  if (raw === null) return null; // no request this run; a squatting file was consumed
 
   const body = raw.trim();
   let error: string | undefined;

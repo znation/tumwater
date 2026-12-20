@@ -437,7 +437,7 @@ silent.
 
 **Binds.** `src/inbox/director-request.ts` (`applyDirectorRequest`, `fitBody`), `src/paths.ts`
 (`directorRequestPath`), `src/run/run-verdict.ts` (the bugfix `applyDirectorRequest` call),
-`src/files/files.ts` (`discardSquattedRequestFile`).
+`src/files/files.ts` (`readOneShotRequestFile`, `discardSquattedRequestFile`).
 
 **Pinned by.** `test/director-request.test.ts` (absent/valid/empty/over-cap-truncated/over-cap-
 surrogate-cut/throw paths, the failed-unlink path — a valid request whose file cannot be deleted
@@ -937,9 +937,10 @@ a run prompt, a listing, or a rewritten file.
 The two one-shot worktree request readers hold the same line: inbox/director-request.ts's
 `applyDirectorRequest` and config/config-request.ts's `applyConfigRequest` read their staged
 request path (the worktree root's `.tumwater-director-request.md` and
-`.tumwater-config-request.json`) through readRegularTextOrNull, and a non-regular file squatting
-at the path is removed by files.ts's `discardSquattedRequestFile` (unlink drops the link itself,
-never its target) — so a symlink planted there can neither ride an outside file's text into the
+`.tumwater-config-request.json`) through files.ts's shared `readOneShotRequestFile` — the
+lstat-guarded read (`readRegularTextOrNull`) plus the removal of a non-regular file squatting
+at the path (`discardSquattedRequestFile`, unlink drops the link itself, never its target) —
+so a symlink planted there can neither ride an outside file's text into the
 director's prompt or a config write, nor survive into the run's diff.
 
 **Binds.** `src/merge/merge-git.ts`, `src/merge/merge-backlog-conflicts.ts`,

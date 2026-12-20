@@ -17,7 +17,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { CheckConfigSlice, TumwaterConfig } from "./config-schema.js";
 import { configPath, configRequestPath } from "../paths.js";
 import { errorMessage, isNonBlankString } from "../text/text.js";
-import { readRegularTextOrNull, discardRequestFile, discardSquattedRequestFile } from "../files/files.js";
+import { readOneShotRequestFile, discardRequestFile } from "../files/files.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { isJsonObject } from "../files/json-object.js";
 import { withConfigLock, rawConfigObject } from "./config-write-core.js";
@@ -348,14 +348,8 @@ export async function applyConfigRequest(
   runCheck: CheckGuard = defaultCheckGuard,
 ): Promise<{ applied: string[]; ignored: string[]; error?: string; unchanged?: true } | null> {
   const requestFile = configRequestPath(wt);
-  const raw = readRegularTextOrNull(requestFile); // a symlink at the path never follows
-  if (raw === null) {
-    // No request this run. A non-regular file squatting at the path reads as absent — its
-    // target's text must never ride into a config write — and is removed so it cannot enter
-    // the run's diff either; a missing path, the common case, needs no removal.
-    discardSquattedRequestFile(requestFile);
-    return null;
-  }
+  const raw = readOneShotRequestFile(requestFile);
+  if (raw === null) return null; // no request this run; a squatting file was consumed
 
   const ignored: string[] = [];
   let applied: string[] = [];
