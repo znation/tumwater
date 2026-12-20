@@ -24,6 +24,7 @@ import { STALL_RE, workingDetail } from "../src/ui/run-progress-model.js";
 import { stuckDetail } from "../src/ui/team-alert-shared.js";
 import { teamAlerts } from "../src/ui/team-alerts.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
+import { ERROR_STREAK_WARN } from "../src/run/run-apply.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 import { GATE_SESSION, SESSION, snapshotWith, toolStart, writePiLog } from "./fixtures/status-fixtures.js";
@@ -499,10 +500,10 @@ test("rolePhase shows failing for a quiet-kill streak at the give-up threshold",
   assert.match(rolePhase(shallow, true), /^sleeping/);
 });
 
-// The operator pause: while the `tumwater pause` marker exists,
-// every idle role's state cell reads `paused` — after the director exemption and ahead
-// of waiting: budget spent, because user intent is the most specific reason: it tells the
-// operator what to do (`resume`).
+// The operator pause: while the pause flag holds, every idle role's state cell reads
+// `paused` — ahead of waiting: budget spent, because user intent is the most specific
+// reason: it tells the operator what to do (`resume`). The callers key the director's flag
+// on the per-role marker alone, so a team pause never paints a director it exempts.
 
 test("rolePhase reads paused for idle roles while the team is user-paused", () => {
   const s = freshRunnerState("feature");
@@ -517,9 +518,11 @@ test("rolePhase reads paused for idle roles while the team is user-paused", () =
   assert.equal(rolePhase(sleeping, true), "sleeping (for 1h)");
   assert.equal(rolePhase(sleeping, true, undefined, false, undefined, true), "paused");
 
-  // The director is exempt from the operator pause: its phase never changes.
+  // The director reads `paused` under the flag too: rolePhase treats the flag uniformly,
+  // and the team-pause exemption lives in the callers' flag (pausedRunners alone for the
+  // director), not in the ladder (BUGS.md 2026-12-19).
   const d = freshRunnerState("director");
-  assert.equal(rolePhase(d, true, undefined, false, undefined, true), "ready for messages");
+  assert.equal(rolePhase(d, true, undefined, false, undefined, true), "paused");
 
   // In-flight runs finish even while paused — only NEW runs are blocked, so a running role
   // keeps its live detail instead of reading `paused`.
@@ -529,6 +532,59 @@ test("rolePhase reads paused for idle roles while the team is user-paused", () =
 
   // A stopped orchestrator still reads stopped (nothing is running at all).
   assert.equal(rolePhase(s, false, undefined, false, undefined, true), "stopped");
+});
+
+// BUGS.md 2026-12-19: the director's idle label short-circuited ahead of the pause and streak
+// checks, so a streak-paused or operator-paused director read "ready for messages" while the
+// scheduler held it. The label moved below the per-role pause, and the director answers the
+// error streak like every role — the idle, unheld director alone keeps the exempt label.
+test("the director reads paused and failing under the gates that hold it, ready only when idle", () => {
+  // The per-role pause (the callers key the director's flag on pausedRunners alone): `paused`,
+  // with the same timed countdown other roles get.
+  const d = freshRunnerState("director");
+  assert.equal(
+    rolePhase(d, true, undefined, false, null, true, undefined, false, undefined, false, false, undefined, Date.now() + 120_000),
+    "paused · resumes in 2m",
+  );
+  assert.equal(rolePhase(d, true, undefined, false, undefined, true), "paused");
+  // The error streak at the warn bar: `failing`, like every other role — the row and the
+  // "failing run after run" banner agree.
+  const streaking = freshRunnerState("director");
+  streaking.consecutiveErrors = ERROR_STREAK_WARN;
+  assert.equal(rolePhase(streaking, true), "failing");
+  // Streak-paused: the pause marker holds it — `paused` outranks the streak, the
+  // ladder's own ranking.
+  const pausedStreaking = freshRunnerState("director");
+  pausedStreaking.consecutiveErrors = ERROR_STREAK_WARN;
+  assert.equal(rolePhase(pausedStreaking, true, undefined, false, undefined, true), "paused");
+  // Idle and unheld: the exempt label stays, and the gates the director is exempt from
+  // (budget, per-role cap) never paint it.
+  assert.equal(rolePhase(freshRunnerState("director"), true), "ready for messages");
+  assert.equal(rolePhase(freshRunnerState("director"), true, undefined, true), "ready for messages");
+  assert.equal(
+    rolePhase(freshRunnerState("director"), true, undefined, false, null, false, undefined, true),
+    "ready for messages",
+  );
+});
+
+// BUGS.md 2026-12-19, the table/payload surface: roleRowCells' director flag keys on the
+// per-role marker alone — a team pause never paints a director it exempts, a per-role pause
+// does, and a streaking director reads `failing`.
+test("roleRowCells holds the director on the per-role pause and the streak, not the team pause", () => {
+  const teamPaused = snapshotWith([{ role: "director" }], undefined, true, []);
+  teamPaused.running = true;
+  assert.equal(
+    roleRowCells(teamPaused, tmpdir(), freshRunnerState("director")).phase,
+    "ready for messages",
+    "the director outranks the team pause",
+  );
+  const rolePaused = snapshotWith([{ role: "director" }], undefined, false, ["director"]);
+  rolePaused.running = true;
+  assert.equal(roleRowCells(rolePaused, tmpdir(), freshRunnerState("director")).phase, "paused");
+  const streaking = { ...freshRunnerState("director"), consecutiveErrors: ERROR_STREAK_WARN };
+  const snap = snapshotWith([{ role: "director" }]);
+  snap.running = true;
+  assert.equal(roleRowCells(snap, tmpdir(), streaking).phase, "failing");
 });
 
 // The timed per-role pause countdown (PLANS.md 2026-10-16): `pause --role <id> --for` writes a

@@ -3,7 +3,8 @@
 // server in the loop — the routes and page behavior live in test/gui.test.ts.
 
 import test from "node:test";
-import { scheduleStop } from "../src/team/team-state.js";
+import { pauseRole, resumeRole, scheduleStop } from "../src/team/team-state.js";
+import { ERROR_STREAK_WARN } from "../src/run/run-apply.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -620,6 +621,36 @@ test("the status payload carries the operator pause flag; its phase outranks wai
   payload = (await statusPayload(repo)) as typeof payload;
   assert.equal(payload.paused, false);
   assert.equal(payload.roles.find((l) => l.role === "clean")?.phase, "waiting: budget spent");
+
+  fs.rmSync(orchestratorStatePath(repo), { force: true });
+});
+
+// BUGS.md 2026-12-19: the payload's director row hid the holds it IS subject to — a director
+// paused by the per-role marker (the operator's `pause --role director`, or the streak
+// breaker's) read "ready for messages", and a director on an error streak never read
+// "failing". Both read now, like every other role; a team pause alone still does not hold
+// it (the row above keeps its prompt-driven label).
+
+test("the payload's director row shows the per-role pause and the error streak", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "gui director pause test");
+  // A live orchestrator (this process) so rolePhase doesn't short-circuit to "stopped"…
+  writeOrchestratorMarker(repo, ["clean"]);
+
+  // A director under the per-role pause marker (what `pause --role director` and the streak
+  // breaker write) reads `paused`, not "ready for messages".
+  pauseRole(repo, DIRECTOR_ROLE);
+  let payload = (await statusPayload(repo)) as { roles: Array<{ role: string; phase: string }> };
+  assert.equal(payload.roles.find((l) => l.role === DIRECTOR_ROLE)?.phase, "paused");
+
+  // An error streak at the warn bar reads `failing` with no marker — the row and the
+  // "failing run after run" banner agree.
+  resumeRole(repo, DIRECTOR_ROLE);
+  const d = freshRunnerState(DIRECTOR_ROLE);
+  d.consecutiveErrors = ERROR_STREAK_WARN;
+  saveRunnerState(repo, d);
+  payload = (await statusPayload(repo)) as { roles: Array<{ role: string; phase: string }> };
+  assert.equal(payload.roles.find((l) => l.role === DIRECTOR_ROLE)?.phase, "failing");
 
   fs.rmSync(orchestratorStatePath(repo), { force: true });
 });

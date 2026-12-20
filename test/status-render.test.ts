@@ -359,8 +359,8 @@ test("renderStatus shows waiting: budget spent in idle roles' state cells while 
 
 // Per-role pause (`tumwater pause --role <id>`): the snapshot's pausedRoles set gates the same
 // `paused` cell as the team flag, but only for the named role — every other idle row keeps
-// its ordinary label, and the director keeps its own phase (its cell branch precedes the
-// pause checks, like under the team pause).
+// its ordinary label, and the director keeps its own phase (roleRowCells keys the director's
+// pause flag on the per-role marker alone, so a marker naming another role never paints it).
 test("renderStatus shows paused only for the individually paused idle role", () => {
   const root = tmpdir();
   const out = renderStatus(

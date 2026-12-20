@@ -42,6 +42,7 @@ import type { MainCheckStatus } from "./status/status-main-check.js";
 import type { StatusSnapshot } from "./status/status-types.js";
 import { configStateForStatus } from "./status/status-polls.js";
 import { runnerIds } from "./roles/runner-ids.js";
+import { DIRECTOR_ROLE } from "./roles/roles.js";
 import { readRunRows, type RunRow } from "./history/history-data.js";
 import { clockHm, formatDate, humanAgo, humanSince, isDateInstant } from "./text/datetime.js";
 import { queueEntryMergeLabel } from "./merge/merge-slot.js";
@@ -210,9 +211,11 @@ function statusLines(root: string, now: number): string[] {
   const bootstrap = bootstrapBadge(snap.bootstrap);
   const header = `team: ${snap.running ? "running" : "stopped"}${pause}${wake}${stop}${quiet}${build ? ` · ${build}` : ""}${budget ? ` · ${budget}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth} · backlog: ${backlogText(root)}`;
   const roles = snap.roles.map((row) => {
+    // The director is exempt from the team pause (the scheduler's gates drop it): its state
+    // cell keys on the per-role marker alone, mirroring roleRowCells' paused flag.
     const state = row.running
       ? "running"
-      : snap.paused || snap.pausedRunners.includes(row.role)
+      : (row.role !== DIRECTOR_ROLE && snap.paused) || snap.pausedRunners.includes(row.role)
         ? "paused"
         : "idle";
     // An idle role whose team is running may still be held by a gate (cap, quiet hours,

@@ -793,6 +793,31 @@ test("status header names a per-role pause: the paused role reads paused, an unp
   assert.match(lines.find((l) => l.startsWith("bugfix — "))!, /^bugfix — idle/);
 });
 
+// BUGS.md 2026-12-19, the mirror image: the terminal's state cell read "paused" for an idle
+// director under a TEAM pause — a gate the director outranks — while its GUI/payload row now
+// agrees with the scheduler: the director reads paused only under its own per-role marker.
+test("status: the director reads idle under a team pause it is exempt from, paused under a per-role pause", async () => {
+  const { root } = await fixtureTeam();
+  const { pauseTeam, resumeTeam, pauseRole } = await import("../src/team/team-state.js");
+  pauseTeam(root);
+  const team = run(["status"], root);
+  assert.equal(team.status, 0, team.stderr);
+  const teamLines = team.stdout.trimEnd().split("\n");
+  assert.match(
+    teamLines.find((l) => l.startsWith("director — "))!,
+    /^director — idle/,
+    "the director outranks the team pause",
+  );
+  assert.match(teamLines.find((l) => l.startsWith("feature — "))!, /^feature — paused/, "a work role still reads paused");
+
+  resumeTeam(root);
+  pauseRole(root, "director");
+  const perRole = run(["status"], root);
+  assert.equal(perRole.status, 0, perRole.stderr);
+  const lines = perRole.stdout.trimEnd().split("\n");
+  assert.match(lines.find((l) => l.startsWith("director — "))!, /^director — paused/);
+});
+
 test("status strips terminal controls from a pause reason before printing it", async () => {
   const { root } = await fixtureTeam();
   const { pauseTeam } = await import("../src/team/team-state.js");

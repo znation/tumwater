@@ -88,9 +88,10 @@ export function restingStreakSuffix(s: { cutOffStreak?: number; noChangeStreak?:
  * dashboards (renderStatus, statusPayload). First match wins: a stopped harness; an in-flight
  * merge (the role's run already ended "queued" while its change merges, so the marker
  * supplies the label); an in-flight run ("working", or "reviewing" while the review gate holds
- * it — in-flight work finishes through both team gates); the director's "waiting for
- * prompts" (exempt from those gates); user pause; budget pause;
- * an error or quiet-kill streak at its threshold ("failing"); sleep; then the scheduling
+ * it — in-flight work finishes through both team gates); user pause; budget pause;
+ * an error or quiet-kill streak at its threshold ("failing"); the idle, unheld director's
+ * "ready for messages" (it answers the per-role pause and the streak like every role — the
+ * team pause, budget, per-role caps and quiet hours exempt it); sleep; then the scheduling
  * poll's recorded skip (`idle: …` / `deferred (…)`, from RunnerState.skipReason), else
  * "queued".
  * Pass `root` so an in-flight run expands into live detail (elapsed · turn · ctx · tool);
@@ -184,10 +185,10 @@ export function rolePhase(
     }
     return null;
   }
-  // The paused-and-held gates and the failing streak: the director's exemption, the per-role
-  // and team gates in their ranked order, and the error streak's `failing` label.
+  // The paused-and-held gates and the failing streak: the per-role pause, the director's
+  // pause-and-streak arm, then the gates the scheduler holds the other roles with in their
+  // ranked order, and the error streak's `failing` label.
   function heldPhase(): string | null {
-    if (s.role === DIRECTOR_ROLE) return "ready for messages"; // exempt from both gates
     if (userPaused) {
       // A timed per-role pause (`pause --role <id> --for`): the marker's `until` gives the
       // operator a countdown, mirroring the team header badge and the GUI role-list's
@@ -200,6 +201,17 @@ export function rolePhase(
       // (the marker team-state already reads as unpaused) keeps today's bare `paused` — never
       // a stale `resumes in 0s`.
       return "paused";
+    }
+    // The director's arm, below the per-role pause: it answers the error streak like every
+    // role — a streaking director reads `failing` while the banner names it — and only an
+    // idle, unheld one keeps `ready for messages` (BUGS.md 2026-12-19). The spend and
+    // schedule gates below exempt it (budget, per-role caps, quiet hours: the scheduler's
+    // gates drop the director from all three, and the snapshot never sets those holds for
+    // it), and the team-pause exemption lives in the callers' flag: roleRowCells keys the
+    // director's userPaused on pausedRunners alone.
+    if (s.role === DIRECTOR_ROLE) {
+      if (onErrorStreak(s)) return "failing";
+      return "ready for messages";
     }
     // The role's OWN daily cap: the more specific spend
     // state, so it names itself ahead of the team's budget pause — the ladder's existing
@@ -342,8 +354,11 @@ export function roleRowCells(
     snap.budgetPausedRoles.includes(s.role),
     live,
     // The per-role pause reads the same `paused` cell as the team pause: one flag to
-    // rolePhase covers both gates (status-model has no per-role branch of its own).
-    snap.paused || snap.pausedRunners.includes(s.role),
+    // rolePhase covers both gates (status-model has no per-role branch of its own). The
+    // director is exempt from the TEAM pause (the scheduler's gates drop it), so its flag
+    // keys on the per-role membership alone — a team pause must not paint a director
+    // `paused` it outranks (BUGS.md 2026-12-19).
+    (s.role !== DIRECTOR_ROLE && snap.paused) || snap.pausedRunners.includes(s.role),
     mergeForRole(snap.mergeQueue, s.role),
     // The per-role cap's verdict, computed once per poll in the snapshot (status/status-budget.ts's
     // collectBudget, folded into status/status-data.ts's snapshot as `capPaused`): an idle role
