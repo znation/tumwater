@@ -1384,6 +1384,28 @@ test("the plan stop-target note counts the projection, naming unmerged entries",
   assert.match(atPin.prompt, /counting 1 planned entry still unmerged/);
 });
 
+test("the plan stop-target note counts the projection's plural when the pin adds two entries", async () => {
+  const dir = makeRepo();
+  sh(dir, "git", "config", "core.logAllRefUpdates", "true");
+  const entry = (title: string) => `### ${title} (planned 2026-01-01 by plan)\nBody.\n`;
+  const write = (entries: string[]): void => {
+    fs.writeFileSync(path.join(dir, "PLANS.md"), `# Plans\n\n## Planned\n\n${entries.join("\n")}\n## Done\n\n_None yet._\n`);
+    commitIn(dir, "plans");
+  };
+  write([entry("A")]);
+  await refreshPendingPlans(dir, "main");
+  // A pin adds two entries over main's one: the note's count wording must go plural.
+  sh(dir, "git", "checkout", "--detach");
+  write([entry("A"), entry("B"), entry("C")]);
+  sh(dir, "git", "update-ref", "refs/tumwater/merge/plan", headSha(dir));
+  sh(dir, "git", "checkout", "main");
+  await refreshPendingPlans(dir, "main");
+  const atPin = promptFor(dir, "plan");
+  assert.ok(atPin);
+  // The full line, not a prefix: the count and both words carry the plural contract.
+  assert.match(atPin.prompt, /counting 2 planned entries still unmerged\./);
+});
+
 test("the <pending-plans> block rides in the plan prompt only, and names the unmerged change", async () => {
   const dir = makeRepo();
   sh(dir, "git", "config", "core.logAllRefUpdates", "true");
