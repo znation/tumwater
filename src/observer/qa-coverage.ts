@@ -13,17 +13,18 @@ import { DAY_MS, formatAge, isTimestamp } from "../text/datetime.js";
 
 /** The flows `qa` exercises, cheapest-first: the lead trio scaffolds or reads the product
  * (`init` builds a scratch project, `status` and `logs` read it), then the read-only inspection
- * surfaces — the two repo-free names (`help`, `version`) lead (`help` through `principles`,
- * each a live CLI dispatch token) — then the flows that write state or launch processes
- * (`prompt` first, then `reset-counters`, `gui`, `run`), and the expensive `run (real)` variant
- * stays last. The names are the universe the coverage block renders; a flow recorded by name
- * but absent here (a project-specific flow) still renders, appended after. */
+ * surfaces — the three repo-free names (`help`, `version`, `quarantine`) lead (`help` through
+ * `principles`, each a live CLI dispatch token) — then the flows that write state or launch
+ * processes (`prompt` first, then `reset-counters`, `gui`, `run`), and the expensive
+ * `run (real)` variant stays last. The names are the universe the coverage block renders; a flow
+ * recorded by name but absent here (a project-specific flow) still renders, appended after. */
 export const QA_FLOWS: readonly string[] = [
   "init",
   "status",
   "logs",
   "help",
   "version",
+  "quarantine",
   "doctor",
   "report",
   "history",

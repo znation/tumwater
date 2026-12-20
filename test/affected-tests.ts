@@ -451,6 +451,7 @@ const POLICY_SCANS = new Set([
   "test/help-brace-list-readers.test.ts",
   "test/invariants-doc.test.ts",
   "test/live-archive-duplicates.test.ts",
+  "test/qa-menu-completeness.test.ts",
   "test/repo-fixtures.test.ts",
   "test/retired-names.test.ts",
   "test/runtime-deps.test.ts",
