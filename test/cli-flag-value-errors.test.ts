@@ -21,6 +21,11 @@ test("a malformed flag value is named before the ready-repo gate", async () => {
     [["logs", "--since", "bogus"], /logs --since needs a duration like 45s, 90m, 1h30m, or 2d \(got "bogus"\) — the unit must be one of d, h, m, or s/],
     [["history", "--since", "0s"], /history --since needs a duration like 45s, 90m, 1h30m, or 2d \(got "0s"\) — a component's count may not be 0 or start with 0/],
     [["report", "--since", "45"], /report --since needs a duration like 45s, 90m, 1h30m, or 2d \(got "45"\) — it has no unit; the units are d, h, m, and s/],
+    // The --until twins of the rows above: the same builder wires the same validate into
+    // each command's --until spec, and each row pins the until label riding into the wording.
+    [["logs", "--until", "bogus"], /logs --until needs a duration like 45s, 90m, 1h30m, or 2d \(got "bogus"\) — the unit must be one of d, h, m, or s/],
+    [["history", "--until", "0s"], /history --until needs a duration like 45s, 90m, 1h30m, or 2d \(got "0s"\) — a component's count may not be 0 or start with 0/],
+    [["report", "--until", "45"], /report --until needs a duration like 45s, 90m, 1h30m, or 2d \(got "45"\) — it has no unit; the units are d, h, m, and s/],
     [["logs", "-n", "0"], /-n needs a positive integer \(got "0"\) — the count must be at least 1/],
     [["history", "-n", "abc"], /-n needs a positive integer \(got "abc"\)/],
     [["report", "--days", "abc"], /--days needs a positive integer \(got "abc"\)/],
