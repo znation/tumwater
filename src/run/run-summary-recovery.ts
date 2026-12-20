@@ -10,6 +10,7 @@ import type { RunOutcome } from "./run-outcome.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import { headOf, foldCommitsSince } from "../git/git.js";
 import { changedFiles } from "../git/git-diff.js";
+import type { CommitBody } from "./commit-message.js";
 import {
   extractCommitBody,
   extractSummary,
@@ -19,20 +20,11 @@ import {
 import { plural } from "../text/phrases.js";
 import type { RunStageContext } from "./run-stage.js";
 
-/** The staged change's commit body, structurally mirroring commit-message.ts's module-private
- * CommitBody (which run-summary-recovery.ts works with structurally rather than naming). */
-type StagedBody = {
-  why?: string;
-  risk?: string;
-  verified?: string;
-  objections?: { n: number; text: string }[];
-} | null;
-
 /** The staged change's commit description as it moves through the stages: the subject, the
  * extracted body, and whether no reply named the change so the subject was derived from paths. */
 export interface StagedCommitDescription {
   summary: string;
-  body: StagedBody;
+  body: CommitBody | null;
   summaryDerived: boolean;
 }
 
@@ -40,7 +32,7 @@ export interface StagedCommitDescription {
  * `summary` stays null until a recovery path fills it. */
 interface PendingCommitDescription {
   summary: string | null;
-  body: StagedBody;
+  body: CommitBody | null;
   summaryDerived: boolean;
 }
 

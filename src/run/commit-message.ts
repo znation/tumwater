@@ -56,10 +56,11 @@ const COMMIT_BODY_FIELD_MAX = 1000;
  * commits (subject + trailer). A revision run (plans/reviewer-as-role.md part 4/4) may also
  * carry Objection lines — numbered answers to the prior review's objections the author wrote
  * into the closing block, kept beside the body so the re-review reads a claim per objection.
- * Module-private: every consumer — extractCommitBody, formatCommitBody, buildCommitMessage —
- * lives in this file, and run-stage.ts works with the extracted values structurally rather than
- * naming the type. */
-interface CommitBody {
+ * Exported so run-summary-recovery.ts's pending and staged commit descriptions can name it
+ * instead of mirroring it. The readers: this file's extractCommitBody, appendSelfCheckNotes,
+ * formatCommitBody, and buildCommitMessage; run-summary-recovery.ts; and run-stage.ts, which
+ * passes the extracted values through without naming the type. */
+export interface CommitBody {
   why?: string;
   risk?: string;
   verified?: string;
