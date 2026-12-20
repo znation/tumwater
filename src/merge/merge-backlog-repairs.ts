@@ -46,7 +46,7 @@ export async function runBacklogRepairs(wt: string, mainTip: string): Promise<vo
   // reads it, so the door lands a clean queue; a repair that cannot complete restores the tree
   // and the merge proceeds as before. Under the lock, so main's tip cannot move mid-check.
   await dropReaddedPlannedCopies(wt, mainTip);
-  // The finished-replay repair (PLANS.md, planned 2026-12-20 by the plan role): the same replay
+  // The finished-replay repair (PLANS.md "Add a fourth in-lock merge repair"): the same replay
   // can re-add a live heading main's tip archive already holds as finished — main moved the
   // entry between the branch base and the merge, so the had-before rule counts the key against
   // the emptied live section and the replay reads as new work, the design-doc-headers shape —
