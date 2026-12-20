@@ -1,5 +1,5 @@
-/** The in-lock repair for the finished-work replay (PLANS.md, planned 2026-12-20 by the plan
- * role): a change authored on a base behind main can replay a live backlog heading main's tip
+/** The in-lock repair for the finished-work replay (PLANS.md "Add a fourth in-lock merge repair"):
+ * a change authored on a base behind main can replay a live backlog heading main's tip
  * archive already holds as finished. The three earlier repair passes' had-before rule counts a
  * key against main's live section, so an entry main moved into PLANS-DONE.md between the branch
  * base and the merge counts zero there and the replay reads as new work — measured,

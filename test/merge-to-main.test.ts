@@ -875,7 +875,7 @@ test("a change that adds a new planned entry main never held merges with every e
   assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the head");
 });
 
-// The in-lock finished-replay repair (PLANS.md, planned 2026-12-20 by the plan role): a
+// The in-lock finished-replay repair (PLANS.md "Add a fourth in-lock merge repair"): a
 // stale-based change replays a live heading main's tip archive already holds as finished — main
 // moved the entry between the branch base and the merge, so the had-before rule counts the key
 // against the emptied live section and the replay reads as new work — and the merge lock drops

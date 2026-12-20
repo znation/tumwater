@@ -101,7 +101,7 @@ test("the row's land claim: the merge lock, the default ref, fast-forward-or-rep
   quotedClaim(segment, "docs cli.md Steer row: the default ref and fast-forward-or-replay",
     /the default ref is the cwd's HEAD, and it fast-forwards main when main is behind, or replays the commit\(s\) onto a moved main in a throwaway worktree/);
   quotedClaim(segment, "docs cli.md Steer row: the land refusal set and no model or check",
-    /settling backlog insert conflicts and refusing, exit 1, on a code conflict, an already-merged ref, a merge commit in the range, or a range into `\.tumwater\/` — never moving main through one\), running no model or check/);
+    /settling backlog insert conflicts, dropping re-added finished, twin and stray-placeholder copies the way a team merge does, and refusing, exit 1, on a code conflict, an already-merged ref, a merge commit in the range, or a range into `\.tumwater\/` — never moving main through one\), running no model or check/);
 });
 
 test("the row's land --dry-run and --json claims", () => {
