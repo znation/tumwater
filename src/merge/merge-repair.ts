@@ -45,7 +45,7 @@ export async function amendRepairedFile(
   }
 }
 
-/** The two in-lock repairs' shared post-gate tail: read the landing diff (main tip → HEAD) for
+/** The three in-lock repairs' shared post-gate tail: read the landing diff (main tip → HEAD) for
  * one file, hand it to the caller's repair plan, and when the plan finds a repair, write it with
  * amendRepairedFile and return the repaired items' titles. [] — the merge proceeds exactly as
  * before — when git could not produce the diff, the plan found nothing this change's diff
