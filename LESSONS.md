@@ -1,6 +1,10 @@
-<!-- next: L6 -->
+<!-- next: L8 -->
 - L1 (2026-12-16): test/exports.test.ts fails any src/ export with no user outside its own file — test files count as users, src-internal callers do not; keep new-module helpers and types unexported unless src or a test imports them, and run the exports filter right after an extraction. [from feature-3 L15, feature-4 L8, organize L1]
 - L2 (2026-12-16): Test temp dirs must come from tmpdir() in test/fixtures/repo-fixtures.ts — a raw fs.mkdtempSync under os.tmpdir() fails repo-fixtures.test.ts's leak scan and reddens the suite. [from feature-3 L13, bugfix-5 L1]
 - L3 (2026-12-19): Worktree checks: node scripts/tsc.mjs (TS 7; npx tsc is TS 5.x), unpiped (a pipe exits 0 on failure); then scripts/stamp-build.mjs, then node scripts/check-permit.mjs node dist/test/test-runner.js <file name, not title>; bare node --test ERR_MODULE_NOT_FOUNDs on .js specifiers. [from bugfix-2 L12, readme L1, improve L5, feature-5 L1, feature-5 L4, organize L2]
 - L4 (2026-12-16): The comment-width gate fails any comment line in src/ or test/ over 100 code points (test/comment-width.test.ts; code lines exempt): count [...line].length on comment lines you add — it checks only added lines and names file:line (cols) only. [from bugfix-2 L7, bugfix-3 L4, bugfix-4 L6]
 - L5 (2026-12-16): test/invariants-doc.test.ts gates docs/invariants.md: each ### INV-… entry needs the three field labels, an id prefix matching its ## section, cited paths that exist, and every **Pinned by.** quoted title verbatim matching a test("…") title — never retitle a cited test. [from feature-3 L1]
+
+## clean
+- L6 (2026-12-19): Stale pointers: (a) cite matches nothing — stale only if MOVED; skip archives, plans/*.md, fixtures; PLANS.md "<title>" cites to archived entries are valid (plans-citations.test.ts gates). (b) missing cited symbol — adjacency-pair only (paren/'s/'in). (c) cite file+symbol not line:line. [from clean L14]
+- L7 (2026-12-19): An import or blank line detaches a `/** */` from its declaration (delete the blank; headers above imports stay). The final-newline test pins only final-newline presence — trailing EOF blank lines slip past; detect: tail -c 2|od. [from clean L17]
