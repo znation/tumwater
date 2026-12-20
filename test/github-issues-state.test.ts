@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   countUpstreamClosed,
+  cutExcerpt,
   githubIssuesSummary,
   githubUpstreamClosedSentence,
   isMirroredChanged,
@@ -115,4 +116,19 @@ test("the upstream-close sentence agrees with its count and names the repo", () 
   // A lost issue may have had a fix merged on main but not yet pushed (the scan drops that
   // waitingPush record), so the sentence claims only that tumwater held it open.
   assert.equal(githubUpstreamClosedSentence("acme/widgets", 2).includes("no fix"), false);
+});
+
+test("cutExcerpt counts code points and never splits an astral character in half", () => {
+  // U+1F389 is one code point but two code units (a surrogate pair). A code-unit cut at three
+  // units would end on the lone high surrogate; the contract counts code points, so the pair
+  // stays whole or is dropped entirely.
+  assert.equal(cutExcerpt("ab\u{1F389}cd", 3), "ab\u{1F389}");
+  assert.equal(cutExcerpt("\u{1F389}\u{1F389}\u{1F389}\u{1F389}\u{1F389}", 3), "\u{1F389}\u{1F389}\u{1F389}");
+});
+
+test("cutExcerpt passes text at or within the cap through untouched and cuts over-cap text to the first max code points", () => {
+  assert.equal(cutExcerpt("fix it", 120), "fix it");
+  assert.equal(cutExcerpt("abcdef", 6), "abcdef");
+  assert.equal(cutExcerpt("abcdef", 3), "abc");
+  assert.equal(cutExcerpt("", 5), "");
 });
