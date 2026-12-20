@@ -7248,3 +7248,53 @@ drops", "two copies sharing one series part label under different titles group b
 the replayed copy drops", "a duplicate the landing diff does not reach stays for the main watch",
 and "a symlinked PLANS.md reads as absent — the planned-twin repair never follows it out of the
 worktree".
+
+## The merge lock lands a clean finished backlog: a change cannot replay a heading the archive holds as finished
+
+A role branch authored on a base behind main can replay a live backlog heading main's tip archive
+already holds as finished — main moved the entry into PLANS-DONE.md between the branch base and
+the merge, and the three repair passes' had-before rule counts the key against main's live
+section, which the move emptied, so the replay reads as new work (measured: surplusOverMain
+returns an empty surplus for exactly that pair while the same input fires when main still holds
+the key). The replay lands beside its done record as the design-doc-headers shape did
+(2026-12-14): a stray in the claim queue that a feature instance claimed mid-run and began
+rebuilding landed work. duplicatePlanFinding's archive arm refuses the shape at staging and the
+live-archive-duplicates scan guards after the fact, but both compare one tree at one moment and
+stay blind to the concurrent-merge race. `mergeToMain` repairs the tree in the lock instead.
+
+### INV-DM1: the tree that fast-forwards onto main holds no live heading the archive holds as finished and the change re-adds
+
+**Guarantee.** Under the merge lock, between `rebaseOntoMain` and the fast-forward,
+`dropReaddedFinishedCopies` pairs each live backlog section against its finished archive exactly
+as the live-archive-duplicates scan does — PLANS.md's `## Planned` against PLANS-DONE.md's
+`## Done` under FINISHED_PLAN_RE, BUGS.md's `## Open` against BUGS-FIXED.md's `## Fixed` under
+FIXED_DATE_RE — and removes from the live file the entry blocks whose finishedKey a non-retired
+archive record holds and the landing diff's added lines overlap, in file order, and amends the
+head to carry the clean tree. No surplus computation joins: the added-range overlap, not a
+had-before count, is what protects main's own copies — a copy main already holds is context,
+never an added line — so a genuinely new entry is never dropped, a heading the archive never held
+is new work, a retired archive twin stays (a re-plan of retired work is a reconsideration, the
+rule the scan's archive arm applies), and a replay under a drifted done date still matches and
+drops because finishedKey strips the completion stamp. The amend carries `--allow-empty`, so a
+change whose whole content was the pasted copy fast-forwards as an empty commit instead of
+stranding the branch. A repair that cannot complete — git could not produce the diff, the amend
+failed — restores the tree and lets the merge proceed as before: the scan backstops a landed
+stray, and a failed repair never blocks a mergeable change. The check runs on every merge, the
+conflict path's second attempt included, so the replay is repaired before main moves and the
+scan has nothing to find.
+
+**Binds.** `src/merge/merge-readded-finished.ts` (`dropReaddedFinishedCopies`,
+`repairReaddedFinishedCopies`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
+`rebaseOntoMain` and the fast-forward).
+
+**Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that replays a heading the
+archive holds as finished merges with the replay dropped", "a change that adds a new heading the
+archive never held merges with every entry intact" and "a bug re-filed under ## Open that main's
+archive holds as fixed drops at merge";
+`test/merge-readded-finished.test.ts` — "the repair drops the finished heading the archive holds
+when the landing diff pastes it", "the bugs pair fires the same way under FIXED_DATE_RE", "a live
+heading whose only archive twin is retired stays", "a replay under a drifted done date still
+matches and drops", "a heading the archive never held is new work, and a twin the diff does not
+reach stays", "a symlinked live queue file reads as absent — the finished replay never follows it
+out of the worktree", "an archive missing from main's tip fires nothing" and "a repair that
+cannot complete restores the tree and lets the merge proceed".

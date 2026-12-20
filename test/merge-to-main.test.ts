@@ -874,3 +874,134 @@ test("a change that adds a new planned entry main never held merges with every e
   assert.equal(doc.split(`### ${PLANNED_NEW_TITLE}`).length - 1, 1, "main's copy is not duplicated");
   assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the head");
 });
+
+// The in-lock finished-replay repair (PLANS.md, planned 2026-12-20 by the plan role): a
+// stale-based change replays a live heading main's tip archive already holds as finished — main
+// moved the entry between the branch base and the merge, so the had-before rule counts the key
+// against the emptied live section and the replay reads as new work — and the merge lock drops
+// the replayed block before the fast-forward, so the scan has nothing to find and the claim
+// queue never offers finished work. The bugs pair fires the same way under FIXED_DATE_RE.
+
+/** One finished archive record: a done-dated heading and a Goal body. */
+function doneRecord(title: string, body: string): string {
+  return `### ${title} — done 2026-12-16 by the feature role\n\n**Goal.** ${body}\n\n`;
+}
+
+const FINISHED_REPLAY_TITLE =
+  "Widget window: watch the widget window (planned 2026-12-14 by the plan role)";
+
+test("a stale-based change that replays a heading the archive holds as finished merges with the replay dropped", async () => {
+  // The race's shape: the branch's base holds an empty `## Planned`, main archives the entry
+  // meanwhile — the heading's finished record sits in PLANS-DONE.md while `## Planned` holds
+  // nothing — and the branch's commit pastes the heading back at the top of `## Planned` (the
+  // plan run's rebuild from a stale tip): its own diff adds the block over its base, every diff
+  // rule judging it against that base passes, and the rebase applies the block as its own hunk
+  // with no conflict. The had-before rule counts the key against main's `## Planned`, which the
+  // archive move emptied, so the replay reads as new work — the in-lock repair drops it before
+  // the fast-forward, keyed by the archive arm's finished identity.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), plansText([]));
+  commitIn(root, "seed the backlog");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(
+    root,
+    "PLANS-DONE.md",
+    `# PLANS-DONE\n\n## Done\n\n${doneRecord(FINISHED_REPLAY_TITLE, "The main copy of the widget window.")}`,
+  );
+  fs.writeFileSync(
+    path.join(wt, "PLANS.md"),
+    plansText([planEntry(FINISHED_REPLAY_TITLE, "The replayed copy of the widget window.")]),
+  );
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "stale-based work");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "stale-based work");
+
+  assert.equal(result, "changed", "the change merges — the repair rewrites the tree, it never blocks");
+  const doc = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.equal(
+    doc.split(`### ${FINISHED_REPLAY_TITLE}`).length - 1,
+    0,
+    "main's queue holds no such heading — the replay was dropped, not merged through",
+  );
+  assert.ok(!doc.includes("The replayed copy of the widget window."), "the pasted copy is gone");
+  const archive = fs.readFileSync(path.join(root, "PLANS-DONE.md"), "utf8");
+  assert.ok(
+    archive.includes("The main copy of the widget window."),
+    "main's done record is intact",
+  );
+  assert.equal(fs.readFileSync(path.join(root, "hello.txt"), "utf8"), "hi\n", "the change's own work still lands");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the amended head");
+  assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
+});
+
+test("a change that adds a new heading the archive never held merges with every entry intact", async () => {
+  // The new-work face: a heading main's archive never held is not a replay of finished work, so
+  // the repair drops nothing and the new entry lands beside main's queue state.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), plansText([]));
+  commitIn(root, "seed the backlog");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(
+    root,
+    "PLANS-DONE.md",
+    `# PLANS-DONE\n\n## Done\n\n${doneRecord("Old entry: the old thing (planned 2026-12-10 by the plan role)", "The old thing.")}`,
+  );
+  fs.writeFileSync(
+    path.join(wt, "PLANS.md"),
+    plansText([planEntry("New entry: the new thing (planned 2026-12-19 by the plan role)", "The new thing.")]),
+  );
+  commitIn(wt, "new plan entry");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "new plan entry");
+
+  assert.equal(result, "changed");
+  const doc = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(doc.includes("The new thing."), "the change's new entry lands");
+  assert.equal(doc.split(`### New entry: the new thing`).length - 1, 1, "the new heading is not duplicated");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the head");
+});
+
+test("a bug re-filed under ## Open that main's archive holds as fixed drops at merge", async () => {
+  // The bugs pair's face of the race: main filed and fixed the bug meanwhile — its fixed record
+  // sits in BUGS-FIXED.md — and the branch's commit re-files the heading under `## Open` from a
+  // stale tip. The finishedKey strips the found parenthetical and the fixed stamp on both sides,
+  // so the re-filed block matches the archive's record and the repair drops it before the
+  // fast-forward.
+  const root = await initializedRepo();
+  fs.writeFileSync(
+    path.join(root, "BUGS.md"),
+    "# Bugs\n\n## Open\n\n### Old bug: the old thing (found by the qa role 2026-12-14)\n\n**Fix.** The old thing.\n\n## Fixed\n\n_None yet._\n",
+  );
+  commitIn(root, "seed the bugs queue");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(
+    root,
+    "BUGS-FIXED.md",
+    "# BUGS-FIXED\n\n## Fixed\n\n### Flange gasket: seat the flange gasket (found by the qa role 2026-12-14) — fixed 2026-12-16 by the bugfix role\n\n**Fix.** The main copy.\n",
+  );
+  fs.writeFileSync(
+    path.join(wt, "BUGS.md"),
+    "# Bugs\n\n## Open\n\n### Old bug: the old thing (found by the qa role 2026-12-14)\n\n**Fix.** The old thing.\n\n### Flange gasket: seat the flange gasket (found by the qa role 2026-12-19)\n\n**Fix.** The re-filed copy.\n\n## Fixed\n\n_None yet._\n",
+  );
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "stale-based re-file");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "stale-based re-file");
+
+  assert.equal(result, "changed", "the change merges — the repair rewrites the tree, it never blocks");
+  const doc = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(
+    !doc.includes("### Flange gasket: seat the flange gasket"),
+    "the re-filed heading was dropped, not merged through",
+  );
+  assert.ok(!doc.includes("The re-filed copy."), "the pasted copy is gone");
+  assert.ok(doc.includes("### Old bug: the old thing"), "the shared open bug stays");
+  const archive = fs.readFileSync(path.join(root, "BUGS-FIXED.md"), "utf8");
+  assert.ok(archive.includes("The main copy."), "main's fixed record is intact");
+  assert.equal(fs.readFileSync(path.join(root, "hello.txt"), "utf8"), "hi\n", "the change's own work still lands");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the amended head");
+});

@@ -16,6 +16,7 @@ import {
 } from "./merge-git.js";
 import { resolveBacklogInsertConflicts } from "./merge-backlog-conflicts.js";
 import { dropReaddedArchiveCopies } from "./merge-readded-archives.js";
+import { dropReaddedFinishedCopies } from "./merge-readded-finished.js";
 import { dropReaddedPlannedCopies } from "./merge-readded-planned.js";
 import { dropStrayPlaceholders } from "./merge-stray-placeholders.js";
 import { abortSync } from "../git/worktree.js";
@@ -179,6 +180,16 @@ async function tryMerge(
     // restores the tree and the merge proceeds as before. Under the lock, so main's tip cannot
     // move mid-check.
     await dropReaddedPlannedCopies(wt, await headOf(ctx.root, ctx.mainBranch));
+    // The in-lock finished-replay repair (PLANS.md, planned 2026-12-20 by the plan role): the
+    // same rebase can replay a live heading main's tip archive already holds as finished — main
+    // moved the entry between the branch base and the merge, so the had-before rule counts the
+    // key against the emptied live section and the replay reads as new work, the design-doc-headers
+    // shape — while the staging finding and the scan both stay blind to the race. Drop those
+    // blocks — keyed by the archive arm's finished identity — from the tree and amend the head
+    // before it is read, so the fast-forward below lands a clean backlog; a repair that cannot
+    // complete restores the tree and the merge proceeds as before. Under the lock, so main's tip
+    // cannot move mid-check.
+    await dropReaddedFinishedCopies(wt, await headOf(ctx.root, ctx.mainBranch));
     // The worktree's POST-REBASE HEAD: a pinned bare sha does not move when git
     // rebase rewrites it — ff'ing main to the original pin would fail as merge_blocked whenever
     // main moved between commit and merge, which under concurrency is the common case (review

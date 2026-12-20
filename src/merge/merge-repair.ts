@@ -1,13 +1,14 @@
 /** The in-lock repairs' shared tail: the stray-placeholder repair
- * (merge-stray-placeholders.ts), the archive-duplicate repair (merge-readded-archives.ts) and
- * the planned-twin repair (merge-readded-planned.ts) each read the landing diff for one file,
- * plan a repair from it, write the repaired file into the merge worktree, stage it, and amend
- * the head so the fast-forward lands the repair, and a step that throws must restore the path
- * so the merge proceeds exactly as before — a failed repair never blocks a merge. One helper
- * owns the diff read, the plan seam, and the amend-and-restore sequence, so the repairs'
- * behavior cannot drift apart. The two re-add passes also share their pure steps — the surplus
- * diff and the entry-block removal — so neither pass's counting or dropping drifts from the
- * other's. Pure git argv, one atomic write, and markdown text walks — no model run. */
+ * (merge-stray-placeholders.ts), the archive-duplicate repair (merge-readded-archives.ts), the
+ * planned-twin repair (merge-readded-planned.ts) and the finished-replay repair
+ * (merge-readded-finished.ts) each read the landing diff for one file, plan a repair from it,
+ * write the repaired file into the merge worktree, stage it, and amend the head so the
+ * fast-forward lands the repair, and a step that throws must restore the path so the merge
+ * proceeds exactly as before — a failed repair never blocks a merge. One helper owns the diff
+ * read, the plan step, and the amend-and-restore sequence, so the repairs' behavior cannot drift
+ * apart. The re-add passes also share their pure steps — the surplus diff and the entry-block
+ * removal — so the passes' counting and dropping cannot drift apart. Pure git argv, one atomic
+ * write, and markdown text walks — no model run. */
 
 import path from "node:path";
 import type { ActionableEntryRange } from "../backlog/backlog-index-data.js";
@@ -54,8 +55,8 @@ export async function amendRepairedFile(
  * before — when git could not produce the diff, the plan found nothing this change's diff
  * reaches, or the amend could not complete (amendRepairedFile restores the tree in that arm).
  * Each repair keeps its own pre-diff gates at its call site, so the common case — nothing to
- * repair — costs the gate's read and no diff. Three call sites: dropStrayForFile,
- * dropReaddedForArchive and dropReaddedPlannedCopies. */
+ * repair — costs the gate's read and no diff. Four call sites: dropStrayPlaceholders,
+ * dropReaddedArchiveCopies, dropReaddedPlannedCopies and dropReaddedFinishedCopies. */
 export async function repairFromMergeDiff(
   wt: string,
   mainTip: string,
@@ -90,12 +91,13 @@ export function surplusOverMain(
   return surplus;
 }
 
-/** `headText` with each entry block's lines removed — the two re-add passes' shared removal
+/** `headText` with each entry block's lines removed — the re-add passes' shared removal
  * step. An entry's range ends at the line before the next heading, so the blank line that
  * separates it from the next entry leaves with it and the file keeps its one-blank-line shape;
  * the last entry's range stops at the last real line, so a trailing newline survives.
- * Readers: dropReaddedForArchive in merge-readded-archives.ts and
- * repairReaddedPlannedCopies in merge-readded-planned.ts. */
+ * Readers: dropReaddedForArchive in merge-readded-archives.ts,
+ * repairReaddedPlannedCopies in merge-readded-planned.ts and repairReaddedFinishedCopies in
+ * merge-readded-finished.ts. */
 export function removeBlocks(
   headText: string,
   blocks: readonly ActionableEntryRange[],
