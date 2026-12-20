@@ -122,13 +122,21 @@ type ParsedConfigKey =
   | { kind: "section"; section: keyof typeof DOTTED_SECTION_FIELDS; field: string }
   | { kind: "error"; error: string };
 
+/** The i-th segment of a dotted key's parts: the segment when the key has one (a present but
+ * empty segment reading as ""), undefined when it does not — the one reading every shape
+ * parser's prologue shares, so `parts.length > 1 ? parts[1] ?? "" : undefined` is written
+ * here once instead of five times. */
+function segmentAt(parts: string[], i: number): string | undefined {
+  return i < parts.length ? parts[i] ?? "" : undefined;
+}
+
 /** The per-role map entry `maxDailyCostUsdPerRole.<role>` / `quietHoursPerRole.<role>` — a
  * whole-value bare key with no deeper segment names one map entry. Returns undefined when
  * the shape is not that of a two-segment per-role map entry. */
 function parseMapEntry(parts: string[]): ParsedConfigKey | undefined {
   const first = parts[0] ?? "";
-  const second = parts.length > 1 ? parts[1] ?? "" : undefined;
-  const third = parts.length > 2 ? parts[2] ?? "" : undefined;
+  const second = segmentAt(parts, 1);
+  const third = segmentAt(parts, 2);
   if (third === undefined && second !== undefined && second !== "" && (DOTTED_MAP_KEYS as readonly string[]).includes(first))
     return { kind: "map", map: first as (typeof DOTTED_MAP_KEYS)[number], role: second };
   return undefined;
@@ -138,8 +146,8 @@ function parseMapEntry(parts: string[]): ParsedConfigKey | undefined {
  * non-empty. Returns undefined when the shape is not a three-segment `roles.` key. */
 function parseRoleField(parts: string[]): ParsedConfigKey | undefined {
   const first = parts[0] ?? "";
-  const second = parts.length > 1 ? parts[1] ?? "" : undefined;
-  const third = parts.length > 2 ? parts[2] ?? "" : undefined;
+  const second = segmentAt(parts, 1);
+  const third = segmentAt(parts, 2);
   if (parts.length === 3 && first === "roles" && second !== undefined && second !== "" && third !== undefined && third !== "")
     return { kind: "role", id: second, field: third };
   return undefined;
@@ -150,8 +158,8 @@ function parseRoleField(parts: string[]): ParsedConfigKey | undefined {
  * which agent ids exist (part 4b); a typo'd field is refused here with the valid ones named. */
 function parseBackendField(parts: string[]): ParsedConfigKey | undefined {
   const first = parts[0] ?? "";
-  const second = parts.length > 1 ? parts[1] ?? "" : undefined;
-  const third = parts.length > 2 ? parts[2] ?? "" : undefined;
+  const second = segmentAt(parts, 1);
+  const third = segmentAt(parts, 2);
   if (parts.length === 3 && first === "backends" && second !== undefined && second !== "" && third !== undefined) {
     // configDir is claude/codex-only (CLAUDE_AGENT_KEYS / CODEX_BACKEND_KEYS):
     // a config set backends.pi.configDir would write a key nothing reads, so it is refused
@@ -173,7 +181,7 @@ function parseBackendField(parts: string[]): ParsedConfigKey | undefined {
  * the runtime (and doctor's checkKnownKeys) would silently never resolve. */
 function parseModelTier(parts: string[]): ParsedConfigKey | undefined {
   const first = parts[0] ?? "";
-  const second = parts.length > 1 ? parts[1] ?? "" : undefined;
+  const second = segmentAt(parts, 1);
   if (parts.length === 2 && first === "model") {
     if ((TIER_MAP_KEYS).includes(second ?? ""))
       return { kind: "tier", map: "model", tier: second as ModelTier };
@@ -190,7 +198,7 @@ function parseModelTier(parts: string[]): ParsedConfigKey | undefined {
  * dead key. */
 function parseSectionField(parts: string[]): ParsedConfigKey | undefined {
   const first = parts[0] ?? "";
-  const second = parts.length > 1 ? parts[1] ?? "" : undefined;
+  const second = segmentAt(parts, 1);
   if (parts.length === 2 && Object.hasOwn(DOTTED_SECTION_FIELDS, first)) {
     const section = first as keyof typeof DOTTED_SECTION_FIELDS;
     const fields: readonly string[] = DOTTED_SECTION_FIELDS[section];
