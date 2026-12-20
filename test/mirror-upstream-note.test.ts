@@ -75,6 +75,26 @@ test("an open plan entry mirroring a lost issue gains the note line under its he
   );
 });
 
+test("the note line for two lost issues is the plural form, pinned in full", async () => {
+  const repo = makeRepo();
+  seed(
+    repo,
+    PLANS(["Fence the garden, mirrors GitHub issues #7, #9 (planned 2026-12-01 by the plan role)"], []),
+  );
+  writeLedger(repo, ledger([row(7), row(9)]));
+  assert.equal((await noteUpstreamClosedMirrors(repo)).length, 1);
+  const after = fs.readFileSync(path.join(repo, "PLANS.md"), "utf8");
+  const line = after.split("\n").find((l) => NOTE_RE.test(l)) ?? "";
+  const date = /Mirror note (\d{4}-\d{2}-\d{2}):/.exec(line)?.[1];
+  assert.ok(date, "a dated note line exists");
+  // The shared regex admits "issue" or "issues" for any count, so this full-line equal is
+  // the only pin tying the plural noun and the ", " list to a count of two.
+  assert.equal(
+    line,
+    `**Mirror note ${date}: GitHub closed issues #7, #9 upstream while this entry was open — retire the entry or reopen the issue.**`,
+  );
+});
+
 test("a second pass adds no second line and commits nothing", async () => {
   const repo = makeRepo();
   seed(repo, PLANS(["Fence the garden, mirrors GitHub issue #7 (planned 2026-12-01 by the plan role)"], []));
