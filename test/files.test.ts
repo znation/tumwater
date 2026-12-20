@@ -9,6 +9,7 @@ import {
   findOnPath,
   pruneOldFiles,
   readDirTextOrEmpty,
+  readOneShotRequestFile,
   readRegularTextOrNull,
   readRegularTextOrEmpty,
   readTextIfExists,
@@ -436,6 +437,30 @@ test("readRegularTextOrNull reads a regular file and refuses a symlink, a direct
   fs.symlinkSync(outside, link);
   assert.equal(readRegularTextOrNull(link), null, "a symlink is refused, never followed");
   assert.equal(readRegularTextOrNull(dir), null, "a directory is not a regular file");
+});
+
+test("readOneShotRequestFile reads a regular request file whole and leaves an unreadable one as it is", (t) => {
+  // The shared head of both request consumers (config-request's applyConfigRequest,
+  // director-request's applyDirectorRequest): a regular file reads as its text and stays for
+  // the caller's delete-on-every-path step; the squat-removal arm unlinks only non-regular
+  // entries, so a regular file — even an unreadable one — survives the head untouched.
+  const dir = tmpdir();
+  const request = path.join(dir, "request.json");
+  fs.writeFileSync(request, '{"entries":[]}');
+  assert.equal(readOneShotRequestFile(request), '{"entries":[]}', "a regular request file reads whole");
+  assert.ok(fs.existsSync(request), "the head never deletes a readable regular file");
+
+  if (skipIfRoot(t)) return;
+  fs.chmodSync(request, 0o000);
+  try {
+    // lstat still sees a regular file, but readFileSync fails with EACCES: the read reports
+    // absent (null), and the removal step must not unlink a regular file — the file stays on
+    // disk for a later run that can read it (the doc's "even an unreadable one" arm).
+    assert.equal(readOneShotRequestFile(request), null, "an unreadable regular file reads as absent");
+    assert.ok(fs.existsSync(request), "the unreadable regular file is left exactly as it is");
+  } finally {
+    fs.chmodSync(request, 0o755); // restore so temp-dir cleanup can remove it
+  }
 });
 
 test("readTextOrNull follows a symlink that readRegularTextOrNull refuses", () => {
