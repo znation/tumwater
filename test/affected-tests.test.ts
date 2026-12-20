@@ -158,7 +158,9 @@ test("the real tree's registered policy scans survive a budget that fits only on
     "test/live-archive-duplicates.test.ts",
     "test/repo-fixtures.test.ts",
     "test/retired-names.test.ts",
+    "test/runtime-deps.test.ts",
     "test/stray-placeholders.test.ts",
+    "test/timing-bound.test.ts",
     "test/unlanded-series-claims.test.ts",
     "test/vocabulary.test.ts",
   ];
