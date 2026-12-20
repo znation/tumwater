@@ -47,6 +47,13 @@ function readLedgerFile(dir: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(githubIssuesPath(dir), "utf8")) as Record<string, unknown>;
 }
 
+/** Seeds a repo's issue ledger: the mirror's fixed fields (repo, branch, a healthy gh gate)
+ * first, then the test's own ledger fields, through the scan's own atomic writer. Two seeds
+ * name malformed field values (`open: "not-a-list"`), so the shape is cast. */
+function seedLedger(dir: string, fields: Record<string, unknown>): void {
+  writeGithubIssues(dir, { repo: "o/r", branch: "main", gh: "ok", ...fields } as GithubIssuesLedger);
+}
+
 test("the first scan is due one minute after the team starts, then not until the next tick", () => {
   const clock = newIssueScanClock(0);
   assert.equal(clock.nextAt, 60_000);
@@ -272,11 +279,7 @@ test("a trusted body is kept to its excerpt cap", async () => {
 test("a rewrite keeps the queue records a later part wrote into the ledger", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({ repo: "o/r", branch: "main", checkedAt: 1, gh: "ok", open: [], queued: { "5": { at: 1, updatedAt: "t" } } }),
-    );
+    seedLedger(dir, { checkedAt: 1, open: [], queued: { "5": { at: 1, updatedAt: "t" } } });
     await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(5)]] }).probe, 2_000);
     assert.deepEqual(readLedgerFile(dir).queued, { "5": { at: 1, updatedAt: "t" } });
     assert.equal(readLedgerFile(dir).checkedAt, 2_000);
@@ -349,19 +352,12 @@ test("a scan keeps a closed issue's row across scans and drops it when the issue
   const { dir, config, cleanup } = githubRepo({});
   try {
     const closedAt = 5_000;
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({
-        repo: "o/r",
-        branch: "main",
-        checkedAt: 1_000,
-        gh: "ok",
-        open: [],
-        closedRows: [row7(closedAt)],
-        closed: { "7": { at: closedAt, shas: ["abc1234"] } },
-      }),
-    );
+    seedLedger(dir, {
+      checkedAt: 1_000,
+      open: [],
+      closedRows: [row7(closedAt)],
+      closed: { "7": { at: closedAt, shas: ["abc1234"] } },
+    });
     await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 2_000);
     await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 3_000);
     let ledger = readGithubIssues(dir)!;
@@ -541,19 +537,12 @@ test("an upstream close skips an issue tumwater closed, and a reopen clears its 
   // record is dropped, and its `closed`/`queued` records survive so it still reads as a reopen.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({
-        repo: "o/r",
-        branch: "main",
-        checkedAt: 1_000,
-        gh: "ok",
-        open: [row7(1_000), row8(1_000)],
-        closedRows: [row7(5_000)],
-        closed: { "7": { at: 5_000, shas: ["abc1234"] } },
-      }),
-    );
+    seedLedger(dir, {
+      checkedAt: 1_000,
+      open: [row7(1_000), row8(1_000)],
+      closedRows: [row7(5_000)],
+      closed: { "7": { at: 5_000, shas: ["abc1234"] } },
+    });
     await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 6_000);
     let ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [8], "#7 stays out of open: it is a closed row");
@@ -582,21 +571,14 @@ test("a reopen of an issue tumwater closed keeps its records and offers it again
   // reopened preamble — the rule the closedRows reopen filter already keeps.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({
-        repo: "o/r",
-        branch: "main",
-        checkedAt: 1_000,
-        gh: "ok",
-        open: [],
-        closedRows: [row8(5_000)],
-        upstreamClosed: [row7(5_000)],
-        closed: { "8": { at: 5_000, shas: ["def5678"] } },
-        queued: { "8": { at: 1_600, updatedAt: "2026-11-20T00:00:00Z" } },
-      }),
-    );
+    seedLedger(dir, {
+      checkedAt: 1_000,
+      open: [],
+      closedRows: [row8(5_000)],
+      upstreamClosed: [row7(5_000)],
+      closed: { "8": { at: 5_000, shas: ["def5678"] } },
+      queued: { "8": { at: 1_600, updatedAt: "2026-11-20T00:00:00Z" } },
+    });
     await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8, OWNER_ISSUE)]] }).probe, 9_000);
     const ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [8], "the reopened issue is listed open");
@@ -686,19 +668,12 @@ test("a complete listing drops a stale waitingPush record for a carried upstream
   // with no keys is deleted rather than written as `{}`.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({
-        repo: "o/r",
-        branch: "main",
-        checkedAt: 1_000,
-        gh: "ok",
-        open: [row7(1_000)],
-        upstreamClosed: [row8(2_000)],
-        waitingPush: { "8": ["abc1234"], "7": ["def5678"] },
-      }),
-    );
+    seedLedger(dir, {
+      checkedAt: 1_000,
+      open: [row7(1_000)],
+      upstreamClosed: [row8(2_000)],
+      waitingPush: { "8": ["abc1234"], "7": ["def5678"] },
+    });
     await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 3_000);
     let ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.upstreamClosed?.map((r) => r.number), [8], "the carried record is still there");
@@ -785,11 +760,12 @@ test("a scan whose previous ledger holds a non-list closedRows or upstreamClosed
   // writing the ledger for good.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({ repo: "o/r", branch: "main", checkedAt: 1_000, gh: "ok", open: [], closedRows: "not-a-list", upstreamClosed: "not-a-list" }),
-    );
+    seedLedger(dir, {
+      checkedAt: 1_000,
+      open: [],
+      closedRows: "not-a-list",
+      upstreamClosed: "not-a-list",
+    });
     const ledger = await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 2_000);
     assert.equal(ledger?.gh, "ok");
     assert.deepEqual(ledger?.open.map((r) => r.number), [8], "the scan still lists what gh reports open");
@@ -807,18 +783,7 @@ test("a scan whose previous ledger holds a non-list open still writes its scan",
   // and the eviction step's `.map` throws, stopping the scan from writing the ledger for good.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    fs.mkdirSync(path.dirname(githubIssuesPath(dir)), { recursive: true });
-    fs.writeFileSync(
-      githubIssuesPath(dir),
-      JSON.stringify({
-        repo: "o/r",
-        branch: "main",
-        checkedAt: 1_000,
-        gh: "ok",
-        open: "not-a-list",
-        closedRows: [row8(1_000)],
-      }),
-    );
+    seedLedger(dir, { checkedAt: 1_000, open: "not-a-list", closedRows: [row8(1_000)] });
     const ledger = await scanGithubIssues(dir, config, fakeGh({ apiFail: true }).probe, 2_000);
     assert.equal(ledger?.gh, "error", "the failed listing is recorded as before");
     assert.deepEqual(ledger?.open, [], "the garbage open reads as empty and the scan writes it back empty");
