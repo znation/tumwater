@@ -170,6 +170,17 @@ function requireSession(ctx: AcpServerCtx, args: Record<string, unknown>): AcpSe
   return session;
 }
 
+/** The resume path's one refusal, built for both of its miss arms: a malformed id and a state
+ * load that finds no readable file. One wording is the contract — loadSessionState's doc
+ * (acp-session-state.ts) names it: every "no saved state" case answers this same JSON-RPC
+ * error, never a corrupt-file variant, so the two arms cannot drift apart. */
+function unknownSessionStateError(sessionId: string): RpcError {
+  return new RpcError(
+    INVALID_PARAMS_CODE,
+    `unknown session ${sessionId}: no saved session state in this checkout — open a new agent instead`,
+  );
+}
+
 /** The text blocks of a session/prompt, concatenated; the `image` blocks ride beside it as the
  * inbox's image input (part 8, src/acp/acp-images.ts). */
 function promptText(prompt: unknown): string {
@@ -391,21 +402,11 @@ async function handleSessionResume(ctx: AcpServerCtx, args: Record<string, unkno
   if (typeof sessionId !== "string" || typeof cwd !== "string" || cwd === "") {
     throw new RpcError(INVALID_PARAMS_CODE, "session/resume needs a session id and a cwd directory");
   }
-  if (!isAcpSessionId(sessionId)) {
-    throw new RpcError(
-      INVALID_PARAMS_CODE,
-      `unknown session ${sessionId}: no saved session state in this checkout — open a new agent instead`,
-    );
-  }
+  if (!isAcpSessionId(sessionId)) throw unknownSessionStateError(sessionId);
   const toplevel = await ctx.resolveToplevel(cwd);
   const root = toplevel ?? cwd;
   const state = loadSessionState(root, sessionId);
-  if (state === null) {
-    throw new RpcError(
-      INVALID_PARAMS_CODE,
-      `unknown session ${sessionId}: no saved session state in this checkout — open a new agent instead`,
-    );
-  }
+  if (state === null) throw unknownSessionStateError(sessionId);
   const liveness = ctx.sessionOpen.readLiveness(root);
   if (liveness.state === "elsewhere") throw elsewhereError(liveness);
   const paused = ctx.sessionOpen.readPaused(root);
