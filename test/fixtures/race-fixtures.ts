@@ -26,7 +26,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { sleep } from "../helpers/wait.js";
 import { sh } from "./repo-fixtures.js";
 
 /** The stand-in child's own sleep before it reports elapsed: long enough that the stop,
@@ -80,6 +79,7 @@ export function holdChildUnderSaturation(opts: {
     let stopped = false;
     let timedOut = false;
     let settled = false;
+    let resumeTimer: ReturnType<typeof setTimeout> | undefined;
 
     // The only kill path: the child's own pid, SIGKILL, swallowed when it is already gone.
     // Never a pattern, never a group — the helper can only ever end the child it spawned.
@@ -96,6 +96,9 @@ export function holdChildUnderSaturation(opts: {
       if (settled) return;
       settled = true;
       clearTimeout(hardTimer);
+      // The hard-timeout path settles while the resume is still pending, and a pending
+      // resume timer would stall the caller's process until it fires — cancel it here.
+      if (resumeTimer !== undefined) clearTimeout(resumeTimer);
       if (err !== null) {
         reap();
         reject(err);
@@ -123,13 +126,16 @@ export function holdChildUnderSaturation(opts: {
           // The child finished before the stop landed (a stalled helper): the exit arm
           // reports what the child actually observed, and the caller's bar judges it.
         }
-        void sleep(holdMs).then(() => {
+        // A tracked timer, not helpers/wait's `sleep`: `sleep` hands back no handle to
+        // cancel, and `settle` must be able to cancel this resume when the hard timeout
+        // reaps a wedged child first.
+        resumeTimer = setTimeout(() => {
           try {
             process.kill(pid, "SIGCONT");
           } catch {
             // Gone before the resume: the exit arm is the source of truth either way.
           }
-        });
+        }, holdMs);
       });
     }
 
