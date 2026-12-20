@@ -123,6 +123,16 @@ test("role --retire-lesson drops one lesson by id and never reuses it", async ()
   assert.equal(fs.readFileSync(store, "utf8"), bytes);
 });
 
+// A trailing valued flag fails at the shared gate: valueClaim's fallback wording for a
+// spec without a missingValue of its own, before the body's own guard can fire.
+test("role --retire-lesson with no value refuses with the gate's needs-a-value wording", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role retire trailing");
+  const r = await cli(repo, "role", "feature", "--retire-lesson");
+  assert.equal(r.code, 1);
+  assert.equal(r.stderr.trim(), "tumwater: --retire-lesson needs a value");
+});
+
 test("role --clear-notes and --notes-file write the role's notes", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli role notes");
