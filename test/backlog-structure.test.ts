@@ -11,6 +11,7 @@ import {
   renderBacklogStructureBlock,
   readdedHeadings,
   duplicatePlannedEntries,
+  duplicateOpenBugEntries,
   renderDuplicatePlansBlock,
   type StrandedPlanEntry,
 } from "../src/backlog/backlog-structure.js";
@@ -40,6 +41,13 @@ import { makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
  * layer src/backlog/backlog-md.ts and feed this gate through entryKey/seriesPart. */
 function plansDoc(body: string): string {
   return `# Plans\n\nPlanned features, written by the plan loop.\n\n${body}`;
+}
+
+/** The BUGS.md counterpart of plansDoc: the same wrapper over a planted body, so the
+ * duplicateOpenBugEntries pins below plant `## Open`/`## Fixed`/`## Verified` sections the way
+ * the live bugs file carries them. */
+function bugsDoc(body: string): string {
+  return `# Bugs\n\nKnown bugs, recorded by any loop and fixed by the bugfix loop.\n\n${body}`;
 }
 
 test("a (planned …) entry directly under the only ## Done — the 2026-09-25 shape — is stranded", () => {
@@ -304,6 +312,124 @@ body
 
 _None yet._`);
   assert.deepEqual(duplicatePlannedEntries(md), []);
+});
+
+// --- duplicate ## Open bug detection (the bugs-side twin of the finder above) ---
+
+test("two ## Open bugs sharing a series part label are one duplicate group", () => {
+  const md = bugsDoc(`## Open
+
+### No duplicate filings, part 4m/3: X (found by the qa role 2026-12-10)
+
+body
+
+### No duplicate filings, part 4m/3: Y (found by the ci role 2026-12-11)
+
+body
+
+## Fixed
+
+## Verified`);
+  assert.deepEqual(duplicateOpenBugEntries(md), [
+    {
+      key: "no duplicate filings\u00004m",
+      titles: [
+        "No duplicate filings, part 4m/3: X (found by the qa role 2026-12-10)",
+        "No duplicate filings, part 4m/3: Y (found by the ci role 2026-12-11)",
+      ],
+    },
+  ]);
+});
+
+test("two ## Open bugs with the same heading but different stamps are one duplicate group", () => {
+  const md = bugsDoc(`## Open
+
+### Z (found by the qa role 2026-12-10)
+
+body
+
+### Z (found by the ci role 2026-12-11)
+
+body
+
+## Fixed
+
+## Verified`);
+  assert.deepEqual(duplicateOpenBugEntries(md), [
+    { key: "z", titles: ["Z (found by the qa role 2026-12-10)", "Z (found by the ci role 2026-12-11)"] },
+  ]);
+});
+
+test("two ## Open bugs whose wording drifted share neither identity and do not group", () => {
+  const md = bugsDoc(`## Open
+
+### Widget watch: the window is watched (found by the qa role 2026-12-10)
+
+body
+
+### Watch the widget window (found by the ci role 2026-12-11)
+
+body
+
+## Fixed
+
+## Verified`);
+  assert.deepEqual(duplicateOpenBugEntries(md), []);
+});
+
+test("different part labels of one bug series are not grouped, and a lone entry is no group", () => {
+  const md = bugsDoc(`## Open
+
+### S, part 4m/3: a (found by the qa role 2026-12-10)
+
+body
+
+### S, part 4n/3: b (found by the ci role 2026-12-10)
+
+body
+
+## Fixed
+
+## Verified`);
+  assert.deepEqual(duplicateOpenBugEntries(md), []);
+});
+
+test("a ### heading inside a fenced block under ## Open is not a duplicate", () => {
+  const md = bugsDoc(`## Open
+
+### Z (found by the qa role 2026-12-10)
+
+body quoting the filing template:
+
+\`\`\`md
+### Z (found by the ci role 2026-12-11)
+\`\`\`
+
+## Fixed
+
+## Verified`);
+  assert.deepEqual(duplicateOpenBugEntries(md), []);
+});
+
+test("entries under ## Fixed or ## Verified never group, even with a shared key", () => {
+  const md = bugsDoc(`## Open
+
+### Z (found by the qa role 2026-12-10)
+
+body
+
+## Fixed
+
+### Z (found by the qa role 2026-12-01)
+
+body
+
+## Verified
+
+### Z (found by the qa role 2026-11-30)
+
+body`);
+  assert.deepEqual(duplicateOpenBugEntries(md), []);
 });
 
 test("the plan block lists each group in file order and marks a claimed copy", () => {
