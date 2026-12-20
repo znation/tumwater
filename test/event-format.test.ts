@@ -122,6 +122,25 @@ test("formatEvent renders a sha-less operator_revert / main_check / main_culprit
   assert.match(culprit, /main turned red at \?$/);
 });
 
+test("formatEvent renders a red main_check's failing test names, capped at 3 with a +N more overflow", () => {
+  // mainCheckMessage's names arm: joinWithMore(failing, 3, "; ") — the first three names,
+  // then "+N more". The team status header renders main_culprit's names through a different
+  // path; this pins the event-feed line. Past the cap (L26): four names overflow.
+  const four = formatEvent({
+    ts: 0, source: "tumwater", type: "main_check", sha: "abcdef1234567890", status: "failed",
+    failingTests: ["t1", "t2", "t3", "t4"],
+  } as never);
+  assert.match(four, /main abcdef12 full check failed: t1; t2; t3; \+1 more/);
+  assert.doesNotMatch(four, /\bt4\b/, "the fourth failing test is cut by the cap");
+  // Exactly at the cap: three names render, no overflow marker.
+  const three = formatEvent({
+    ts: 0, source: "tumwater", type: "main_check", sha: "abcdef1234567890", status: "failed",
+    failingTests: ["p", "q", "r"],
+  } as never);
+  assert.match(three, /main abcdef12 full check failed: p; q; r$/);
+  assert.doesNotMatch(three, /more/);
+});
+
 test("formatEvent prints an instance id as its role label and the harness source as tumwater", () => {
   const run = formatEvent({ ts: 0, source: "feature-2", type: "run_end", run: 12, result: "no_change" } as never);
   assert.match(run, /^\S+ \S+ feature #2 run #12 no change$/);
