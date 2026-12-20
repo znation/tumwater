@@ -54,7 +54,12 @@ test("land moves a local branch that is checked out nowhere to the landed tip", 
   sh(root, "git", "worktree", "remove", feat); // leave `feat` a local branch with no checkout anywhere
   const result = await steerToMain(root, "feat");
   assert.equal(result.ok, true, JSON.stringify(result));
-  if (result.ok) assert.match(result.refNote, /the feat branch was moved to it$/);
+  if (result.ok)
+    // The head pins the landed tip's shortSha (first 8 chars, INV-AA2) as git observes it.
+    assert.equal(
+      result.refNote,
+      `main is now ${mainSha(root).slice(0, 8)}; the feat branch was moved to it`,
+    );
   assert.notEqual(mainSha(root), featTip);
   assert.equal(sh(root, "git", "rev-parse", "refs/heads/feat"), mainSha(root));
 });
