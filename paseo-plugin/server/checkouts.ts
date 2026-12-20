@@ -195,6 +195,16 @@ export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
     }
   }
 
+  /** Arm a session's one restart timer: clear the timer slot when it fires, then relaunch.
+   * Both restart paths — a spawn that threw and a child that exited — converge here, so the
+   * timer slot is armed and cleared in exactly one place. */
+  function scheduleRestart(cwd: string, session: WatchSession, delayMs: number): void {
+    session.timer = env.schedule(() => {
+      session.timer = undefined;
+      launch(cwd, session);
+    }, delayMs);
+  }
+
   function launch(cwd: string, session: WatchSession): void {
     if (session.stopping || closed) return;
     const record = findRecord(cwd);
@@ -214,10 +224,7 @@ export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
       // never retries — the checkout stays unwatched until the plugin restarts.
       env.log(`could not start the watch child for ${cwd}: ${errorMessage(error)}`);
       session.consecutiveFailures += 1;
-      session.timer = env.schedule(() => {
-        session.timer = undefined;
-        launch(cwd, session);
-      }, restartDelayMs(session.consecutiveFailures));
+      scheduleRestart(cwd, session, restartDelayMs(session.consecutiveFailures));
     }
   }
 
@@ -258,11 +265,7 @@ export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
     if (session.stopping) return;
     // A child that stayed up a while died well: its next fast death starts the backoff over.
     session.consecutiveFailures = ranMs >= WATCH_HEALTHY_MS ? 0 : session.consecutiveFailures + 1;
-    const delay = restartDelayMs(session.consecutiveFailures);
-    session.timer = env.schedule(() => {
-      session.timer = undefined;
-      launch(cwd, session);
-    }, delay);
+    scheduleRestart(cwd, session, restartDelayMs(session.consecutiveFailures));
   }
 
   function ensureSession(cwd: string): void {
