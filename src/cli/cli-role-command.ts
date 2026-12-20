@@ -553,9 +553,7 @@ function writeMinRunInterval(root: string, id: string, rest: string[], clearInte
  * answers for the director and every custom role, and an unset/empty value clears the key. */
 function writeInstances(root: string, id: string, rest: string[], clearInstances: boolean, json: boolean): void {
   rejectSetAndClear(rest, "--instances", "--clear-instances");
-  const loaded = loadConfigSafe(root);
-  const cfg = loaded.config ?? defaultConfig();
-  if (!knownRoleIds(cfg).includes(id)) throw new Error(unknownRoleMessage(id, knownRoleIds(cfg)));
+  requireKnownRole(root, id);
   const base = baseRoleOf(id);
   const cfgKey = `roles.${base}.instances`;
   const n = flagValue(rest, "--instances") ?? "";

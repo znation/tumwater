@@ -63,6 +63,14 @@ test("role --instances/--clear-instances write the role's parallel-runner count"
   r = await cli(repo, "role", "director", "--instances", "1");
   assert.notEqual(r.code, 0);
   assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesAfterOne, "a refused write leaves the file alone");
+  // An unknown id is refused with the shared unknown-role wording before the write resolves —
+  // the same refusal the hold writes carry (cli-operators-role-holds.test.ts's pins) — and
+  // leaves the file alone.
+  const bytesBeforeBogus = fs.readFileSync(path.join(repo, "tumwater.json"), "utf8");
+  r = await cli(repo, "role", "bogus", "--instances", "2");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /unknown role: bogus/);
+  assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesBeforeBogus, "an unknown id's write leaves the file alone");
   r = await cli(repo, "role", "feature", "--instances", "2");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /feature: instances set to 2/);
