@@ -209,6 +209,15 @@ export function isReopened(ledger: GithubIssuesLedger, row: GithubIssueRow): boo
   return closedAt !== undefined && Date.parse(row.updatedAt) > closedAt;
 }
 
+/** Cut `text` to at most `max` code points — the one excerpt rule both of the ledger's capped
+ * text fields follow: the scan's `bodyExcerpt` (issue-scan.ts) and each kept comment's `body`
+ * (issue-comments.ts `keepNewestComments`). Counting code points never splits an astral
+ * character in half; text within the cap passes through untouched. */
+export function cutExcerpt(text: string, max: number): string {
+  const points = Array.from(text);
+  return points.length <= max ? text : points.slice(0, max).join("");
+}
+
 /** The change stamp every "has GitHub's copy moved?" record compares: the row's `changedAt` when
  * the scan set one, else its `updatedAt`. The `queued`, `declined` and `mirrored` records store
  * this value in their `updatedAt` field, so a bump the director would not see (an untrusted

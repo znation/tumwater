@@ -8,6 +8,7 @@
 import { ghApiJsonList, type GhRunner } from "./gh.js";
 import {
   changeStamp,
+  cutExcerpt,
   type GithubIssueComment,
   type GithubIssueRow,
   type GithubIssuesLedger,
@@ -64,12 +65,6 @@ interface TrustedComments {
   untrustedAt?: string;
 }
 
-/** Cut `text` to `max` code points, the rule the body excerpt follows. */
-function cut(text: string, max: number): string {
-  const points = Array.from(text);
-  return points.length <= max ? text : points.slice(0, max).join("");
-}
-
 /** Keep the newest comments whose text fits COMMENTS_EXCERPT_MAX_CHARS together, oldest first. The
  * newest one is always kept, cut to the cap if it alone is over it. */
 export function keepNewestComments(trusted: readonly GithubIssueComment[]): TrustedComments {
@@ -79,7 +74,7 @@ export function keepNewestComments(trusted: readonly GithubIssueComment[]): Trus
     const comment = trusted[i]!;
     const length = Array.from(comment.body).length;
     if (kept.length > 0 && used + length > COMMENTS_EXCERPT_MAX_CHARS) break;
-    const body = cut(comment.body, COMMENTS_EXCERPT_MAX_CHARS);
+    const body = cutExcerpt(comment.body, COMMENTS_EXCERPT_MAX_CHARS);
     kept.unshift({ ...comment, body });
     used += Array.from(body).length;
   }

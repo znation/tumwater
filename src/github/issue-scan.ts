@@ -20,6 +20,7 @@ import { mirrorsAtTip } from "./issue-mirrors.js";
 import { nextIssuePrompt, type QueuedIssue } from "./issue-queue.js";
 import {
   changeStamp,
+  cutExcerpt,
   keepNewestIssueRows,
   readGithubIssues,
   updateGithubIssuesLedger,
@@ -202,7 +203,7 @@ function toRow(
     updatedAt: raw.updated_at,
   };
   if (raw.author_association !== undefined) row.authorAssociation = raw.author_association;
-  if (trusted) row.bodyExcerpt = Array.from(raw.body ?? "").slice(0, BODY_EXCERPT_MAX_CHARS).join("");
+  if (trusted) row.bodyExcerpt = cutExcerpt(raw.body ?? "", BODY_EXCERPT_MAX_CHARS);
   return row;
 }
 
