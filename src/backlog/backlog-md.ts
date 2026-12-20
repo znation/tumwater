@@ -552,8 +552,9 @@ export function stripEntryStamp(title: string): string {
 /** The heading of a `## Done`/`## Fixed` entry with its completion stamp removed. Cuts at the
  * first `dateRe` match, drops a parenthetical the cut left open (`(found by … 2026-10-01; `,
  * `(planned …; `), ignores a stray `)` (`… now under ## Fixed); fixed 2026-10-04 …)`), trims
- * trailing separators, then strips a closed `(planned …)`/`(found …)` stamp suffix. `dateRe`
- * matches nothing in the result. */
+ * trailing separators, drops a trailing run of `)` that close nothing (a hand-transcribed
+ * archive record can drift by one), then strips a closed `(planned …)`/`(found …)` stamp
+ * suffix. `dateRe` matches nothing in the result. */
 export function finishedTitle(title: string, dateRe: RegExp): string {
   const match = dateRe.exec(title);
   let t = match ? title.slice(0, match.index) : title;
@@ -564,7 +565,22 @@ export function finishedTitle(title: string, dateRe: RegExp): string {
   }
   if (open.length) t = t.slice(0, open[0]);
   t = t.replace(/[\s,;:—–-]+$/, "");
-  return stripEntryStamp(t).trimEnd();
+  // Drop the trailing run of ")" that close nothing: the balance pass above already
+  // ignores depth-0 ")" for truncation, and a hand-transcribed archive record drifts
+  // by one — they are punctuation noise, not identity (2026-12-19: a live "…))" heading
+  // and its archive "…)" record keyed apart on the one stray paren, and the scan that
+  // exists to catch a re-added finished entry passed on the pair).
+  let end = t.length;
+  while (end > 0 && t[end - 1] === ")") {
+    let depth = 0;
+    for (let i = 0; i < end - 1; i++) {
+      if (t[i] === "(") depth++;
+      else if (t[i] === ")" && depth > 0) depth--;
+    }
+    if (depth > 0) break; // this ")" closed an open group — not stray, so stop.
+    end--;
+  }
+  return stripEntryStamp(t.slice(0, end)).trimEnd();
 }
 
 /** A text's LAST `<dateRe>` capture — the completion rule both branches of entryDates share:

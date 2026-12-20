@@ -118,6 +118,23 @@ const PLANTED_DONE_RETIRED = [
   "",
 ].join("\n");
 
+/** The 2026-12-19 shape: the live heading's stamp parenthetical holds a nested `(...)` the
+ * stamp strip cannot cross, so the whole parenthetical stays in the finished key, and the
+ * archive record was hand-transcribed one stray `)` of the live heading's `))` ending. */
+const PLANTED_PLANS_NESTED = [
+  "## Planned",
+  "",
+  "### Widget guard review (planned 2026-12-19 by the plan role; groups with (the 11-03 shape) all))",
+  "",
+].join("\n");
+
+const PLANTED_DONE_NESTED = [
+  "## Done",
+  "",
+  "### Widget guard review (planned 2026-12-19 by the plan role; groups with (the 11-03 shape) all) — done 2026-12-19 by the feature role",
+  "",
+].join("\n");
+
 /** A series entry live under `## Planned` whose sibling part is archived: each part keys
  * differently, so the archived part is not a duplicate of the live one. */
 const PLANTED_PLANS_PART = [
@@ -159,6 +176,14 @@ const DUPLICATE_OFFENDER =
   'PLANS.md "## Planned" entry "Widget scanner: watch the widget window (planned 2026-12-13 by the plan role)" ' +
   'is a duplicate of the archive: PLANS-DONE.md holds "Widget scanner: watch the widget window ' +
   '(planned 2026-12-13 by the plan role) — done 2026-12-13 by the feature role"';
+
+/** The finding the nested-paren fixture reports: the live `))` ending and the archive
+ * record's drifted `)` still key to one entry. */
+const NESTED_OFFENDER =
+  'PLANS.md "## Planned" entry "Widget guard review (planned 2026-12-19 by the plan role; ' +
+  'groups with (the 11-03 shape) all))" is a duplicate of the archive: PLANS-DONE.md holds ' +
+  '"Widget guard review (planned 2026-12-19 by the plan role; groups with (the 11-03 shape) ' +
+  'all) — done 2026-12-19 by the feature role"';
 
 /** The finding the bugs pair reports for the duplicate fixture. */
 const BUG_DUPLICATE_OFFENDER =
@@ -203,6 +228,10 @@ test("the same live entry reading a different title fires nothing", () => {
 
 test("a live entry whose archive twin carries a retired stamp fires nothing", () => {
   assert.deepEqual(liveArchiveDuplicateFindings(PLANTED_PLANS, PLANTED_DONE_RETIRED, PLAN_PAIR), []);
+});
+
+test("a stamp parenthetical holding a nested `(...)` and an archive record drifted by one stray `)` fire", () => {
+  assert.deepEqual(liveArchiveDuplicateFindings(PLANTED_PLANS_NESTED, PLANTED_DONE_NESTED, PLAN_PAIR), [NESTED_OFFENDER]);
 });
 
 test("a `### <Series>, part i/n` entry live whose sibling part is archived fires nothing", () => {

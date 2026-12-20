@@ -366,6 +366,16 @@ test("stripEntryStamp drops a (…, retired …) stamp suffix; finishedKey share
   );
 });
 
+test("finishedTitle drops a trailing `)` that closes nothing — a drifted archive record keys to its live copy", () => {
+  // The 2026-12-19 shape: the live heading's stamp parenthetical holds a nested `)` the
+  // stamp strip cannot cross, so the parenthetical stays in the key, and the hand-
+  // transcribed archive record lost one of the heading's two trailing `)` — keys must meet.
+  assert.equal(
+    finishedKey("Widget review (planned 2026-12-19 by the plan role; groups (the 11-03 shape) all))", FINISHED_PLAN_RE),
+    finishedKey("Widget review (planned 2026-12-19 by the plan role; groups (the 11-03 shape) all) — done 2026-12-19 by the feature role", FINISHED_PLAN_RE),
+  );
+});
+
 test("a stranded-looking heading inside a fenced block is ignored", () => {
   const md = plansDoc(`## Done
 
