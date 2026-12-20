@@ -80,6 +80,30 @@ test("land names the failed ref move and the retry when no checkout holds the br
   assert.equal(sh(root, "git", "rev-parse", "refs/heads/feat"), featTip, "the branch did not move");
 });
 
+test("land names a ref that is no local branch and moves no branch", async () => {
+  const root = makeRepo(tmpdir());
+  const { feat } = repoWithFeat(root);
+  seedCommit(feat, "feat.txt", "feat\n", "feat edit");
+  const featTip = sh(root, "git", "rev-parse", "feat");
+  // A tag resolves as a ref (steerRange reads it through `rev-parse --verify <ref>^{commit}`) but
+  // names no local branch: the arm that reports the ref as no branch and moves nothing, instead of
+  // claiming a checkout holds it or retrying a move of a ref that does not exist.
+  sh(root, "git", "tag", "v-feat", featTip);
+  sh(root, "git", "worktree", "remove", feat);
+  const result = await steerToMain(root, "v-feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (result.ok) {
+    assert.equal(result.replayed, false);
+    assert.match(
+      result.refNote,
+      /^main is now [0-9a-f]+ — `v-feat` is not a local branch, so nothing else was moved$/,
+    );
+  }
+  assert.equal(mainSha(root), featTip, "main fast-forwarded to the tag's commit");
+  assert.equal(sh(root, "git", "branch", "--list", "v-feat"), "", "no branch was created for the tag");
+  assert.equal(sh(root, "git", "rev-parse", "refs/heads/feat"), featTip, "feat stayed put");
+});
+
 test("land replays the ref's commits onto a moved main when the two have diverged", async () => {
   const root = makeRepo(tmpdir());
   const { feat } = repoWithFeat(root);
