@@ -141,6 +141,30 @@ test("formatEvent renders a red main_check's failing test names, capped at 3 wit
   assert.doesNotMatch(three, /more/);
 });
 
+test("formatEvent renders a conflict hand-back's action, revision marker, and conflicted paths", () => {
+  // conflictHandbackMessage's three writer shapes (events.ts's conflict_handback row): an
+  // applied re-apply names its reason and the conflicted paths it left; a queued pin and a
+  // failed apply render bare. The (revision) marker and the ": files" suffix are the arms
+  // the corrupt-field test's bare render never reaches.
+  const applied = formatEvent({
+    ts: 0, source: "feature", type: "conflict_handback", action: "applied",
+    sha: "abcdef1234567890", reason: "revision", conflicted: ["PLANS.md", "BUGS.md"],
+  } as never);
+  assert.match(applied, /conflict hand-back applied abcdef12 \(revision\): PLANS\.md, BUGS\.md$/);
+  // A queued hand-back carries reason "merge" and no paths: neither marker nor suffix.
+  const queued = formatEvent({
+    ts: 0, source: "feature", type: "conflict_handback", action: "queued",
+    sha: "abcdef1234567890", reason: "merge",
+  } as never);
+  assert.match(queued, /conflict hand-back queued abcdef12$/);
+  // The apply failed: the sha and action only (runner-apply.ts's failure writer).
+  const failed = formatEvent({
+    ts: 0, source: "feature", type: "conflict_handback", action: "failed",
+    sha: "abcdef1234567890", reason: "merge",
+  } as never);
+  assert.match(failed, /conflict hand-back failed abcdef12$/);
+});
+
 test("formatEvent prints an instance id as its role label and the harness source as tumwater", () => {
   const run = formatEvent({ ts: 0, source: "feature-2", type: "run_end", run: 12, result: "no_change" } as never);
   assert.match(run, /^\S+ \S+ feature #2 run #12 no change$/);
