@@ -156,6 +156,19 @@ export const TEAM_OPEN: TeamHold = {
   reopenedAt: null,
 };
 
+/** The shared walk behind the provider hold selectors: iterate the holds map and add each
+ * provider (undefined = pi's default backend) whose hold stands (`until` non-null) and that
+ * `isHeld` accepts. heldProviders and windowHeldProviders differ only in that predicate. */
+function standingHeldProviders(
+  holds: ReadonlyMap<string | undefined, TeamHold>,
+  isHeld: (hold: TeamHold) => boolean,
+): ReadonlySet<string | undefined> {
+  const held = new Set<string | undefined>();
+  for (const [provider, hold] of holds)
+    if (hold.until !== null && isHeld(hold)) held.add(provider);
+  return held;
+}
+
 /** The providers (pi's default included as undefined) whose team hold STANDS — `until`
  * non-null. A provider whose hold has re-opened stays in the holds map (its kind, relapse
  * count, and re-open time are the memory the next storm's relapse test needs), so key
@@ -169,10 +182,10 @@ export const TEAM_OPEN: TeamHold = {
 export function heldProviders(
   holds: ReadonlyMap<string | undefined, TeamHold>,
 ): ReadonlySet<string | undefined> {
-  const held = new Set<string | undefined>();
-  for (const [provider, hold] of holds)
-    if (hold.until !== null && !(hold.kind === "model-load" && hold.pairs?.length)) held.add(provider);
-  return held;
+  return standingHeldProviders(
+    holds,
+    (hold) => !(hold.kind === "model-load" && hold.pairs?.length),
+  );
 }
 
 /** The pairs of every standing (`until` non-null) `model-load` hold that names its pairs:
@@ -397,10 +410,10 @@ export function teamHold(
 export function windowHeldProviders(
   holds: ReadonlyMap<string | undefined, TeamHold>,
 ): ReadonlySet<string | undefined> {
-  const held = new Set<string | undefined>();
-  for (const [provider, hold] of holds)
-    if (hold.until !== null && hold.kind === "subscription-window" && hold.reserve !== true) held.add(provider);
-  return held;
+  return standingHeldProviders(
+    holds,
+    (hold) => hold.kind === "subscription-window" && hold.reserve !== true,
+  );
 }
 
 /** The team-failure-hold half of the run-start gate, as one rule shared by the two surfaces
