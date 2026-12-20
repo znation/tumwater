@@ -47,6 +47,11 @@ test("a malformed flag value is named before the ready-repo gate", async () => {
     [["pause", "--for"], /pause --for needs a value/],
     [["start", "--for"], /start --for needs a value/],
     [["wake", "--in"], /wake --in needs a value/],
+    // The stop --in trio: STOP_IN_FLAG is the same inFlagSpec builder as wake's --in, with
+    // stop's label; the rows pin that label riding into the shape, cap, and missing wording.
+    [["stop", "--in", "bogus"], /stop --in needs a duration like 45s, 90m, 1h30m, or 2d \(got "bogus"\) — the unit must be one of d, h, m, or s/],
+    [["stop", "--in", "100d"], /stop --in is capped at 90d \(got 100d\)/],
+    [["stop", "--in"], /stop --in needs a value/],
   ];
   for (const [args, pattern] of cases) {
     const r = await cli(empty, ...args);
