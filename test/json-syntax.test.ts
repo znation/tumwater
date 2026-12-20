@@ -54,6 +54,13 @@ test("a slip inside a string value is never named", () => {
   assertSlip('{"note": "say \\"hi//there\\"", "model": "opus"}', "");
 });
 
+test("a slip inside an unterminated string is never named", () => {
+  // A dropped closing quote leaves the rest of the file inside one string span, so the shared
+  // endOfString runs to the end: a `,}` after the open quote is never named. A string-blind scan
+  // would call it a trailing comma here.
+  assertSlip('{"a": "oops, } still here', "");
+});
+
 test("a file with neither slip keeps the parser's bare report", () => {
   // Every other syntax error must not gain a clause claiming a comment or comma it does not hold.
   assertSlip("{ not json", "");
@@ -83,4 +90,7 @@ test("stripJsonc removes both comment styles and trailing commas, keeping string
   // An unterminated block comment takes the rest of the text with it, leaving an object the
   // reader still fails to parse — the kept behavior of the scanner this module absorbed.
   assert.equal(stripJsonc('{"a": 1 /* unterminated'), '{"a": 1 ');
+  // An unterminated STRING likewise swallows the rest: the leading // comment is outside any
+  // string and strips, but the // and ,} inside the open span survive verbatim.
+  assert.equal(stripJsonc('// lead\n{"a": "unclosed // and ,} here'), '{"a": "unclosed // and ,} here');
 });
