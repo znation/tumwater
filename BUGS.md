@@ -23,6 +23,8 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 **Fix.** The two scans join the registration trio INV-DB1 dictates: `test/runtime-deps.test.ts` and `test/timing-bound.test.ts` enter POLICY_SCANS in test/affected-tests.ts and the real-tree pin's scans array in test/affected-tests.test.ts — alphabetical slots after retired-names and stray-placeholders — so both rank at distance 0 for any code change and fitBudget force-keeps them under any budget, and the pin test asserts each survives a budget that fits only one file over the real compiled graph. INV-DB1's Guarantee enumeration in docs/invariants.md names the two scans plus the already-registered validation-gaps scan it had missed, so it now names all 18 members beside the set. No src file changes; the affected-tests pin, the two scans' own files, and test/invariants-doc.test.ts pass.
 
+**Validation gap:** none — the suite reproduced it: the real-tree pin failed on both scans with POLICY_SCANS left at its pre-fix set and passed once the registration names them.
+
 ## Verified
 
 - 2026-11-14 run (real): `init` + `config set` scoping (only `feature` enabled, `maxConcurrent 1`, a local free `qwenrunner` model) + `prompt --role feature` + `start --once --json` — one no-change round, then a `.md`-only change merged to main (review-exempt); `status`/`logs`/`history` confirm the merge, linear history, cost $0.00.
