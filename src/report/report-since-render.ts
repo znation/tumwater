@@ -17,11 +17,11 @@ import {
   rankedRoleMap,
   rankedRoleLine,
   promptTokensLine,
-  pushPresentPromptTokensLine,
   pushRankedRoleLine,
   pushPresentRankedLine,
   pushCostAndNotionalLines,
   pushFrictionLines,
+  pushModelBreakdownLines,
   pushReportSummary,
   costPerCommitPairsFrom,
   costPerCommitLine,
@@ -157,48 +157,10 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
   // the zero-means-absent gate prints no line for a window with no provider spend.
   if (data.role === undefined) {
     pushCostAndNotionalLines(lines, () => rankedRoleMap(data.costByProvider), () => rankedRoleMap(data.notionalByProvider));
-    // The same breakdown per MODEL (each run_start's agent-qualified selector — the model a
-    // team mixing providers, per-role overrides and fallbacks actually ran on), gated to the
-    // team report like the provider lines: a model is not a role, so a role-scoped window
-    // omits it. SinceReport.runsByModel is always present, so a window with no modelled
-    // start prints no line (keeping a model-less day's output unchanged), exactly as the
-    // provider lines stay absent when no provider spent.
-    pushPresentRankedLine(lines, "Runs by model", rankedRoleMap(data.runsByModel));
-    // The error-class subset of the runs line above (the model twin of the role line).
-    pushPresentRankedLine(lines, "Failed runs by model", rankedRoleMap(data.failedRunsByModel));
-    // The token twin of the line above: each model's share of the window's output tokens
-    // (each run's tokens attributed to the model its run_start named), beside the runs line
-    // so a mixed team sees which exact selector burned the window's tokens. Gated to the
-    // team report like the runs line; a window whose modelled runs reported no tokens
-    // prints no line (zero means absent), and compactTokens formats it like Tokens by role.
-    pushPresentRankedLine(lines, "Tokens by model", rankedRoleMap(data.tokensByModel), compactTokens);
-    // The prompt twin of the token line above, gated zero-means-absent like the model
-    // lines around it (the role prompt line always prints).
-    pushPresentPromptTokensLine(
-      lines,
-      () => rankedRoleMap(data.promptTokensByModel ?? {}),
-      () => rankedRoleMap(data.cacheReadTokensByModel ?? {}),
-      () => rankedRoleMap(data.preEditPromptTokensByModel ?? {}),
-    );
-    // The spend twins of the model lines above: each run's real and notional spend attributed
-    // to the model it started on, beside the runs/tokens lines so a mixed team sees which
-    // exact selector cost the window, not just its tokens. Gated to the team report like the
-    // lines above; a window whose modelled runs spent nothing prints no line (zero means
-    // absent), and usd formats it like Cost by role.
-    pushCostAndNotionalLines(
-      lines,
-      () => rankedRoleMap(data.costByModel),
-      () => rankedRoleMap(data.notionalByModel),
-      { cost: "Cost by model", notional: "Estimated by model" },
-    );
-    // The cut-off twin of the model lines above, after Estimated by model, same zero-means-absent.
-    pushPresentRankedLine(lines, "Cut-off runs by model", rankedRoleMap(data.cutOffRunsByModel));
-    // The model twin of the role line below, after Cut-off runs by model, same zero-means-absent.
-    pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedRoleMap(data.selfCheckRevertedRunsByModel));
-    // The per-model twin of the Compactions by role line below, same zero-means-absent.
-    pushPresentRankedLine(lines, "Compactions by model", rankedRoleMap(data.compactionsByModel));
-    // The per-model twin of the Checkpoint compactions by role line below, same zero-means-absent.
-    pushPresentRankedLine(lines, "Checkpoint compactions by model", rankedRoleMap(data.checkpointCompactionsByModel));
+    // The per-model breakdown, gated to the team report like the provider lines: a model is
+    // not a role, so a role-scoped window omits it. The `?? {}` stands in for the prompt
+    // fields the collector leaves absent when the window reported none (zero means absent).
+    pushModelBreakdownLines(lines, (field) => rankedRoleMap(data[field] ?? {}));
   }
 }
 

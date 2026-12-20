@@ -106,11 +106,12 @@ export function promptTokensLine(prompt: [string, number][], cache: [string, num
 /** Push the "**Prompt tokens by model:**" line only when some model sent a positive prompt
  * total — the model prompt line's zero-means-absent gate: unlike the role prompt line (always
  * printed, rendering "-" for an all-zero window), a window whose modelled runs sent no prompt
- * prints no line at all, like pushPresentRankedLine and pushCostAndNotionalLines. The three
- * ranker thunks let the day path (rankedBy) and the --since path (rankedRoleMap) rank their
- * own maps, so the gate, the label and the share format cannot drift between the two reports;
- * the cache and pre-edit maps are ranked only when the gate passes. */
-export function pushPresentPromptTokensLine(
+ * prints no line at all, like pushPresentRankedLine and pushCostAndNotionalLines. Its one
+ * caller, pushModelBreakdownLines, passes ranker thunks so the day path (rankedBy) and the
+ * --since path (rankedRoleMap) rank their own maps, keeping the gate, the label and the share
+ * format from drifting between the two reports; the cache and pre-edit maps are ranked only
+ * when the gate passes. */
+function pushPresentPromptTokensLine(
   lines: string[],
   rankPrompt: () => [string, number][],
   rankCache: () => [string, number][],
@@ -492,62 +493,10 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
       () => rankedBy(data.series, "costByProvider"),
       () => rankedBy(data.series, "notionalByProvider"),
     );
-    // The same breakdown per MODEL (each run_start's agent-qualified selector — the model a
-    // team mixing providers, per-role overrides and fallbacks actually ran on), gated to the
+    // The per-model breakdown (each line the model twin of a role line above), gated to the
     // team report like the provider lines: a model is not a role, so a role-scoped report
-    // omits it (ROLE_SCOPE_NOTE covers the omission), and a window with no modelled start
-    // prints no line (keeping a model-less day's output unchanged), exactly as the provider
-    // lines stay absent when no provider spent. Ranked and formatted like Cost by role.
-    pushPresentRankedLine(lines, "Runs by model", rankedBy(data.series, "runsByModel"));
-    // The error-class subset of the runs line above (the model twin of the role line):
-    // each run_start-named selector's error-class run_end runs; team report only,
-    // zero means absent.
-    pushPresentRankedLine(
-      lines,
-      "Failed runs by model",
-      rankedBy(data.series, "failedRunsByModel"),
-    );
-    // The token twin of the line above: each model's share of the window's output tokens
-    // (each run's tokens attributed to the model its run_start named), beside the runs line
-    // so a mixed team sees which exact selector burned the window's tokens. Gated to the
-    // team report like the runs line; a window whose modelled runs reported no tokens
-    // prints no line (zero means absent), and compactTokens formats it like Tokens by role.
-    pushPresentRankedLine(
-      lines,
-      "Tokens by model",
-      rankedBy(data.series, "tokensByModel"),
-      compactTokens,
-    );
-    // The prompt twin of the token line above: the input side of the same bill, gated
-    // zero-means-absent like the model lines around it (the role prompt line always prints).
-    pushPresentPromptTokensLine(
-      lines,
-      () => rankedBy(data.series, "promptTokensByModel"),
-      () => rankedBy(data.series, "cacheReadTokensByModel"),
-      () => rankedBy(data.series, "preEditPromptTokensByModel"),
-    );
-    // The spend twins of the model lines above: each run's real and notional spend attributed
-    // to the model it started on, beside the runs/tokens lines so a mixed team sees which
-    // exact selector cost the window, not just its tokens. Gated to the team report like the
-    // lines above; a window whose modelled runs spent nothing prints no line (zero means
-    // absent), and usd formats it like Cost by role.
-    pushCostAndNotionalLines(
-      lines,
-      () => rankedBy(data.series, "costByModel"),
-      () => rankedBy(data.series, "notionalByModel"),
-      { cost: "Cost by model", notional: "Estimated by model" },
-    );
-    // The cut-off twin of the model lines above: each cut-off run attributed to the model its
-    // run_start named, after Estimated by model. Zero-means-absent like its siblings.
-    pushPresentRankedLine(lines, "Cut-off runs by model", rankedBy(data.series, "cutOffRunsByModel"));
-    // The model twin of the role line below: each self-check-reverted run attributed to
-    // the model its run_start named, after Cut-off runs by model, same zero-means-absent.
-    pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedBy(data.series, "selfCheckRevertedRunsByModel"));
-    // The per-model twin of the Compactions by role line below: each run's compactions summed
-    // under the model its run_start named; zero-means-absent like its siblings.
-    pushPresentRankedLine(lines, "Compactions by model", rankedBy(data.series, "compactionsByModel"));
-    // The per-model twin of Checkpoint compactions by role, directly after the line above.
-    pushPresentRankedLine(lines, "Checkpoint compactions by model", rankedBy(data.series, "checkpointCompactionsByModel"));
+    // omits it (ROLE_SCOPE_NOTE covers the omission).
+    pushModelBreakdownLines(lines, (field) => rankedBy(data.series, field));
   }
 }
 
@@ -603,6 +552,69 @@ export function pushFrictionLines(
     if (present) pushPresentRankedLine(lines, label, pairs);
     else pushRankedRoleLine(lines, label, pairs);
   }
+}
+
+/** The per-model map fields the model breakdown reads — the same field names on ReportDay
+ * (each optional, zero-means-absent) and SinceReport, so one ranker drives both renders'
+ * lines, like the friction breakdown's FrictionField. */
+type ModelBreakdownField =
+  | "runsByModel"
+  | "failedRunsByModel"
+  | "tokensByModel"
+  | "promptTokensByModel"
+  | "cacheReadTokensByModel"
+  | "preEditPromptTokensByModel"
+  | "costByModel"
+  | "notionalByModel"
+  | "cutOffRunsByModel"
+  | "selfCheckRevertedRunsByModel"
+  | "compactionsByModel"
+  | "checkpointCompactionsByModel";
+
+/** The team-only per-model breakdown lines the day report and the --since window print in
+ * one order: each model a run_start's agent-qualified selector — the model a team mixing
+ * providers, per-role overrides and fallbacks actually ran on. Every line is
+ * zero-means-absent: a window whose modelled runs reported nothing for it prints no line
+ * (keeping a model-less day's output unchanged), exactly as the provider lines stay absent
+ * when no provider spent. The ranker thunk lets the day path (rankedBy over the series) and
+ * the --since path (rankedRoleMap over the window's own maps) rank their own maps, so the
+ * labels, the order and the gates cannot drift between the two reports — the same reason
+ * pushFrictionLines takes a ranker. The per-line history the two renders' comments used to
+ * carry: the error-class subset of the runs line (the model twin of the role line, each
+ * run_start-named selector's error-class run_end runs); the token twin (each model's share
+ * of the window's output tokens, beside the runs line so a mixed team sees which exact
+ * selector burned them, compactTokens formats it like Tokens by role); the prompt twin (the
+ * input side of the same bill, gated zero-means-absent like the model lines around it — the
+ * role prompt line always prints — its cache and pre-edit maps ranked only when the gate
+ * passes); the spend twins (each run's real and notional spend attributed to the model it
+ * started on, beside the runs/tokens lines so a mixed team sees which exact selector cost
+ * the window, usd formats them like Cost by role); the cut-off twin (each cut-off run
+ * attributed to the model its run_start named, after Estimated by model); the
+ * self-check-reverted twin; and the compactions twins (a session rewritten mid-run; the
+ * checkpoint-driven share of them, pi backend only). */
+export function pushModelBreakdownLines(
+  lines: string[],
+  rank: (field: ModelBreakdownField) => [string, number][],
+): void {
+  pushPresentRankedLine(lines, "Runs by model", rank("runsByModel"));
+  pushPresentRankedLine(lines, "Failed runs by model", rank("failedRunsByModel"));
+  pushPresentRankedLine(lines, "Tokens by model", rank("tokensByModel"), compactTokens);
+  pushPresentPromptTokensLine(
+    lines,
+    () => rank("promptTokensByModel"),
+    () => rank("cacheReadTokensByModel"),
+    () => rank("preEditPromptTokensByModel"),
+  );
+  pushCostAndNotionalLines(
+    lines,
+    () => rank("costByModel"),
+    () => rank("notionalByModel"),
+    { cost: "Cost by model", notional: "Estimated by model" },
+  );
+  pushPresentRankedLine(lines, "Cut-off runs by model", rank("cutOffRunsByModel"));
+  pushPresentRankedLine(lines, "Self-check reverted runs by model", rank("selfCheckRevertedRunsByModel"));
+  pushPresentRankedLine(lines, "Compactions by model", rank("compactionsByModel"));
+  pushPresentRankedLine(lines, "Checkpoint compactions by model", rank("checkpointCompactionsByModel"));
 }
 
 /** The per-role review-friction and outright-failure lines. */
