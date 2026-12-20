@@ -1512,6 +1512,22 @@ test("formatEvent renders quiet hours, a forced restart, and a backend check in 
   assert.match(eventMessage({ ts: 0, source: "tumwater", type: "backend_binary", agent: "claude", found: false } as never), /^warning:/);
 });
 
+// The two operator-facing arms above carry only fragment pins — restart_forced is pinned by
+// its sha alone, and the missing-binary warning by its /^warning:/ prefix — so an arm swap
+// or a wording drift in either turns no test red. The full messages pin each site (the
+// review_dropped test's shape): restart_forced names the operator's own hand and the skipped
+// cooldown beside the running build's 8-character shortSha, and the warning arm is the one
+// backend_binary verdict that carries a prefix, naming the newly routed agent.
+test("eventMessage renders restart_forced with the operator's hand and the skipped cooldown", () => {
+  const line = eventMessage({ ts: 0, source: "tumwater", type: "restart_forced", build: "abcdef1234567890" } as never);
+  assert.equal(line, "restart forced by you — the update skips its cooldown (running version abcdef12)");
+});
+
+test("eventMessage renders the missing newly-routed backend binary as a warning naming the agent", () => {
+  const line = eventMessage({ ts: 0, source: "tumwater", type: "backend_binary", agent: "codex", found: false } as never);
+  assert.equal(line, "warning: newly routed codex backend — its binary was not found");
+});
+
 // The session-cleanup pair (PLANS.md "Visible session cleanup, part 1/3"): src/orchestrator/
 // retention.ts logs one maintenance_start and one maintenance_done per half of a blocking prune
 // pass that has work, and event-format-hold.ts renders both. Routine state change, like
