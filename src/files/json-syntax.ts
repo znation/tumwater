@@ -6,8 +6,9 @@
  *
  * Both walks track double-quoted strings (escapes included), so a `//` in a URL or a `,}` in a
  * note never counts — a reader that ignored strings would eat the rest of that line and answer
- * with a wrong file. The primitives (comment start, whitespace, the three skips) are private here
- * so both walks decide "is this a comment?" the same way. */
+ * with a wrong file. The primitives (comment start, whitespace, the three skips, the string-span
+ * end, the trailing-comma lookahead) are private here so both walks decide "is this a string?",
+ * "is this a comment?", and "does this comma trail?" the same way. */
 
 /** True at `i` when a `//` line comment or a `/*`-style block comment starts there. */
 function isCommentStart(src: string, i: number): boolean {
@@ -59,6 +60,33 @@ function skipWhitespaceAndComments(src: string, j: number): number {
   return j;
 }
 
+/** Advance `i` past a double-quoted string value starting at `i` (`src[i] === '"'`), escapes
+ * included: returns the index just past the closing quote, or `src.length` when the string is
+ * unterminated. The one home of the escape rule, so a `\\` pair inside a value never ends the
+ * span in one walk and not the other. */
+function endOfString(src: string, i: number): number {
+  let j = i + 1;
+  while (j < src.length) {
+    if (src[j] === "\\") {
+      j += 2;
+    } else if (src[j] === '"') {
+      return j + 1;
+    } else {
+      j += 1;
+    }
+  }
+  return src.length;
+}
+
+/** The index of the closing character (`}` or `]`) a comma at `i` trails — the next significant
+ * character past any whitespace AND any comment — or -1 when it trails nothing. The one home of
+ * the trailing-comma lookahead, so a comma then a comment then `}` counts as trailing in both
+ * walks. */
+function trailingCommaCloserIndex(src: string, i: number): number {
+  const j = skipWhitespaceAndComments(src, i + 1);
+  return src[j] === "}" || src[j] === "]" ? j : -1;
+}
+
 /** Strip comments and trailing commas from a JSONC string so a strict JSON parse succeeds.
  * Walks the string so a `//` or a block-comment opener, and `,}` / `,]`, inside a normal
  * double-quoted string value survive (escape sequences included); comments and trailing
@@ -68,41 +96,22 @@ function skipWhitespaceAndComments(src: string, j: number): number {
  * correctly. */
 export function stripJsonc(src: string): string {
   let out = "";
-  let inString = false;
   let i = 0;
   while (i < src.length) {
     const c = src[i];
-    const next = src[i + 1];
-    if (inString) {
-      out += c;
-      if (c === "\\" && next !== undefined) {
-        out += next;
-        i += 2;
-      } else {
-        if (c === '"') inString = false;
-        i += 1;
-      }
-      continue;
-    }
     if (c === '"') {
-      inString = true;
-      out += c;
-      i += 1;
+      const end = endOfString(src, i);
+      out += src.slice(i, end);
+      i = end;
       continue;
     }
     if (isCommentStart(src, i)) {
       i = skipWhitespaceAndComments(src, i);
       continue;
     }
-    if (c === ",") {
-      // A trailing comma may be followed by whitespace and comments before the closing
-      // brace/bracket (`,\n  // c\n }`); look past all of it to decide, without touching a
-      // comma inside a string value.
-      const j = skipWhitespaceAndComments(src, i + 1);
-      if (src[j] === "}" || src[j] === "]") {
-        i += 1;
-        continue;
-      }
+    if (c === "," && trailingCommaCloserIndex(src, i) !== -1) {
+      i += 1;
+      continue;
     }
     out += c;
     i += 1;
@@ -116,27 +125,17 @@ export function stripJsonc(src: string): string {
  * error is elsewhere still gets a TRUE statement about what it also contains — the hint never
  * claims to be the parser's reason. */
 function findJsonSlip(src: string): { kind: "comment" | "comma"; index: number; closer?: string } | null {
-  let inString = false;
   let i = 0;
   while (i < src.length) {
     const c = src[i];
-    if (inString) {
-      if (c === "\\") i += 2;
-      else {
-        if (c === '"') inString = false;
-        i += 1;
-      }
-      continue;
-    }
     if (c === '"') {
-      inString = true;
-      i += 1;
+      i = endOfString(src, i);
       continue;
     }
     if (isCommentStart(src, i)) return { kind: "comment", index: i };
     if (c === ",") {
-      const j = skipWhitespaceAndComments(src, i + 1);
-      if (src[j] === "}" || src[j] === "]") {
+      const j = trailingCommaCloserIndex(src, i);
+      if (j !== -1) {
         // The closer's position is named, because that is where a strict parser stops too —
         // the two halves of the message then agree on line and column.
         return { kind: "comma", index: j, closer: src[j] };
