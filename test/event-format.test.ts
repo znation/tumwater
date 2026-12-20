@@ -453,6 +453,21 @@ test("formatEvent names the after-merge tier on the review lines", () => {
   assert.ok(!rejectedNoFlag.includes("after merge"));
 });
 
+// A rejected change's revision round (events.ts: "action applied|conflict|dropped|exhausted,
+// with round and sha"): the writers are runner-apply.ts (applied on a clean re-apply, conflict
+// on a conflict with main), run-verdict.ts (dropped by its author), and merge-core.ts plus
+// post-merge-review.ts (exhausted at the round backstop). The line names the round before the
+// action and shortens the sha to its first 8 characters.
+test("formatEvent renders a revision round's number, writer action, and short sha", () => {
+  const sha = "abcdef1234567890abcdef1234567890abcdef12";
+  const line = (action: string, round: number) =>
+    eventMessage({ ts: 0, source: "feature", type: "revision", round, action, sha } as never);
+  assert.equal(line("applied", 1), "revision 1 applied abcdef12");
+  assert.equal(line("conflict", 2), "revision 2 conflict abcdef12");
+  assert.equal(line("dropped", 3), "revision 3 dropped abcdef12");
+  assert.equal(line("exhausted", 4), "revision 4 exhausted abcdef12");
+});
+
 // The questions-outbox feature emits question_posted alongside merged (emission is pinned in
 // test/merge-to-main.test.ts and test/runner.test.ts); this pins what operators actually read in
 // logs
