@@ -9,6 +9,7 @@
 
 import { asTestCounts, type TestCounts } from "../build/build-check-counts.js";
 import { isFullCheckScope } from "../build/build-check-events.js";
+import type { BuildCheckStatus } from "../build/build-check.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { isPassingMainCheck } from "../baseline/main-guardrails.js";
 import { DEFAULT_EVENT_TAIL, eventTs, readEvents } from "../events/event-read.js";
@@ -24,7 +25,7 @@ import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
  * log is loose-typed. */
 export interface MainCheckStatus {
   sha?: string;
-  status: "passed" | "failed" | "skipped";
+  status: BuildCheckStatus;
   counts?: TestCounts;
   at: number;
   /** When the newest full verdict's check completed (Hourly full check part 4/4): the
@@ -66,13 +67,13 @@ export interface MainCheckStatus {
   };
 }
 
-/** Is a value one of MainCheckStatus's three statuses? The one home of the membership test:
+/** Is a value one of BuildCheckStatus's three verdicts? The one home of the membership test:
  * the event log is loose-typed by design, and a check whose status is not one of the three
  * (a hand-edited or future-format block) is malformed — dropped like any other malformed
  * check (see MainCheckScan.check's note) rather than narrowed with a cast into a status it
  * cannot prove, which would otherwise leak a mystery word to the header badge and the GUI
  * payload (mainCheckVerdict renders any unmatched status verbatim). */
-function isMainCheckStatus(status: unknown): status is "passed" | "failed" | "skipped" {
+function isMainCheckStatus(status: unknown): status is BuildCheckStatus {
   return status === "passed" || status === "failed" || status === "skipped";
 }
 

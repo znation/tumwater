@@ -53,6 +53,11 @@ import { type InstallRunner, npmInstall, syncInstall } from "./dep-install.js";
  * new reason can be added without two unions drifting apart. */
 export type BuildSkipReason = "timeout" | "killed" | "no-npm" | "toolchain" | "install" | "aborted";
 
+/** The three verdicts a build check concludes with — the one home of the union, imported by the
+ * main-check reader (status/status-main-check.ts), whose MainCheckStatus.status carries the
+ * build_check event's status through the log. */
+export type BuildCheckStatus = "passed" | "failed" | "skipped";
+
 /** What the deterministic build check concluded. "passed": proceed to the reviewer unchanged.
  * "failed": a started process exited nonzero — a deterministic REJECTION with the clipped output
  * tail as machine-generated reasons (no pi run consumed). "skipped": environmental (timeout, an
@@ -63,7 +68,7 @@ export type BuildSkipReason = "timeout" | "killed" | "no-npm" | "toolchain" | "i
  * merge scope (merge/batch) to "failed": a suite that never finished is unverified, not
  * environmental. */
 export interface BuildCheckOutcome {
-  status: "passed" | "failed" | "skipped";
+  status: BuildCheckStatus;
   /** The script that was run (or attempted). */
   script: string;
   /** Clipped tail of the combined output on failure — last ≤10 meaningful lines (non-blank,
