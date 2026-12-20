@@ -76,9 +76,11 @@ export interface GithubIssueRow {
 
 /** The two fields every ledger issue-note record shares: `at`, the epoch milliseconds when the
  * note started (the decline, the queue hold, or the mirror-baseline scan), and `updatedAt`, the
- * row's `changeStamp` then — the value `isDeclinedHold`, `isMirroredChanged` and the queue's
- * hold each compare against `changeStamp(row)`. A note adds its own fields (`reason`,
- * `recheckAfterMs`) at the field that uses it. */
+ * row's `changeStamp` then: `isDeclinedHold` and `isMirroredChanged` compare it against
+ * `changeStamp(row)`, while the queue's hold on a `queued` record is timed off `at` (the 24 h
+ * default or `recheckAfterMs`) and keeps its `updatedAt` as a record of what the queue saw,
+ * never re-compared. A note adds its own fields (`reason`, `recheckAfterMs`) at the field that
+ * uses it. */
 export interface GithubIssueNote {
   at: number;
   updatedAt: string;
