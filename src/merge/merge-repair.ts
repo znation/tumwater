@@ -5,9 +5,12 @@
  * the head so the fast-forward lands the repair, and a step that throws must restore the path
  * so the merge proceeds exactly as before — a failed repair never blocks a merge. One helper
  * owns the diff read, the plan seam, and the amend-and-restore sequence, so the repairs'
- * behavior cannot drift apart. Pure git argv and one atomic write — no model run. */
+ * behavior cannot drift apart. The two re-add passes also share their pure steps — the surplus
+ * diff and the entry-block removal — so neither pass's counting or dropping drifts from the
+ * other's. Pure git argv, one atomic write, and markdown text walks — no model run. */
 
 import path from "node:path";
+import type { ActionableEntryRange } from "../backlog/backlog-index-data.js";
 import { writeTextAtomic } from "../files/files.js";
 import { commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
 
@@ -66,4 +69,39 @@ export async function repairFromMergeDiff(
   const amended = await amendRepairedFile(wt, relPath, repair.text);
   if (!amended) return []; // the amend could not complete: the tree is restored, the merge proceeds
   return repair.titles;
+}
+
+/** The keys `head` holds more copies of than `main` does — key to the number of extra copies,
+ * restricted to keys `main` already holds at least once: a key main never held is new work the
+ * change adds, never a re-add (the `had > 0` rule `readdedHeadings` applies, so a change that
+ * adds an identity's first copy drops nothing). The two re-add passes' shared surplus step:
+ * each pass computes its own count maps — the archive repair's collapsed-title keys, the
+ * planned-twin repair's entry-key and series-part identities — and the diff is the same.
+ * Readers: readdedCounts in merge-readded-archives.ts and merge-readded-planned.ts. */
+export function surplusOverMain(
+  head: ReadonlyMap<string, number>,
+  main: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const surplus = new Map<string, number>();
+  for (const [key, n] of head) {
+    const had = main.get(key) ?? 0;
+    if (had > 0 && n > had) surplus.set(key, n - had);
+  }
+  return surplus;
+}
+
+/** `headText` with each entry block's lines removed — the two re-add passes' shared removal
+ * step. An entry's range ends at the line before the next heading, so the blank line that
+ * separates it from the next entry leaves with it and the file keeps its one-blank-line shape;
+ * the last entry's range stops at the last real line, so a trailing newline survives.
+ * Readers: dropReaddedForArchive in merge-readded-archives.ts and
+ * repairReaddedPlannedCopies in merge-readded-planned.ts. */
+export function removeBlocks(
+  headText: string,
+  blocks: readonly ActionableEntryRange[],
+): string {
+  const lines = headText.split("\n");
+  const drop = new Set<number>();
+  for (const e of blocks) for (let i = e.start - 1; i < e.end; i++) drop.add(i);
+  return lines.filter((_, i) => !drop.has(i)).join("\n");
 }

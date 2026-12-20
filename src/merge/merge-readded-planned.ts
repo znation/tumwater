@@ -30,7 +30,7 @@ import { entryKey, partKey, seriesPart } from "../backlog/backlog-parts.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import { fileContentAt } from "../git/git.js";
 import { addedLineRanges } from "./merge-readded-archives.js";
-import { repairFromMergeDiff } from "./merge-repair.js";
+import { repairFromMergeDiff, removeBlocks, surplusOverMain } from "./merge-repair.js";
 
 /** The live queue file the repair reads, and the section its entries live under. */
 const PLANNED_FILE = "PLANS.md";
@@ -65,19 +65,12 @@ function identityCounts(md: string): Map<string, number> {
   return counts;
 }
 
-/** The identity keys `headText` holds more often than `mainText` does — key to the number of
- * extra copies — restricted to keys main already holds at least once: a key main never held is
- * new work the change adds, never a re-add (the `had > 0` rule `readdedHeadings` applies, so
- * a change that plans the queue's first entry drops nothing). */
+/** The identity keys `headText` holds more often than `mainText` does — the entry-key and
+ * series-part counts this pass owns, diffed by the shared surplus step, surplusOverMain. */
 function readdedCounts(headText: string, mainText: string): Map<string, number> {
   const head = identityCounts(headText);
   const main = identityCounts(mainText);
-  const surplus = new Map<string, number>();
-  for (const [key, n] of head) {
-    const had = main.get(key) ?? 0;
-    if (had > 0 && n > had) surplus.set(key, n - had);
-  }
-  return surplus;
+  return surplusOverMain(head, main);
 }
 
 /** The entry blocks of `headText`'s `## Planned` the landing diff replayed: blocks whose
@@ -104,17 +97,6 @@ function replayedBlocks(
     for (const key of keys) left.set(key, (left.get(key) ?? 0) - 1);
   }
   return out;
-}
-
-/** `headText` with each block's lines removed. An entry's range ends at the line before the
- * next heading, so the blank line that separates it from the next entry leaves with it and
- * the file keeps its one-blank-line shape; the last entry's range stops at the last real
- * line, so a trailing newline survives — the archive repair's removal, same walk. */
-function removeBlocks(headText: string, blocks: readonly ActionableEntryRange[]): string {
-  const lines = headText.split("\n");
-  const drop = new Set<number>();
-  for (const e of blocks) for (let i = e.start - 1; i < e.end; i++) drop.add(i);
-  return lines.filter((_, i) => !drop.has(i)).join("\n");
 }
 
 /** The pure repair over the queue file's post-rebase text: the blocks `replayedBlocks` names
