@@ -91,6 +91,10 @@ export const pluginSchemaSkip =
 export interface Schema {
   safeParse(value: unknown): { success: true; data: unknown } | { success: false; error: { issues: unknown[] } };
 }
+/** The shape the tests type by hand the RPC contract objects the shared/ modules export — the
+ * ones `defineRpc` builds: a name plus an input and an output schema (each a `Schema`). Typed
+ * by hand for the same reason `Schema` is: the import's specifier is computed, so tsc types the
+ * module `any`. */
 export interface Contract {
   name: string;
   input: Schema;
