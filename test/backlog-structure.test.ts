@@ -12,6 +12,7 @@ import {
   readdedHeadings,
   duplicatePlannedEntries,
   duplicateOpenBugEntries,
+  duplicateOpenQuestions,
   renderDuplicatePlansBlock,
   type StrandedPlanEntry,
 } from "../src/backlog/backlog-structure.js";
@@ -49,6 +50,13 @@ function plansDoc(body: string): string {
  * the live bugs file carries them. */
 function bugsDoc(body: string): string {
   return `# Bugs\n\nKnown bugs, recorded by any loop and fixed by the bugfix loop.\n\n${body}`;
+}
+
+/** The QUESTIONS.md counterpart of bugsDoc: the same wrapper over a planted body, so the
+ * duplicateOpenQuestions pins below plant `## Open`/`## Answered` sections the way the live
+ * questions file carries them. */
+function questionsDoc(body: string): string {
+  return `# Questions\n\nOpen questions posted for a human decision.\n\n${body}`;
 }
 
 test("a (planned …) entry directly under the only ## Done — the 2026-09-25 shape — is stranded", () => {
@@ -431,6 +439,97 @@ body
 
 body`);
   assert.deepEqual(duplicateOpenBugEntries(md), []);
+});
+
+test("two ## Open questions sharing a series part label are one duplicate group", () => {
+  const md = questionsDoc(`## Open
+
+### Logging revamp, part 2m/3: the feed flag (asked by the plan role 2026-12-15)
+
+body
+
+### Logging revamp, part 2m/3: the filter flag (asked by plan 2026-12-16)
+
+body
+
+## Answered`);
+  assert.deepEqual(duplicateOpenQuestions(md), [
+    {
+      key: "logging revamp\u00002m",
+      titles: [
+        "Logging revamp, part 2m/3: the feed flag (asked by the plan role 2026-12-15)",
+        "Logging revamp, part 2m/3: the filter flag (asked by plan 2026-12-16)",
+      ],
+    },
+  ]);
+});
+
+test("two ## Open questions with the same heading but different asked-by stamps are one group", () => {
+  const md = questionsDoc(`## Open
+
+### Should the feed keep --role exact-match? (asked by the plan role 2026-12-15)
+
+body
+
+### Should the feed keep --role exact-match? (asked by plan 2026-12-16)
+
+body
+
+## Answered`);
+  assert.deepEqual(duplicateOpenQuestions(md), [
+    {
+      key: "should the feed keep --role exact-match?",
+      titles: [
+        "Should the feed keep --role exact-match? (asked by the plan role 2026-12-15)",
+        "Should the feed keep --role exact-match? (asked by plan 2026-12-16)",
+      ],
+    },
+  ]);
+});
+
+test("two ## Open questions whose wording drifted share neither identity and do not group", () => {
+  const md = questionsDoc(`## Open
+
+### Should the log feed keep --role exact-match? (asked by the plan role 2026-12-15)
+
+body
+
+### Which flag should scope the log feed? (asked by plan 2026-12-16)
+
+body
+
+## Answered`);
+  assert.deepEqual(duplicateOpenQuestions(md), []);
+});
+
+test("a ### heading inside a fenced block under ## Open is not a question duplicate", () => {
+  const md = questionsDoc(`## Open
+
+### Z? (asked by the plan role 2026-12-15)
+
+body quoting the posting template:
+
+\`\`\`md
+### Z? (asked by plan 2026-12-16)
+\`\`\`
+
+## Answered`);
+  assert.deepEqual(duplicateOpenQuestions(md), []);
+});
+
+test("entries under ## Answered never group with an open question, even with a shared key", () => {
+  const md = questionsDoc(`## Open
+
+### Z? (asked by the plan role 2026-12-15)
+
+body
+
+## Answered
+
+### Z? (asked by the plan role 2026-10-12)
+
+body`);
+  assert.deepEqual(duplicateOpenQuestions(md), []);
 });
 
 test("the plan block lists each group in file order and marks a claimed copy", () => {

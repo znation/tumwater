@@ -485,10 +485,11 @@ export function duplicatePlannedEntries(md: string): DuplicateGroup[] {
 
 /** The duplicate-entry groups of backlog section `section` ("Planned" or "Open"), in
  * first-appearance order, or [] when none: two or more `### ` entries sharing an entryKey,
- * or a series part label (seriesPart → partKey). The one walk both duplicatePlannedEntries
- * and duplicateOpenBugEntries share — the section name is their only difference. The body
- * is read through sectionBodyLines, the same fence-aware walk the section readers use, so
- * a `### ` line quoted inside a fenced code block is body text, never an entry. */
+ * or a series part label (seriesPart → partKey). The one walk the three finders share —
+ * duplicatePlannedEntries, duplicateOpenBugEntries and duplicateOpenQuestions — the section
+ * name is their only difference. The body is read through sectionBodyLines, the same
+ * fence-aware walk the section readers use, so a `### ` line quoted inside a fenced code
+ * block is body text, never an entry. */
 function duplicateSectionEntries(md: string, section: string): DuplicateGroup[] {
   const lines = sectionBodyLines(md, section);
   const groups = new Map<string, DuplicateGroup>();
@@ -531,6 +532,20 @@ function duplicateSectionEntries(md: string, section: string): DuplicateGroup[] 
  * the bugs section, not a new identity. The live-bug-duplicates scan reads the live tree
  * through this function; the bugfix role retires the extra copy; this function only finds it. */
 export function duplicateOpenBugEntries(md: string): DuplicateGroup[] {
+  return duplicateSectionEntries(md, "Open");
+}
+
+/** The duplicate `## Open` groups of QUESTIONS.md markdown `md`, in first-appearance order,
+ * or [] when none: two or more open questions sharing an entryKey, or a series part label
+ * (seriesPart → partKey). The questions-side twin of duplicateOpenBugEntries — both share
+ * the duplicateSectionEntries walk (the section name is their only difference) — so a
+ * re-asked fork under a drifted asked-by stamp groups: the stamp regex in src/backlog/
+ * backlog-md.ts names "asked", so stripEntryStamp removes the trailing "(asked by …)"
+ * before entryKey reads the title, and a re-add under a drifted asker or date folds. The
+ * identity functions are file-agnostic, so the questions section joins with no new identity.
+ * The live-questions-duplicates scan reads the live tree through this function; the author
+ * who posted the extra copy retires it; this function only finds it. */
+export function duplicateOpenQuestions(md: string): DuplicateGroup[] {
   return duplicateSectionEntries(md, "Open");
 }
 

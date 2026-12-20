@@ -453,6 +453,7 @@ const POLICY_SCANS = new Set([
   "test/live-archive-duplicates.test.ts",
   "test/live-bug-duplicates.test.ts",
   "test/live-planned-duplicates.test.ts",
+  "test/live-questions-duplicates.test.ts",
   "test/qa-menu-completeness.test.ts",
   "test/repo-fixtures.test.ts",
   "test/retired-names.test.ts",
