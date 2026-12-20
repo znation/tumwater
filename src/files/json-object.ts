@@ -58,7 +58,8 @@ export function stringList(value: unknown): string[] {
  * dateStamp in text/datetime.ts (the stamp counterpart, which floors through this file's
  * nonNegativeNumber before its range test); this file's own nonNegativeNumber (whose call
  * sites are enumerated below); and test/test-runner.ts's orderByDuration cost (→ Infinity,
- * the "no recorded duration" marker). */
+ * the "no recorded duration" marker) and affectedTestFiles's costMs (→ UNTIMED_TEST_FILE_MS,
+ * the 5 s estimate for a file the durations ledger has never timed). */
 export function finiteNumber<T>(value: unknown, fallback: T): number | T {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -76,14 +77,13 @@ export function finiteNumber<T>(value: unknown, fallback: T): number | T {
  * previous context, output and its peak floor → 0), failure-time-spend.ts's runDurationMs (an
  * event's durationMs → null, the "no own duration" marker) and its merge_blocked_deadline
  * example (the deadline-killed check's timeoutMs → 0, so a torn deadline prices as 0s, never
- * NaN); event-read.ts's eventUsage (promptTokens, cacheReadTokens, preEditPromptTokens → 0);
- * event-format-fragments.ts's runUsageText (the same three token counts → 0);
- * failure/failure-prompt-stats.ts's foldPromptRuns (the same three → 0);
- * report/report-usage-fold.ts's folds (the same three token counts, plus compactions and
+ * NaN); event-read.ts's eventUsage (promptTokens, cacheReadTokens, preEditPromptTokens → 0),
+ * wrapped by the same file's clampedPromptUsage, whose clamped-share readers reach the three
+ * only through these reads; report/report-usage-fold.ts's folds (compactions and
  * checkpointCompactions → 0); history/history-data.ts's runRowFromEnd (peakContextTokens,
- * compactions, checkpointCompactions, promptTokens, preEditPromptTokens, cacheReadTokens →
- * 0) and history/run-detail-data.ts's runPromptFields and runPeakContextOf (the same fields
- * → 0); text/phrases.ts's restartHoldStagePhrase (a drain's run count → null);
+ * compactions, checkpointCompactions → 0) and history/run-detail-data.ts's runCompactionFields
+ * and runPeakContextOf (the same fields → 0); text/phrases.ts's restartHoldStagePhrase (a
+ * drain's run count → null);
  * git/slots-state.ts's isSlotLease (pid → null) and merge/merge-slot.ts's isMergeChange
  * (stageSince → null); merge/merge-queue.ts's isMergeEntry (run, enqueuedAt, revisionRound,
  * notBefore, retryCount → null) and its isPriorReview (the counts entries → null);
