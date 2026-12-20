@@ -1149,6 +1149,9 @@ test("a finding that reverts a second change files one BUGS.md entry naming both
     /^### the stage self-check finding "src\/feature.ts:7 \(trailing whitespace\)" reverted 2 changes \(filed by tumwater /m,
   );
   assert.match(bugs, /raised this finding on 2 runs' changes \(improve \d{4}-\d{2}-\d{2}, clean \d{4}-\d{2}-\d{2}\)/);
+  // The singular arm's own body line, pinned in full: the plural test pins `- **Findings:**`,
+  // but nothing pinned this arm's label, backtick wrap, or the finding text it renders.
+  assert.match(bugs, /^- \*\*Finding:\*\* `src\/feature\.ts:7 \(trailing whitespace\)`$/m);
   assert.match(bugs, /Do not edit main to make the finding go away/);
   assert.equal(
     sh(root, "git", "log", "-1", "--format=%s"),
