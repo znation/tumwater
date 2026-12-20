@@ -35,13 +35,12 @@ import { deleteRef } from "../git/git.js";
 import { rejectedRefName } from "../paths.js";
 import { readPostReviews, unreviewed, type PostReview } from "../review/post-merge-review.js";
 
-/** One poll's gate verdicts and context, exactly the local view the poll body holds when
- * the scheduling pass runs (TeamGatePoll's fields beside the pass's own inputs). */
-export interface SchedulingPassCtx {
+/** The poll inputs both scheduling views carry: SchedulingPassCtx is this block plus the
+ * director's branch; SchedulingScope defaults modelCheckHeld, and adds the once-per-poll
+ * precompute and the loop's mutable admission state. A poll input both views need is declared
+ * here once; a field one view alone needs stays on that view. */
+interface SchedulingPollInputs {
   root: string;
-  /** The branch the team merges into ("main") — the pass's leftover-pin and branch-ahead
-   * checks read the director's branch against it. */
-  mainBranch: string;
   runners: readonly RoleRunner[];
   once: OnceRound;
   now: number;
@@ -110,6 +109,14 @@ export interface SchedulingPassCtx {
   reviewsHeld: boolean;
 }
 
+/** One poll's gate verdicts and context, exactly the local view the poll body holds when
+ * the scheduling pass runs (TeamGatePoll's fields beside the pass's own inputs). */
+export interface SchedulingPassCtx extends SchedulingPollInputs {
+  /** The branch the team merges into ("main") — the pass's leftover-pin and branch-ahead
+   * checks read the director's branch against it. */
+  mainBranch: string;
+}
+
 /** A base role's compiled claim group (part 4/7, per-base, computed once per poll). */
 interface ClaimGroup {
   eligible: EligibleEntry[];
@@ -122,36 +129,10 @@ interface ClaimGroup {
 
 /** One poll's shared scheduling state: the pass metadata and the once-per-poll precompute the
  * per-runner loop reads — and the mutable admission state the loop advances in place. */
-export interface SchedulingScope {
-  root: string;
-  runners: readonly RoleRunner[];
-  once: OnceRound;
-  now: number;
-  mainHead: string;
-  userPaused: boolean;
-  quietNow: boolean;
-  pausedRoles: ReadonlySet<string>;
-  capPaused: ReadonlySet<string>;
-  bootstrapHeld: ReadonlySet<string>;
-  maintenanceQuota: MaintenanceQuotaVerdict;
-  budgetPausedRoles: ReadonlySet<string>;
-  probeRoles: ReadonlySet<string>;
-  roleQuietHeld: ReadonlySet<string>;
-  heldProviders: ReadonlySet<string | undefined>;
-  windowHeldProviders: ReadonlySet<string | undefined>;
-  roleProviders: ReadonlyMap<string, string | undefined>;
-  heldPairs: ReadonlySet<string>;
-  rolePairs: ReadonlyMap<string, string>;
-  openBugsNow: boolean;
-  workBacklogOpen: boolean;
-  planBacklogFull: boolean;
-  holdForRestart: boolean;
-  diskHeld: boolean;
-  deferredDue: Map<string, boolean>;
-  workMergedSince: WorkMergedCache;
+export interface SchedulingScope extends SchedulingPollInputs {
+  /** Required here, where the base leaves it optional: buildSchedulingScope defaults it to
+   * the empty set, so the skip guard reads it without a presence check. */
   modelCheckHeld: ReadonlySet<string>;
-  /** Whether post-merge reviews are held this poll (the pass ctx's reviewHeldNow). */
-  reviewsHeld: boolean;
   /** One poll's owed reviews (plans/review-as-run.md part 2d): the queue's `unreviewed`
    * entries in order, each offered to its owner while reviews are not held — one entry per
    * owner per poll, the runner's next run being that review ahead of new work. Empty while
