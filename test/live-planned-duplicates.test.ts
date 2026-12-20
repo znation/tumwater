@@ -63,6 +63,27 @@ const PLANTED_STALE_TWIN = [
   "",
 ].join("\n");
 
+/** The same stale-base twin shape with the large entry's stamps holding a nested paren: the
+ * stamp quotes a group of its own, so the flat `[^)]*` pattern left the stamps in the keys and
+ * the date-drifted pair grouped as none — the nesting-aware strip keys the copies together
+ * and the scan fires on them. */
+const PLANTED_NESTED_TWIN = [
+  "## Planned",
+  "",
+  "### Widget watch: the window is watched (planned 2026-12-15 by the plan role; groups (the 11-03 shape) all)",
+  "",
+  "**Goal.** The widget window is watched.",
+  "",
+  "### Widget watch: the window is watched (planned 2026-12-16 by the plan role; groups (the 11-03 shape) all)",
+  "",
+  "**Goal.** The widget window is watched.",
+  "",
+  "## Done",
+  "",
+  "_None yet._",
+  "",
+].join("\n");
+
 /** The same doc with the second copy quoted inside a fenced block: fence syntax, never
  * structure, so the walk sees one entry and reports nothing. */
 const PLANTED_FENCED = [
@@ -189,6 +210,16 @@ test(POLICY_TITLE, () => {
 
 test("two ## Planned entries sharing one stamp-removed title fire, naming the file, the section, the shared key and both copies' heading texts", () => {
   assert.deepEqual(plannedDuplicateFindings(PLANTED_STALE_TWIN, "PLANS.md"), [TWIN_OFFENDER]);
+});
+
+test("two ## Planned entries whose nested-paren stamps drift by date fire, keyed stamp-free", () => {
+  const hits = plannedDuplicateFindings(PLANTED_NESTED_TWIN, "PLANS.md");
+  assert.equal(hits.length, 1, `one group, naming both copies: ${hits.join(" | ")}`);
+  const line = hits[0]!;
+  assert.ok(line.includes("PLANS.md \"## Planned\" holds 2 entries"), line);
+  assert.ok(line.includes("\"widget watch: the window is watched\""), line);
+  assert.ok(line.includes("(planned 2026-12-15 by the plan role; groups (the 11-03 shape) all)"), line);
+  assert.ok(line.includes("(planned 2026-12-16 by the plan role; groups (the 11-03 shape) all)"), line);
 });
 
 test("two ## Planned entries sharing one series part label under different titles fire, keyed by the part label", () => {

@@ -19,6 +19,7 @@ import {
   finishedTitle,
   stripEntryStamp,
 } from "../src/backlog/backlog-md.js";
+import { entryKey } from "../src/backlog/backlog-parts.js";
 import {
   actionableEntryRanges,
   actionableEntryRangesBySections,
@@ -490,6 +491,23 @@ test("stripEntryStamp drops a (…, retired …) stamp suffix; finishedKey share
     finishedKey("S, part 1/2: a (planned 2026-11-01, done 2026-11-02)", FINISHED_PLAN_RE),
     finishedKey("S, part 1/2: a — retired 2026-11-03 by the plan role", FINISHED_PLAN_RE),
   );
+});
+
+test("stripEntryStamp strips a nested-paren stamp; date-drifted nested copies key equal", () => {
+  // The 2026-12-19 miss: a large entry's stamp quotes a group of its own, so the stamp's
+  // parenthetical holds a nested closer the flat pattern could not cross — the stamp stayed
+  // in the key and two live copies of one title under drifted dates grouped as none.
+  const nested = "(planned 2026-12-19 by the plan role; groups (the 11-03 shape) all)";
+  assert.equal(stripEntryStamp(`Widget review ${nested}`), "Widget review");
+  assert.equal(
+    entryKey(`Widget review (planned 2026-12-18 by the plan role; groups (the 11-03 shape) all)`),
+    entryKey(`Widget review ${nested}`),
+  );
+  // Not a stamp, or an unbalanced tail: the text stays — a stray trailing closer does not
+  // end the heading on the stamp group, so the read keeps it (finishedTitle drops those first).
+  assert.equal(stripEntryStamp("No note here (really)"), "No note here (really)");
+  assert.equal(stripEntryStamp("Widget review (planned 2026-12-19 groups (the shape) all"), "Widget review (planned 2026-12-19 groups (the shape) all");
+  assert.equal(stripEntryStamp("Widget review (planned 2026-12-19 by the plan role; groups (the 11-03 shape) all))"), "Widget review (planned 2026-12-19 by the plan role; groups (the 11-03 shape) all))");
 });
 
 test("finishedTitle drops a trailing `)` that closes nothing — a drifted archive record keys to its live copy", () => {

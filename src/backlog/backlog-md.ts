@@ -532,22 +532,62 @@ export function openParenthetical(line: string): string {
 
 /** The stamp verbs a backlog heading's trailing `(planned 2026-09-29)`-style parenthetical
  * opens with — the same list the backlog writers stamp and the dashboards parse. One home
- * for the verb list: the team alerts strip the suffix (stripEntryStamp) and the
- * dashboard's browser view model splits it off as metadata (splitTitle), and a new stamp
- * verb must reach both renders.
- * Kept as pattern SOURCE rather than a RegExp so the browser twin (a String.raw template
- * that cannot import runtime code) can interpolate it into its own compiled regex. */
-export const ENTRY_STAMP_META_SOURCE = String.raw`\s*\(((?:planned|reported|found|refined|asked|posted|filed|opened|done|retired)\b[^)]*)\)\s*$`;
+ * for the verb list: stripEntryStamp's nesting-aware scan below tests the trailing group's
+ * content against it, and ENTRY_STAMP_META_SOURCE carries it into the pattern the dashboard's
+ * browser view model compiles for splitTitle, so a new stamp verb reaches both renders
+ * from this one list. */
+const ENTRY_STAMP_VERBS = "planned|reported|found|refined|asked|posted|filed|opened|done|retired";
 
-/** ENTRY_STAMP_META_SOURCE compiled: the one server-side home of the stamp-suffix match
- * (case-insensitive, note captured), read through stripEntryStamp below. */
-const ENTRY_STAMP_META_RE = new RegExp(ENTRY_STAMP_META_SOURCE, "i");
+/** The stamp-suffix pattern SOURCE the browser twin interpolates, kept as source rather
+ * than a RegExp so it (a String.raw template that cannot import runtime code) can compile
+ * its own copy from it. Its `[^)]*` content class reads a simple stamp only; the
+ * server-side strip is the nesting-aware scan below, which shares this verb list. */
+export const ENTRY_STAMP_META_SOURCE = String.raw`\s*\(((?:${ENTRY_STAMP_VERBS})\b[^)]*)\)\s*$`;
+
+/** The strip rule's "opens with a stamp verb" arm: a case-insensitive leading-verb test
+ * for a trailing group's content, read through the shared verb list. */
+const ENTRY_STAMP_VERB_RE = new RegExp(`^(?:${ENTRY_STAMP_VERBS})\\b`, "i");
 
 /** A heading or title with its trailing `(planned 2026-09-29)`-style stamp suffix removed,
  * whitespace otherwise untouched — the shared span of backlog-index's indexTitle, eligibility's
- * entryKey and seriesPart, and the team alerts, which all read a heading stamp-free. */
+ * entryKey and seriesPart, and the team alerts, which all read a heading stamp-free. The scan
+ * is nesting-aware, the headingParentheticals/openParenthetical walk shape: the last
+ * top-level parenthetical group strips when it ends the string modulo trailing whitespace,
+ * its content opens with a stamp verb, and no group is left open. A stamp holding a nested
+ * closer — a large entry's stamp quoting a group of its own — strips whole, where the flat
+ * `[^)]*` pattern left it in the key and keyed date-drifted copies of one title apart (the
+ * live-planned-duplicates miss of 2026-12-19). A heading whose trailing group is not a stamp,
+ * or whose closers do not balance, keeps its text. */
 export function stripEntryStamp(title: string): string {
-  return title.replace(ENTRY_STAMP_META_RE, "");
+  let depth = 0;
+  let open = -1; // "(" index of the group open at the current depth-0 run
+  let content = -1; // inner-text start of that group
+  let groupOpen = -1; // "(" index of the last group that closed at depth 0
+  let groupContent = -1;
+  let groupEnd = -1; // index just past that group's ")"
+  for (let i = 0; i < title.length; i++) {
+    const ch = title[i];
+    if (ch === "(") {
+      if (depth === 0) {
+        open = i;
+        content = i + 1;
+      }
+      depth++;
+    } else if (ch === ")" && depth > 0) {
+      depth--;
+      if (depth === 0) {
+        groupOpen = open;
+        groupContent = content;
+        groupEnd = i + 1;
+      }
+    }
+  }
+  if (depth > 0 || groupEnd === -1) return title; // an open group, or no group at all
+  if (title.slice(groupEnd).trim() !== "") return title; // the group does not end the heading
+  if (!ENTRY_STAMP_VERB_RE.test(title.slice(groupContent, groupEnd - 1))) return title;
+  let cut = groupOpen;
+  while (cut > 0 && /\s/.test(title[cut - 1] ?? "")) cut--;
+  return title.slice(0, cut);
 }
 
 /** The heading of a `## Done`/`## Fixed` entry with its completion stamp removed. Cuts at the
