@@ -122,8 +122,9 @@ export function repairReaddedPlannedCopies(
  * needed no repair — the common case — or the queue file is missing from the tree or a
  * symlink the read never follows, or main's tip never held the file, or the repair could not
  * complete (the tree is restored to the post-rebase head either way, so a failed repair never
- * blocks the merge). Callers run this under the merge lock, between `rebaseOntoMain` and the
- * fast-forward, where main's tip cannot move. */
+ * blocks the merge). Callers run this under the merge lock, before the fast-forward: between
+ * `rebaseOntoMain` and it in the team merge's lock section, or between a successful replay and
+ * it in `tumwater land`'s replay arm — where main's tip cannot move. */
 export async function dropReaddedPlannedCopies(wt: string, mainTip: string): Promise<string[]> {
   const target = path.join(wt, PLANNED_FILE);
   // lstat, never follow (INV-G3): a symlinked queue file reads as absent, so a link

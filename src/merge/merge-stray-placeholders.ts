@@ -107,8 +107,9 @@ async function dropStrayForFile(
  * landing diff stacked beside entries in the live backlog files, amending the head per file so
  * the fast-forward lands a clean file. Returns the repaired sections' titles, empty when the
  * tree needed no repair — the common case, which costs one read per live file the worktree
- * holds and nothing else. Callers run this under the merge lock, between `rebaseOntoMain` and
- * the fast-forward, where main's tip cannot move. */
+ * holds and nothing else. Callers run this under the merge lock, before the fast-forward:
+ * between `rebaseOntoMain` and it in the team merge's lock section, or between a successful
+ * replay and it in `tumwater land`'s replay arm — where main's tip cannot move. */
 export async function dropStrayPlaceholders(wt: string, mainTip: string): Promise<string[]> {
   const dropped: string[] = [];
   for (const file of PLACEHOLDER_FILES) {
