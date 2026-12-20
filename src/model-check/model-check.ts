@@ -16,8 +16,11 @@ import { dateStamp, stampAtOrBefore } from "../text/datetime.js";
 import type { ModelCheckVerdict } from "./model-check-probe.js";
 
 /** `checking` until the first probe of the pair answers; `verified` once one did; `failed`
- * after a probe got no reply or the wrong one. Only `verified` lets the pair's roles run. */
-type ModelCheckStatus = "checking" | "verified" | "failed";
+ * after a probe got no reply or the wrong one. Only `verified` lets the pair's roles run.
+ * The one home of the status union: the published wire shape mirrors it (ModelCheckInfo.status
+ * in src/team/team-orchestrator-info-types.ts), and the info file's reader validates the three
+ * literals back. */
+export type ModelCheckStatus = "checking" | "verified" | "failed";
 
 interface ModelCheckEntry {
   pair: string;

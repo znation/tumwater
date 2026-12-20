@@ -8,6 +8,7 @@
 import type { ModelTier } from "../config/config-schema.js";
 import type { BuildStatus } from "../build/build-info.js";
 import type { FallbackDemotion } from "../budget/fallback-breaker.js";
+import type { ModelCheckStatus } from "../model-check/model-check.js";
 
 /** Why the position before a tier's active chain step cannot run. */
 type ChainReason = "window" | "reserve" | "cap" | "step-cap" | "overage" | "demoted" | "model-check";
@@ -70,7 +71,7 @@ export interface ModelCheckInfo {
    * (pairDisplayLabel, src/model-check/model-check-gate.ts). Display only — `pair` stays
    * the key. */
   label?: string;
-  status: "checking" | "verified" | "failed";
+  status: ModelCheckStatus;
   seams: string[];
   failures?: number;
   reason?: string;
