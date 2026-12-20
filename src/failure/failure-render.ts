@@ -378,23 +378,32 @@ function lossCauseText(c: LossCause): string {
   }
 }
 
+/** One prompt-stats line — the shared shape of the role and model tables' rows: the row's
+ * label (a role cell or a start model), its median prompt tokens, the share of those sent
+ * before the run's first edit, and the cache-read clause only when the row reported one. */
+function promptStatLine(
+  label: string,
+  row: { medianPromptTokens: number; preEditShare: number; cacheReadShare?: number },
+): string {
+  const share = percent(row.preEditShare, 1);
+  let line = `- ${label}: median ${row.medianPromptTokens} prompt tokens/run · ${share} before first edit`;
+  if (row.cacheReadShare !== undefined) {
+    line += ` · ${percent(row.cacheReadShare, 1)} cache reads`;
+  }
+  return line;
+}
+
 /** Prompt-token telemetry: the per-role median prompt
  * send and how much of the prompt budget goes out before a run's first edit, plus each
  * role's cache-read share of its prompt bill when some run reported cache reads. Omitted
  * entirely when no run_end in the window carries the fields, so old logs and their golden
  * digests render unchanged. */
 function pushPromptStats(lines: string[], data: FailureReportData): void {
-  if (data.promptStats.length > 0) {
-    lines.push("");
-    lines.push("## Prompt tokens by role");
-    for (const row of data.promptStats) {
-      const share = percent(row.preEditShare, 1);
-      let line = `- ${roleCell(row.role)}: median ${row.medianPromptTokens} prompt tokens/run · ${share} before first edit`;
-      if (row.cacheReadShare !== undefined) {
-        line += ` · ${percent(row.cacheReadShare, 1)} cache reads`;
-      }
-      lines.push(line);
-    }
+  if (data.promptStats.length === 0) return;
+  lines.push("");
+  lines.push("## Prompt tokens by role");
+  for (const row of data.promptStats) {
+    lines.push(promptStatLine(roleCell(row.role), row));
   }
 }
 
@@ -405,12 +414,7 @@ function pushPromptModelStats(lines: string[], data: FailureReportData): void {
   lines.push("");
   lines.push("## Prompt tokens by model");
   for (const row of data.promptStatsByModel) {
-    const share = percent(row.preEditShare, 1);
-    let line = `- ${row.model}: median ${row.medianPromptTokens} prompt tokens/run · ${share} before first edit`;
-    if (row.cacheReadShare !== undefined) {
-      line += ` · ${percent(row.cacheReadShare, 1)} cache reads`;
-    }
-    lines.push(line);
+    lines.push(promptStatLine(row.model, row));
   }
 }
 
