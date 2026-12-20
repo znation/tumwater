@@ -19,9 +19,8 @@ import { FINISHED_ARCHIVES, type FinishedArchive } from "../backlog/backlog-md.j
 import { actionableEntryRanges, type ActionableEntryRange } from "../backlog/backlog-index-data.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import { fileContentAt } from "../git/git.js";
-import { gitTry } from "../git/git-run.js";
 import { collapseWhitespace } from "../text/text.js";
-import { amendRepairedFile } from "./merge-repair.js";
+import { repairFromMergeDiff } from "./merge-repair.js";
 
 /** A unified-diff hunk header: the new-side start line is what the added-line ranges count
  * from (the `,len` half is unused — runs of added lines close on context or the next hunk). */
@@ -154,13 +153,12 @@ async function dropReaddedForArchive(
   if (mainText === "") return []; // main never held the archive: every heading is new work
   const surplus = readdedCounts(headText, mainText, spec.section);
   if (surplus.size === 0) return [];
-  const diff = await gitTry(wt, "diff", mainTip, "HEAD", "--", spec.archive);
-  if (diff === null) return []; // git could not produce the diff: leave the tree alone
-  const blocks = replayedBlocks(headText, diff, surplus, spec.section);
-  if (blocks.length === 0) return []; // surplus without a pasted block to name: leave it be
-  const amended = await amendRepairedFile(wt, spec.archive, removeBlocks(headText, blocks));
-  if (!amended) return []; // the amend could not complete: the tree is restored, the merge proceeds
-  return blocks.map((b) => b.title);
+  return repairFromMergeDiff(wt, mainTip, spec.archive, (diff) => {
+    const blocks = replayedBlocks(headText, diff, surplus, spec.section);
+    // Surplus without a pasted block to name: copies main already holds, left be.
+    if (blocks.length === 0) return null;
+    return { text: removeBlocks(headText, blocks), titles: blocks.map((b) => b.title) };
+  });
 }
 
 /** Drop from the rebased worktree at `wt` every archive heading the change's landing diff

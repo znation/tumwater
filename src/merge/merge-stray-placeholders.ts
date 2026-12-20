@@ -18,14 +18,13 @@
 import path from "node:path";
 import { fenceTracker, sectionSpan } from "../backlog/backlog-md.js";
 import { readRegularTextOrNull } from "../files/files.js";
-import { gitTry } from "../git/git-run.js";
 import {
   PLACEHOLDER_FILES,
   PLACEHOLDER_LINE,
   placeholderSections,
 } from "../stage/stage-backlog-checks.js";
 import { addedLineRanges } from "./merge-readded-archives.js";
-import { amendRepairedFile } from "./merge-repair.js";
+import { repairFromMergeDiff } from "./merge-repair.js";
 
 /** One file's repair: its repaired text and the titles of the sections whose placeholder line
  * was dropped. */
@@ -98,13 +97,10 @@ async function dropStrayForFile(
   const headText = readRegularTextOrNull(target);
   if (headText === null) return []; // no regular file in the tree — nothing to repair
   if (!placeholderSections(headText).size) return []; // the common case: no stray section
-  const diff = await gitTry(wt, "diff", mainTip, "HEAD", "--", file);
-  if (diff === null) return []; // git could not produce the diff: leave the tree alone
-  const repair = repairStrayPlaceholders(headText, addedLineRanges(diff));
-  if (repair === null) return []; // the stray sections are main's own, not this change's
-  const amended = await amendRepairedFile(wt, file, repair.text);
-  if (!amended) return []; // the amend could not complete: the tree is restored, the merge proceeds
-  return repair.titles;
+  // A stray section the landing diff reaches is this change's to repair; sections it does not
+  // reach are main's own, and the shared tail's null arm leaves them to the main watch.
+  return repairFromMergeDiff(wt, mainTip, file, (diff) =>
+    repairStrayPlaceholders(headText, addedLineRanges(diff)));
 }
 
 /** Drop from the rebased worktree at `wt` every stray `_None yet._` placeholder the change's
