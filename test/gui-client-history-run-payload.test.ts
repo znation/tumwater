@@ -364,26 +364,27 @@ test("the patch and transcript toggles and the Newest failure card paint their s
 });
 
 test("the patch pre colours the removed, added and hunk lines and leaves the file headers plain", async () => {
-  // Seed a repo whose pinned commit is an AMENDMENT: its git show patch carries a removed
-  // line, an added line, the @@ hunk header and the +++/--- file headers — the line shapes
-  // the sibling tests' initial-commit fixture (pure adds) never serves, so the del arm of
-  // the client's diffHtml renders for the first time here.
+  // Seed a repo whose pinned commit EDITS an existing file (commitIn is a plain follow-up
+  // commit, not --amend): its git show patch carries a removed line, an added line, the @@
+  // hunk header and the +++/--- file headers — the line shapes the sibling tests'
+  // initial-commit fixture (pure adds) never serves, so the del arm of the client's diffHtml
+  // renders for the first time here.
   const root = makeRepo();
   await initProject(root, "run payload");
   seedCommit(root, "widget.md", "the widget starts\nthe widget ends\n", "add the widget note");
   writeFileSync(join(root, "widget.md"), "the widget starts\nthe widget ends amended\n");
-  commitIn(root, "amend the widget note");
+  commitIn(root, "edit the widget note");
   const sha = headSha(root);
   writeEvents(root, [
     { ts: FEATURE_START, loop: "feature", type: "run_start", run: 1 }, // retired-name-ok: legacy event field in a fixture
-    { ts: FEATURE_START + 500, source: "feature", type: "merge_queued", commit: sha, summary: "queued the amendment" },
+    { ts: FEATURE_START + 500, source: "feature", type: "merge_queued", commit: sha, summary: "queued the edit" },
     { ts: FEATURE_END, loop: "feature", type: "run_end", run: 1, result: "changed", summary: "", tokens: 100, costUsd: 0.01 }, // retired-name-ok: legacy event field in a fixture
   ]);
 
   const rows = await serveRows(root, "?n=50&summary=1");
   const numbered = await serveRun(root, "?role=feature&run=1");
   const patched = await serveRun(root, "?role=feature&run=1&patch=1");
-  // The seed tie: the served patch is the amendment commit's own git show patch, and it
+  // The seed tie: the served patch is the editing commit's own git show patch, and it
   // carries a removed line — the shape the pure-add fixture never serves.
   assert.equal(patched.hasCommit, true);
   assert.ok((patched.patch ?? "").includes("-the widget ends\n"), "the served patch carries a removed line");
