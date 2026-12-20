@@ -59,6 +59,21 @@ function archiveKey(title: string): string {
   return collapseWhitespace(title);
 }
 
+/** The keys of the stranded Done plans `live`'s section must not archive: a PLANS.md `###` entry
+ * under `## Done` carrying `(planned …)` but no `done YYYY-MM-DD`. The gate's rule
+ * (backlog-structure.ts part 4/4) judges that fault against the archive form, but the author can
+ * only fix PLANS.md — so both archive doors park these in the live file instead (BUGS.md
+ * 2026-10-21 for the sweep, 2026-11-11 for the bulk plan). BUGS.md and its archive hold no
+ * stranded-plan notion — their headings carry no `(planned …)` — so only PLANS.md gets a
+ * park set. */
+function parkedPlanKeys(live: string, spec: FinishedArchive): Set<string> {
+  return new Set(
+    (spec.file === "PLANS.md" ? strandedPlanEntries(live) : [])
+      .filter((s) => s.section === spec.section)
+      .map((s) => archiveKey(s.title)),
+  );
+}
+
 /** `lines` without its leading and trailing blank lines — text.ts's two in-place trim
  * helpers applied to a copy, so the blank test has one home. */
 function trimBlank(lines: readonly string[]): string[] {
@@ -304,17 +319,7 @@ export async function archiveNewFinishedEntries(wt: string, mainBranch: string):
     if (live === null) continue;
     const base = await fileContentAt(wt, baseRev, spec.file);
     const baseKeys = new Set(actionableEntryRanges(base, spec.section).map((e) => archiveKey(e.title)));
-    // The gate's new-plan-under-Done rule (backlog-structure.ts part 4/4) rejects a PLANS.md
-    // ### entry under ## Done that carries `(planned …)` but no `done YYYY-MM-DD`; archiving such
-    // an entry would name only PLANS-DONE.md — a file the role may not edit — for a fault the
-    // gate judges against its archive form. Park those stranded entries in the live file instead,
-    // so the stage self-check, the fix-up turn and the gate all name PLANS.md and the author can
-    // fix the missing done stamp (BUGS.md 2026-10-21).
-    const park = new Set(
-      (spec.file === "PLANS.md" ? strandedPlanEntries(live) : [])
-        .filter((s) => s.section === spec.section)
-        .map((s) => archiveKey(s.title)),
-    );
+    const park = parkedPlanKeys(live, spec);
     const move = archiveFinishedText(live, readTextIfExists(path.join(wt, spec.archive)), spec, {
       baseKeys,
       park,
@@ -343,13 +348,7 @@ function planArchiveAll(root: string, keep: number): { spec: FinishedArchive; mo
   for (const spec of FINISHED_ARCHIVES) {
     const live = readTextIfExists(path.join(root, spec.file));
     if (live === null) continue;
-    // BUGS.md and its archive have no stranded-plan notion (their headings carry no (planned …));
-    // only PLANS.md's ## Done can hold one, so only it gets a park set.
-    const park = new Set(
-      (spec.file === "PLANS.md" ? strandedPlanEntries(live) : [])
-        .filter((s) => s.section === spec.section)
-        .map((s) => archiveKey(s.title)),
-    );
+    const park = parkedPlanKeys(live, spec);
     const move = archiveFinishedText(live, readTextIfExists(path.join(root, spec.archive)), spec, { keep, park });
     if (move !== null) plan.push({ spec, move });
   }
