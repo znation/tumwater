@@ -74,6 +74,16 @@ export interface GithubIssueRow {
   closedAt?: number;
 }
 
+/** The two fields every ledger issue-note record shares: `at`, the epoch milliseconds when the
+ * note started (the decline, the queue hold, or the mirror-baseline scan), and `updatedAt`, the
+ * row's `changeStamp` then — the value `isDeclinedHold`, `isMirroredChanged` and the queue's
+ * hold each compare against `changeStamp(row)`. A note adds its own fields (`reason`,
+ * `recheckAfterMs`) at the field that uses it. */
+export interface GithubIssueNote {
+  at: number;
+  updatedAt: string;
+}
+
 /** The GitHub issues ledger: the last gh scan's view of open issues plus the team's own
  * notes on each (trusted/untrusted, fixed-but-unclosed bookkeeping). Persisted to
  * `.tumwater/state/github-issues.json`. */
@@ -113,7 +123,7 @@ export interface GithubIssuesLedger {
   fixedIn?: Record<string, { sha: string; at: number }>;
   /** Director-declined issues (part 4b/5), by issue number: when declined, the issue's `updatedAt`
    * at that time (the queue offers the issue again only once GitHub's copy changes), and why. */
-  declined?: Record<string, { at: number; updatedAt: string; reason: string }>;
+  declined?: Record<string, GithubIssueNote & { reason: string }>;
   /** Issues whose director prompt was queued (part 4c/5), by issue number: when its current
    * hold started (the queue, a retry release, or a pinned run's restore), and the issue's
    * `updatedAt` then. The queue offers the issue again once this record is 24 h old (decision
@@ -124,7 +134,7 @@ export interface GithubIssuesLedger {
    * full day. An absent field means the full 24 h; so does any value that is not a finite
    * non-negative number (a hand-edited ledger), which falls back to the timed hold rather than
    * offering the issue every poll. */
-  queued?: Record<string, { at: number; updatedAt: string; recheckAfterMs?: number }>;
+  queued?: Record<string, GithubIssueNote & { recheckAfterMs?: number }>;
   /** Mirrored issues, by issue number: the issue's `updatedAt` as of the scan that first observed
    * it mirrored, and when that scan ran. The scan (src/github/issue-scan.ts
    * `recordMirroredBaselines`) advances the record while the issue is quiet, keeps it while
@@ -132,7 +142,7 @@ export interface GithubIssuesLedger {
    * issue there — so `isMirroredChanged` re-offers an edited or commented-on issue exactly until
    * that re-offer has happened. An absent record, or a record equal to the row's `updatedAt`,
    * reads unchanged. */
-  mirrored?: Record<string, { updatedAt: string; at: number }>;
+  mirrored?: Record<string, GithubIssueNote>;
 }
 
 /** The ledger folded to the counts the status snapshot and its alerts read (plans/github-issues.md,

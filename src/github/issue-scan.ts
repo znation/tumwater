@@ -25,6 +25,7 @@ import {
   readGithubIssues,
   updateGithubIssuesLedger,
   type GhState,
+  type GithubIssueNote,
   type GithubIssueRow,
   type GithubIssuesLedger,
 } from "./github-issues-state.js";
@@ -309,7 +310,7 @@ function recordMirroredBaselines(
   previous: GithubIssuesLedger | null,
   now: number,
 ): void {
-  const records: Record<string, { updatedAt: string; at: number }> = {};
+  const records: Record<string, GithubIssueNote> = {};
   for (const row of ledger.open) {
     if (!row.trusted || !row.mirrored) continue;
     const key = String(row.number);
