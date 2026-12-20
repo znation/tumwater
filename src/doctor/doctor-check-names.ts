@@ -82,6 +82,7 @@ export const DOCTOR_CHECK_NAMES = [
   "stalled entries",
   "plan dependencies",
   "stale questions",
+  "duplicate open questions",
   "stale bugs",
   "stale plans",
   "held bugs",

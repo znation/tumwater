@@ -80,7 +80,7 @@ import {
 import { backendQualifiedSelector } from "../config/config-views.js";
 import { seamsInUse } from "../config/config-fallbacks.js";
 import { checkBacklogHeadings, checkDuplicateOpenBugs, checkFixClaims, checkLiveFinished, checkPlanDependencies, checkStalePlans, checkStalledEntries, checkStrandedPlans, checkStrayPlaceholders, checkValidationGaps } from "./doctor-backlog-plans.js";
-import { checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions } from "./doctor-backlog-bugs.js";
+import { checkDuplicateOpenQuestions, checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions } from "./doctor-backlog-bugs.js";
 import { checkPostReviews, checkStaleQueuedMerges, checkStalePrompts, checkUncommittedBacklog } from "./doctor-backlog.js";
 
 /** Pre-flight environment check (`tumwater doctor`). The harness's preconditions are
@@ -282,6 +282,7 @@ function doctorSteps(
     { name: "stalled entries", run: () => checkStalledEntries(root) },
     { name: "plan dependencies", run: () => checkPlanDependencies(root) },
     { name: "stale questions", run: () => checkStaleQuestions(root) },
+    { name: "duplicate open questions", run: () => checkDuplicateOpenQuestions(root) },
     { name: "stale bugs", run: () => checkStaleBugs(root) },
     { name: "stale plans", run: () => checkStalePlans(root) },
     { name: "held bugs", run: () => checkHeldBugs(root) },

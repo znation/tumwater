@@ -3,6 +3,7 @@ import { truncate } from "../text/text.js";
 import { plural, agree } from "../text/phrases.js";
 import { ageInDays, filingDate, openBugEntries, openQuestionEntries, plannedPlanEntries } from "../backlog/backlog.js";
 import { questionFilingDate } from "../backlog/backlog-question-answer.js";
+import { duplicateOpenQuestions } from "../backlog/backlog-structure.js";
 import { entryHoldAgainst, needsReviewNote, refusalNote } from "../backlog/backlog-eligibility.js";
 import { plannedPartKeys, plansWaitingOn, prerequisitesMerged } from "../backlog/backlog-parts.js";
 import { lastDate } from "../backlog/backlog-md.js";
@@ -14,9 +15,10 @@ import { warningMessage, type HarnessEvent } from "../events/events.js";
 import { type CheckOutcome, okOutcome, warnOutcome } from "./doctor-outcome.js";
 
 /** The doctor's open-bug and question checks, split out of doctor-backlog.ts: questions that
- * have waited too long for an answer (checkStaleQuestions), bugs left unfixed (checkStaleBugs),
- * fixed records whose quoted test regressed (checkRegressedFixes), and
- * entries parked by a Refused note (checkRefusedEntries). They import the shared helpers
+ * have waited too long for an answer (checkStaleQuestions), duplicate open questions
+ * (checkDuplicateOpenQuestions), bugs left unfixed (checkStaleBugs), fixed records whose quoted
+ * test regressed (checkRegressedFixes), and entries parked by a Refused note
+ * (checkRefusedEntries). They import the shared helpers
  * (readBacklogChecked, andMore) from doctor-backlog.ts, plus the age/trim bounds, and
  * all warn instead of failing: a stale or
  * parked entry is operator signal, not a broken environment. doctor.ts composes them beside the
@@ -46,6 +48,32 @@ export function checkStaleQuestions(root: string): CheckOutcome {
       "no open question has waited more than 7 days for an answer",
       "QUESTIONS.md question", "an answer",
       () => `a question that waits too long for a human answer is worth your attention`);
+}
+
+/** Duplicate open questions — two or more QUESTIONS.md `## Open` questions sharing one entry
+ * key (the stamp-removed, collapsed, lowercased title) or one series part label: a hand-edited
+ * or replayed twin the land fast-forward arm never repairs and no role prompt block reads.
+ * The row is the on-demand surface for the shape the registered live-questions-duplicates scan
+ * gates at the merge — the answer flow is position-keyed, so two open copies of one question
+ * get answered twice. Warn, never a fail: the author who posted the extra copy retires it,
+ * keeping the file-order survivor, the scan-first rhythm the bugs corner keeps. Reads the tree
+ * at `root` through the same exported duplicateOpenQuestions the scan's findings call, with
+ * the checkStaleQuestions read prologue. */
+export function checkDuplicateOpenQuestions(root: string): CheckOutcome {
+  const doc = readBacklogChecked(root, "QUESTIONS.md");
+  if (typeof doc !== "string") return doc;
+  const groups = duplicateOpenQuestions(doc);
+  const [first, ...rest] = groups;
+  if (first === undefined) {
+    return okOutcome("no two ## Open questions share one entry key or series part label");
+  }
+  const survivor = quoteHeading(first.titles[0] ?? "");
+  const held = first.titles.map((t) => quoteHeading(t)).join(", ");
+  const more = andMore(rest, (g) => quoteHeading(g.titles[0] ?? ""));
+  return warnOutcome(
+    `QUESTIONS.md ## Open holds ${held} — ${plural(first.titles.length, "open question", "open questions")} ` +
+      `share one entry key or series part label: retire the extra ${agree(first.titles.length - 1, "copy", "copies")} ` +
+      `(keep ${survivor}, the file-order survivor) so the question is not answered twice${more}`);
 }
 
 /** Stale bugs — unrefused, unheld open BUGS.md bugs whose `(found by … YYYY-MM-DD)` or

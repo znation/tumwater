@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkBacklogHeadings, checkDuplicateOpenBugs, checkFixClaims, checkPlanDependencies, checkStalledEntries, checkStrandedPlans, checkStrayPlaceholders, checkValidationGaps, fixClaimProblems, planDependencyProblem } from "../src/doctor/doctor-backlog-plans.js";
 import { fixedRecordsToCheck, FIX_CLAIMS_CHECKED } from "../src/doctor/doctor-backlog.js";
-import { checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions, failureMentions, quotedTestName } from "../src/doctor/doctor-backlog-bugs.js";
+import { checkDuplicateOpenQuestions, checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions, failureMentions, quotedTestName } from "../src/doctor/doctor-backlog-bugs.js";
 import { checkPostReviews, atRiskPostReviews, atRiskPostReviewsPhrase, POST_REVIEW_AT_RISK_FAILURES, checkStalePrompts, checkStaleQueuedMerges, checkUncommittedBacklog, commitUncommittedBacklog, dirtyBacklogFiles, mergeWaitPhrase, backlogCommitLines, backlogCommitMessage } from "../src/doctor/doctor-backlog.js";
 import type { DirtyBacklogFiles } from "../src/doctor/doctor-backlog.js";
 import { logEvent } from "../src/events/events.js";
@@ -802,6 +802,120 @@ test("checkStaleQuestions ignores undated and fresh headings, and a missing or s
   const closed = tmpdir("doctor-stale-questions-closed-");
   fs.writeFileSync(path.join(closed, "QUESTIONS.md"), `## Answered\n\n### Old (asked by director 2026-01-01)\n`);
   assert.deepEqual(checkStaleQuestions(closed), ok);
+});
+
+// checkDuplicateOpenQuestions — the QUESTIONS.md `## Open` twin corner: a hand-edited or
+// replayed duplicate the land fast-forward arm never repairs and no role prompt block reads.
+// The row reads the exported duplicateOpenQuestions — the same identity the registered
+// live-questions-duplicates scan reads — and warns with the retire-the-extra-copy step,
+// keeping the file-order survivor. Warn, never a fail.
+
+/** A QUESTIONS.md whose `## Open` holds one question twice under drifted asked-by stamps —
+ * the re-asked-fork shape the scan's stale-twin fixture plants. The titles stay within the
+ * 60-code-point quoteHeading bound so the row cites them verbatim. */
+const QUESTIONS_STALE_TWIN = [
+  "# Questions",
+  "",
+  "## Open",
+  "",
+  "### Keep the --role flag? (asked by the plan role 2026-12-15)",
+  "",
+  "### Keep the --role flag? (asked by plan 2026-12-16)",
+  "",
+].join("\n");
+
+/** Two entries sharing one series part label under different titles — the split-while-
+ * unmerged shape the scan's part-label fixture plants. */
+const QUESTIONS_PART_LABEL = [
+  "# Questions",
+  "",
+  "## Open",
+  "",
+  "### Logging, part 2m/3: feed flag (asked by plan 2026-12-16)",
+  "",
+  "### Logging, part 2m/3: filter flag (asked by plan 2026-12-16)",
+  "",
+].join("\n");
+
+/** One `## Open` holding both duplicate groups above — the multi-group shape, each pair's
+ * first title the file-order survivor. */
+const QUESTIONS_MULTI = [
+  "# Questions",
+  "",
+  "## Open",
+  "",
+  "### Keep the --role flag? (asked by the plan role 2026-12-15)",
+  "",
+  "### Keep the --role flag? (asked by plan 2026-12-16)",
+  "",
+  "### Logging, part 2m/3: feed flag (asked by plan 2026-12-16)",
+  "",
+  "### Logging, part 2m/3: filter flag (asked by plan 2026-12-16)",
+  "",
+].join("\n");
+
+test("checkDuplicateOpenQuestions warns on two ## Open questions sharing one entry key under drifted stamps, naming both copies in file order and the retire step", () => {
+  const dir = tmpdir("doctor-duplicate-questions-twin-");
+  fs.writeFileSync(path.join(dir, "QUESTIONS.md"), QUESTIONS_STALE_TWIN);
+  const out = checkDuplicateOpenQuestions(dir);
+  assert.equal(out.level, "warn");
+  const first = '"Keep the --role flag? (asked by the plan role 2026-12-15)"';
+  const second = '"Keep the --role flag? (asked by plan 2026-12-16)"';
+  assert.ok(out.detail.startsWith(`QUESTIONS.md ## Open holds ${first}`), out.detail);
+  assert.ok(out.detail.indexOf(first) < out.detail.indexOf(second), out.detail);
+  assert.ok(out.detail.includes("2 open questions share one entry key or series part label"), out.detail);
+  assert.ok(out.detail.includes("retire the extra copy"), out.detail);
+  assert.ok(out.detail.includes(`keep ${first}, the file-order survivor`), out.detail);
+});
+
+test("checkDuplicateOpenQuestions warns on a series part-label pair under different titles, naming both copies", () => {
+  const dir = tmpdir("doctor-duplicate-questions-part-");
+  fs.writeFileSync(path.join(dir, "QUESTIONS.md"), QUESTIONS_PART_LABEL);
+  const out = checkDuplicateOpenQuestions(dir);
+  assert.equal(out.level, "warn");
+  assert.ok(out.detail.startsWith("QUESTIONS.md ## Open holds \"Logging, part 2m/3: feed flag"), out.detail);
+  assert.ok(out.detail.includes('"Logging, part 2m/3: filter flag (asked by plan 2026-12-16)"'), out.detail);
+  assert.ok(out.detail.includes("retire the extra copy"), out.detail);
+});
+
+test("checkDuplicateOpenQuestions warns once on several duplicate groups, naming the rest via andMore", () => {
+  const dir = tmpdir("doctor-duplicate-questions-multi-");
+  fs.writeFileSync(path.join(dir, "QUESTIONS.md"), QUESTIONS_MULTI);
+  const out = checkDuplicateOpenQuestions(dir);
+  assert.equal(out.level, "warn");
+  assert.ok(out.detail.includes("(and 1 more:"), out.detail);
+  assert.ok(out.detail.includes('"Logging, part 2m/3: feed flag (asked by plan 2026-12-16)"'), out.detail);
+});
+
+test("checkDuplicateOpenQuestions reads ok on distinct questions, a missing file, a sectionless file, and an ## Answered-only twin", () => {
+  const ok = { level: "ok", detail: "no two ## Open questions share one entry key or series part label" };
+  assert.deepEqual(checkDuplicateOpenQuestions(tmpdir("doctor-duplicate-questions-none-")),
+    { level: "ok", detail: "no QUESTIONS.md — nothing to verify" });
+  const single = tmpdir("doctor-duplicate-questions-single-");
+  fs.writeFileSync(path.join(single, "QUESTIONS.md"),
+    `# Questions\n\n## Open\n\n### Where do worktrees live? (asked by the plan role 2026-12-15)\n`);
+  assert.deepEqual(checkDuplicateOpenQuestions(single), ok);
+  const dir = tmpdir("doctor-duplicate-questions-clean-");
+  fs.writeFileSync(path.join(dir, "QUESTIONS.md"),
+    `# Questions\n\n## Open\n\n### Keep the --role flag? (asked by the plan role 2026-12-15)\n\n` +
+    `### Where do worktrees live? (asked by the plan role 2026-12-15)\n`);
+  assert.deepEqual(checkDuplicateOpenQuestions(dir), ok);
+  const sectionless = tmpdir("doctor-duplicate-questions-sectionless-");
+  fs.writeFileSync(path.join(sectionless, "QUESTIONS.md"), `# Questions\n\n_None yet._\n`);
+  assert.deepEqual(checkDuplicateOpenQuestions(sectionless), ok);
+  const answered = tmpdir("doctor-duplicate-questions-answered-");
+  fs.writeFileSync(path.join(answered, "QUESTIONS.md"), QUESTIONS_STALE_TWIN.replace("## Open", "## Answered"));
+  assert.deepEqual(checkDuplicateOpenQuestions(answered), ok);
+});
+
+test("checkDuplicateOpenQuestions warns instead of throwing when QUESTIONS.md cannot be read", () => {
+  // A directory where the file belongs: existsSync passes, readFileSync hits EISDIR — the
+  // class of filesystem damage a stray tool leaves behind (the checkStrandedPlans precedent).
+  const dir = tmpdir("doctor-duplicate-questions-unreadable-");
+  fs.mkdirSync(path.join(dir, "QUESTIONS.md"));
+  const out = checkDuplicateOpenQuestions(dir);
+  assert.equal(out.level, "warn");
+  assert.match(out.detail, /^cannot read QUESTIONS\.md — /);
 });
 
 test("checkStaleBugs warns on an open bug stamped 3 or more days ago", () => {
