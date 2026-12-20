@@ -17,8 +17,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import { loadPluginSource, pluginSchemaSkip } from "./helpers/plugin-schema-source.js";
+import { installFakeSdk, loadPluginSource, pluginSchemaSkip } from "./helpers/plugin-schema-source.js";
 
 /** The export the tests execute from server/worktree.ts, typed as the tests use it. */
 interface HookRequest {
@@ -65,18 +64,7 @@ function resetFakeSdk() {
 const fakeSdkState = { calls };
 export { execCommand, setFakeSdkMode, resetFakeSdk, fakeSdkState };
 `;
-const FAKE_SDK_URL = `data:text/javascript;charset=utf-8,${encodeURIComponent(FAKE_SDK_SOURCE)}`;
-
-// Registered after the helper's hook (the helper is imported above, so its hook is registered
-// first and node runs the last-registered hook first): this one short-circuits the SDK's
-// execCommand to the fake and defers every other specifier to the helper's resolve hook.
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === "@getpaseo/plugin/server")
-      return { url: FAKE_SDK_URL, format: "module", shortCircuit: true };
-    return nextResolve(specifier, context);
-  },
-});
+const FAKE_SDK_URL = installFakeSdk(FAKE_SDK_SOURCE);
 
 const shellModule = await loadPluginSource<WorktreeShellModule>("server/worktree.ts");
 const fakeSdk = (await import(FAKE_SDK_URL)) as FakeSdkView;

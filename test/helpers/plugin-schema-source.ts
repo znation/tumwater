@@ -18,10 +18,14 @@
  * interrupted `npm ci --prefix paseo-plugin` leaves a half-populated node_modules), or node
  * cannot strip types, `pluginSchemaSkip` reads as the skip reason and `loadPluginSource` as
  * undefined, so the checks skip instead of failing.
- * Readers: test/plugin-schema-source-deps.test.ts,
- * test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts,
- * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-usage-source.test.ts,
- * test/paseo-plugin-card-transformer.test.ts, test/paseo-plugin-watchers.test.ts,
+ * Readers: test/plugin-schema-source-deps.test.ts, test/helpers/plugin-client-source.ts,
+ * test/paseo-plugin-agent-tools.test.ts, test/paseo-plugin-card-schemas.test.ts,
+ * test/paseo-plugin-card-transformer.test.ts, test/paseo-plugin-client-badges.test.ts,
+ * test/paseo-plugin-client-cards.test.ts, test/paseo-plugin-client-team-panel.test.ts,
+ * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-provider.test.ts,
+ * test/paseo-plugin-server-entry.test.ts, test/paseo-plugin-status-schema.test.ts,
+ * test/paseo-plugin-status-shell.test.ts, test/paseo-plugin-tumwater-cli.test.ts,
+ * test/paseo-plugin-usage-source.test.ts, test/paseo-plugin-watchers.test.ts,
  * test/paseo-plugin-worktree-shell.test.ts. */
 import fs from "node:fs";
 import path from "node:path";
@@ -99,4 +103,23 @@ export interface Contract {
 export async function loadPluginSource<T>(relPath: string): Promise<T | undefined> {
   if (!depsInstalled || !typeStripping) return undefined;
   return (await import(pathToFileURL(path.join(ROOT, "paseo-plugin", relPath)).href)) as T;
+}
+
+/** Registers a resolve hook that short-circuits the SDK's server entry to a fake module built
+ * from `source`, and returns the fake's data URL so the test can import the fake itself. Call
+ * it after importing this module: node runs the last-registered hook first, so this hook wins
+ * over the module's own `@getpaseo/*` re-resolution for that one specifier and defers every
+ * other specifier — the bare `@getpaseo/plugin` and `zod` the plugin source imports included —
+ * to the module's hook. Readers: the five server-shell tests (agent-tools, status-shell,
+ * tumwater-cli, watchers, worktree-shell). */
+export function installFakeSdk(source: string): string {
+  const url = `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`;
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "@getpaseo/plugin/server")
+        return { url, format: "module", shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+  });
+  return url;
 }

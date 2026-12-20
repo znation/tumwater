@@ -13,8 +13,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import { loadPluginSource, pluginSchemaSkip } from "./helpers/plugin-schema-source.js";
+import { installFakeSdk, loadPluginSource, pluginSchemaSkip } from "./helpers/plugin-schema-source.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
 
 /** The loaded shell's exports, typed by hand the way the schema-source tests type theirs. */
@@ -69,18 +68,7 @@ function setContextReply(stdout) { contextReply = stdout; }
 export { defineAgentTool, execCommand, resetFakeSdk, setToolReply, setToolFailure, setContextReply, fakeSdkCalls };
 `;
 
-const FAKE_SDK_URL = `data:text/javascript;charset=utf-8,${encodeURIComponent(FAKE_SDK_SOURCE)}`;
-
-// Registered after the helper's hook (the helper is imported above, so its hook is registered
-// first and node runs the last-registered hook first): this one short-circuits the SDK's server
-// entry to the fake and defers everything else to the helper's resolve hook.
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === "@getpaseo/plugin/server")
-      return { url: FAKE_SDK_URL, format: "module", shortCircuit: true };
-    return nextResolve(specifier, context);
-  },
-});
+const FAKE_SDK_URL = installFakeSdk(FAKE_SDK_SOURCE);
 
 const agentTools = await loadPluginSource<LoadedAgentTools>("server/agent-tools.ts");
 const fakeSdk = (await import(FAKE_SDK_URL)) as FakeSdkView;
