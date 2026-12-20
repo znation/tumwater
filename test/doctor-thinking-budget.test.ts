@@ -31,6 +31,13 @@ function repoOn(selector: string): string {
   return root;
 }
 
+/** A ready repo whose top-level `model` is a tier map: each tier names its own selector. */
+function repoOnTiers(tiers: Record<string, string>): string {
+  const root = readyRepo();
+  writeConfig(root, { model: tiers });
+  return root;
+}
+
 test("thinking budget warns for a local reasoning model whose compat names no budget field", () => {
   const models = catalog([{ id: "qwen", reasoning: true }]);
   const outcome = checkThinkingBudget(repoOn("p/qwen:low"), models);
@@ -38,6 +45,39 @@ test("thinking budget warns for a local reasoning model whose compat names no bu
   assert.match(outcome?.detail ?? "", /^p\/qwen \(low\) gets no thinking budget — pi sends only reasoning_effort/);
   assert.ok(outcome?.detail.includes(`to its entry in ${models}`), outcome?.detail);
   assert.match(outcome?.detail ?? "", /"thinking_budget" for oMLX or SGLang, "thinking_token_budget" for vLLM, "thinking_budget_tokens" for llama\.cpp/);
+});
+
+test("thinking budget warns in the plural when several local reasoning models lack a budget", () => {
+  // The default tier and the strong tier name different local reasoning models, both with no
+  // compat: the row counts two and the sentence agrees in the plural — "get", not "gets",
+  // and "each entry", not "its entry".
+  const models = catalog([
+    { id: "qwen-a", reasoning: true },
+    { id: "qwen-b", reasoning: true },
+  ]);
+  const outcome = checkThinkingBudget(
+    repoOnTiers({ default: "p/qwen-a:low", strong: "p/qwen-b:high" }),
+    models,
+  );
+  assert.equal(outcome?.level, "warn");
+  const detail = outcome?.detail ?? "";
+  assert.match(detail, /get no thinking budget — pi sends only reasoning_effort/);
+  assert.ok(detail.includes(`to each entry in ${models}`), detail);
+  assert.ok(detail.includes("p/qwen-a (low)"), detail);
+  assert.ok(detail.includes("p/qwen-b (high)"), detail);
+});
+
+test("thinking budget joins one model's levels across tiers, sorted", () => {
+  // One pair on two tiers: default-tier roles run it at :low, the director and the other
+  // strong-tier seams at :high. The single map entry accumulates both levels, and describe
+  // sorts them — "high, low", not the seam order "low, high". One model, so the sentence
+  // still agrees in the singular.
+  const models = catalog([{ id: "qwen", reasoning: true }]);
+  const outcome = checkThinkingBudget(
+    repoOnTiers({ default: "p/qwen:low", strong: "p/qwen:high" }),
+    models,
+  );
+  assert.match(outcome?.detail ?? "", /^p\/qwen \(high, low\) gets no thinking budget/);
 });
 
 test("thinking budget is ok, naming the field, for each way pi sends a budget", () => {
@@ -126,6 +166,16 @@ test("thinking budget leaves no row when no budget is asked of a local server", 
   assert.equal(checkThinkingBudget(claude, catalog(reasoning)), null);
 });
 
+test("thinking budget leaves no row when the catalog's providers is not an object", () => {
+  // The file parses but doc.providers is an array or the key is absent: the row stays
+  // silent, as for an unreadable catalog — without the guard an absent providers would
+  // throw inside the pair sweep (Object.hasOwn over undefined).
+  const asArray = writeModelsFile(tmpdir("doctor-budget-"), JSON.stringify({ providers: [] }));
+  assert.equal(checkThinkingBudget(repoOn("p/qwen:low"), asArray), null);
+  const noKey = writeModelsFile(tmpdir("doctor-budget-"), JSON.stringify({ models: [] }));
+  assert.equal(checkThinkingBudget(repoOn("p/qwen:low"), noKey), null);
+});
+
 test("thinking budget reads the level and the model pi itself would run on", () => {
   // No `:level` and no pi settings: pi's built-in default, medium.
   const models = catalog([{ id: "qwen", reasoning: true }]);
@@ -142,4 +192,15 @@ test("thinking budget reads the level and the model pi itself would run on", () 
   fs.writeFileSync(settings, JSON.stringify({ defaultProvider: "p", defaultModel: "qwen", defaultThinkingLevel: "low" }));
   const unnamed = readyRepo();
   assert.match(checkThinkingBudget(unnamed, models)?.detail ?? "", /^p\/qwen \(low\) gets no thinking budget/);
+});
+
+test("thinking budget answers the shared cannot-check outcome on an invalid config", () => {
+  // loadConfigForCheck's guard: a config the loader rejects (here an unknown key, the
+  // doctor-model-checks fixture's shape) answers the row as the shared warn outcome,
+  // never as a config to sweep for seams.
+  const root = readyRepo();
+  writeConfig(root, { bogusKey: 1 });
+  const outcome = checkThinkingBudget(root, catalog([{ id: "qwen", reasoning: true }]));
+  assert.equal(outcome?.level, "warn");
+  assert.match(outcome?.detail ?? "", /^cannot check — invalid tumwater\.json/);
 });
