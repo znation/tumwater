@@ -11,6 +11,7 @@ import { resolveBacklogInsertConflicts } from "../merge/merge-backlog-conflicts.
 import { dropReaddedArchiveCopies } from "../merge/merge-readded-archives.js";
 import { dropStrayPlaceholders } from "../merge/merge-stray-placeholders.js";
 import { dropReaddedPlannedCopies } from "../merge/merge-readded-planned.js";
+import { dropReaddedFinishedCopies } from "../merge/merge-readded-finished.js";
 import { ensureDetachedWorktree, removeWorktreeDir } from "../git/worktree.js";
 
 /** `tumwater land [<ref>]`: put the operator's own commit(s) on main under the team's merge
@@ -294,6 +295,12 @@ export async function steerToMain(root: string, ref = "HEAD"): Promise<SteerOutc
       // replayed twins, grouped by the identity duplicatePlannedEntries uses, and amend the
       // head; a repair that cannot complete restores the tree and the land proceeds.
       await dropReaddedPlannedCopies(wt, liveMain);
+      // The same replay can re-add a live heading main's tip archive already holds as finished —
+      // main moved the entry into the archive between the base and the land, so the had-before
+      // rule counts the key against the emptied live section and the replay reads as new work —
+      // drop those blocks, keyed by the archive arm's finished identity, and amend the head; a
+      // repair that cannot complete restores the tree and the land proceeds.
+      await dropReaddedFinishedCopies(wt, liveMain);
       // The worktree's POST-REPAIR HEAD: the drops amend it, and a sha pinned before the
       // repairs does not move when git rewrites it — the team path's post-rebase-head read
       // carries the lesson, so the fast-forward target is re-read here.

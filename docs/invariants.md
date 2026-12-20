@@ -7279,18 +7279,21 @@ drops because finishedKey strips the completion stamp. The amend carries `--allo
 change whose whole content was the pasted copy fast-forwards as an empty commit instead of
 stranding the branch. A repair that cannot complete — git could not produce the diff, the amend
 failed — restores the tree and lets the merge proceed as before: the scan backstops a landed
-stray, and a failed repair never blocks a mergeable change. The check runs on every merge, the
-conflict path's second attempt included, so the replay is repaired before main moves and the
-scan has nothing to find.
+stray, and a failed repair never blocks a mergeable change. The check runs on every team merge
+and every `tumwater land` replay, the conflict path's second attempt included, so the replay is
+repaired before main moves and the scan has nothing to find.
 
 **Binds.** `src/merge/merge-readded-finished.ts` (`dropReaddedFinishedCopies`,
 `repairReaddedFinishedCopies`), `src/merge/merge-to-main.ts` (`tryMerge`'s in-lock call between
-`rebaseOntoMain` and the fast-forward).
+`rebaseOntoMain` and the fast-forward), `src/operator/operator-land.ts` (`steerToMain`'s replay
+arm, the fourth drop after `dropReaddedPlannedCopies`).
 
 **Pinned by.** `test/merge-to-main.test.ts` — "a stale-based change that replays a heading the
 archive holds as finished merges with the replay dropped", "a change that adds a new heading the
 archive never held merges with every entry intact" and "a bug re-filed under ## Open that main's
 archive holds as fixed drops at merge";
+`test/operator-land.test.ts` — "land replays a heading main's archive holds as finished with the
+replayed copy dropped";
 `test/merge-readded-finished.test.ts` — "the repair drops the finished heading the archive holds
 when the landing diff pastes it", "the bugs pair fires the same way under FIXED_DATE_RE", "a live
 heading whose only archive twin is retired stays", "a replay under a drifted done date still

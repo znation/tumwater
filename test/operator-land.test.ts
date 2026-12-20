@@ -296,6 +296,48 @@ test("land replays a fixed-bug heading main's archive holds with the replayed co
   assert.ok(!doc.includes("The replayed copy of the crash."), "the pasted record is gone");
 });
 
+test("land replays a heading main's archive holds as finished with the replayed copy dropped", async () => {
+  // The fourth pass's shape on the land arm: feat's base holds an empty `## Planned`, main
+  // meanwhile records the heading's finished entry in PLANS-DONE.md `## Done`, and feat's commit
+  // pastes the heading back at the top of `## Planned` — the had-before rule counts the key
+  // against main's emptied live section, so the replay reads as new work — and the arm's fourth
+  // repair drops the replayed block before the fast-forward, keyed by the archive arm's finished
+  // identity, the way the team merge's call does.
+  const root = makeRepo(tmpdir());
+  const FINISHED_TITLE = "Widget window: watch the widget window (planned 2026-12-14 by the plan role)";
+  seedCommit(root, "PLANS.md", plansText([]), "seed the backlog");
+  const { feat } = repoWithFeat(root);
+  seedCommit(
+    feat,
+    "PLANS.md",
+    plansText([planEntry(FINISHED_TITLE, "The replayed copy of the widget window.")]),
+    "stale-based paste",
+  );
+  seedCommit(feat, "hello.txt", "hi\n", "feat work");
+  seedCommit(
+    root,
+    "PLANS-DONE.md",
+    archiveText([archiveEntry(FINISHED_TITLE, "The main copy of the widget window.")]),
+    "main archives the finished entry",
+  );
+  const before = mainSha(root);
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (result.ok) assert.equal(result.replayed, true);
+  assert.notEqual(mainSha(root), before, "main moved");
+  const doc = sh(root, "git", "show", "main:PLANS.md");
+  assert.equal(
+    doc.split(`### ${FINISHED_TITLE}`).length - 1,
+    0,
+    "main's queue holds no such heading — the replay was dropped, not merged through",
+  );
+  assert.ok(!doc.includes("The replayed copy of the widget window."), "the pasted copy is gone");
+  const archive = sh(root, "git", "show", "main:PLANS-DONE.md");
+  assert.ok(archive.includes("The main copy of the widget window."), "main's done record is intact");
+  assert.equal(sh(root, "git", "show", "main:hello.txt"), "hi", "the change's own work still lands");
+  assert.equal(result.ok ? result.headSha : "", mainSha(root), "main fast-forwarded to the amended head");
+});
+
 test("land drops the pasted archive heading its insert-only conflict stacked onto main's side", async () => {
   // The incident's other birth shape on the land arm: feat and main both insert at the top of
   // the archive's ## Done, so the cherry-pick stops on an insert-only conflict and the
