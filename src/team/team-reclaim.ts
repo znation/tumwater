@@ -24,6 +24,7 @@ import {
   releaseReclaim,
   updateWorktreeUse,
 } from "../git/worktree-use.js";
+import type { LastReclaim, ReclaimMode } from "./team-orchestrator-info-types.js";
 
 /** Worktree basenames that pressure reclaim never touches: the self-hosting mirrors the
  * redeployer uses (`_main` for the green check and compile, `_build` for its running-build
@@ -185,7 +186,7 @@ async function reclaimOneCandidate(root: string, candidate: ReclaimCandidate): P
 async function collectReclaimed(
   root: string,
   candidates: readonly ReclaimCandidate[],
-  mode: "pressure" | "idle" | "manual",
+  mode: ReclaimMode,
   idleHours: number,
   reclaimGB: number,
   sample: (root: string) => number | null,
@@ -228,7 +229,7 @@ function buildReclaimResult(
 }
 
 /** Log exactly one `disk_reclaim` event with the result's figures. */
-function logReclaim(root: string, mode: "pressure" | "idle" | "manual", result: ReclaimPassResult): void {
+function logReclaim(root: string, mode: ReclaimMode, result: ReclaimPassResult): void {
   logEventBestEffort(root, {
     source: TUMWATER_SOURCE,
     type: "disk_reclaim",
@@ -245,7 +246,7 @@ function logReclaim(root: string, mode: "pressure" | "idle" | "manual", result: 
  * and walks every candidate once (part 3/4). Returns null when nothing was reclaimed. */
 export async function reclaimPass(
   root: string,
-  mode: "pressure" | "idle" | "manual",
+  mode: ReclaimMode,
   opts: {
     reclaimGB: number;
     /** Idle mode only: clean a candidate once it has been unused this many hours. 0 disables
@@ -330,7 +331,7 @@ export class ReclaimController {
   private lastIdleAt = 0;
   /** The most recent pressure pass that cleaned at least one worktree, for the published
    * disk status (plans/disk-floor.md, part 4/4). null until one runs. */
-  lastReclaim: { at: number; mode: "pressure" | "idle" | "manual"; freedGB: number } | null = null;
+  lastReclaim: LastReclaim | null = null;
 
   constructor(
     private readonly root: string,
@@ -370,7 +371,7 @@ export class ReclaimController {
    * that clear — the pressure arm latches `settled` there. `opts` carries no `sample`: every
    * arm samples free space through this controller's injected sampler. */
   private async runPass(
-    mode: "pressure" | "idle" | "manual",
+    mode: ReclaimMode,
     opts: { reclaimGB: number; idleHours?: number },
     onSettled?: () => void,
   ): Promise<void> {

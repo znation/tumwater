@@ -84,6 +84,20 @@ export interface ModelCheckInfo {
   savedAt?: number;
 }
 
+/** What armed a disk-reclaim pass: a below-floor pressure poll, the hourly idle sweep, or an
+ * operator's `tumwater reclaim`. The one home of the trigger union — team-reclaim.ts arms
+ * passes with these modes, and the info file's reader validates them back. */
+export type ReclaimMode = "pressure" | "idle" | "manual";
+
+/** The most recent reclaim pass as the disk status carries it: its instant, what triggered it,
+ * and how much it freed. Published from team-reclaim.ts's ReclaimController.lastReclaim and
+ * validated back by team-orchestrator-info.ts's normalizeDisk. */
+export interface LastReclaim {
+  at: number;
+  mode: ReclaimMode;
+  freedGB: number;
+}
+
 /** The disk floor's measured state as the orchestrator publishes it into its info file
  * (src/gates/gate-polls.ts, plans/disk-floor.md part 4/4): observers cannot call statfs in step
  * with the poll, so the orchestrator writes what it measured. `freeGB` rounds to one decimal;
@@ -98,7 +112,7 @@ export interface DiskStatus {
   reclaimGB: number;
   held: boolean;
   /** The most recent reclaim pass — its instant, what triggered it, and how much it freed. */
-  lastReclaim?: { at: number; mode: "pressure" | "idle" | "manual"; freedGB: number };
+  lastReclaim?: LastReclaim;
 }
 
 /** The running orchestrator's info file (.tumwater/state/orchestrator.json): who is driving
