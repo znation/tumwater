@@ -331,6 +331,23 @@ export function requireStringField(
   return value;
 }
 
+/** Pull a present field out of a POST body — the shared 400 (`<key> required`) for the config
+ * editors that screen the value themselves (a check* rule, or a null/blank clear path), so
+ * presence is all this guard decides. Returns the field as sent, or undefined once the 400 is
+ * sent: a JSON body never carries undefined, so undefined can only mean that path, while a
+ * present null is a value the caller's own screen reads. */
+export function requireField(
+  res: http.ServerResponse,
+  body: Record<string, unknown>,
+  key: string,
+): unknown {
+  const value = body[key];
+  if (value === undefined) {
+    badRequest(res, `${key} required`);
+  }
+  return value;
+}
+
 /** Pull the required `paused` boolean out of a pause endpoint's body — the shared validator
  * for /api/pause and /api/pause-role, which must reject a missing or non-boolean target state
  * with the same 400 wording: the target state is explicit (`paused: true|false`), so a retried

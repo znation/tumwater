@@ -14,7 +14,7 @@ import { configClearedNoopFlash, configUnchangedFlash } from "../text/phrases.js
 import { checkDailyBudgetUsd, checkMinRunInterval } from "../config/config-keys.js";
 import type { SeamModelOverrides } from "../config/config-schema.js";
 import { testNotifyHook } from "../events/notify-test.js";
-import { rejectBadRole, requireConfigKey, requireStringField } from "./gui-args.js";
+import { rejectBadRole, requireConfigKey, requireField, requireStringField } from "./gui-args.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
@@ -29,11 +29,8 @@ import type http from "node:http";
 export async function handleBudget(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
   const body = await readPostBody(req, res, '{"maxDailyCostUsd": 25}');
   if (!body) return;
-  const value = body.maxDailyCostUsd;
-  if (value === undefined) {
-    badRequest(res, "maxDailyCostUsd required");
-    return;
-  }
+  const value = requireField(res, body, "maxDailyCostUsd");
+  if (value === undefined) return;
   // The shared rule (finite ≥ 0; 0 disables): missing/non-finite/negative → 400 with
   // the offending value named.
   const problem = checkDailyBudgetUsd(value);
@@ -69,11 +66,8 @@ export async function handleRoleCap(req: http.IncomingMessage, res: http.ServerR
     badRequest(res, "the director has no daily cap");
     return;
   }
-  const value = body.maxDailyCostUsd;
-  if (value === undefined) {
-    badRequest(res, "maxDailyCostUsd required");
-    return;
-  }
+  const value = requireField(res, body, "maxDailyCostUsd");
+  if (value === undefined) return;
   const baseRole = baseRoleOf(role);
   // The shared rule (finite ≥ 0; 0 disables), naming the per-role dotted key so a rejected
   // write tells the operator which key the drawer would set.
@@ -104,11 +98,8 @@ export async function handleRoleInterval(req: http.IncomingMessage, res: http.Se
   const input = await readRoleFieldBody(req, res, '{"role": "feature", "minRunIntervalSeconds": 300}');
   if (!input) return;
   const { body, role } = input;
-  const value = body.minRunIntervalSeconds;
-  if (value === undefined) {
-    badRequest(res, "minRunIntervalSeconds required");
-    return;
-  }
+  const value = requireField(res, body, "minRunIntervalSeconds");
+  if (value === undefined) return;
   const base = baseRoleOf(role);
   // A non-null, non-blank value must pass the shared per-key screen (the finite
   // 0..MAX_DURATION_SECONDS rule, naming the per-role dotted key so a rejected write tells the
@@ -154,11 +145,8 @@ export async function handleRoleInstances(req: http.IncomingMessage, res: http.S
   const input = await readRoleFieldBody(req, res, '{"role": "feature", "instances": 3}');
   if (!input) return;
   const { body, role } = input;
-  const value = body.instances;
-  if (value === undefined) {
-    badRequest(res, "instances required");
-    return;
-  }
+  const value = requireField(res, body, "instances");
+  if (value === undefined) return;
   const base = baseRoleOf(role);
   // The set-or-clear tail shared with the other role JSON-key handlers: clears through
   // unsetConfigKey and sets through the CLI's own setConfigKey dotted path, so whole-candidate

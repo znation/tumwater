@@ -9,6 +9,7 @@ import {
   windowDays,
   requirePromptText,
   requirePausedFlag,
+  requireField,
 } from "../src/gui/gui-args.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { WINDOW_DAY_CASES } from "./fixtures/window-days.js";
@@ -245,6 +246,24 @@ test("requirePausedFlag returns an explicit boolean and rejects everything else"
     stringy.captured.body.includes('got \\"true\\"'),
     `expected the offending value echoed in ${stringy.captured.body}`,
   );
+});
+
+// requireField is the presence-only guard the config editors share (gui-config-commands.ts's
+// budget, role-cap, interval, and instances handlers): the 400 wording is the API's contract,
+// and a present null must pass through — the interval handler's null clears the key.
+test("requireField passes a present value through and answers the shared <key> required 400", () => {
+  const present = fakeRes();
+  assert.equal(requireField(present.res, { instances: 0 }, "instances"), 0);
+  assert.equal(present.captured.status, undefined);
+
+  const nullValue = fakeRes();
+  assert.equal(requireField(nullValue.res, { minRunIntervalSeconds: null }, "minRunIntervalSeconds"), null);
+  assert.equal(nullValue.captured.status, undefined);
+
+  const missing = fakeRes();
+  assert.equal(requireField(missing.res, {}, "maxDailyCostUsd"), undefined);
+  assert.equal(missing.captured.status, 400);
+  assert.match(missing.captured.body, /"error":"maxDailyCostUsd required"/);
 });
 
 // requireQueueFileName is the file-addressed twin of rejectBadRole: the guarded endpoints
