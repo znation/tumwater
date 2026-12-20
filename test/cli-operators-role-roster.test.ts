@@ -387,6 +387,62 @@ test("role --enable and --disable write the role's enabled state", async () => {
   assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), beforeCombos, "the refused combinations leave the file alone");
 });
 
+test("role --enable/--disable resolve a customRoles id and write roles.<custom>.enabled", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role custom enable disable");
+  const file = path.join(repo, "tumwater.json");
+  const fileRoles = () => readJson<{ roles: Record<string, { enabled?: unknown }> }>(file);
+
+  // Register a custom role: overlayDefaults seeds it into roles as { enabled: true } at load
+  // time, so a fresh custom is enabled by default and the enable write is the no-op.
+  const cfg = readJson<{ customRoles?: { name: string; task: string }[] }>(file);
+  cfg.customRoles = [...(cfg.customRoles ?? []), { name: "myrole", task: "keep the examples current" }];
+  fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
+
+  let r = await cli(repo, "role", "myrole", "--enable");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /myrole: already enabled/);
+  const seeded = fs.readFileSync(file, "utf8");
+
+  // The disable write lands roles.myrole.enabled === false through the same setConfigKey core;
+  // validation accepts the key because the id is in customRoles.
+  r = await cli(repo, "role", "myrole", "--disable");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /myrole: disabled/);
+  assert.equal(fileRoles().roles.myrole?.enabled, false);
+
+  // A repeated disable is the no-op: byte-identical file.
+  const disabled = fs.readFileSync(file, "utf8");
+  r = await cli(repo, "role", "myrole", "--disable");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /myrole: already disabled/);
+  assert.equal(fs.readFileSync(file, "utf8"), disabled, "a repeated custom disable writes nothing");
+
+  // --json re-enable: the same acknowledgement shape, base id in `role`, custom key in `key`.
+  r = await cli(repo, "role", "myrole", "--enable", "--json");
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(r.stdout), {
+    command: "role",
+    action: "set",
+    role: "myrole",
+    key: "roles.myrole.enabled",
+    status: "set",
+    value: true,
+  });
+  assert.equal(fileRoles().roles.myrole?.enabled, true);
+
+  // The enable no-op on the seeded state leaves the registered file alone too.
+  r = await cli(repo, "role", "myrole", "--enable");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /myrole: already enabled/);
+  const afterEnable = fs.readFileSync(file, "utf8");
+  r = await cli(repo, "role", "myrole", "--enable", "--json");
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(r.stdout).status, "unchanged");
+  assert.equal(fs.readFileSync(file, "utf8"), afterEnable, "the no-op enable writes nothing");
+  assert.notEqual(seeded, disabled, "the disable write did touch the file");
+});
+
 test("role --review-after-merge and --clear-review-after-merge are unknown", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli role review-after-merge");
