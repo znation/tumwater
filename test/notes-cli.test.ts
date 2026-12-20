@@ -13,6 +13,7 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { withThrowingFs } from "./helpers/fs-faults.js";
 import { readEvents } from "../src/events/event-read.js";
 import { ROLE_NOTES_MAX_BYTES, saveRoleNote, validateRoleNote, writeRoleNote } from "../src/roles/role-notes-write.js";
+import { sleep } from "./helpers/wait.js";
 
 // From dist/test/ this is dist/src/notes-cli.js — the compiled file package.json's second bin.
 const cli = fileURLToPath(new URL("../src/notes-cli.js", import.meta.url));
@@ -865,7 +866,7 @@ test("a role amending a lesson while the steward's --role replace holds stdin is
   try {
     // The child cannot leave readStdin before the test ends its stdin, so after a startup
     // budget it is parked there — its guard read of the seeded (old) store is behind it.
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await sleep(1500);
     assert.equal(child.exitCode, null, `the child must still be parked on stdin — stdout ${JSON.stringify(stdout)} stderr ${JSON.stringify(stderr)}`);
     // The owning role amends L1 in the window: its own replace, which carries no freshness guard.
     const role = run(["lesson", "replace", "L1"], bugfixNotes, "the role's fresh text\n");

@@ -17,7 +17,7 @@ import { eventsLogPath, roleInboxDir, piLogPath } from "../src/paths.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { acpClientOver, fixedRunningSessionOpen, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
 function appendEvent(root: string, ev: Record<string, unknown>): void {
@@ -101,7 +101,7 @@ test("an end from a different runner is not this turn's end", async () => {
   appendEvent(rig.root, { source: "review-1", type: "prompt_taken", run: 2, promptId: rig.promptId });
   await waitFor(() => rig.updates.some((u) => u.status === "in_progress"), "the in_progress card");
   appendEvent(rig.root, { source: "feature-1", type: "run_end", run: 2, result: "changed" });
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await sleep(100);
   assert.ok(!rig.updates.some((u) => u.status === "completed"), "feature's run_end is not review's end");
   appendEvent(rig.root, { source: "review-1", type: "run_end", run: 2, result: "changed" });
   const stop = await rig.turn.done;

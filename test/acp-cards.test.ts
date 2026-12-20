@@ -17,6 +17,7 @@ import { sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, runningTeamS
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath, piLogPath } from "../src/paths.js";
 import { CARD_VERSION } from "../src/acp/acp-cards.js";
+import { sleep } from "./helpers/wait.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const TS = 1_700_000_000_000;
@@ -185,7 +186,7 @@ test("the same script without the flag produces the tool frames and no cards", a
     { type: "question_posted", question: "Ship the rewrite?", position: 1 },
   ]);
   for (let i = 0; i < 400 && toolUpdates(rig).length < 2; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await sleep(20);
   }
   const updates = toolUpdates(rig);
   assert.equal(updates.length, 2, "the merge and the problem run end, as tool frames");

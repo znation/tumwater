@@ -16,6 +16,7 @@ import { errnoError, withReadOnlyDir, withThrowingFs } from "./helpers/fs-faults
 import { readCapture } from "./helpers/read-capture.js";
 import { record } from "./fakes/session-record.js";
 import { writeScript } from "./fakes/fake-commands.js";
+import { sleep } from "./helpers/wait.js";
 
 // The retention trim runs in the prune's background pass, where a throw fails that pass: these
 // tests pin that a ledger it cannot rewrite is left as it was, plus the edges of the trim, the
@@ -465,7 +466,7 @@ test("an abort kills a session delete that ignores SIGTERM, so the prune pass ca
   });
   // Wait until the delete child has actually started, so the abort lands on a running delete.
   const deadline = Date.now() + 5_000;
-  while (!fs.existsSync(started) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+  while (!fs.existsSync(started) && Date.now() < deadline) await sleep(50);
   assert.ok(fs.existsSync(started), "the fake delete never started");
   abort.abort();
   const outcome = await Promise.race([

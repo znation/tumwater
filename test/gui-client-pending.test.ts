@@ -5,6 +5,7 @@ import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { postReviewState as serverPostReviewState } from "../src/review/post-merge-review-render.js";
 import type { PostReview } from "../src/review/post-merge-review.js";
 import { clientScope, noopStore } from "./helpers/gui-client-scope.js";
+import { sleep } from "./helpers/wait.js";
 
 // The dashboard's Pending view (src/ui/gui/gui-client-pending.ts and its marked builder region
 // in src/ui/gui/gui-client-pending-table.ts): the roster it paints from
@@ -945,7 +946,7 @@ test("fetchPendingReviewMatch trusts the server's commit, so a stale status poll
     { grep: "zebra", matchAt: 0, entries: [REVIEW_ENTRIES[0]!, other] },
   );
   renderPendingReviews({ postReviews: [REVIEW_ENTRIES[0]!, other] });
-  await new Promise((r) => setTimeout(r, 10));
+  await sleep(10);
   // The answer was read from [A, B], but the poll still holds [A, C]. The index must not hand
   // B's body match to C; the row B is not shown until the next poll carries it.
   assert.doesNotMatch(card(), /docs cccccccc/);
@@ -1004,10 +1005,10 @@ test("fetchPendingReviewMatch drops an answer whose text the operator has alread
   );
   scope.setPendingReviewGrep("zebra");
   scope.setPendingReviewGrep("lion");
-  await new Promise((r) => setTimeout(r, 10));
+  await sleep(10);
   const afterNewer = renders;
   resolveOld({ indexes: [9] });
-  await new Promise((r) => setTimeout(r, 10));
+  await sleep(10);
   assert.equal(renders, afterNewer, "the older answer for another text neither stores a match nor repaints");
 });
 
@@ -1039,13 +1040,13 @@ test("setPendingReviewGrep stores and fetches the trimmed text, and does neither
     },
   );
   scope.setPendingReviewGrep("  zebra  ");
-  await new Promise((r) => setTimeout(r, 10));
+  await sleep(10);
   assert.deepEqual(stored, ["pending-review-grep=zebra"]);
   assert.deepEqual(fetched, ["/api/reviews-match?grep=zebra"]);
   stored.length = 0;
   fetched.length = 0;
   scope.setPendingReviewGrep("   ");
-  await new Promise((r) => setTimeout(r, 10));
+  await sleep(10);
   assert.deepEqual(stored, ["pending-review-grep="]);
   assert.deepEqual(fetched, [], "an empty text neither fetches nor keeps a body match");
 });

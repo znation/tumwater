@@ -13,7 +13,7 @@ import { startActivityFeed } from "../src/acp/acp-feed.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { eventsLogPath, roleInboxDir, abortRequestPath, piLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { waitFor, within } from "./helpers/wait.js";
+import { waitFor, within, sleep } from "./helpers/wait.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
 function appendEvent(root: string, ev: Record<string, unknown>): void {
@@ -223,7 +223,7 @@ test("a prompt id taken by the same director run is not mistaken for this one", 
   // Another prompt, same run: no card move, the turn stays queued.
   appendEvent(rig.root, { source: "director", type: "prompt_taken", run: 7, promptId: "P-other", preview: "someone else's" });
   appendEvent(rig.root, { source: "director", type: "run_end", run: 7, result: "changed", summary: "other prompt's run" });
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await sleep(100);
   assert.deepEqual(statuses(rig), ["pending"]);
   assert.deepEqual(messages(rig), []);
   // Our prompt's own take and run_end still walk the turn.
@@ -260,7 +260,7 @@ test("the session's own feed skips the run its open turn shows while another fee
       () => otherFeedUpdates.some((u) => u.sessionUpdate === "tool_call"),
       "the other session's director run card",
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await sleep(100);
     // The other session's feed cards the director run; this session's feed says nothing.
     assert.match(
       (otherFeedUpdates.find((u) => u.sessionUpdate === "tool_call") as { title?: string }).title ?? "",
@@ -299,7 +299,7 @@ test("a cancel past the take stops the stream: later pi lines send nothing", asy
   assert.equal(stop.stopReason, "cancelled");
   const sentCount = rig.updates.length;
   appendPiLine(rig.root, { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "too late" }] } });
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await sleep(100);
   assert.equal(rig.updates.length, sentCount);
 });
 
@@ -307,7 +307,7 @@ test("the turn's stop ends its follow without answering", async () => {
   const rig = turnRig();
   rig.turn.stop();
   appendEvent(rig.root, { source: "director", type: "prompt_discarded", run: 7, promptId: rig.promptId, reason: "user abort" });
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await sleep(100);
   // The follow is stopped: the discard is never read, the turn has not answered.
   assert.deepEqual(messages(rig), []);
   rig.turn.cancel(); // A cancel still answers, without a queue file to withdraw.

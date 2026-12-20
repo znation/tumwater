@@ -1,10 +1,10 @@
 /** Wait-for-something helpers shared across the test suite: polling (waitFor, waitForFile,
  * waitForLogLines), the settle-within-a-budget check (within), the logical clock for
  * runPi's watchdog (watchdogClock), the quiet-host gate (awaitQuietHost and its skip
- * wrappers), the mid-wait
- * re-sample gate (waitForQuietHost), and the scripted
- * one-shot deadline scheduler (scriptedTimers). Split from the
- * old util.ts grab-bag, whose shared name made these unfindable. */
+ * wrappers), the mid-wait re-sample gate (waitForQuietHost), the scripted one-shot deadline
+ * scheduler (scriptedTimers), the plain real-time sleep (sleep), and the event-loop flush
+ * (flushImmediate). Split from the old util.ts grab-bag, whose shared name made these
+ * unfindable. */
 import type { TestContext } from "node:test";
 import fs from "node:fs";
 import { sampleHostLoad, type HostLoad, type LoadSampler } from "../../src/build/host-sleep.js";
@@ -22,20 +22,23 @@ const realSetTimeout = globalThis.setTimeout;
 
 /** A plain real-time sleep — the one home for the suite's sleeps: every test or fixture that
  * pauses in real time calls this instead of hand-rolling `new Promise((r) => setTimeout(r, ms))`.
- * Zero-delay `setTimeout(r, 0)` yields in gui-report.test.ts stay. It
- * always uses the captured real setTimeout, so it keeps sleeping in real time under a test
- * that mocks the timer APIs instead. Deliberately not sleeps, and left as-is: the
- * value-resolving timeout promises in semaphore.test.ts and cli-operators-team.test.ts (they
- * race and resolve a value, not a gap), the runner-script string in build-check-process.test.ts
- * (executed by a child process that cannot import this module), and the two src-side sites
- * (lock.ts, runner-pi.ts), which cannot import a test helper. */
+ * It always uses the captured real setTimeout, so it keeps sleeping in real time under a test
+ * that mocks the timer APIs instead. Deliberately not sleeps, and left as-is: the zero-delay
+ * `setTimeout(r, 0)` yields in gui-report, gui-client-pause-click,
+ * gui-client-report-change-wiring and gui-client-budget-keydown-save (they yield to queued
+ * work, not wait a timed gap), the value-resolving timeout promises in semaphore.test.ts and
+ * cli-operators-team.test.ts (they race and resolve a value, not a gap), the runner-script
+ * string in build-check-process.test.ts (executed by a child process that cannot import this
+ * module), and the six src-side sites (runner/runner-pi.ts, doctor/doctor-orphans.ts,
+ * cli/cli-start-detach.ts, concurrency/lock.ts, concurrency/check-slots.ts and
+ * orchestrator/orchestrator.ts's unref'd handoff window), which cannot import a test helper. */
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => realSetTimeout(resolve, ms));
 
 /** Yield to the event loop once: setImmediate's callback runs after every microtask already
  * queued, so continuations a promise chain scheduled — a woken semaphore waiter, an ink effect
  * mounted or torn down at unmount — have run by the time this resolves. The suite's one home
- * for the flush idiom: the semaphore, check-permit and redeploy-escalation tests await it after
- * queueing work. Deliberately not this helper:
+ * for the flush idiom: the tests that queue chained work await it after queueing (semaphore,
+ * check-permit, pi-watchdogs and others). Deliberately not this helper:
  * test/pi.test.ts's
  * setImmediate callbacks, which schedule work instead of awaiting a flush. */
 export const flushImmediate = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));

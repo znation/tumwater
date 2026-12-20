@@ -11,7 +11,7 @@ import path from "node:path";
 import { startRunStream, type RunStream } from "../src/acp/acp-run-stream.js";
 import { piLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 
 /** Append one canonical pi event line to the checkout's director pi log. */
 function appendPi(root: string, event: Record<string, unknown>): void {
@@ -93,7 +93,7 @@ test("lines written before the take are history and never replay", async () => {
   const updates: Record<string, unknown>[] = [];
   const stream = startRunStream({ root, source: "director", send: (update) => { updates.push(update as Record<string, unknown>); }, intervalMs: 5 });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sleep(50);
     assert.deepEqual(updates, []);
     fs.appendFileSync(
       piLogPath(root, "director"),
@@ -155,6 +155,6 @@ test("nothing written after stop() is sent", async () => {
   await waitFor(() => texts(rig).includes("before the stop"), "the first line");
   rig.stream.stop();
   appendPi(rig.root, { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "after the run_end" }] } });
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await sleep(100);
   assert.deepEqual(texts(rig), ["before the stop"]);
 });

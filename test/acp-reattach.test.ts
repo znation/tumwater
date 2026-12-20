@@ -23,6 +23,7 @@ import type { TeamLiveness } from "../src/team/team-liveness.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import { agentText, sessionUpdates, sessionOpenServerRig, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo } from "./fixtures/repo-fixtures.js";
+import { sleep } from "./helpers/wait.js";
 
 interface Rig {
   client: AcpClient;
@@ -62,7 +63,7 @@ async function openSession(client: AcpClient, dir: string): Promise<string> {
   return result.sessionId;
 }
 
-const waitMs = (ms = 60): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const waitMs = (ms = 60): Promise<void> => sleep(ms);
 
 test("initialize advertises the session.resume capability", () => {
   const caps = agentCapabilities();

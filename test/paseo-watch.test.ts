@@ -31,7 +31,7 @@ import {
 import { watchCardsForEvent } from "../src/acp/acp-feed.js";
 import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 
 /** The captured-schedule seam the event-notify tests use: the delay and the cancel flag are the
  * assertions, the flush fires on demand. */
@@ -143,7 +143,7 @@ test("a non-listed event yields no notify line", async () => {
   const watch = startWatch(root);
   try {
     appendRawEvent(root, Date.now(), "wake");
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await sleep(60);
     assert.equal(watch.notifyLines().length, 0);
   } finally {
     assert.equal(await watch.end(), 0);
@@ -393,7 +393,7 @@ test("the watcher emits card lines for merges, problem runs, team state changes 
     // A successful non-director run end yields no card.
     const beforeCount = watch.lines.filter((l) => l.kind === "card").length;
     appendRawEvent(root, 5000, "run_end", { source: "feature", run: 7, result: "merged" });
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await sleep(60);
     assert.equal(watch.lines.filter((l) => l.kind === "card").length, beforeCount, "no card for successful non-director run");
 
     // Verify each card matches the expected shape from watchCardsForEvent.

@@ -19,6 +19,7 @@ import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
 import { advanceMain } from "./fixtures/merger-fixtures.js";
 import { assertWorktreeSettled, commitIn, headSha, initializedRepo, initializedWorktree, mainSha, makeRepo, sh } from "./fixtures/repo-fixtures.js";
 import { conflictedWorktree, makeCtx, piResult, seedFeatureAPlannedToDone } from "./fixtures/merge-to-main-fixtures.js";
+import { sleep } from "./helpers/wait.js";
 
 test("a clean rebase merges as changed with a merged event and linear history", async () => {
   const { root, wt } = await initializedWorktree();
@@ -314,7 +315,7 @@ test("mergeToMain waits for merge.lock up to ctx.lockTimeoutMs and names the loc
   commitIn(wt, "branch edit");
   const mainBefore = mainSha(root);
   const { ctx } = makeCtx(root);
-  const hold = (ms: number) => withLock(mergeLockDir(root), () => new Promise<void>((r) => setTimeout(r, ms)));
+  const hold = (ms: number) => withLock(mergeLockDir(root), () => sleep(ms));
 
   const holder = hold(1_000);
   await assert.rejects(

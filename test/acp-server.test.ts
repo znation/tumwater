@@ -22,8 +22,9 @@ import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-cli
 import { cli } from "./helpers/cli-harness.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
+import { sleep } from "./helpers/wait.js";
 
-const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+const drain = (): Promise<void> => sleep(20);
 
 /** A server wired to fresh streams; the client speaks to it over the pair. The session-open
  * reads default to a fixture team that is already running here — nothing in this file tests

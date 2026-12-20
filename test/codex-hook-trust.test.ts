@@ -20,6 +20,7 @@ import { identityAlive } from "../src/process/process.js";
 import { fakeCodexAppServer } from "./fakes/fake-codex.js";
 import { codexHookTrustPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { sleep } from "./helpers/wait.js";
 
 /** A fresh definition (the real guard's command) whose command the fake can parse and re-hash. */
 function definition() {
@@ -120,7 +121,7 @@ test("a hanging fake rejects within timeoutMs and its child is gone afterwards",
     let gone = false;
     while (Date.now() < deadline) {
       if (await identityAlive(identity)) {
-        await new Promise((r) => setTimeout(r, 25));
+        await sleep(25);
       } else {
         gone = true;
         break;

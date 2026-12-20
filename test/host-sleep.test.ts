@@ -7,6 +7,7 @@ import {
   sleptMsBetween,
   type SleepSample,
 } from "../src/build/host-sleep.js";
+import { sleep } from "./helpers/wait.js";
 
 /** Pin the platform for one test and restore it, the same pattern test/process.test.ts uses:
  * the real clocks differ per OS, but the branch logic under test runs wherever the platform
@@ -154,7 +155,7 @@ test("concurrent sampleSleepClock calls share one sysctl", async () => {
   setSysctlExecForTest(async () => {
     count += 1;
     // Defer so the second call lands inside the first's in-flight window.
-    await new Promise((r) => setTimeout(r, 20));
+    await sleep(20);
     return "{ sec = 1, usec = 0 }\n{ sec = 2, usec = 0 }\n";
   });
   try {

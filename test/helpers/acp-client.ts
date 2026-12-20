@@ -30,6 +30,7 @@ import type { DetachedStartOutcome } from "../../src/cli/cli-start-detach.js";
 import { isTeamPaused } from "../../src/team/team-state.js";
 import type { TeamLiveness } from "../../src/team/team-liveness.js";
 import { CLI } from "./cli-harness.js";
+import { sleep } from "./wait.js";
 
 /** The `TeamFacts` the running-team rigs report: no merge branch, spend or role count (the
  * server renders those as n/a), supervisor pid 4242, no open questions. */
@@ -359,7 +360,7 @@ export async function waitForCard(
   for (let i = 0; i < 400; i++) {
     const found = cardsFrom(client).find(pred);
     if (found !== undefined) return found;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await sleep(20);
   }
   throw new Error(`timed out waiting for ${what}`);
 }

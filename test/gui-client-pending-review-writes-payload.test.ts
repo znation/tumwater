@@ -13,6 +13,7 @@ import { GUI_CLIENT_PENDING_JS } from "../src/ui/gui/gui-client-pending.js";
 import {
   clientRegion, ESC_LINE, byId, iconStub, errorPanelDiv, noopStore,
 } from "./helpers/gui-client-scope.js";
+import { sleep } from "./helpers/wait.js";
 
 // The Post-merge reviews card's two writes joined to the very handlers the route table names:
 // buildPendingView's $("pendingreviews") click listener drops a two-click Accept and a
@@ -37,7 +38,7 @@ const SHORT_A = COMMIT_A.slice(0, 8);
 const ACCEPTED_FLASH = `accepted the post-merge review of ${SHORT_A} unreviewed — ${SUMMARY_A}`;
 const GONE_FLASH = "that review already left the queue";
 
-const settle = () => new Promise((r) => setTimeout(r, 10));
+const settle = () => sleep(10);
 
 interface FakeButton { getAttribute(name: string): string | null }
 interface FakeEvent { closest: Record<string, FakeButton | null> }

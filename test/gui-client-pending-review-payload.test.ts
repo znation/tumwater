@@ -6,6 +6,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { clientScope, noopStore } from "./helpers/gui-client-scope.js";
 import { postReviewPath } from "../src/paths.js";
+import { sleep } from "./helpers/wait.js";
 
 // The Post-merge reviews card's two served reads joined into its paint: the Search box's
 // body-match filter reads /api/reviews-match's { indexes, commits } (handleReviewsMatch) and
@@ -88,7 +89,7 @@ function reviewCardScope(getJson: (path: string) => Promise<unknown>) {
   return { ...scope, card: () => els["pendingreviews"]!.innerHTML };
 }
 
-const run = () => new Promise((r) => setTimeout(r, 10));
+const run = () => sleep(10);
 
 test("the Post-merge reviews card paints the served /api/reviews-match and /api/post-review-show documents", async () => {
   const root = makeRepo();

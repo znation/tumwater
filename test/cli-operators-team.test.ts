@@ -15,6 +15,7 @@ import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { makeRepo, writeConfig } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { spawnLiveChild, stopChild } from "./helpers/child-process.js";
+import { sleep } from "./helpers/wait.js";
 
 // The team-facing operator-command CLI tests (reset-counters, wake, stop, config), split
 // from cli-operators.test.ts so node --test runs them in parallel processes — each test
@@ -391,7 +392,7 @@ test("abort, stop, and restart --json each print one acknowledgement with a live
   const deadline = Date.now() + 5_000;
   while (live.child.pid === undefined || !pidAlive(live.child.pid)) {
     if (Date.now() > deadline) throw new Error("stand-in orchestrator never became visible");
-    await new Promise((r) => setTimeout(r, 10));
+    await sleep(10);
   }
   try {
     writeOrchestratorMarker(repo, ["feature"], { pid: live.child.pid });

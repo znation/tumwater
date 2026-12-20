@@ -4,6 +4,7 @@ import { GUI_CLIENT_PENDING_JS } from "../src/ui/gui/gui-client-pending.js";
 import {
   clientRegion, ESC_LINE, byId, iconStub, errorPanelDiv,
 } from "./helpers/gui-client-scope.js";
+import { sleep } from "./helpers/wait.js";
 
 // The Pending view's own controls, fired through the very listeners buildPendingView registers:
 // the $("pendingrefresh") Refresh button's click (the refetch of both roster reads), the
@@ -48,7 +49,7 @@ const STATUS = {
   ],
 };
 
-const settle = () => new Promise((r) => setTimeout(r, 10));
+const settle = () => sleep(10);
 
 interface FakeButton { getAttribute(name: string): string | null }
 interface FakeEvent { closest: Record<string, FakeButton | null> }

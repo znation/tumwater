@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 import { cliDocRowText } from "./helpers/doc-claims.js";
 import { oneLine } from "./helpers/oracles.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { HELP } from "../src/cli/cli-help-text.js";
 import { startRpcServer } from "../src/acp/acp-rpc.js";
@@ -370,7 +370,7 @@ test("docs-cli-acp: the row's no-history-replay claim holds on the follow", asyn
     intervalMs: 5,
   });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 75));
+    await sleep(75);
     assert.equal(updates.length, 0, "the follow seeds at the log's end: the pre-open event is never replayed");
     const after = { ts: 1_700_000_000_002, source: "feature", type: "merged", commit: "bbb2233", summary: "after open" };
     fs.appendFileSync(eventsFile, `${JSON.stringify(after)}\n`);
@@ -426,7 +426,7 @@ test("docs-cli-acp: the frozen-clock burst folds the excess into the row's one m
     now: () => FROZEN,
   });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sleep(50);
     // Five past the cap, one batch: the cap's worth of cards ride, the excess folds into one.
     const APPENDED = FEED_BURST_MAX + 5;
     const events = Array.from({ length: APPENDED }, (_, i) => ({

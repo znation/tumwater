@@ -11,6 +11,7 @@ import { GUI_CLIENT_PENDING_JS } from "../src/ui/gui/gui-client-pending.js";
 import {
   clientRegion, ESC_LINE, byId, iconStub, errorPanelDiv, noopClickClosest, noopStore,
 } from "./helpers/gui-client-scope.js";
+import { sleep } from "./helpers/wait.js";
 
 // The dashboard's Pending view, joined to the documents /api/diff actually serves: the team
 // roster (handleDiff's no-param form) and the overlaps document (?overlaps=1) are served through
@@ -136,7 +137,7 @@ async function paintPending(docs: { team: unknown; overlaps: unknown }): Promise
   await fetchPending();
   // fetchPending fires fetchPendingOverlaps without awaiting it; one macrotask tick lets the
   // overlaps fetch's paint land (the same settle the debounced-grep tests use).
-  await new Promise((r) => setTimeout(r, 10));
+  await sleep(10);
   return { body: els.pendingbody!.innerHTML, card: els.pendingoverlaps!.innerHTML, urls };
 }
 

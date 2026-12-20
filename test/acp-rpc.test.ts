@@ -16,6 +16,7 @@ import {
   MAX_LINE_BYTES,
 } from "../src/acp/acp-rpc.js";
 import { acpClientOver } from "./helpers/acp-client.js";
+import { sleep } from "./helpers/wait.js";
 
 interface Rig {
   client: ReturnType<typeof acpClientOver>;
@@ -45,7 +46,7 @@ function rig(): Rig {
 }
 
 /** Lets the stream machinery drain (the transport answers on the microtask/macrotask queue). */
-const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+const drain = (): Promise<void> => sleep(20);
 
 test("a request answers with its result and the id echoed exactly", async () => {
   const { client, requests } = rig();

@@ -13,6 +13,7 @@ import { record } from "./fakes/session-record.js";
 import { writeScript } from "./fakes/fake-commands.js";
 import { readCapture } from "./helpers/read-capture.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
+import { sleep } from "./helpers/wait.js";
 
 /** Unit tests for src/orchestrator/retention.ts — the session-retention prune gate (moved here
  * from
@@ -516,7 +517,7 @@ function writeRollout(home: string, id: string): void {
 /** Polls `done` until it holds or five seconds pass; the stubs signal start via a file. */
 async function waitUntil(done: () => boolean): Promise<void> {
   const deadline = Date.now() + 5000;
-  while (!done() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+  while (!done() && Date.now() < deadline) await sleep(10);
 }
 
 test("RetentionPruner: stop() kills the running codex deletes, resolves promptly, and clears the marker", async () => {

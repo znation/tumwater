@@ -39,7 +39,7 @@ import {
 } from "../paseo-plugin/shared/watch-lines.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { dieMidWrite, failRenameSyncOn } from "./helpers/fs-faults.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 
 interface FakeTimer {
   fn: () => void;
@@ -163,7 +163,7 @@ test("card lines append only to closed tumwater agents, never while one is live"
   const card = { id: "merge:abc123def@1000", kind: "tumwater-merge", version: 1, data: { sha: "abc123def" } };
   // The agent is live (opened, never closed): a card line appends to nobody.
   spawn.onLine(JSON.stringify({ kind: "card", card }));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await sleep(20);
   assert.equal(f.cards.length, 0, "a live agent's timeline receives nothing");
   // The agent closes: now the card appends to its timeline.
   f.registry.handleAgentClose({ agentId: "agent-1", cwd: "/repo", provider: "tumwater" });
@@ -433,7 +433,7 @@ test("plugin cleanup terminates every watch child and a late hook spawns nothing
   await f.registry.stop();
   assert.deepEqual(f.stopped, ["/one", "/two"]);
   f.registry.handleAgentOpen(agentOpen("/two", "agent-late"));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await sleep(20);
   assert.equal(f.spawns.length, 2);
   assert.deepEqual(
     readDoc(f.file).checkouts.map((record) => record.cwd),

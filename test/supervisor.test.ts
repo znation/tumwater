@@ -426,7 +426,7 @@ test("a child that traps SIGTERM is SIGKILLed after the grace, so the supervisor
         const pending = spawnStartChild(controller.signal, [], {}, "inherit", 300);
         const deadline = Date.now() + 10_000;
         while (!fs.existsSync(ready) && Date.now() < deadline) {
-          await new Promise((resolve) => setTimeout(resolve, 25));
+          await sleep(25);
         }
         assert.ok(fs.existsSync(ready), "the child never registered its SIGTERM trap");
         controller.abort();

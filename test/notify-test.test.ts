@@ -9,6 +9,7 @@ import { runNotifyHook, testNotifyHook, NOTIFY_TEST_TIMEOUT_MS } from "../src/ev
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { sleep } from "./helpers/wait.js";
 
 // The `notify --test` command: run the configured notify hook once with a synthetic event, via
 // the CLI — an initialized repo, child-process runs, output assertions. The real hook is a shell
@@ -90,7 +91,7 @@ test("notify --test --json answers the recorder hook's pass as one object, recor
   assert.deepEqual(JSON.parse(r.stdout), { command: "notify", status: "passed", exitCode: 0, timedOut: false });
   // The recorder appends in a spawned grandchild; the CLI's close event can settle before the
   // write lands on a loaded host, so poll for it rather than asserting on the raw file.
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await sleep(250);
   assert.deepEqual(recordedLines(out), ["merge_failed|tumwater|tumwater notify --test"]);
 });
 

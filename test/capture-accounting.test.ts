@@ -17,18 +17,20 @@ test("a capture held across an await does not swallow the runner's test frames",
   const dir = tmpdir("capture-accounting-");
   try {
     const helper = new URL("./helpers/exit-capture.js", import.meta.url).href;
+    const wait = new URL("./helpers/wait.js", import.meta.url).href;
     const probe = path.join(dir, "probe.test.mjs");
     fs.writeFileSync(
       probe,
       `import test from "node:test";
 import assert from "node:assert/strict";
+import { sleep } from ${JSON.stringify(wait)};
 import { attemptAsync, captureStdout } from ${JSON.stringify(helper)};
 test("probe-a", () => { assert.ok(true); });
 test("probe-b", async () => {
   const cap = captureStdout();
   try {
     await attemptAsync(async () => {
-      await new Promise((r) => setTimeout(r, 30));
+      await sleep(30);
       return 1;
     });
   } finally { cap.restore(); }

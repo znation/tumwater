@@ -13,6 +13,7 @@ import { startActivityFeed, watchCardsForEvent } from "../src/acp/acp-feed.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import { agentText as text, sessionUpdates, runningTeamSessionOpen, runningTeamServerRig, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { sleep } from "./helpers/wait.js";
 
 interface FeedRig {
   client: AcpClient;
@@ -57,7 +58,7 @@ async function feedNotifications(rig: FeedRig, count: number, timeoutMs = 3000):
     if (Date.now() > deadline) {
       assert.fail(`timed out waiting for ${count} feed updates; saw ${seen.length}: ${JSON.stringify(seen)}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await sleep(5);
   }
 }
 
@@ -65,7 +66,7 @@ async function feedNotifications(rig: FeedRig, count: number, timeoutMs = 3000):
  * checks). */
 async function expectNoMoreFeed(rig: FeedRig, timeoutMs = 120): Promise<void> {
   const before = rig.client.notifications.length;
-  await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+  await sleep(timeoutMs);
   assert.equal(
     rig.client.notifications.length,
     before,
@@ -185,7 +186,7 @@ test("the tail starts at the log's end — history written before open is not re
   // only feed updates past the open.
   await sessionUpdates(client, 3);
   // Let several poll cycles pass: the two pre-open events must never surface.
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  await sleep(120);
   assert.equal(client.notifications.length, 3, "no feed updates for pre-open history");
   client.close();
   assert.ok(result.sessionId);
@@ -251,7 +252,7 @@ test("session/set_config_option switches the level live and refuses bad input", 
   ]);
   const deadline = Date.now() + 3000;
   while (rig.client.notifications.length <= mark && Date.now() <= deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await sleep(5);
   }
   const after = rig.client.notifications.slice(mark).map((n) => n.params as AcpUpdateNote);
   assert.ok(after.length >= 1, "the team_resumed message arrived");
@@ -296,7 +297,7 @@ test("the plugin's card classification is the feed's: the same events yield the 
   });
   try {
     // Let the feed seed at the log's end first, so the appended events land in the follow tail.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sleep(50);
     const events = [
       { ts: 1_700_000_000_001, source: "feature", type: "merged", commit: "abc123def", summary: "fix bug" },
       { ts: 1_700_000_000_002, source: "bugfix", type: "run_end", run: 3, result: "error", error: "crash" },
@@ -308,10 +309,10 @@ test("the plugin's card classification is the feed's: the same events yield the 
     ];
     fs.appendFileSync(eventsFile, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
     for (let attempt = 0; feedCards.length < 5 && attempt < 600; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await sleep(5);
     }
     // Let any further (wrong) card land before the equality check.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await sleep(100);
     const expected = events.flatMap((ev) => watchCardsForEvent(ev as HarnessEvent));
     assert.equal(expected.length, 5, "the classifier itself yields the five merges-level cards");
     assert.deepEqual(feedCards, expected, "the ACP feed's cards equal the watcher's cards, same order");

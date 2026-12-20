@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { groupAlive, runScriptGroup } from "../src/process/process-group.js";
 import { NO_LAUNCH_SERVICES_CHECK_IN, withoutLaunchServicesCheckIn } from "../src/process/process.js";
-import { waitFor, waitForFile } from "./helpers/wait.js";
+import { waitFor, waitForFile, sleep } from "./helpers/wait.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 // runScriptGroup is the detached process-group runner behind runBuildCheck
@@ -188,7 +188,7 @@ async function waitForGone(pid: number): Promise<void> {
     } catch {
       return;
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await sleep(25);
   }
   assert.fail(`pid ${pid} still alive after the abort`);
 }

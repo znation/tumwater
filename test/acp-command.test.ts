@@ -8,8 +8,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { cmdAcp, installStdoutGuard } from "../src/acp/acp-command.js";
+import { sleep } from "./helpers/wait.js";
 
-const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+const drain = (): Promise<void> => sleep(20);
 
 /** Swaps process.stdin/process.stdout for controllable fakes and records process.exit calls. */
 function fakeStdio(): {

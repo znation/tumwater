@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openAppendLog } from "../src/agent/agent-spawn.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, sleep } from "./helpers/wait.js";
 
 test("openAppendLog does not rotate a log another live run in the process still writes", async () => {
   const dir = tmpdir();
@@ -155,7 +155,7 @@ test("a held live writer's file is not torn-tail-repaired by another open of the
   const bytesBeforeSecond = fs.readFileSync(file, "utf8");
   const second = openAppendLog(file, 16 * 1024 * 1024); // held: the first is still writing
   await waitFor(() => second.stream.path === file, "the second stream to open", 2000);
-  await new Promise((resolve) => setTimeout(resolve, 50)); // let any spurious repair land
+  await sleep(50); // let any spurious repair land
   assert.equal(fs.readFileSync(file, "utf8"), bytesBeforeSecond, "a held live writer's file is untouched by another open");
   first.stream.end();
   await waitFor(() => first.stream.closed, "the first stream to close", 2000);
@@ -172,7 +172,7 @@ test("a next open leaves an already-newline-terminated log untouched (the repair
   fs.writeFileSync(file, clean);
   const second = openAppendLog(file, 16 * 1024 * 1024);
   await waitFor(() => second.stream.path === file, "the stream to open", 2000);
-  await new Promise((resolve) => setTimeout(resolve, 50)); // let any spurious repair land
+  await sleep(50); // let any spurious repair land
   assert.equal(fs.readFileSync(file, "utf8"), clean, "an already-terminated log is left byte-identical");
   second.stream.end();
   await waitFor(() => second.stream.closed, "the stream to close", 2000);

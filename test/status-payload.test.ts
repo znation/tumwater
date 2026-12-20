@@ -38,6 +38,7 @@ import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { fakeProbe } from "./fixtures/doctor-fixtures.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 import { ROLE_NOTES_MAX_BYTES } from "../src/roles/role-notes-write.js";
+import { sleep } from "./helpers/wait.js";
 
 const SESSION = JSON.stringify({ type: "session", version: 3, id: "x" });
 
@@ -1371,7 +1372,7 @@ test("getOrphanAlert keeps a still-listed leak's firstSeenAt and re-stamps new o
   const wait = async (cond: () => boolean, ms = 5000) => {
     for (let i = 0; i < ms / 10; i++) {
       if (cond()) return;
-      await new Promise((r) => setTimeout(r, 10));
+      await sleep(10);
     }
     assert.ok(cond(), "the refresh did not settle in time");
   };

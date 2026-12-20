@@ -5,6 +5,7 @@ import { GUI_CLIENT_DRAWER_JS } from "../src/ui/gui/gui-client-drawer.js";
 import {
   clientRegion, ESC_LINE, iconStub, errorPanelDiv, noopStore,
 } from "./helpers/gui-client-scope.js";
+import { sleep } from "./helpers/wait.js";
 
 // The Pending view's three picker change listeners joined to the client-side repaints they
 // drive: buildPendingView registers one change listener on each of the three cards — the queue
@@ -21,7 +22,7 @@ import {
 // reads the repainted card HTML and the recorded asks. Every assertion reads a seed constant
 // or the builder contract's own wording, never a value recomputed through the code under test.
 
-const settle = () => new Promise((r) => setTimeout(r, 10));
+const settle = () => sleep(10);
 
 // The seeded status payloads. Queue entries omit enqueuedAt, so the line's age reads the
 // builder's 0s stand-in and the assertable fragments stay timing-independent; review entries
