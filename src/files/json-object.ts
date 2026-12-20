@@ -96,7 +96,7 @@ export function finiteNumber<T>(value: unknown, fallback: T): number | T {
  * floors through this function before its range test); the backend translators —
  * agent/claude/claude-stream.ts's canonicalUsage (each wire usage number → 0) and its
  * result/retry/rate-limit reads (api_error_status, attempt, maxAttempts, error_status,
- * resetsAt, utilization, total_cost_usd → undefined),
+ * resetsAt, utilization, output_tokens, total_cost_usd → undefined),
  * agent/codex/codex-stream.ts's readTurnFailedFields (status → undefined),
  * rateLimitReading (the rate-limit minutes and resets_at → undefined) and codexTranslator
  * (usage input/cacheRead/cacheWrite/output → 0, exit_code → undefined),
