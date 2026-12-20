@@ -5,7 +5,7 @@
  * types every such rig shares. Each caller keeps its own scope function — the injection
  * set the loaded region needs varies per arm — and feeds it through the shared servePosted
  * over the handler it pins; what is shared is the record-and-answer rig, the serve idiom,
- * and the two interfaces. */
+ * and the ask and scope types. */
 import type http from "node:http";
 import { captureJson, fakeReq } from "../fakes/fake-res.js";
 import { postRecorder, type RecordedAsk } from "./gui-client-scope.js";
