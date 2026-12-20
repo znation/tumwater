@@ -134,6 +134,30 @@ export const VALIDATION_GAP_QUERY = `grep -snE '\\*\\*Validation gap:\\*\\* (${V
   (t) => t !== "none",
 ).join("|")})' BUGS.md BUGS-FIXED.md | head -20`;
 
+/** Shared guidance for the role that confirms bugs (bugfix, embedded in both of its charters):
+ * the shared confirm families standing behind the no-repro and no-fake validation-gap tags,
+ * which kept paying for throwaway probes the families already cover. Named after its content
+ * like its siblings: the three family paths, what each holds, and the grow-the-family rule — an
+ * uncovered shape is built inside the family it belongs to with its pin extended, so the next
+ * fixer finds a named reproducer instead of rebuilding one. */
+export const CONFIRM_FAMILIES_GUIDANCE = `Before building a throwaway reproducer, fake, or temp
+dir, check the shared confirm families first — each exists so the next fixer finds a named
+reproducer instead of rebuilding one:
+   - \`test/fixtures/race-fixtures.ts\` — deterministic reproducers for the time/load-window
+     races behind \`no-repro\` bugs: \`holdChildUnderSaturation\` stands in for a saturated host,
+     \`slowFirstCallShim\` delays a command's first call, and \`collisionPinnedCommit\` with
+     \`RACE_COLLISION_STAMP\` collides two fixture commits in one wall-clock second; its header
+     keeps two confirmations as recipes — the delay-injection mutation probe and the
+     repeat-until-green confirmation.
+   - \`test/fakes/\` — the catalog of test fakes and shims (the model shims, gh, the command
+     runner, the fake clock, transient failures, and the rest) that retires the \`no-fake\` gap,
+     pinned module by module by \`test/fakes-catalog.test.ts\`.
+   - \`tmpdir()\` in \`test/fixtures/repo-fixtures.ts\` — the sanctioned temp-dir helper, behind
+     the leak scan that fails a raw \`mkdtempSync\` under \`os.tmpdir()\`.
+When the shape you need is not covered, do not fork a one-off probe: build the new piece inside
+the family it belongs to and extend that family's pin in the same change, so the next fixer
+finds a named reproducer instead of rebuilding a throwaway one.`;
+
 /** The literal prefix every Needs-review note starts with — with its optional bold span.
  * Exported so a reader that only recognizes the note (the backlog index's ` [blocked:
  * needs review]` mark) can match the prefix instead of parsing the date or the wording

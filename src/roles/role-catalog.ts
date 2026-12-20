@@ -8,6 +8,7 @@
 import {
   backlogMoveGuidance,
   BUGFIX_WAIT_QUIET_DAYS,
+  CONFIRM_FAMILIES_GUIDANCE,
   CONVERGENCE_HOLD_MARKER,
   DECOMPOSITION_GUIDANCE,
   NEEDS_REVIEW_NOTE,
@@ -172,6 +173,8 @@ ${DECOMPOSITION_GUIDANCE}
 
 ${VALIDATION_GAP_GUIDANCE}
 
+${CONFIRM_FAMILIES_GUIDANCE}
+
 The latent-bug hunt — if BUGS.md has no open bugs, hunt briefly for one latent bug — at most ~10 tool calls, not a tour
 of the codebase: read the regions changed most recently (\`git log --stat -10\` on main) next to
 their tests, and grep for a couple of the risk patterns you would check in a review (external
@@ -198,6 +201,8 @@ see which tooling is missing. Use exactly one of:
 ${VALIDATION_GAP_TAGS.join(", ")}.
 \`none\` means the suite reproduced it; with \`unclear-invariant\`, also record the invariant you
 reconstructed in docs/invariants.md. Write \`none\` rather than leaving the line out.
+
+${CONFIRM_FAMILIES_GUIDANCE}
 
 If you cannot reproduce it, don't keep investigating without new evidence. Make the failure
 message name its cause next time if you can, then hand the bug to the director: add a

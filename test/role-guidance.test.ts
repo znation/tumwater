@@ -5,6 +5,7 @@ import path from "node:path";
 import { buildDirectorPrompt, buildRunPrompt } from "../src/prompt/prompt.js";
 import { ROLES, roleById } from "../src/roles/roles.js";
 import {
+  CONFIRM_FAMILIES_GUIDANCE,
   CONVERGENCE_HOLD_MARKER,
   DECOMPOSITION_GUIDANCE,
   NEEDS_REVIEW_NOTE,
@@ -29,10 +30,10 @@ import { oneLine } from "./helpers/oracles.js";
 import { sh, tmpdir } from "./fixtures/repo-fixtures.js";
 
 // Contract for src/roles/role-guidance.ts's shared prompt constants (plans/repair-traces.md and
-// friends): the decomposition, validation-gap, needs-review, plan-sizing, and search guidance
-// each live in one exported constant that prompt.ts and role-catalog.ts embed verbatim, so a
-// reworded
-// copy or a dropped clause fails here instead of drifting silently into every role's find text.
+// friends): the decomposition, validation-gap, confirm-families, needs-review, plan-sizing, and
+// search guidance each live in one exported constant that prompt.ts and role-catalog.ts embed
+// verbatim, so a reworded copy or a dropped clause fails here instead of drifting silently into
+// every role's find text.
 
 test("guidance is a single shared constant, not drifting copies", () => {
   // Both consumers embed the exported constant verbatim; a reworded copy would fail the
@@ -186,6 +187,32 @@ test("the validation-gap query names every non-none tag for a consumer, and only
 test("the steward prompt embeds the validation-gap guidance verbatim", () => {
   const find = oneLine(roleById("steward")!.find);
   assert.ok(find.includes(oneLine(VALIDATION_GAP_GUIDANCE)), "embeds the shared constant");
+});
+
+// The confirm families (PLANS.md 2026-12-19): the race-fixtures family, the fakes catalog and
+// its pin, and tmpdir() landed, but no role text named them, so the no-repro and no-fake gaps
+// kept paying their throwaway-probe cost. The constant is the single source: both bugfix
+// charters embed it verbatim, and a reworded copy fails here instead of drifting into the
+// prompt silently.
+test("the confirm-families guidance names the three families and both bugfix charters embed it", () => {
+  for (const name of ["test/fixtures/race-fixtures.ts", "test/fakes/", "test/fixtures/repo-fixtures.ts"]) {
+    assert.ok(CONFIRM_FAMILIES_GUIDANCE.includes(name), `the guidance names ${name}`);
+  }
+  // The grow-the-family rule: an uncovered shape is built inside its family, pin extended.
+  const g = oneLine(CONFIRM_FAMILIES_GUIDANCE);
+  assert.match(g, /build the new piece inside the family it belongs to/);
+  assert.match(g, /extend that family's pin in the same change/);
+  // Both charters — an assigned run receives assignedFind in place of find.
+  const role = roleById("bugfix");
+  assert.ok(role);
+  assert.ok(role.find.includes(CONFIRM_FAMILIES_GUIDANCE), "find embeds the constant verbatim");
+  assert.ok(role.assignedFind?.includes(CONFIRM_FAMILIES_GUIDANCE), "assignedFind embeds it verbatim");
+  // The composed prompt carries it on both run shapes.
+  assert.ok(buildRunPrompt({ role }).includes(CONFIRM_FAMILIES_GUIDANCE), "the unassigned prompt carries it");
+  assert.ok(
+    buildRunPrompt({ role, assigned: true }).includes(CONFIRM_FAMILIES_GUIDANCE),
+    "the assigned prompt carries it",
+  );
 });
 
 test("the backlog-free roles carry the shared search guidance with a role-specific git log filter", () => {
