@@ -54,7 +54,7 @@ test("runDoctor composes the full report — fixed check order, not-running head
   assert.equal(report.header, "tumwater doctor — not running");
   assert.deepEqual(
     report.checks.map((c) => c.name),
-    ["node", "node binary", "git binary", "repo", "init", "config key names", "brief", "principles", "bootstrap", "pause", "quiet hours", "budget", "provider waits", "maintenance allowance", "provider contention", "check contention", "repeated failures", "cut-off streaks", "self-check reverts", "main's check", "model check", "over-cap model", "fallback chain", "models for each tier", "image input", "claude auth", "claude api key", "claude version", "opencode version", "opencode", "backend binary", "claude transcripts", "pi extensions", "state dir", "event log", "empty files", "tracked-and-ignored", "notify", "merge lock", "workspaces", "clean blockers", "parallel instances", "salvage patches", "leftover role branches", "tumwater pins", "disk space", "check", "ci parity", "qa coverage", "role notes", "root install", "flaky checks", "post-merge churn", "claimed bugs", "validation gaps", "plans stuck in Planned", "backlog headings", "backlog archive", "refusals", "stalled entries", "plan dependencies", "stale questions", "stale bugs", "stale plans", "held bugs", "regressed fixes", "stale merge-queue entries", "post-merge reviews", "main diff rules", "dropped post-merge reviews", "stale prompts", "uncommitted backlog", "update", "orphans", "macOS port leak"],
+    ["node", "node binary", "git binary", "repo", "init", "config key names", "brief", "principles", "bootstrap", "pause", "quiet hours", "budget", "provider waits", "maintenance allowance", "provider contention", "check contention", "repeated failures", "cut-off streaks", "self-check reverts", "main's check", "model check", "over-cap model", "fallback chain", "models for each tier", "image input", "claude auth", "claude api key", "claude version", "opencode version", "opencode", "backend binary", "claude transcripts", "pi extensions", "state dir", "event log", "empty files", "tracked-and-ignored", "notify", "merge lock", "workspaces", "clean blockers", "parallel instances", "salvage patches", "leftover role branches", "tumwater pins", "disk space", "check", "ci parity", "qa coverage", "role notes", "root install", "flaky checks", "post-merge churn", "claimed bugs", "validation gaps", "plans stuck in Planned", "backlog headings", "duplicate open bugs", "stray placeholders", "backlog archive", "refusals", "stalled entries", "plan dependencies", "stale questions", "stale bugs", "stale plans", "held bugs", "regressed fixes", "stale merge-queue entries", "post-merge reviews", "main diff rules", "dropped post-merge reviews", "stale prompts", "uncommitted backlog", "update", "orphans", "macOS port leak"],
   );
   // funes is absent: the fake PATH has no funes. The feedback filing row is conditional
   // on `roles.feedback.enabled`, off by default; the remote CI row on a hosted-CI target
@@ -615,6 +615,24 @@ test("doctor <check>... runs the named checks and rejects an unknown name", asyn
   const typo = await cli(repo, "doctor", "orphan");
   assert.equal(typo.code, 1);
   assert.match(typo.stderr, /unknown check "orphan" — did you mean `orphans`\?/);
+});
+
+test("doctor runs the two backlog warn rows by name, and --grep placeholder alone", async () => {
+  // A bare directory: no backlog files, so each row reads its no-file ok outcome — the named
+  // runs must still execute exactly the named rows and exit 0 (warn-only rows never fail).
+  const dir = tmpdir();
+  const one = await cli(dir, "doctor", "duplicate open bugs", "--json");
+  assert.equal(one.code, 0, `${one.stdout}\n${one.stderr}`);
+  assert.deepEqual(JSON.parse(one.stdout).checks.map((c: { name: string }) => c.name), ["duplicate open bugs"]);
+
+  const two = await cli(dir, "doctor", "stray placeholders", "--json");
+  assert.equal(two.code, 0, `${two.stdout}\n${two.stderr}`);
+  assert.deepEqual(JSON.parse(two.stdout).checks.map((c: { name: string }) => c.name), ["stray placeholders"]);
+
+  // "placeholder" matches the one row name in DOCTOR_CHECK_NAMES, so the listing prints only it.
+  const grep = await cli(dir, "doctor", "--list-checks", "--grep", "placeholder");
+  assert.equal(grep.code, 0, `${grep.stdout}\n${grep.stderr}`);
+  assert.equal(grep.stdout, "stray placeholders\n");
 });
 
 test("the run-to-completion CLI capture grants doctor a cold-start completion budget", () => {

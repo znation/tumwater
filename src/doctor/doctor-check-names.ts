@@ -75,6 +75,8 @@ export const DOCTOR_CHECK_NAMES = [
   "validation gaps",
   "plans stuck in Planned",
   "backlog headings",
+  "duplicate open bugs",
+  "stray placeholders",
   "backlog archive",
   "refusals",
   "stalled entries",

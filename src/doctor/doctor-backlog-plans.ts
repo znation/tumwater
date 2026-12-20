@@ -1,7 +1,8 @@
 import { andMore, quoteHeading, readDoc, readBacklogChecked, staleWaitOutcome, REFUSAL_NOTE_MAX, STALE_PLAN_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
-import { agree } from "../text/phrases.js";
+import { agree, plural } from "../text/phrases.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { VALIDATION_GAP_TAGS } from "../roles/role-guidance.js";
+import fs from "node:fs";
 import path from "node:path";
 import { truncate } from "../text/text.js";
 import { ageInDays, donePlans, filingDate, openBugEntries, plannedPlanEntries, type BacklogEntry } from "../backlog/backlog.js";
@@ -9,7 +10,8 @@ import { backlogInProgress, entryHold, entryHoldAgainst, entryKindLabel, isPlanS
 import { isNeedsReviewNoteLine } from "../roles/role-guidance.js";
 import { planDependencyProblems, plannedPartKeys } from "../backlog/backlog-parts.js";
 import { BACKLOG_FILES, validationGapTag } from "../backlog/backlog-md.js";
-import { duplicateHeadings, strandedPlanEntriesFor } from "../backlog/backlog-structure.js";
+import { duplicateHeadings, duplicateOpenBugEntries, strandedPlanEntriesFor } from "../backlog/backlog-structure.js";
+import { PLACEHOLDER_FILES, PLACEHOLDER_LINE, placeholderSections } from "../stage/stage-backlog-checks.js";
 import { liveFinishedHistory, liveFinishedRowList } from "../backlog/backlog-archive.js";
 
 import { fixSymbols, isCommitRef, missingSymbolNames, cachedSourceHaystack, unbackedSymbols } from "../verdict/fix-claim.js";
@@ -265,6 +267,52 @@ export function checkBacklogHeadings(root: string): CheckOutcome {
   return warnOutcome(`${first}${more} appears more than once — readers take the first section of a name, so ` +
       `later entries are invisible; keep one heading per name (the gate blocks only a merge ` +
       `that adds another copy — remove the duplicate in a deliberate edit)`);
+}
+
+/** Duplicate open bugs — two or more BUGS.md `## Open` entries sharing one entry key or series
+ * part label (the duplicateOpenBugEntries walk, src/backlog/backlog-structure.ts — the same
+ * identity the live-bug-duplicates scan reads). A hand-edited twin lands on the fast-forward arm
+ * with no repair pass or role-run block reading it, and the claim queue offers both copies in
+ * turn — the double-claim shape the `## Planned` twin family records. This row reads
+ * duplicateOpenBugEntries only: a `## Planned` twin never reddens it (the plan role's every-run
+ * duplicate-plans block owns that corner), and the QUESTIONS.md `## Open` corner stays out (its
+ * merge-gate detector landed 2026-12-20). A warn, never a fail: existing damage is operator
+ * signal, not a broken environment. */
+export function checkDuplicateOpenBugs(root: string): CheckOutcome {
+  const doc = readBacklogChecked(root, "BUGS.md");
+  if (typeof doc !== "string") return doc;
+  const groups = duplicateOpenBugEntries(doc);
+  const [first, ...rest] = groups;
+  if (!first) return okOutcome("no two BUGS.md ## Open entries share one entry key or series part label");
+  const titles = (g: { titles: readonly string[] }): string => g.titles.map(quoteHeading).join(" and ");
+  const survivor = first.titles[0]!; // A duplicate group holds two or more titles by construction.
+  return warnOutcome(`BUGS.md "## Open" holds duplicate entries: ${titles(first)}${andMore(rest, titles)} — ` +
+      `retire the copy that is not the file-order survivor (${quoteHeading(survivor)}); ` +
+      "the live-bug-duplicates scan refuses a merge that adds another copy");
+}
+
+/** Stray placeholders — a live backlog section holding the empty-section placeholder beside
+ * entries (the placeholderSections rule, src/stage/stage-backlog-checks.ts — the same rule the
+ * stray-placeholders scan and the staging finding read). The team merge and the land replay arm
+ * repair this shape, but the fast-forward arm runs no repair, so a placeholder the operator's own
+ * commit stacks beside entries lands untouched. A warn, never a fail: existing damage is operator
+ * signal, not a broken environment. */
+export function checkStrayPlaceholders(root: string): CheckOutcome {
+  const hits: { file: string; title: string; count: number }[] = [];
+  for (const file of PLACEHOLDER_FILES) {
+    // An absent file contributes nothing (the scanBacklogHeadings precedent); an unreadable one
+    // returns the shared readBacklogChecked read-error outcome.
+    if (!fs.existsSync(path.join(root, file))) continue;
+    const doc = readBacklogChecked(root, file);
+    if (typeof doc !== "string") return doc;
+    for (const [title, count] of placeholderSections(doc)) hits.push({ file, title, count });
+  }
+  const [first, ...rest] = hits;
+  if (!first) return okOutcome("no backlog section holds the empty-section placeholder beside entries");
+  const more = andMore(rest, (h) => `${h.file} "## ${h.title}"`);
+  return warnOutcome(`${first.file} "## ${first.title}" holds ${plural(first.count, "entry", "entries")} beside ` +
+      `the empty-section placeholder ${PLACEHOLDER_LINE}${more} — a section holds the placeholder or its ` +
+      "entries, not both; remove the placeholder line");
 }
 
 /** Stalled entries — plans or bugs parked with the plan role by a **Needs review …** note

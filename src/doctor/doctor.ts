@@ -79,7 +79,7 @@ import {
 } from "./doctor-codex-checks.js";
 import { backendQualifiedSelector } from "../config/config-views.js";
 import { seamsInUse } from "../config/config-fallbacks.js";
-import { checkBacklogHeadings, checkFixClaims, checkLiveFinished, checkPlanDependencies, checkStalePlans, checkStalledEntries, checkStrandedPlans, checkValidationGaps } from "./doctor-backlog-plans.js";
+import { checkBacklogHeadings, checkDuplicateOpenBugs, checkFixClaims, checkLiveFinished, checkPlanDependencies, checkStalePlans, checkStalledEntries, checkStrandedPlans, checkStrayPlaceholders, checkValidationGaps } from "./doctor-backlog-plans.js";
 import { checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions } from "./doctor-backlog-bugs.js";
 import { checkPostReviews, checkStaleQueuedMerges, checkStalePrompts, checkUncommittedBacklog } from "./doctor-backlog.js";
 
@@ -275,6 +275,8 @@ function doctorSteps(
     { name: "validation gaps", run: () => checkValidationGaps(root) },
     { name: "plans stuck in Planned", run: () => checkStrandedPlans(root) },
     { name: "backlog headings", run: () => checkBacklogHeadings(root) },
+    { name: "duplicate open bugs", run: () => checkDuplicateOpenBugs(root) },
+    { name: "stray placeholders", run: () => checkStrayPlaceholders(root) },
     { name: "backlog archive", run: () => checkLiveFinished(root) },
     { name: "refusals", run: () => checkRefusedEntries(root) },
     { name: "stalled entries", run: () => checkStalledEntries(root) },

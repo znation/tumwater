@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { checkBacklogHeadings, checkFixClaims, checkPlanDependencies, checkStalledEntries, checkStrandedPlans, checkValidationGaps, fixClaimProblems, planDependencyProblem } from "../src/doctor/doctor-backlog-plans.js";
+import { checkBacklogHeadings, checkDuplicateOpenBugs, checkFixClaims, checkPlanDependencies, checkStalledEntries, checkStrandedPlans, checkStrayPlaceholders, checkValidationGaps, fixClaimProblems, planDependencyProblem } from "../src/doctor/doctor-backlog-plans.js";
 import { fixedRecordsToCheck, FIX_CLAIMS_CHECKED } from "../src/doctor/doctor-backlog.js";
 import { checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions, failureMentions, quotedTestName } from "../src/doctor/doctor-backlog-bugs.js";
 import { checkPostReviews, atRiskPostReviews, atRiskPostReviewsPhrase, POST_REVIEW_AT_RISK_FAILURES, checkStalePrompts, checkStaleQueuedMerges, checkUncommittedBacklog, commitUncommittedBacklog, dirtyBacklogFiles, mergeWaitPhrase, backlogCommitLines, backlogCommitMessage } from "../src/doctor/doctor-backlog.js";
@@ -480,6 +480,150 @@ test("checkBacklogHeadings names an unreadable backlog file and still scans the 
   assert.match(r.detail, /^PLANS\.md \(unreadable\)/);
   assert.ok(r.detail.indexOf("PLANS.md (unreadable)") < r.detail.indexOf('BUGS.md "## Open"'));
   assert.match(r.detail, /BUGS\.md "## Open"/);
+});
+
+// checkDuplicateOpenBugs — the bugs corner's duplicate-entry shape surfaced for the operator:
+// two `## Open` bugs sharing one entry key warn, naming both titles in file order and the
+// retire-the-later-copy step. The row reads duplicateOpenBugEntries only — a `## Planned` twin
+// never reddens it (the plan role's every-run duplicate-plans block owns that corner), and the
+// QUESTIONS.md `## Open` corner stays out (its merge-gate detector landed 2026-12-20).
+
+test("checkDuplicateOpenBugs warns naming both titles in file order and the retire step", () => {
+  const dir = tmpdir("doctor-dup-bugs-");
+  fs.writeFileSync(
+    path.join(dir, "BUGS.md"),
+    "## Open\n\n### Runner crashes on save (found by qa 2026-12-01)\n\n### Runner crashes on save (found by qa 2026-12-03)\n\n## Fixed\n",
+  );
+  const warn = checkDuplicateOpenBugs(dir);
+  assert.equal(warn.level, "warn");
+  assert.match(warn.detail, /^BUGS\.md "## Open" holds duplicate entries: /);
+  // Both titles in file order — the survivor first — stamps included.
+  const first = warn.detail.indexOf("Runner crashes on save (found by qa 2026-12-01)");
+  const second = warn.detail.indexOf("Runner crashes on save (found by qa 2026-12-03)");
+  assert.ok(first >= 0 && second > first, warn.detail);
+  assert.match(warn.detail, /retire the copy that is not the file-order survivor/);
+  assert.match(warn.detail, /the live-bug-duplicates scan refuses a merge that adds another copy/);
+
+  // A second group folds into andMore; a fenced twin is body text, never an entry.
+  fs.writeFileSync(
+    path.join(dir, "BUGS.md"),
+    "## Open\n\n### A (found by qa 2026-12-01)\n\n### A (found by qa 2026-12-02)\n\n" +
+      "### B (found by qa 2026-12-03)\n\n### B (found by qa 2026-12-04)\n\n" +
+      "```\n### A (found by qa 2026-12-05)\n### A (found by qa 2026-12-06)\n```\n\n## Fixed\n",
+  );
+  const two = checkDuplicateOpenBugs(dir);
+  assert.equal(two.level, "warn");
+  assert.match(two.detail, /\(and 1 more: "B \(found by qa 2026-12-03\)" and "B \(found by qa 2026-12-04\)"\)/);
+  assert.doesNotMatch(two.detail, /2026-12-05/);
+
+  // Distinct keys: ok, one line. No BUGS.md: the shared no-file outcome.
+  fs.writeFileSync(
+    path.join(dir, "BUGS.md"),
+    "## Open\n\n### One (found by qa 2026-12-01)\n\n### Two (found by qa 2026-12-02)\n\n## Fixed\n",
+  );
+  assert.deepEqual(checkDuplicateOpenBugs(dir), {
+    level: "ok",
+    detail: "no two BUGS.md ## Open entries share one entry key or series part label",
+  });
+  fs.rmSync(path.join(dir, "BUGS.md"));
+  assert.deepEqual(checkDuplicateOpenBugs(dir), { level: "ok", detail: "no BUGS.md — nothing to verify" });
+});
+
+test("checkDuplicateOpenBugs stays ok on a PLANS.md twin — the row reads the bugs section only", () => {
+  // The 2026-11-04 operator-directed part 4/6 scope: the plan role's every-run duplicate-plans
+  // block owns the `## Planned` corner, so a Planned twin never reddens this row.
+  const dir = tmpdir("doctor-dup-bugs-plans-");
+  fs.writeFileSync(
+    path.join(dir, "PLANS.md"),
+    "## Planned\n\n### Same feature (planned 2026-12-01)\n\n### Same feature (planned 2026-12-02)\n",
+  );
+  fs.writeFileSync(path.join(dir, "BUGS.md"), "## Open\n\n### One bug (found by qa 2026-12-01)\n\n## Fixed\n");
+  assert.equal(checkDuplicateOpenBugs(dir).level, "ok");
+});
+
+test("checkDuplicateOpenBugs returns the shared read-error outcome when BUGS.md cannot be read", () => {
+  // A directory where the file belongs: existsSync passes, readFileSync hits EISDIR. The
+  // contract is a warn, never a fail (the checkStrandedPlans unreadable-file precedent).
+  const dir = tmpdir("doctor-dup-bugs-unreadable-");
+  fs.mkdirSync(path.join(dir, "BUGS.md"));
+  const r = checkDuplicateOpenBugs(dir);
+  assert.equal(r.level, "warn");
+  assert.match(r.detail, /^cannot read BUGS\.md — /);
+});
+
+// checkStrayPlaceholders — the placeholder corner surfaced for the operator: a live backlog
+// section holding the empty-section placeholder beside entries warns, naming the file, the
+// section and the entry count. It reads placeholderSections — the rule the stray-placeholders
+// scan and the staging finding read — so the row cannot drift from them, and it screens every
+// PLACEHOLDER_FILES member (QUESTIONS.md included).
+
+test("checkStrayPlaceholders warns naming the file, section, and entry count", () => {
+  const dir = tmpdir("doctor-stray-ph-");
+  fs.writeFileSync(
+    path.join(dir, "PLANS.md"),
+    "## Planned\n\n_None yet._\n\n### Feature one (planned 2026-12-01)\n\n### Feature two (planned 2026-12-02)\n",
+  );
+  const warn = checkStrayPlaceholders(dir);
+  assert.equal(warn.level, "warn");
+  assert.match(
+    warn.detail,
+    /^PLANS\.md "## Planned" holds 2 entries beside the empty-section placeholder _None yet\._/,
+  );
+  assert.match(warn.detail, /a section holds the placeholder or its entries, not both; remove the placeholder line/);
+
+  // BUGS.md joins the sweep in PLACEHOLDER_FILES order; the second hit folds into andMore,
+  // naming its file and section.
+  fs.writeFileSync(
+    path.join(dir, "BUGS.md"),
+    "## Open\n\n_None yet._\n\n### A bug (found by qa 2026-12-01)\n\n## Fixed\n_None yet._\n",
+  );
+  const two = checkStrayPlaceholders(dir);
+  assert.equal(two.level, "warn");
+  assert.match(two.detail, /^PLANS\.md "## Planned" holds 2 entries/);
+  assert.match(two.detail, /\(and 1 more: BUGS\.md "## Open"\)/);
+
+  // A singular count reads "1 entry": BUGS.md as the only hit, then QUESTIONS.md (the row
+  // screens every PLACEHOLDER_FILES member, each naming its own file).
+  fs.writeFileSync(path.join(dir, "PLANS.md"), "## Planned\n\n_None yet._\n");
+  const one = checkStrayPlaceholders(dir);
+  assert.match(one.detail, /^BUGS\.md "## Open" holds 1 entry beside the empty-section placeholder/);
+  fs.rmSync(path.join(dir, "BUGS.md"));
+  fs.writeFileSync(
+    path.join(dir, "QUESTIONS.md"),
+    "## Open\n\n_None yet._\n\n### One question (asked by user 2026-12-01)\n",
+  );
+  const q = checkStrayPlaceholders(dir);
+  assert.match(q.detail, /^QUESTIONS\.md "## Open" holds 1 entry beside/);
+
+  // A lone placeholder in an empty section, a fenced placeholder, and clean files are all
+  // clean: the ok sentence. Absent files contribute nothing too.
+  fs.writeFileSync(
+    path.join(dir, "PLANS.md"),
+    "## Planned\n\n_None yet._\n\n## Done\n\n### Merged (planned 2026-12-01, done 2026-12-02)\n",
+  );
+  fs.writeFileSync(path.join(dir, "BUGS.md"), "## Open\n\n```\n_None yet._\n```\n\n## Fixed\n_None yet._\n");
+  fs.writeFileSync(path.join(dir, "QUESTIONS.md"), "## Open\n\n### One question (asked by user 2026-12-01)\n");
+  assert.deepEqual(checkStrayPlaceholders(dir), {
+    level: "ok",
+    detail: "no backlog section holds the empty-section placeholder beside entries",
+  });
+  fs.rmSync(path.join(dir, "PLANS.md"));
+  fs.rmSync(path.join(dir, "BUGS.md"));
+  fs.rmSync(path.join(dir, "QUESTIONS.md"));
+  assert.deepEqual(checkStrayPlaceholders(dir), {
+    level: "ok",
+    detail: "no backlog section holds the empty-section placeholder beside entries",
+  });
+});
+
+test("checkStrayPlaceholders returns the shared read-error outcome when a backlog file cannot be read", () => {
+  // A directory where BUGS.md belongs: existsSync passes, readFileSync hits EISDIR. The absent
+  // PLANS.md contributes nothing; the unreadable BUGS.md returns the shared read-error outcome.
+  const dir = tmpdir("doctor-stray-ph-unreadable-");
+  fs.mkdirSync(path.join(dir, "BUGS.md"));
+  const r = checkStrayPlaceholders(dir);
+  assert.equal(r.level, "warn");
+  assert.match(r.detail, /^cannot read BUGS\.md — /);
 });
 
 test("checkRefusedEntries warns naming the first refused entry, the rest, and how to release it", () => {
