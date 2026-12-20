@@ -7,7 +7,7 @@ import { branchExists, branchHead, headOf } from "../git/git.js";
 import { git, gitTry } from "../git/git-run.js";
 import { abortSync } from "../git/worktree.js";
 import { cleanWorktree } from "../git/worktree-clean.js";
-import { leaseSlot } from "../git/worktree-pool.js";
+import { leaseSlot, type SlotLeaseHandle } from "../git/worktree-pool.js";
 import { slotCount } from "../config/config.js";
 import { readPiListedModels } from "../pi/pi-listed-models.js";
 import { branchName } from "../paths.js";
@@ -120,6 +120,23 @@ export interface RunnerRunContext {
     wt: string,
     priorMergeFailure: string | undefined,
   ): Promise<RunOutcome>;
+}
+
+/** The slot lease both run phases take (plans/worktree-pool.md "Role ticks lease slots"): the
+ * role's run purpose prepared at main's ref, the run's abort signal, and the live view's pool
+ * budget. `keep` is the one per-call difference: true keeps a pinned slot's checkout for the
+ * resume (a run whose next run resumes), false lets the lease reset the slot to `ref`. */
+function leaseRunSlot(ctx: RunnerRunContext, keep: boolean): Promise<SlotLeaseHandle> {
+  return leaseSlot(ctx.root, {
+    role: ctx.role,
+    purpose: "run",
+    ref: ctx.mainBranch,
+    keep,
+    signal: ctx.runSignal(),
+    // The live view's pool budget: this read must not depend on tumwater.json being
+    // readable right now (a broken file must not error the run before its pi run).
+    slotBudget: slotCount(ctx.config),
+  });
 }
 
 /** This run's effective config, resolved from the role's own primaryCfg: a pending blind-read
@@ -406,16 +423,7 @@ async function reviewRunBody(
   entry: PostReview,
   hooks: PostReviewSettleHooks,
 ): Promise<RunOutcome> {
-  const lease = await leaseSlot(ctx.root, {
-    role: ctx.role,
-    purpose: "run",
-    ref: ctx.mainBranch,
-    keep: false,
-    signal: ctx.runSignal(),
-    // The live view's pool budget: this read must not depend on tumwater.json being
-    // readable right now (a broken file must not error the run before its pi run).
-    slotBudget: slotCount(ctx.config),
-  });
+  const lease = await leaseRunSlot(ctx, false);
   try {
     // The reviewer's final run folds into THIS run's usage through foldFinalGateRun (runner-pi.ts)
     // — the one fold the drain applies to the authoring role (INV-BT7); the retried folds
@@ -561,16 +569,7 @@ async function runOnceInLeasePhase(
   plan: RunStartPlan,
   cfg: ResolvedModelConfig,
 ): Promise<RunOutcome> {
-  const lease = await leaseSlot(ctx.root, {
-    role: ctx.role,
-    purpose: "run",
-    ref: ctx.mainBranch,
-    keep: plan.resuming || plan.handoff,
-    signal: ctx.runSignal(),
-    // The live view's pool budget: this read must not depend on tumwater.json being
-    // readable right now (a broken file must not error the run before its pi run).
-    slotBudget: slotCount(ctx.config),
-  });
+  const lease = await leaseRunSlot(ctx, plan.resuming || plan.handoff);
   let outcome: RunOutcome | undefined;
   try {
     let run = plan;
