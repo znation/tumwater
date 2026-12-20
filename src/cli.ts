@@ -623,6 +623,14 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   "-h": helpCaseRow,
 };
 
+/** The command tokens the table above dispatches, derived from the table's own keys so the
+ * list cannot drift from it. test/help.test.ts pins these against the help listing and the
+ * hidden aliases: a table row without a help stanza is a command that works but is
+ * undiscoverable — no `tumwater help` row, no shell completion, no docs/cli.md row — and a help
+ * stanza without a row fails when typed. The pin turns either drift into a test failure instead
+ * of a quiet ship. Exported for that test (tests count as users). */
+export const DISPATCHED_COMMAND_TOKENS: readonly string[] = Object.keys(COMMAND_HANDLERS);
+
 /** The CLI's shared prelude (Node-floor gate, the `--help` topic answer, repo-root resolution)
  * and the COMMAND_HANDLERS-table dispatch, parameterized by argv and cwd so it can run as a
  * function (`runCli`) or as a process (`main()`). One copy of the sequence so the two cannot

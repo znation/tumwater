@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { HELP, HIDDEN_COMMAND_ALIASES, helpStanzas, helpTopic, helpTopicForArgs, suggestCommand } from "../src/cli/cli-help.js";
+import { DISPATCHED_COMMAND_TOKENS } from "../src/cli.js";
 import { initJson } from "../src/cli/cli-init.js";
 import { answeredQuestionAt, answeredQuestionPayload, openQuestionAt, questionListPayload } from "../src/backlog/backlog-question-answer.js";
 import { writeTextAtomic } from "../src/files/files.js";
@@ -68,6 +69,25 @@ test("every command listed in the full help resolves to a topic", () => {
 test("ALL_COMMANDS names exactly the commands the full help lists", () => {
   const listed = [...new Set(helpStanzas().map((s) => s.command))].sort();
   assert.deepEqual([...ALL_COMMANDS].sort(), listed);
+});
+
+// The dispatcher's table and the help listing must name the same commands: shell completion
+// and docs/cli.md derive from the help, so a table row without a help stanza is a command that
+// works but is undiscoverable (no help topic, no completion, no docs row), and a help stanza
+// without a table row fails when typed.
+test("every command the dispatcher routes is listed in the help or a hidden alias, and every listed command routes", () => {
+  const dispatched = new Set(DISPATCHED_COMMAND_TOKENS);
+  const flagTokens = DISPATCHED_COMMAND_TOKENS.filter((t) => t.startsWith("-")).sort();
+  assert.deepEqual(flagTokens, ["--help", "--version", "-h", "-v"]);
+  const listed = [...new Set(helpStanzas(HELP).map((s) => s.command))];
+  const undiscoverable = DISPATCHED_COMMAND_TOKENS.filter(
+    (t) => !t.startsWith("-") && !listed.includes(t) && !Object.hasOwn(HIDDEN_COMMAND_ALIASES, t),
+  );
+  assert.deepEqual(undiscoverable, []);
+  const undispatchable = listed.filter((c) => !dispatched.has(c));
+  assert.deepEqual(undispatchable, []);
+  for (const alias of Object.keys(HIDDEN_COMMAND_ALIASES))
+    assert.ok(dispatched.has(alias), `the hidden alias ${alias} does not dispatch`);
 });
 
 test("helpStanzas keeps each stanza's description continuations and nothing else", () => {
