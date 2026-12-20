@@ -14,7 +14,7 @@ import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { censusHoldFragment, fastConfig, readSamples, startLiveOrchestrator, stopOrchestrator } from "./fixtures/orchestrator-fixtures.js";
 import { mergeWork, makeRepo, seedOpenBug, tmpdir } from "./fixtures/repo-fixtures.js";
 import { fakePi } from "./fakes/fake-pi.js";
-import { awaitQuietHost, recheckQuietHost, waitFor, waitForQuietHost } from "./helpers/wait.js";
+import { admitQuietHostOrSkip, recheckQuietHostOrSkip, waitFor, waitForQuietHost } from "./helpers/wait.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 
 /** A fake pi that records how many runs were in flight during its run, holds its census slot
@@ -35,11 +35,7 @@ function concurrencyRecordingFakePi(runDir: string): () => void {
 }
 
 test("a live maxConcurrent edit resizes the cap without a restart", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "live maxConcurrent test");
   // THREE fast-running roles and ONE slot: with three roles competing for one permit, steady
@@ -92,11 +88,7 @@ test("a live maxConcurrent edit resizes the cap without a restart", async (t) =>
     // (the admission gate and the point-in-time re-check cover a host elevated then, not the rise
     // that follows), and that rise must defer, not red a verdict the starved host never fairly
     // reached.
-    const recheck = recheckQuietHost();
-    if (!recheck.quiet) {
-      t.skip(`host load ${recheck.load1} (5-min ${recheck.load5}) on ${recheck.cpus} cores: e2e deferred after the load rose, not a verdict`);
-      return;
-    }
+    if (!recheckQuietHostOrSkip(t)) return;
     const overlap = await waitForQuietHost(
       () => readSamples(runDir).some((n) => n >= 2),
       "overlapping runs after the grow",

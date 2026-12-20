@@ -1,6 +1,7 @@
 /** Wait-for-something helpers shared across the test suite: polling (waitFor, waitForFile,
  * waitForLogLines), the settle-within-a-budget check (within), the logical clock for
- * runPi's watchdog (watchdogClock), the quiet-host gate (awaitQuietHost), the mid-wait
+ * runPi's watchdog (watchdogClock), the quiet-host gate (awaitQuietHost and its skip
+ * wrappers), the mid-wait
  * re-sample gate (waitForQuietHost), and the scripted
  * one-shot deadline scheduler (scriptedTimers). Split from the
  * old util.ts grab-bag, whose shared name made these unfindable. */
@@ -124,6 +125,42 @@ export async function awaitQuietHost(
 export function recheckQuietHost(sample: LoadSampler = sampleHostLoad): HostLoadReading {
   const { load1, load5, cpus } = sample();
   return { quiet: isQuietHost({ load1, load5, cpus }), load1, load5, cpus };
+}
+
+/** The quiet-host admission gate as one call: samples the host exactly as awaitQuietHost does
+ * and, when the host is not quiet, skips the test with the load-named deferral reason and
+ * returns false — the caller returns at once on false, so a starved host never runs the test
+ * body. The sampler and clock inject through as awaitQuietHost's, so a test pins the skip
+ * reason offline. Used at the head of every test in the five gating e2e files:
+ * orchestrator-3, -budget, -once, -permits and -resize. */
+export async function admitQuietHostOrSkip(
+  t: Pick<TestContext, "skip">,
+  waitMs = QUIET_HOST_WAIT_MS,
+  sample: LoadSampler = sampleHostLoad,
+  clock: WaitClock = liveWaitClock,
+): Promise<boolean> {
+  const host = await awaitQuietHost(waitMs, sample, clock);
+  if (!host.quiet) {
+    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
+    return false;
+  }
+  return true;
+}
+
+/** The single-sample re-check as one call: re-applies the quiet-host bar exactly as
+ * recheckQuietHost does and, when the load has risen back over it, skips the test with the
+ * load-risen deferral reason and returns false — the caller returns at once on false. Used by
+ * orchestrator-budget and orchestrator-resize just before a wall-clock spawn wait. */
+export function recheckQuietHostOrSkip(
+  t: Pick<TestContext, "skip">,
+  sample: LoadSampler = sampleHostLoad,
+): boolean {
+  const recheck = recheckQuietHost(sample);
+  if (!recheck.quiet) {
+    t.skip(`host load ${recheck.load1} (5-min ${recheck.load5}) on ${recheck.cpus} cores: e2e deferred after the load rose, not a verdict`);
+    return false;
+  }
+  return true;
 }
 
 /** The verdict of a mid-wait quiet-host re-sample gate: `deferred: true` naming the load that

@@ -26,7 +26,7 @@ import { awaitSettledRun, fastConfig, runRepoOrchestrator, startLiveOrchestrator
 import { mergeWork, makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { fakePi, fakePiIdle, logFlagsTo, readRunLines, recordingFakePi, TOUCH_SESSION } from "./fakes/fake-pi.js";
 import { readCapture } from "./helpers/read-capture.js";
-import { awaitQuietHost, recheckQuietHost, sleep, waitFor, waitForQuietHost } from "./helpers/wait.js";
+import { admitQuietHostOrSkip, recheckQuietHostOrSkip, sleep, waitFor, waitForQuietHost } from "./helpers/wait.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 
 const FAST_POLL_MS = 100;
@@ -34,11 +34,7 @@ const FAST_POLL_MS = 100;
 // --- Daily cost budget gate (plans/daily-cost-budget.md) ---
 
 test("a reached daily cap pauses role runs but not the director; raising the cap resumes", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget gate e2e test");
   // Tiny cap: exactly one fake run's cost. After clean's first run the team has spent
@@ -106,11 +102,7 @@ test("a reached daily cap pauses role runs but not the director; raising the cap
 // paused — both are "no run starts" guarantees, so they assert absence across several polls.
 
 test("startup with spend already at the cap starts no role runs", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget startup test");
   // Tiny cap: the pre-seeded window ($1) already reaches it before any run runs.
@@ -142,11 +134,7 @@ test("startup with spend already at the cap starts no role runs", async (t) => {
 });
 
 test("a main-moved wake while budget-paused stays blocked", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget main-move test");
   // Tiny cap: clean's startup run spends $1 >= $0.50 and pauses the team.
@@ -210,11 +198,7 @@ function fallbackConfig(
 }
 
 test("a reached cap switches roles to the free fallback model instead of stopping them", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget fallback e2e test");
   // Tiny cap: exactly one fake run's cost, so clean's startup run closes the gate.
@@ -265,11 +249,7 @@ test("a reached cap switches roles to the free fallback model instead of stoppin
     // can re-saturate INSIDE the 150 s spawn wait — the rise is what starves the spawn and reds
     // a verdict the starved host never fairly reached. waitForQuietHost re-samples through the
     // same bar every poll and defers when a sample crosses (BUGS.md 2026-11-17, 2026-11-20).
-    const recheck = recheckQuietHost();
-    if (!recheck.quiet) {
-      t.skip(`host load ${recheck.load1} (5-min ${recheck.load5}) on ${recheck.cpus} cores: e2e deferred after the load rose, not a verdict`);
-      return;
-    }
+    if (!recheckQuietHostOrSkip(t)) return;
     const clean2 = await waitForQuietHost(
       () => runs().some((l) => l.includes("session=tumwater-clean-2")),
       "a role run after the cap was reached",
@@ -316,11 +296,7 @@ test("a reached cap switches roles to the free fallback model instead of stoppin
 });
 
 test("a fallback pi cannot price at zero is refused and the team pauses as before", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget fallback refusal test");
   // Names a model pi's definitions do not list: unverifiable, so it must never engage — a
@@ -351,11 +327,7 @@ test("a fallback pi cannot price at zero is refused and the team pauses as befor
 // backend cannot serve. On 2026-09-19 oMLX, priced at zero and up but pinned at its Metal
 // ceiling, failed 33 of 33 fallback runs for an hour instead of the team pausing.
 test("a free fallback whose runs keep failing is demoted to a pause, then probed back once it serves", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget fallback breaker test");
   const config = fallbackConfig(["clean"]);
@@ -410,11 +382,7 @@ test("a free fallback whose runs keep failing is demoted to a pause, then probed
     // A mid-wait re-check, as above: the host can re-saturate inside the 150 s spawn wait even
     // after the admission gate and the point-in-time re-check both passed, and that rise must
     // defer, not red a verdict the starved host never fairly reached.
-    const recheck = recheckQuietHost();
-    if (!recheck.quiet) {
-      t.skip(`host load ${recheck.load1} (5-min ${recheck.load5}) on ${recheck.cpus} cores: e2e deferred after the load rose, not a verdict`);
-      return;
-    }
+    if (!recheckQuietHostOrSkip(t)) return;
     const firstFallback = await waitForQuietHost(() => Boolean(runFor(2)), "the first fallback run", 150_000);
     if (firstFallback.deferred) {
       t.skip(`host load ${firstFallback.load1} (5-min ${firstFallback.load5}) on ${firstFallback.cpus} cores: e2e deferred after the load rose, not a verdict`);
@@ -461,11 +429,7 @@ test("a free fallback whose runs keep failing is demoted to a pause, then probed
 });
 
 test("budget_resumed hands the in-flight fallback runs back to the primary", async (t) => {
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = makeRepo();
   await initProject(repo, "budget handback e2e test");
   const config = fallbackConfig(["clean"]);

@@ -39,7 +39,7 @@ import { roleWt } from "./fixtures/runner-fixtures.js";
 import { eventsOfType, writeMarker } from "./fixtures/log-fixtures.js";
 import { headSha, makeRepo, pinOffMain, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { fakePi } from "./fakes/fake-pi.js";
-import { awaitQuietHost, waitFor } from "./helpers/wait.js";
+import { admitQuietHostOrSkip, waitFor } from "./helpers/wait.js";
 import { APPROVE_PI, assistantLine } from "./fixtures/pi-events.js";
 
 const FAST_POLL_MS = 100;
@@ -194,11 +194,7 @@ test("a pin surviving a restart drains through the gate on next start", async (t
   // 2026-11-15) — a load-sensitive flake, not a regression. The quiet-host gate its
   // sibling drain tests use defers it on a loaded host instead of reddening a verdict a
   // starved host never gave it a fair chance to reach.
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = await makeFastRepo("restart drain e2e test", ["clean"]);
   // Review run approves; the role's own runs find nothing to do.
   const restore = fakePi(
@@ -300,11 +296,7 @@ test("a stale marker beside a stale pin is dropped at the drain without a merge 
   // load-sensitive flake, not a regression. The quiet-host gate the sibling orchestrator e2e
   // files use defers this one on a loaded host instead of reddening a verdict a starved host
   // never gave it a fair chance to reach.
-  const host = await awaitQuietHost();
-  if (!host.quiet) {
-    t.skip(`host load ${host.load1} on ${host.cpus} cores: e2e deferred, not a verdict`);
-    return;
-  }
+  if (!(await admitQuietHostOrSkip(t))) return;
   const repo = await makeFastRepo("crash-drain e2e test", ["clean"]);
   const did = path.join(tmpdir(), "crash-drain-did");
   // One real change merges end to end (guarded so a second run settles nothing-to-do rather

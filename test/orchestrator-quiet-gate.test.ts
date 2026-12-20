@@ -1,10 +1,12 @@
-/** The live-orchestrator e2e drain tests gate on `awaitQuietHost` before touching the live
+/** The live-orchestrator e2e drain tests gate on the quiet-host admission helper
+ * (`admitQuietHostOrSkip`, which samples through `awaitQuietHost`) before touching the live
  * host: a load-sensitive drain (a handful of git spawns each stretched by a shared host's
  * 100 ms poll cycle) must defer on a loaded host rather than reddening a verdict the code
  * never broke. The e2e file itself runs in the e2e tier (`test:*.e2e.test.ts`), excluded from
  * the gating `npm test` tier, so the gate's presence is pinned here in the gating tier by
  * reading the e2e source — the same way docs/invariants.md's INV-F1 pins that e2e sources own
- * the live host. Regression for BUGS.md 2026-11-15 (the pin-drain test flaked on a loaded host
+ * the live host. The deferral reason the helper skips with is pinned offline in wait.test.ts.
+ * Regression for BUGS.md 2026-11-15 (the pin-drain test flaked on a loaded host
  * until it adopted the gate its sibling drain tests already carry). */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -27,16 +29,12 @@ function testSpan(source: string, title: string): string {
 test("the pin-drain e2e test gates on awaitQuietHost before it runs", () => {
   const span = testSpan(fs.readFileSync(E2E, "utf8"), "a pin surviving a restart drains through the gate on next start");
   assert.ok(
-    span.includes("awaitQuietHost()"),
+    span.includes("admitQuietHostOrSkip("),
     "the pin-drain test must sample the host load before it drains",
-  );
-  assert.ok(
-    span.includes("t.skip(`host load") && span.includes("e2e deferred, not a verdict"),
-    "a loaded host must defer the pin-drain test, not run it starved",
   );
   // The gate must come before the drain actually starts: a gate placed after
   // startLiveOrchestrator would already have admitted the test and starved it.
-  const gate = span.indexOf("awaitQuietHost()");
+  const gate = span.indexOf("admitQuietHostOrSkip(");
   const orchestrator = span.indexOf("startLiveOrchestrator(");
   assert.ok(gate !== -1 && (orchestrator === -1 || gate < orchestrator),
     "the quiet-host gate must precede the live orchestrator it guards");
@@ -44,6 +42,5 @@ test("the pin-drain e2e test gates on awaitQuietHost before it runs", () => {
 
 test("the stale-marker drain test keeps its quiet-host gate", () => {
   const span = testSpan(fs.readFileSync(E2E, "utf8"), "a stale marker beside a stale pin is dropped at the drain without a merge run");
-  assert.ok(span.includes("awaitQuietHost()"), "the sibling stale-marker drain test must keep its gate");
-  assert.ok(span.includes("t.skip(`host load"), "a loaded host must defer the stale-marker drain test");
+  assert.ok(span.includes("admitQuietHostOrSkip("), "the sibling stale-marker drain test must keep its gate");
 });

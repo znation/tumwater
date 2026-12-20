@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { awaitQuietHost, recheckQuietHost, waitFor, waitForFile, waitForQuietHost } from "./helpers/wait.js";
+import { admitQuietHostOrSkip, awaitQuietHost, recheckQuietHost, recheckQuietHostOrSkip, waitFor, waitForFile, waitForQuietHost } from "./helpers/wait.js";
 import { fakeClock } from "./fakes/time.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
@@ -65,6 +65,29 @@ test("awaitQuietHost returns once the injected sampler crosses to quiet", async 
   load = 2;
   const second = await awaitQuietHost(100_000, () => ({ load1: load, cpus: 4 }), clock);
   assert.ok(second.quiet, "a host that drops below the bar at any point runs");
+});
+
+test("admitQuietHostOrSkip admits a quiet injected sampler and skips nothing", async () => {
+  const clock = fakeClock();
+  const skipped: string[] = [];
+  const t = { skip: (reason: string) => { skipped.push(reason); } };
+  assert.equal(await admitQuietHostOrSkip(t, 100_000, () => ({ load1: 1, cpus: 4 }), clock), true);
+  assert.deepEqual(skipped, []);
+});
+
+test("admitQuietHostOrSkip skips with the load-named deferral reason under a busy injected sampler", async () => {
+  const clock = fakeClock();
+  const skipped: string[] = [];
+  const t = { skip: (reason: string) => { skipped.push(reason); } };
+  assert.equal(await admitQuietHostOrSkip(t, 100_000, () => ({ load1: 8, cpus: 4 }), clock), false);
+  assert.deepEqual(skipped, ["host load 8 on 4 cores: e2e deferred, not a verdict"]);
+});
+
+test("recheckQuietHostOrSkip skips with the load-risen reason when the bar re-crosses", () => {
+  const skipped: string[] = [];
+  const t = { skip: (reason: string) => { skipped.push(reason); } };
+  assert.equal(recheckQuietHostOrSkip(t, () => ({ load1: 2, load5: 32, cpus: 18 })), false);
+  assert.deepEqual(skipped, ["host load 2 (5-min 32) on 18 cores: e2e deferred after the load rose, not a verdict"]);
 });
 
 test("recheckQuietHost is quiet on a quiet injected sampler", async () => {
