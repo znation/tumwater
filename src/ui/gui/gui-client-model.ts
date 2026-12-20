@@ -13,7 +13,8 @@ import { ROLE_RANK_RULES } from "../status-model.js";
  * into gui-client.ts's script, reaching its helpers (esc, isActivePhase) through that
  * concatenation. The stamp-metadata pattern is interpolated from backlog-md.ts's
  * ENTRY_STAMP_META_SOURCE — String.raw interpolates substitutions normally — so the
- * browser regex cannot drift from the server twin the tests pin it against. */
+ * browser pattern compiles from the server's own source constant, and shares its
+ * stamp-verb list with stripEntryStamp's nesting-aware server-side scan. */
 export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
   // How a role's phase label (status-model.ts rolePhase) reads here: a status word and tone for
   // its pill, whether it is live work, and the detail the label carried after its first word.
@@ -148,8 +149,10 @@ export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
   }
   // A backlog title's trailing "(planned 2026-09-29)"-style note, split off as metadata —
   // the pattern is backlog-md.ts's ENTRY_STAMP_META_SOURCE (interpolated at module
-  // load, compiled once here), the same regex team-alert-shared.ts strips through via
-  // stripEntryStamp, so a new stamp verb reaches both dashboards from one edit.
+  // load, compiled once here), which shares its stamp-verb list with the server-side
+  // stripEntryStamp's nesting-aware scan; this browser pattern reads a simple stamp only
+  // (its [^)]* content class admits no nested closer), and a new stamp verb reaches both
+  // dashboards from one edit.
   const ENTRY_STAMP_RE = new RegExp(${JSON.stringify(ENTRY_STAMP_META_SOURCE)}, "i");
   function splitTitle(t) {
     const m = ENTRY_STAMP_RE.exec(String(t));
