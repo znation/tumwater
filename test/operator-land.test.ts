@@ -59,6 +59,27 @@ test("land moves a local branch that is checked out nowhere to the landed tip", 
   assert.equal(sh(root, "git", "rev-parse", "refs/heads/feat"), mainSha(root));
 });
 
+test("land names the failed ref move and the retry when no checkout holds the branch", async () => {
+  const root = makeRepo(tmpdir());
+  const { feat } = repoWithFeat(root);
+  seedCommit(feat, "feat.txt", "feat\n", "feat edit");
+  const featTip = sh(root, "git", "rev-parse", "feat");
+  seedCommit(root, "main.txt", "main\n", "main edit"); // diverge: the land replays onto a moved main
+  sh(root, "git", "worktree", "remove", feat); // `feat` is a local branch checked out nowhere
+  // A stale lock file makes `git branch -f` fail (git refuses to lock the ref): the arm where
+  // the move failed for a reason other than a checkout — the old fallback called the branch
+  // checked out and advised `git reset --hard`, which would not move it.
+  fs.writeFileSync(path.join(root, ".git", "refs", "heads", "feat.lock"), "");
+  const result = await steerToMain(root, "feat");
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (result.ok)
+    assert.match(
+      result.refNote,
+      /^main is now [0-9a-f]+ — the feat branch could not be moved; retry with `git branch -f feat [0-9a-f]+`$/,
+    );
+  assert.equal(sh(root, "git", "rev-parse", "refs/heads/feat"), featTip, "the branch did not move");
+});
+
 test("land replays the ref's commits onto a moved main when the two have diverged", async () => {
   const root = makeRepo(tmpdir());
   const { feat } = repoWithFeat(root);

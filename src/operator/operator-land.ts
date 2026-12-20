@@ -221,16 +221,23 @@ function steerWorktreePath(root: string, preview = false): string {
 /** Move the operator's branch to the landed tip ONLY when it is checked out in no worktree — a
  * pure ref move (git branch -f) that touches no working tree. When it is checked out (the common
  * case: the operator ran land from a checkout of it), no branch is moved; the caller reports the
- * sha for the operator to reset to by hand. This is the safe reading of "point the operator's
- * branch at the landed tip only when it is checked out nowhere else": the only action that can
- * never clobber an operator's files is the one that moves a ref not checked out anywhere. */
+ * sha for the operator to reset to by hand. A ref move that fails for any other reason (a stale
+ * lock, a git error) reports the failure and names the retry. This is the safe reading of "point
+ * the operator's branch at the landed tip only when it is checked out nowhere else": the only
+ * action that can never clobber an operator's files is the one that moves a ref not checked out
+ * anywhere. */
 async function repointBranch(root: string, ref: string, tip: string): Promise<string> {
   const branchSha = await gitTry(root, "rev-parse", "--verify", `refs/heads/${ref}`);
   if (branchSha === null) return `main is now ${shortSha(tip)} — \`${ref}\` is not a local branch, so nothing else was moved`;
   const listed = await git(root, "worktree", "list", "--porcelain");
   const checkouts = listed.split("\n").filter((line) => line === `branch refs/heads/${ref}`).length;
-  if (checkouts === 0 && (await gitTry(root, "branch", "-f", ref, tip)) !== null) {
-    return `main is now ${shortSha(tip)}; the ${ref} branch was moved to it`;
+  if (checkouts === 0) {
+    if ((await gitTry(root, "branch", "-f", ref, tip)) !== null)
+      return `main is now ${shortSha(tip)}; the ${ref} branch was moved to it`;
+    // The move failed for a reason other than a checkout (a stale lock, a git error):
+    // name the failure and the retry — never the checked-out branch's "reset it" fix,
+    // which would not move a branch nothing holds.
+    return `main is now ${shortSha(tip)} — the ${ref} branch could not be moved; retry with \`git branch -f ${ref} ${shortSha(tip)}\``;
   }
   return `main is now ${shortSha(tip)} — \`${ref}\` is checked out, so it was left in place; reset it with \`git reset --hard ${shortSha(tip)}\``;
 }
