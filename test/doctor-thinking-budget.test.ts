@@ -51,11 +51,39 @@ test("thinking budget is ok, naming the field, for each way pi sends a budget", 
       {},
       "chat_template_kwargs.budget",
     ],
+    [
+      // budgetField's baseten arm: the module comment says it mirrors pi's chat-template
+      // resolution, which for the baseten format reads compat.chatTemplateArgs and sends the
+      // budget as chat_template_args.<name>.
+      "baseten chat-template arg",
+      { compat: { thinkingFormat: "baseten", chatTemplateArgs: { budget: { $var: "thinking.budget" } } } },
+      {},
+      "chat_template_args.budget",
+    ],
   ];
   for (const [label, model, provider, field] of cases) {
     const outcome = checkThinkingBudget(repoOn("p/qwen:high"), catalog([{ id: "qwen", reasoning: true, ...model }], provider));
     assert.deepEqual(outcome, { level: "ok", detail: `p/qwen (high) sends ${field}` }, label);
   }
+});
+
+test("thinking budget warns when a chat template names no thinking.budget variable", () => {
+  // A chat-template model whose kwargs carry only other variables has no budget field: pi
+  // sends only reasoning_effort, so the row warns rather than claim a field the template
+  // never reads.
+  const models = catalog([
+    {
+      id: "qwen",
+      reasoning: true,
+      compat: { thinkingFormat: "chat-template", chatTemplateKwargs: { enable: { $var: "thinking.enabled" } } },
+    },
+  ]);
+  const outcome = checkThinkingBudget(repoOn("p/qwen:high"), models);
+  assert.equal(outcome?.level, "warn");
+  assert.match(
+    outcome?.detail ?? "",
+    /^p\/qwen \(high\) gets no thinking budget — pi sends only reasoning_effort/,
+  );
 });
 
 test("thinking budget merges the model's compat over its provider's, as pi does", () => {
