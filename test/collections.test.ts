@@ -349,6 +349,13 @@ test("lowerMedian takes the single middle (odd) or the lower middle (even)", () 
   assert.deepEqual(input, [4, 1, 3, 2]);
 });
 
+// The empty-list guard: without it the index read returns undefined as a number, so a
+// caller that forgot its own guard would render "undefined" or poison arithmetic with
+// NaN instead of hearing the contract named.
+test("lowerMedian refuses an empty list by name", () => {
+  assert.throws(() => lowerMedian([]), /at least one value/);
+});
+
 // trimToLast is the single home of the "keep the newest capped buffer" discipline two live
 // callers share: src/ui/transcript.ts's feedEntries (MAX_ENTRIES) and src/history/history.ts's
 // `logs --follow` event buffer (HISTORY_FOLLOW_BUFFER_EVENTS). Both append in batches, so an

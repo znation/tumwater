@@ -196,8 +196,13 @@ export function topAndHidden<T>(items: readonly T[], top: number): { visible: T[
  * middle two for an even count. Returns a fresh sorted copy; the input is never mutated.
  * Shared by report-data.ts's per-day medians, doctor-project-checks.ts's and doctor-backlog.ts's
  * 24 h phrase medians. (failure-prompt-stats.ts's `median` is deliberately different: the mean of
- * the middle two for an even count.) */
+ * the middle two for an even count.) An empty list is refused by name: the index read would
+ * hand back undefined as a number and silently poison a caller's field, and every caller in
+ * the tree guards, so the guard stands for the future and direct callers the single home
+ * invites — the same policy as events/event-window.ts's assertReportSinceMs. */
 export function lowerMedian(values: number[]): number {
+  if (values.length === 0)
+    throw new Error("lowerMedian needs at least one value (an empty list has no median)");
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor((sorted.length - 1) / 2)] as number;
 }
