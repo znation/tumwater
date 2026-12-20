@@ -225,6 +225,25 @@ test("workingDetail names an unanswered model request with its whole wait instea
   assert.match(alert, /no model reply for 47m\d\ds \(2 attempts\)$/, `the phrase carries its own duration: ${alert}`);
 });
 
+test("workingDetail renders a first unanswered request bare, without an attempt count", () => {
+  // The "(N attempts)" suffix is earned by a retry: one request carries attempts 1, and the
+  // cell's ternary must render no suffix. A regression that always appends one — "(1
+  // attempts)" — would pass the plural pins above; the end anchor and this doesNotMatch
+  // are what catch it (run-progress-model.ts's inFlightDetail).
+  const root = tmpdir();
+  const sent = Date.now() - 12 * 60_000;
+  const start = JSON.stringify({
+    type: "message_start",
+    message: { role: "assistant", content: [], provider: "huggingface", model: "m", timestamp: sent },
+  });
+  writePiLog(root, "plan", [SESSION, start]);
+  const s = freshRunnerState("plan");
+  s.lastRunStartedAt = sent - 1_000;
+  const detail = workingDetail(root, s);
+  assert.match(detail, /no model reply for 1[1-3]m\d\ds$/, detail);
+  assert.doesNotMatch(detail, /attempts/, `a first request names no count: ${detail}`);
+});
+
 test("rolePhase surfaces the live detail only while a run is in flight", () => {
   const root = tmpdir();
   writePiLog(root, "feature", [SESSION, assistantLine("working", { tokens: 3_000 })]);
