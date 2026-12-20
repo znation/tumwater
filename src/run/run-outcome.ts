@@ -49,6 +49,22 @@ export type RunResult =
  * waited on an unanswered model request. Each is the run's resume cause. */
 export type HandBackCause = "budget-resumed" | "model-check";
 
+/** The resume causes a run outcome names deliberately for its result: a watchdog or deadline
+ * kill (hung-tool, stalled-tool, timeout) or a hand-back/abort the orchestrator resumes from
+ * (budget-resumed, rate-limit, budget-capped, image-reroute, model-check). The remaining
+ * ResumeCause members (restart, cut-off, handoff, salvaged) are derived or bridge-only and are
+ * never written on an outcome. Shared by RunOutcome.resumeCause and RunnerState.resumeCause,
+ * and the middle of ResumeCause's member list (src/prompt/prompt-followup.ts). */
+export type OutcomeResumeCause =
+  | "hung-tool"
+  | "stalled-tool"
+  | "timeout"
+  | "budget-resumed"
+  | "rate-limit"
+  | "budget-capped"
+  | "image-reroute"
+  | "model-check";
+
 /** The outcome of one full run: its result plus what the harness learned from it.
  * Consumed by the orchestrator's dashboards and by run-apply.ts's post-run
  * scheduling (applyRunOutcome). */
@@ -103,7 +119,7 @@ export interface RunOutcome {
    * with "model-check", whose bridge says the model stopped answering (plans/model-check.md).
    * Set only by those outcomes; every other resume cause is derived from state (cut-off streak,
    * restart). */
-  resumeCause?: "hung-tool" | "stalled-tool" | "timeout" | "budget-resumed" | "rate-limit" | "budget-capped" | "image-reroute" | "model-check";
+  resumeCause?: OutcomeResumeCause;
   /** A `no_change` run that declared neither nothing-to-do nor a refusal and was not cut off
    * (run-verdict.ts's warnUndeclaredNoChange): the agent replied, but not the way a working
    * model answers its prompt. The orchestrator has the model check probe the run's pair again

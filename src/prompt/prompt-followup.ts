@@ -2,6 +2,7 @@ import { contextBudgetRule } from "./prompt.js";
 import { dialectFor } from "./dialect.js";
 import { collapseWhitespace } from "../text/text.js";
 import { NOTHING_TO_DO, REPLY_ENDINGS, SUMMARY_BLOCK } from "../verdict/reply-contract.js";
+import type { OutcomeResumeCause } from "../run/run-outcome.js";
 
 /** The prompts that pick a pi session back up where prompt.ts's builders start one: the resume
  * bridge sent into the SAME pi session as an interrupted run, the summary-recovery follow-up
@@ -23,7 +24,7 @@ import { NOTHING_TO_DO, REPLY_ENDINGS, SUMMARY_BLOCK } from "../verdict/reply-co
  * hands off to the fallback seam (plans/agent-backends.md §7, part 7a/7), or the newest author
  * session belongs to another agent (plans/agent-backends.md "Sessions") — a handoff runs a
  * fresh session over the interrupted run's uncommitted worktree. */
-export type ResumeCause = "restart" | "cut-off" | "hung-tool" | "stalled-tool" | "timeout" | "budget-resumed" | "handoff" | "rate-limit" | "budget-capped" | "image-reroute" | "salvaged" | "model-check";
+export type ResumeCause = "restart" | "cut-off" | OutcomeResumeCause | "handoff" | "salvaged";
 
 /** The shared closing paragraph of the resume bridges that hand the same task back
  * unchanged (restart, hung-tool, stalled-tool, budget-resumed, rate-limit,

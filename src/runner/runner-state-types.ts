@@ -9,7 +9,7 @@
  * module that saves the file. No behavior here: `SKIP_REASONS` is a vocabulary list, not state
  * (the atomic save, the fresh-state defaults, the counter reset and the state predicates stay
  * in runner-state.ts; the tolerant load and the live-claim scan stay in runner-state-load.ts). */
-import type { RunResult } from "../run/run-outcome.js";
+import type { OutcomeResumeCause, RunResult } from "../run/run-outcome.js";
 
 /** The in-flight post-merge review run a runner state holds (plans/review-as-run.md part
  * 4/5): the runner's id and the run's start stamp, derived from the state's own markers —
@@ -97,7 +97,7 @@ export interface RunnerState {
    * model request once its pair failed a re-check (plans/model-check.md), so the bridge says
    * the model stopped answering. Cleared with resumePending at run start; absent for
    * restart/cut-off resumes, whose causes are derived. */
-  resumeCause?: "hung-tool" | "stalled-tool" | "timeout" | "budget-resumed" | "rate-limit" | "budget-capped" | "image-reroute" | "model-check";
+  resumeCause?: OutcomeResumeCause;
   /** Queue file holding the user prompt a resume-owning run re-queued: the interrupted pi
    * session still owns that request in its context, so the resume must reclaim exactly this
    * file as its own user prompt — the resume's fulfillment consumes it, and only its failure
