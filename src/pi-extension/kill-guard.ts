@@ -18,22 +18,9 @@
  */
 
 import { PATTERN_KILL_REFUSAL, patternKillRefusal } from "../agent/kill-guard.js";
+import type { ToolCallApi, ToolCallLikeEvent } from "./tool-call-types.js";
 
 export { PATTERN_KILL_REFUSAL, patternKillRefusal };
-
-/** Minimal structural types for pi's extension API: pi itself loads this file, so the real types
- * stay out of the dependency tree. */
-interface ToolCallLikeEvent {
-  toolName?: unknown;
-  input?: unknown;
-}
-
-interface PiExtensionApi {
-  on(
-    event: "tool_call",
-    handler: (event: ToolCallLikeEvent) => { block: true; reason: string } | undefined,
-  ): void;
-}
 
 /** The refusal for one `tool_call` event, or undefined to let it run. Exported for tests. */
 export function guardKillToolCall(event: ToolCallLikeEvent): { block: true; reason: string } | undefined {
@@ -49,6 +36,6 @@ export function guardKillToolCall(event: ToolCallLikeEvent): { block: true; reas
 }
 
 /** The pi extension entry point. */
-export default function killGuard(pi: PiExtensionApi): void {
+export default function killGuard(pi: ToolCallApi): void {
   pi.on("tool_call", guardKillToolCall);
 }

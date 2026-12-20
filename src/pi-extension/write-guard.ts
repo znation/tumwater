@@ -13,27 +13,10 @@
 
 import { strayWriteRefusal } from "../agent/write-guard.js";
 import { ctxCwd } from "./ctx-cwd.js";
+import type { ToolCallApi, ToolCallLikeEvent } from "./tool-call-types.js";
 
 /** The file-writing tools pi ships, by the name a `tool_call` event carries. Both take `path`. */
 const WRITE_TOOLS = new Set(["edit", "write"]);
-
-/** Minimal structural types for pi's extension API: pi itself loads this file, so the real types
- * stay out of the dependency tree. */
-interface ToolCallLikeEvent {
-  toolName?: unknown;
-  input?: unknown;
-}
-
-interface ToolCallContext {
-  cwd?: unknown;
-}
-
-interface PiExtensionApi {
-  on(
-    event: "tool_call",
-    handler: (event: ToolCallLikeEvent, ctx?: ToolCallContext) => { block: true; reason: string } | undefined,
-  ): void;
-}
 
 /** The refusal for one `tool_call` event, or undefined to let it run. Exported for tests. */
 export function guardToolCall(event: ToolCallLikeEvent, cwd: string): { block: true; reason: string } | undefined {
@@ -51,6 +34,6 @@ export function guardToolCall(event: ToolCallLikeEvent, cwd: string): { block: t
 }
 
 /** The pi extension entry point. */
-export default function writeGuard(pi: PiExtensionApi): void {
+export default function writeGuard(pi: ToolCallApi): void {
   pi.on("tool_call", (event, ctx) => guardToolCall(event, ctxCwd(ctx)));
 }
