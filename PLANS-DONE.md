@@ -5,6 +5,82 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### A shared race-fixtures family of deterministic reproducers for time/load-window races — a child-saturation stand-in, a slow-first-call shim, and a wall-clock collision pinner — so the next "flake only on a loaded host" bug confirms through a named reproducer instead of rebuilding a throwaway probe (planned 2026-12-19 by the steward role; promotes the recurring `no-repro` validation gap, cited below) — done 2026-12-19 by the feature role
+
+**Gap being retired.** `no-repro` is the largest non-`none` validation-gap tag: 132 Fixed entries
+carry `**Validation gap:** no-repro` in BUGS-FIXED.md (counted 2026-12-19; next: `unclear-invariant`
+91, `no-fake` 65, `no-observability` 46, `real-run-needed` 42, `slow-check` 9). About 52 of those
+lines mention host load, saturation, concurrency, or a flake, and 42 say the failure never
+reproduced or that no offline path can summon it (the categories overlap). The same sentence shape
+recurs: the failure fires only under conditions the offline suite cannot generate — a saturated
+host, a one-poll-turn window, a wall-clock collision — so the fixer hand-builds a throwaway
+deterministic stand-in, and the regression that lands pins the mechanism in the opposite direction.
+The stand-in is rebuilt from scratch every time; the recurring cost is the journey from "flake on a
+loaded host" to a deterministic red test.
+
+A prior steward promotion drew from this tag but retired only one family: "A shared merge-settle
+waiter…" (PLANS-DONE.md:18730, planned and done 2026-11-23, promoted from six records, four
+carrying `no-repro`). The six entries below sit in other families and were fixed after that waiter
+landed or alongside it — the tag keeps firing, and no shared reproducer infrastructure exists.
+
+- BUGS-FIXED.md:439 — the `cli-gui` bind-record load flake "never recurred in this worktree"; a
+  throwaway probe SIGSTOPped the real GUI child past the 10 s grace and SIGCONTped it 12 s later
+  (fixed 2026-12-15).
+- BUGS-FIXED.md:546 — a gate re-run passed; a throwaway probe signaling the watch inside its
+  startup window reproduced the signal death deterministically (fixed 2026-12-14).
+- BUGS-FIXED.md:1726 — a collision needing two fixtures built in the same wall-clock second "came
+  and went across re-runs" until a test pinned `GIT_AUTHOR_DATE` and `GIT_COMMITTER_DATE` to one
+  stamp (fixed 2026-11-23).
+- BUGS-FIXED.md:1977 — the delete-before-settle window "is one poll-turn wide, so no offline run
+  can summon it naturally"; confirmed by a mutation probe injecting a 2 s delay (fixed 2026-11-23).
+- BUGS-FIXED.md:3295 — a load-dependent flake "could not be reproduced on demand"; the regression
+  makes the retry outlast the deadline (fixed 2026-11-21).
+- BUGS-FIXED.md:3615 — a flake needing a real saturated host to time out a 1.6 s `--version`
+  probe; confirmed by a shim slowing only the first probe (fixed 2026-11-19).
+
+**What already exists (not this entry's target).** `test/fakes/time.ts`'s `fakeClock`/`sleepRecorder`
+— injectable deadline logic under the `test/fakes/` catalog whose pin (test/fakes-catalog.test.ts)
+names the `no-fake` gap as its reason (2026-10-04); `test/helpers/wait.ts`'s
+`awaitQuietHost`/`recheckQuietHost` over an injected sampler, pinned in test/wait.test.ts;
+`test/fixtures/time-fixtures.ts`'s `NOW`. None summons a real child-process timing race: the
+SIGSTOP stand-in, the slow-first-probe shim, and the pinned-date collision pinner each live inside
+one archived fix, and the delay-injection mutation probe inside one test.
+
+**Goal.** One new module, `test/fixtures/race-fixtures.ts`, holding three small named reproducers
+for the time/load-window shapes above, each with a contract test in `test/race-fixtures.test.ts`:
+
+- A child-saturation stand-in: spawn a real child, hold it with SIGSTOP across the deadline or
+  window under test, then SIGCONT it; it always kills the child by its own PID under a hard timeout
+  (never by pattern), and the child's own observed elapsed time proves the imposed pause —
+  deterministic, with no host load.
+- A slow-first-call shim: slow only the first call of a probe or command; later calls run at normal
+  speed — the shape that confirmed the 1.6 s `--version` timeout.
+- A wall-clock collision pinner: pin `GIT_AUTHOR_DATE` and `GIT_COMMITTER_DATE` to one stamp so two
+  fixture commits collide in the same second on every run.
+
+The module header documents the pattern, cites the archived entries it generalizes, and names the
+two confirmation recipes that stay recipes rather than code — the delay-injection mutation probe and
+the repeat-loop ("repeat=30 green") confirmation. The next fixer finds a named reproducer before
+rebuilding a throwaway one.
+
+**Approach.** Test-side only: node built-ins, no src change, no new dependency (PRINCIPLES.md). Any
+temp dir comes from `tmpdir()` in test/fixtures/repo-fixtures.ts (the leak scan rejects a raw
+`fs.mkdtempSync`). Each reproducer is one small exported function; the contract tests work their
+expected values from the inputs (a held child's elapsed time, the shim's call count, the shared git
+stamp), never by calling the code under test to compute them. Comment lines stay within 100 code
+points (test/comment-width.test.ts).
+
+**Acceptance criteria.**
+- `test/race-fixtures.test.ts` pins each reproducer's contract: (a) a child held past a 1 s
+  deadline observes elapsed time at or above the hold on resume; (b) the shim slows exactly the
+  first call and leaves later calls unslowed; (c) two commits pinned by the pinner share one exact
+  author and committer stamp readable back from `git log`.
+- The saturation stand-in never kills by pattern and never outlives its helper: a failed assertion
+  still reaps the child (a `finally` on the PID).
+- No src file, no dependency, no docs/invariants.md change; independent of every other entry —
+  `## Planned` holds only this entry, and it touches test/fixtures/race-fixtures.ts and
+  test/race-fixtures.test.ts and nothing else.
+
 ### Pin the dispatch lookup's exact-key match — a GET that merely extends a registered route's pathname (`/api/statusx`, `/api/status/`, `/api/run/extra`) answers the plain-text 404 miss, not the prefix-matching route's payload, while the registered route itself still answers with an unrelated query attached — a new test fires the real local server and pins the match rule src/gui/gui-gates.ts's parseRequestTarget comment states ("Routing compares the exact pathname, never the raw target") (planned 2026-12-19 by the plan role; standalone — no sibling series; the dispatch layer's match surface, complementing the landed dispatch-miss entry: that entry pins how a miss answers — status, content-type and the JSON.stringify-quoted target body across three miss shapes — while this entry pins which requests land on the miss branch at all; of the comment's two recorded matching bugs only the query side was pinned before this entry — test/gui-server-api.test.ts fires /api/history?role=clean, ?n=500 and ?sinceMs=… for 200 handler payloads — while the exact-match side is not: no test fires a path that merely extends a registered route's pathname, a test/ grep for suffix extensions, segment extensions and trailing-slash variants of registered /api paths finds zero hits — re-checked against main 53a72f791, whose new test/gui-server-miss.test.ts fires only /nope, a POST to /api/salvage and GET /api/status — and a lookup that regressed from the exact key `guiRoutes[`${req.method} ${pathname}`]` to prefix matching would route /api/statusx to the status handler's 200 payload and ship green — the failure mode the comment records ("a startsWith on req.url answered ANY path prefixing a route"); this entry's test file is new (test/gui-route-match.test.ts), edits no src and no existing test file, shares no file with the dispatch-miss entry's test file (test/gui-server-miss.test.ts), and asserts status codes only on the miss side — the body shape is the sibling entry's landed contract, so the two share no criterion and neither's outcome bears on the other)) — done 2026-12-19 by the feature role
 
 **Goal.** Dispatch is a single exact-key lookup: src/gui/gui-server.ts's startGui request listener reads `guiRoutes[`${req.method ?? ""} ${pathname ?? ""}`]`, and the table's keys are the exact `METHOD path` strings src/gui/gui-routes.ts's buildGuiRoutes stores. src/gui/gui-gates.ts's parseRequestTarget docblock records the two matching bugs this shape fixes — a startsWith on the raw target answered ANY path prefixing a route, and an equality check on the raw target missed query strings on exact routes — and states the fix: "Routing compares the exact pathname, never the raw target." Of the two, only the query side is pinned (test/gui-server-api.test.ts's history fires); the exact-match side is not, so a regression to prefix matching — the bug the comment records — ships green while any path that prefixes a route answers that route's payload.
