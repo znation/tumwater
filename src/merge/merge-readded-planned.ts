@@ -22,15 +22,17 @@
  * blocks a merge into a livelock. Pure markdown reading and git argv only — no model run. */
 
 import path from "node:path";
-import {
-  actionableEntryRanges,
-  type ActionableEntryRange,
-} from "../backlog/backlog-index-data.js";
 import { entryKey, partKey, seriesPart } from "../backlog/backlog-parts.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import { fileContentAt } from "../git/git.js";
 import { addedLineRanges } from "./merge-readded-archives.js";
-import { repairFromMergeDiff, removeBlocks, surplusOverMain } from "./merge-repair.js";
+import {
+  countEntryKeys,
+  repairFromMergeDiff,
+  removeBlocks,
+  replayedBlocks,
+  surplusOverMain,
+} from "./merge-repair.js";
 
 /** The live queue file the repair reads, and the section its entries live under. */
 const PLANNED_FILE = "PLANS.md";
@@ -54,49 +56,14 @@ function identityKeys(title: string): string[] {
   return keys;
 }
 
-/** Each `## Planned` entry's identity keys to their count in `md`, in first-appearance
- * order. Fence-aware through the shared entry walk: a `### ` line inside a code block is
- * quoted content, never an entry — the same walk the archive repair's counts read. */
-function identityCounts(md: string): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const e of actionableEntryRanges(md, PLANNED_SECTION)) {
-    for (const key of identityKeys(e.title)) counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
-}
-
 /** The identity keys `headText` holds more often than `mainText` does — the entry-key and
- * series-part counts this pass owns, diffed by the shared surplus step, surplusOverMain. */
+ * series-part counts this pass owns (countEntryKeys with identityKeys), diffed by the shared
+ * surplus step, surplusOverMain. */
 function readdedCounts(headText: string, mainText: string): Map<string, number> {
-  const head = identityCounts(headText);
-  const main = identityCounts(mainText);
-  return surplusOverMain(head, main);
-}
-
-/** The entry blocks of `headText`'s `## Planned` the landing diff replayed: blocks whose
- * identities are over main's count by at least one and whose lines the diff's added ranges
- * overlap, in file order, at most `surplus` per identity — the surplus is spent one block at a
- * time, and a dropped block decrements every identity it belongs to, mirroring the archive
- * repair's spend, so a key main already duplicates keeps main's copies and drops only what
- * the change pasted. */
-function replayedBlocks(
-  headText: string,
-  added: readonly [number, number][],
-  surplus: ReadonlyMap<string, number>,
-): ActionableEntryRange[] {
-  const left = new Map(surplus);
-  const out: ActionableEntryRange[] = [];
-  for (const e of actionableEntryRanges(headText, PLANNED_SECTION)) {
-    const keys = identityKeys(e.title);
-    if (!keys.some((key) => (left.get(key) ?? 0) > 0)) continue;
-    // The diff did not add this copy — it is one main already holds, so it stays.
-    if (!added.some(([a, b]) => e.start <= b && e.end >= a)) continue;
-    out.push(e);
-    // Every identity the block belongs to spends one; a key already at zero goes negative and
-    // reads as spent, so the surplus never drops below what main's copies still hold.
-    for (const key of keys) left.set(key, (left.get(key) ?? 0) - 1);
-  }
-  return out;
+  return surplusOverMain(
+    countEntryKeys(headText, PLANNED_SECTION, identityKeys),
+    countEntryKeys(mainText, PLANNED_SECTION, identityKeys),
+  );
 }
 
 /** The pure repair over the queue file's post-rebase text: the blocks `replayedBlocks` names
@@ -110,7 +77,7 @@ export function repairReaddedPlannedCopies(
 ): PlannedRepair | null {
   const surplus = readdedCounts(headText, mainText);
   if (surplus.size === 0) return null;
-  const blocks = replayedBlocks(headText, added, surplus);
+  const blocks = replayedBlocks(headText, PLANNED_SECTION, added, surplus, identityKeys);
   // Surplus without a pasted block to name: copies main already holds, left be.
   if (blocks.length === 0) return null;
   return { text: removeBlocks(headText, blocks), titles: blocks.map((b) => b.title) };

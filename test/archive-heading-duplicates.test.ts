@@ -7,7 +7,7 @@
  * doctor's `main diff rules` row warns for 24 h and then goes quiet. This scan reads the two
  * finished archives (FINISHED_ARCHIVES) and fails whenever one holds a `### ` heading key more
  * than once, keyed by the whitespace-collapsed entry title — the identity the shared
- * actionableEntryRanges walk and dropReaddedArchiveCopies' headingKeyCounts use — so the next
+ * actionableEntryRanges walk and dropReaddedArchiveCopies' headingKeys use — so the next
  * re-add, from a path the merge-lock repair does not cover, reddens the gate that merges it.
  * Fence-aware through the shared walk: a heading inside a code block is quoted content, never
  * structure. The 12 copies this scan was filed against are dropped on main by the bugfix role

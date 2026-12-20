@@ -6,12 +6,16 @@
  * fast-forward lands the repair, and a step that throws must restore the path so the merge
  * proceeds exactly as before — a failed repair never blocks a merge. One helper owns the diff
  * read, the plan step, and the amend-and-restore sequence, so the repairs' behavior cannot drift
- * apart. The re-add passes also share their pure steps — the surplus diff and the entry-block
- * removal — so the passes' counting and dropping cannot drift apart. Pure git argv, one atomic
- * write, and markdown text walks — no model run. */
+ * apart. The re-add passes also share their pure steps — the two surplus passes (archive,
+ * planned) share the identity-key counting, the surplus diff and the replayed-block walk, and
+ * all three share the entry-block removal — so the passes' counting and dropping cannot drift
+ * apart. Pure git argv, one atomic write, and markdown text walks — no model run. */
 
 import path from "node:path";
-import type { ActionableEntryRange } from "../backlog/backlog-index-data.js";
+import {
+  actionableEntryRanges,
+  type ActionableEntryRange,
+} from "../backlog/backlog-index-data.js";
 import { writeTextAtomic } from "../files/files.js";
 import { commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
 
@@ -89,6 +93,53 @@ export function surplusOverMain(
     if (had > 0 && n > had) surplus.set(key, n - had);
   }
   return surplus;
+}
+
+/** The identity keys of `md`'s section's entries to their counts, in first-appearance order —
+ * the two surplus re-add passes' shared counting step, whose maps feed the surplus diff,
+ * surplusOverMain: the archive repair keys each heading by its whitespace-collapsed title, the
+ * planned-twin repair by its entry key and series part label. Fence-aware through the shared
+ * entry walk: a heading inside a code block is quoted content, never structure.
+ * Readers: readdedCounts in merge-readded-archives.ts and merge-readded-planned.ts. */
+export function countEntryKeys(
+  md: string,
+  section: string,
+  keysOf: (title: string) => string[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const e of actionableEntryRanges(md, section)) {
+    for (const key of keysOf(e.title)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The entry blocks of `headText`'s section the landing diff replayed: blocks whose identity
+ * keys the surplus holds at least one of and whose lines the diff's added ranges overlap, in
+ * file order — the surplus is spent one block at a time, and a dropped block spends one of
+ * every identity it belongs to, so a key main already duplicates keeps main's copies and drops
+ * only what the change pasted. The two surplus re-add passes' shared dropping step.
+ * Readers: dropReaddedForArchive in merge-readded-archives.ts and repairReaddedPlannedCopies
+ * in merge-readded-planned.ts. */
+export function replayedBlocks(
+  headText: string,
+  section: string,
+  added: readonly [number, number][],
+  surplus: ReadonlyMap<string, number>,
+  keysOf: (title: string) => string[],
+): ActionableEntryRange[] {
+  const left = new Map(surplus);
+  const out: ActionableEntryRange[] = [];
+  for (const e of actionableEntryRanges(headText, section)) {
+    const keys = keysOf(e.title);
+    if (!keys.some((key) => (left.get(key) ?? 0) > 0)) continue;
+    // The diff did not add this copy — it is one main already holds, so it stays.
+    if (!added.some(([a, b]) => e.start <= b && e.end >= a)) continue;
+    out.push(e);
+    // Every identity the block belongs to spends one; a key already at zero goes negative and
+    // reads as spent, so the surplus never drops below what main's copies still hold.
+    for (const key of keys) left.set(key, (left.get(key) ?? 0) - 1);
+  }
+  return out;
 }
 
 /** `headText` with each entry block's lines removed — the re-add passes' shared removal

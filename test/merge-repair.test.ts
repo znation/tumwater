@@ -1,15 +1,18 @@
 /** The in-lock repairs' shared tail (src/merge/merge-repair.ts): the amend's success arm's
  * rewritten head and clean tree, the failure arm's never-throws contract, and the two re-add
- * passes' shared pure steps — surplusOverMain's had-before rule and removeBlocks's block
- * removal. The end-to-end repairs (the placeholder dropped, the replayed copy dropped, the
- * empty amended commit) live in merge-to-main.test.ts's repair section. */
+ * passes' shared pure steps — surplusOverMain's had-before rule, countEntryKeys's per-section
+ * counting, replayedBlocks's surplus-spent block walk, and removeBlocks's block removal. The
+ * end-to-end repairs (the placeholder dropped, the replayed copy dropped, the empty amended
+ * commit) live in merge-to-main.test.ts's repair section. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
   amendRepairedFile,
+  countEntryKeys,
   removeBlocks,
+  replayedBlocks,
   surplusOverMain,
 } from "../src/merge/merge-repair.js";
 import {
@@ -82,4 +85,42 @@ test("removeBlocks drops each block's lines and keeps the file's shape", () => {
     "intro\n\n## Second\n\nbody two\n",
     "the block's lines drop and the trailing newline survives",
   );
+});
+
+test("countEntryKeys counts each section entry's identity keys in first-appearance order", () => {
+  const text =
+    "# Plans\n\n## Planned\n\n### Widget\n\n**Goal.** one\n\n### Gear\n\n**Goal.** two\n" +
+    "\n### Widget\n\n**Goal.** three\n";
+  const counts = countEntryKeys(text, "Planned", (title) => [title]);
+  assert.deepEqual(
+    [...counts],
+    [
+      ["Widget", 2],
+      ["Gear", 1],
+    ],
+    "each key counts its entries once, in first-appearance order",
+  );
+});
+
+test("replayedBlocks spends the surplus one block at a time and only over the diff's added lines", () => {
+  // Three copies of one heading; the landing diff adds the second and third's lines (9-16, one
+  // run) but the surplus is one, so only the first added copy drops — the copy main holds
+  // stays (the diff does not reach it), and the surplus is spent before the third is reached.
+  const text =
+    "# Plans\n\n## Planned\n\n### Widget\n\n**Goal.** main\n\n" +
+    "### Widget\n\n**Goal.** pasted one\n\n### Widget\n\n**Goal.** pasted two\n";
+  const blocks = replayedBlocks(
+    text,
+    "Planned",
+    [[9, 16]],
+    new Map([["Widget", 1]]),
+    (title) => [title],
+  );
+  assert.equal(blocks.length, 1, "the surplus of one drops exactly one block");
+  assert.equal(blocks[0]!.start, 9, "the dropped block is the first added copy, in file order");
+  assert.equal(blocks[0]!.end, 12, "the block ends at the line before the next heading");
+  const repaired = removeBlocks(text, blocks);
+  assert.ok(!repaired.includes("pasted one"), "the replayed copy is gone");
+  assert.ok(repaired.includes("main"), "main's own copy survives");
+  assert.ok(repaired.includes("pasted two"), "the surplus is spent, so the third copy stays");
 });

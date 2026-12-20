@@ -16,11 +16,16 @@
 
 import path from "node:path";
 import { FINISHED_ARCHIVES, type FinishedArchive } from "../backlog/backlog-md.js";
-import { actionableEntryRanges, type ActionableEntryRange } from "../backlog/backlog-index-data.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import { fileContentAt } from "../git/git.js";
 import { collapseWhitespace } from "../text/text.js";
-import { repairFromMergeDiff, removeBlocks, surplusOverMain } from "./merge-repair.js";
+import {
+  countEntryKeys,
+  repairFromMergeDiff,
+  removeBlocks,
+  replayedBlocks,
+  surplusOverMain,
+} from "./merge-repair.js";
 
 /** A unified-diff hunk header: the new-side start line is what the added-line ranges count
  * from (the `,len` half is unused — runs of added lines close on context or the next hunk). */
@@ -71,49 +76,19 @@ export function addedLineRanges(diff: string): [number, number][] {
   return out;
 }
 
-/** Each finished archive section's `### ` heading keys (whitespace-collapsed, the identity
- * `archiveKey` and `readdedHeadings` share) to their count in `md`, in first-appearance
- * order. Fence-aware through the shared entry walk: a heading inside a code block is quoted
- * content, never structure. */
-function headingKeyCounts(md: string, section: string): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const e of actionableEntryRanges(md, section)) {
-    const key = collapseWhitespace(e.title);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
-}
+/** This pass's identity keys: each finished-archive heading keyed by its whitespace-collapsed
+ * title — the identity `archiveKey` and `readdedHeadings` share. One const so the shared count
+ * step and the shared block walk spend the same keys. */
+const headingKeys: (title: string) => string[] = (title) => [collapseWhitespace(title)];
 
 /** The heading keys `headText` holds more often than `mainText` does — the collapsed-title
- * counts this pass owns, diffed by the shared surplus step, surplusOverMain. */
+ * counts this pass owns (countEntryKeys with headingKeys), diffed by the shared surplus step,
+ * surplusOverMain. */
 function readdedCounts(headText: string, mainText: string, section: string): Map<string, number> {
-  const head = headingKeyCounts(headText, section);
-  const main = headingKeyCounts(mainText, section);
-  return surplusOverMain(head, main);
-}
-
-/** The entry blocks of `headText`'s finished section the landing diff replayed: blocks whose
- * key is over main's count by at least one and whose lines the diff's added ranges overlap,
- * in file order, at most `surplus` per key — the surplus is spent one block at a time, so a
- * key main already duplicates keeps main's copies and drops only what the change pasted. */
-function replayedBlocks(
-  headText: string,
-  diff: string,
-  surplus: ReadonlyMap<string, number>,
-  section: string,
-): ActionableEntryRange[] {
-  const added = addedLineRanges(diff);
-  const left = new Map(surplus);
-  const out: ActionableEntryRange[] = [];
-  for (const e of actionableEntryRanges(headText, section)) {
-    const need = left.get(collapseWhitespace(e.title)) ?? 0;
-    if (need === 0) continue;
-    // The diff did not add this copy — it is one main already holds, so it stays.
-    if (!added.some(([a, b]) => e.start <= b && e.end >= a)) continue;
-    out.push(e);
-    left.set(collapseWhitespace(e.title), need - 1);
-  }
-  return out;
+  return surplusOverMain(
+    countEntryKeys(headText, section, headingKeys),
+    countEntryKeys(mainText, section, headingKeys),
+  );
 }
 
 /** Drop the replayed copies of one archive file, amend the head, and return the dropped
@@ -136,7 +111,13 @@ async function dropReaddedForArchive(
   const surplus = readdedCounts(headText, mainText, spec.section);
   if (surplus.size === 0) return [];
   return repairFromMergeDiff(wt, mainTip, spec.archive, (diff) => {
-    const blocks = replayedBlocks(headText, diff, surplus, spec.section);
+    const blocks = replayedBlocks(
+      headText,
+      spec.section,
+      addedLineRanges(diff),
+      surplus,
+      headingKeys,
+    );
     // Surplus without a pasted block to name: copies main already holds, left be.
     if (blocks.length === 0) return null;
     return { text: removeBlocks(headText, blocks), titles: blocks.map((b) => b.title) };
