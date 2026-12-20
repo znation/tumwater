@@ -100,7 +100,13 @@ test("land --json names the before and after heads, and says the checked-out bra
   assert.equal(payload.headSha, featSha);
   assert.equal(payload.replayed, false);
   assert.deepEqual(payload.commits, [{ sha: featSha, subject: "feat edit" }]);
-  assert.match(payload.refNote, /is checked out, so it was left in place/);
+  // The checked-out arm's full note is the contract: it names main's new head (featSha, pinned
+  // above) as both the landed tip and the reset target, and the tail is the fix the operator
+  // runs by hand. A fragment pin would survive a lifted sha or a dropped tail.
+  assert.equal(
+    payload.refNote,
+    `main is now ${featSha.slice(0, 8)} — \`feat\` is checked out, so it was left in place; reset it with \`git reset --hard ${featSha.slice(0, 8)}\``,
+  );
 });
 
 // The land topic's two --json brace lists — the preview's and the merged head's ack — are the
