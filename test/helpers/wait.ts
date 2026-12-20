@@ -26,12 +26,19 @@ const realSetTimeout = globalThis.setTimeout;
  * that mocks the timer APIs instead. Deliberately not sleeps, and left as-is: the zero-delay
  * `setTimeout(r, 0)` yields in gui-report, gui-client-pause-click,
  * gui-client-report-change-wiring and gui-client-budget-keydown-save (they yield to queued
- * work, not wait a timed gap), the value-resolving timeout promises in semaphore.test.ts and
- * cli-operators-team.test.ts (they race and resolve a value, not a gap), the runner-script
- * string in build-check-process.test.ts (executed by a child process that cannot import this
- * module), and the six src-side sites (runner/runner-pi.ts, doctor/doctor-orphans.ts,
- * cli/cli-start-detach.ts, concurrency/lock.ts, concurrency/check-slots.ts and
- * orchestrator/orchestrator.ts's unref'd handoff window), which cannot import a test helper. */
+ * work, not wait a timed gap), the timeout promises that race a verdict instead of waiting a
+ * gap — they resolve a sentinel or reject when the wait runs long (semaphore.test.ts,
+ * process.test.ts, orchestrator.e2e.test.ts, session-ledger-prune.test.ts,
+ * github-issue-ledger-race.test.ts, cli-operators-team.test.ts, acp-server.test.ts,
+ * supervisor.test.ts, cli-gui.test.ts, pi.test.ts, cli-epipe.test.ts,
+ * cli-start-shutdown.test.ts, helpers/cli-harness.ts's exitCode,
+ * gui-server-transport.test.ts's probe and the orchestrator fixtures), the child-process
+ * script strings in build-check-process.test.ts, lock.test.ts and fixtures/race-fixtures.ts
+ * (executed by a child process that cannot import this module), and the src-side waits, which
+ * cannot import a test helper: the six inline sites (runner/runner-pi.ts,
+ * doctor/doctor-orphans.ts, cli/cli-start-detach.ts, concurrency/lock.ts,
+ * concurrency/check-slots.ts and orchestrator/orchestrator.ts's unref'd handoff window) plus
+ * run/run-timing.ts's sleepInterruptible, the abort-aware seam review.ts's retry waits share. */
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => realSetTimeout(resolve, ms));
 
 /** Yield to the event loop once: setImmediate's callback runs after every microtask already
