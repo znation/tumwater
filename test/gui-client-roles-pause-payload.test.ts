@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { handlePauseRole } from "../src/gui/gui-team-commands.js";
 import { buildGuiRoutes } from "../src/gui/gui-routes.js";
 import { initProject } from "../src/init/init.js";
 import { pausedRolesPath } from "../src/paths.js";
+import { runnerPaused } from "../src/roles/runner-ids.js";
 import { captureJson, fakeReq, type Captured } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
@@ -148,13 +150,13 @@ test("the row's pause arms record the asks the route table names, and handlePaus
   const pauseHit = await servePauseRole(root, asks[0].body);
   assert.equal(pauseHit.captured.status, 200);
   assert.deepEqual(pauseHit.data, { ok: true, changed: true, paused: true });
-  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(root)).roles, ["feature"],
-    "the pause writes the per-role marker");
+  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(root)).roles, ["feature-1"],
+    "the pause writes the row's pause key — instance 1's own, not the whole-role bare id");
 
   const rePause = await servePauseRole(root, asks[0].body);
   assert.equal(rePause.captured.status, 200);
   assert.deepEqual(rePause.data, { ok: true, changed: false, paused: true }, "re-pausing is idempotent");
-  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(root)).roles, ["feature"],
+  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(root)).roles, ["feature-1"],
     "the idempotent repeat leaves one marker entry");
 
   const resumeHit = await servePauseRole(root, asks[1].body);
@@ -284,4 +286,45 @@ test("the served documents answer back into the rig, and the painted flash reads
     'error: /api/pause-role failed: HTTP 400 — unknown role "nope" (valid ids: '),
     unknownFlash);
   assert.equal(fs.existsSync(pausedRolesPath(unknown.root)), false, "the refusal wrote no marker");
+});
+
+test("the instance-1 row's pause writes the instance's own pause key and leaves sibling rows running", async () => {
+  // The Roles card paints one row per runner (feature, feature #2, feature #3), so the
+  // instance-1 row's Pause pauses that runner alone: under the default three instances the
+  // marker key is `feature-1` (instancePauseKey, src/roles/runner-ids.ts — the same key the
+  // streak gate writes, src/gates/gate-polls.ts), never the bare `feature` whole-role key,
+  // which runnerPaused reads as pausing every sibling. The row's Resume lifts the key its
+  // own Pause wrote; a sibling row and a single-runner role keep their own keys.
+  const root = await pauseRoleRoot();
+  const hit = await servePauseRole(root, { role: "feature", paused: true });
+  assert.equal(hit.captured.status, 200);
+  assert.deepEqual(hit.data, { ok: true, changed: true, paused: true });
+  const marker = readJson<{ roles: string[] }>(pausedRolesPath(root)).roles;
+  assert.deepEqual(marker, ["feature-1"],
+    "instance 1 pauses under its own key, not the whole-role bare id");
+  const paused = new Set(marker);
+  assert.equal(runnerPaused(paused, "feature"), true, "the paused row itself reads paused");
+  assert.equal(runnerPaused(paused, "feature-2"), false, "instance 2 keeps running");
+  assert.equal(runnerPaused(paused, "feature-3"), false, "instance 3 keeps running");
+
+  const resumed = await servePauseRole(root, { role: "feature", paused: false });
+  assert.equal(resumed.captured.status, 200);
+  assert.deepEqual(resumed.data, { ok: true, changed: true, paused: false });
+  assert.equal(fs.existsSync(pausedRolesPath(root)), false, "the last removal deletes the marker");
+
+  const sibling = await pauseRoleRoot();
+  const sibHit = await servePauseRole(sibling, { role: "feature-2", paused: true });
+  assert.equal(sibHit.captured.status, 200);
+  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(sibling)).roles, ["feature-2"],
+    "a sibling row writes its own id");
+
+  const single = await pauseRoleRoot();
+  const cfgFile = path.join(single, "tumwater.json");
+  const cfg = readJson<{ roles: Record<string, { instances?: number }> }>(cfgFile);
+  cfg.roles.feature!.instances = 1;
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg));
+  const singleHit = await servePauseRole(single, { role: "feature", paused: true });
+  assert.equal(singleHit.captured.status, 200);
+  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(single)).roles, ["feature"],
+    "a single runner pauses under its bare id — no siblings, no -1 key");
 });

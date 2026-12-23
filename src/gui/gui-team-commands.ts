@@ -5,7 +5,8 @@
  * `wakeInSecondsMs` body rules they share. Each handler adapts HTTP onto the domain work one
  * layer down (team/team-state, operator-intent) and touches no socket beyond its own `res`.
  */
-import { baseRoleOf, INSTANCE_ROLES } from "../roles/runner-ids.js";
+import { baseRoleOf, INSTANCE_ROLES, instancePauseKey } from "../roles/runner-ids.js";
+import { defaultConfig, loadConfigSafe } from "../config/config.js";
 import { normalizePauseReason, pauseTeam, pauseRole, resumeTeam, resumeRole } from "../team/team-state.js";
 import { cancelWakes, PAUSE_FOR_MAX_MS, requestWake } from "../operator/operator-intent.js";
 import { requirePausedFlag, configuredRoleIds } from "./gui-args.js";
@@ -144,6 +145,16 @@ function resumeRunnerKeys(root: string, runnerId: string): boolean {
   return changed;
 }
 
+/** The pause marker key the row's Pause writes: instancePauseKey over the live config — while
+ * a role runs several instances, instance 1's row pauses under `<role>-1`, never the bare
+ * whole-role key (instancePauseKey's contract, src/roles/runner-ids.ts; the streak gate writes
+ * the same key, src/gates/gate-polls.ts). A single-runner or non-instance role keeps its bare
+ * id. The resume side mirrors it: resumeRunnerKeys lifts every key that can pause the row. */
+function pauseKeyFor(root: string, role: string): string {
+  const { config } = loadConfigSafe(root);
+  return instancePauseKey(config ?? defaultConfig(), role);
+}
+
 /** Handle POST /api/pause-role: the dashboard's per-row pause/resume control — the same
  * marker-writing core `tumwater pause --role` / `resume --role` call (pauseRole/resumeRole),
  * so the CLI and the GUI cannot drift on the marker's format or idempotence. The target state
@@ -151,7 +162,9 @@ function resumeRunnerKeys(root: string, runnerId: string): boolean {
  * team-wide pause composes freely — its gate is checked first at scheduling, and the role
  * marker still records the operator's per-row intent. Same body discipline as /api/wake
  * (readJsonObject → 400 malformed/non-object, 413 oversized; the role validates through the
- * shared requireRole wording). */
+ * shared requireRole wording). The pause arm writes the row's pause key (pauseKeyFor), so
+ * instance 1's row pauses under `<role>-1` while the role runs siblings, never the whole-role
+ * bare key; the resume arm lifts every key that can pause the row. */
 export async function handlePauseRole(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
   const read = await readRoleBody(req, res, '{"role": "feature", "paused": true}', root);
   if (!read) return;
@@ -161,7 +174,7 @@ export async function handlePauseRole(req: http.IncomingMessage, res: http.Serve
   const untilMs = pauseForSecondsMs(res, body, value);
   if (untilMs === null) return;
   const changed = value
-    ? pauseRole(root, role, untilMs)
+    ? pauseRole(root, pauseKeyFor(root, role), untilMs)
     : resumeRunnerKeys(root, role);
   sendJson(res, 200, { ok: true, changed, paused: value, ...(untilMs === undefined ? {} : { until: untilMs }) });
 }

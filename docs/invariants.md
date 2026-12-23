@@ -264,6 +264,24 @@ allowlist deliberately does not include.
 when the gap ends, and the bound holds after"; `test/paseo-watch.test.ts` — "a burst pages once
 now and one held line at gap end carrying the count, as the notifier pages".
 
+### INV-A14: the row pause and the streak gate pause instance 1 through one key rule
+
+**Guarantee.** A pause writes the row's pause marker key through `instancePauseKey`: while a
+role runs several instances, instance 1's row pauses under `<role>-1`, never the bare whole-role
+key — the bare key is a whole-role pause that `runnerPaused` reads for every instance, and only
+`tumwater pause --role <base>` writes it. The streak gate's auto-pause writes the same key as the
+dashboard's row pause, and a row's Resume lifts every key that can pause it: its own id, its base
+role's, and instance 1's `<role>-1`.
+
+**Binds.** `src/gui/gui-team-commands.ts` (`handlePauseRole`, `pauseKeyFor`, `resumeRunnerKeys`),
+`src/roles/runner-ids.ts` (`instancePauseKey`, `runnerPaused`), `src/gates/gate-polls.ts`
+(`pollStreakGate`'s key), `src/team/team-state.ts` (`pauseRole`, `resumeRole`).
+
+**Pinned by.** `test/gui-client-roles-pause-payload.test.ts` — "the instance-1 row's pause
+writes the instance's own pause key and leaves sibling rows running";
+`test/gui-operator.test.ts` — "POST /api/pause-role writes the per-role marker, is idempotent,
+and rejects bad bodies".
+
 ## Reader and writer over a persisted or appended file
 
 A file that one process appends to or persists and another reads has two ends to agree on: the

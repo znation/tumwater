@@ -618,21 +618,23 @@ test("POST /api/pause-role writes the per-role marker, is idempotent, and reject
   cfg.roles.feature!.instances = 2; // makes `feature-2` a valid row id
   fs.writeFileSync(configFile, JSON.stringify(cfg));
   await withGui(repo, async ({ base }) => {
-  // Pause one named role: the marker records it, and a repeat is idempotent (changed false).
+  // Pause one named role: the marker records the row's pause key — under this instances=2
+  // config instance 1's row pauses as `feature-1`, never the whole-role bare id — and a
+  // repeat is idempotent (changed false).
   const post = (payload: unknown) => postJson(base, "/api/pause-role", payload);
   let res = await post({ role: "feature", paused: true });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ok: true, changed: true, paused: true });
   assert.deepEqual(
     readJson<{ roles: string[] }>(pausedRolesPath(repo)).roles,
-    ["feature"],
+    ["feature-1"],
   );
   res = await post({ role: "feature", paused: true });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { ok: true, changed: false, paused: true }, "re-pausing is idempotent");
   assert.deepEqual(
     readJson<{ roles: string[] }>(pausedRolesPath(repo)).roles,
-    ["feature"],
+    ["feature-1"],
     "the idempotent repeat leaves one marker entry",
   );
 

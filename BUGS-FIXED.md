@@ -5,6 +5,37 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The dashboard's Roles-row Pause for instance 1 of a multi-instance role writes the whole-role key, halting every sibling instance (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom.** On a team running the default `instances: 3`, clicking Pause on the Roles card's
+instance-1 row (`feature`) POSTs `{ role: "feature", paused: true }`, and handlePauseRole wrote
+the bare `feature` key — which `runnerPaused` reads as a whole-role pause, so the `feature-2`
+and `feature-3` rows flipped to paused too. The sibling rows' Pause arms write per-instance
+keys; only instance 1's row had whole-role reach, and the dashboard had no per-instance-1
+pause at all.
+
+**Repro.** test/gui-client-roles-pause-payload.test.ts's new arm feeds
+`{ role: "feature", paused: true }` through handlePauseRole over a seeded root and reads the
+marker: before the fix it held `["feature"]` with `runnerPaused(marker, "feature-2")` true;
+after, it holds `["feature-1"]` with both siblings unpaused.
+
+**Cause.** The marker-key home is `instancePauseKey` (src/roles/runner-ids.ts): while a role
+runs siblings, instance 1's pause key is `<role>-1` — "the bare id as a pause key would mean
+the whole role". The streak gate routes through it (src/gates/gate-polls.ts), and the handler's
+own resume arm (resumeRunnerKeys) lifts `feature-1` for row `feature` — but the pause arm wrote
+the row id verbatim. Two pins had codified the behavior as-is: test/gui-operator.test.ts's
+pause arm asserted `["feature"]` under an `instances: 2` config, and the payload test's marker
+assertions echoed it. Both now assert the row's pause key.
+
+**Fix.** handlePauseRole's pause arm writes `pauseKeyFor(root, role)` — `instancePauseKey` over
+the live config (`loadConfigSafe`, defaulting as role-view does) — so instance 1's row pauses
+under `<role>-1` while the role runs siblings, and a single-runner or non-instance role keeps
+its bare id. The resume arm is unchanged. docs/invariants.md INV-A14 records the guarantee.
+
+**Validation gap:** unclear-invariant — the two existing pins asserted the buggy key, so the
+guarantee had to be reconstructed from instancePauseKey's contract, the resume arm's key set,
+and the streak gate before the defect could be confirmed; INV-A14 now records it.
+
 ### The doctor's Commit backlog repair destroys the operator's uncommitted edits when its commit fails — the shared core rolls the file back to HEAD while the report doc and the "commit it by hand" wording promise the failed file stays dirty (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom.** `commitUncommittedBacklog` (src/doctor/doctor-backlog.ts) commits every dirty tracked backlog or brief file through `commitOperatorBacklogEdit`, whose failure arm restores the file to HEAD so the primary checkout stays clean for merges. For a repair that is the wrong arm: the dirty edit is the operator's pre-existing work, and the rollback destroys it — while `BacklogCommitReport`'s doc ("a file whose commit fails stays dirty and lands in `failed`") and the shared line `could not commit <file> — commit it by hand` send the operator to commit a file that is now clean, with nothing to commit. The existing failed-commit test passed only by coincidence: its failure induction (`.git/index.lock`) blocks the rollback too; any ordinary commit failure — a failing pre-commit hook, a git error — lets the rollback succeed and loses the edit.
