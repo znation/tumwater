@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDepGraph, fitBudget, gateLintTargets, selectAffected } from "./affected-tests.js";
+import { POLICY_SCAN_DATA, POLICY_SCANS, buildDepGraph, fitBudget, gateLintTargets, selectAffected } from "./affected-tests.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { repoRoot } from "./helpers/repo-root.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
@@ -108,7 +108,51 @@ test("a repo-wide policy scan ranks at distance 0 for a code change, ahead of a 
   const pick = select(root, ["src/a.ts"]);
   assert.equal(pick.distance.get("test/comment-width.test.ts"), 0, "the policy scan runs before a direct importer");
   assert.equal(pick.distance.get("test/a.test.ts"), 1);
-  assert.deepEqual(select(root, ["NOTES.md"]).distance.get("test/comment-width.test.ts"), undefined, "a doc change reaches no scan");
+  assert.deepEqual(
+    select(root, ["NOTES.md"]).distance.get("test/comment-width.test.ts"),
+    undefined,
+    "a doc change no data map names reaches no scan",
+  );
+});
+
+test("a data-file change ranks each scan that reads the file at distance 0, and no other scan", () => {
+  // The data arm over the real compiled graph: a scan whose data set holds the changed file
+  // ranks at distance 0 (force-kept by the budget like the code arm's), every other registered
+  // scan carries no distance from a data-only change, and a code change still fires all of them
+  // at 0. The map's read sets were verified from each scan's own file reads at filing time.
+  const root = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const graph = buildDepGraph(path.join(root, "dist"), root);
+  const reads = (scan: string, file: string) =>
+    (POLICY_SCAN_DATA.get(scan) ?? []).some((d) => d === "" || file === d || (d.endsWith("/") && file.startsWith(d)));
+  for (const file of [
+    "PLANS.md",
+    "BUGS.md",
+    "PLANS-DONE.md",
+    "BUGS-FIXED.md",
+    "QUESTIONS.md",
+    "plans/agent-backends.md",
+    "docs/glossary.md",
+    "docs/invariants.md",
+    "README.md",
+  ]) {
+    const pick = selectAffected(graph, [file]);
+    for (const scan of POLICY_SCANS) {
+      const expected = reads(scan, file);
+      assert.equal(
+        pick.distance.get(scan),
+        expected ? 0 : undefined,
+        `${file} → ${scan}: ${expected ? "the scan reads the file, so it ranks at 0" : "no data set names the file"}`,
+      );
+    }
+  }
+  // The code arm is preserved: any code change still gives every registered scan a finite
+  // distance — 0 when nothing nearer reaches it, its import-chain distance otherwise, as the
+  // existing arm has always ranked — so the budget force-keeps it.
+  const code = selectAffected(graph, ["src/paths.ts"]);
+  for (const scan of POLICY_SCANS)
+    assert.ok(Number.isFinite(code.distance.get(scan) ?? NaN), `${scan} is reached by a code change`);
+  // Registration: every data-map key is a registered scan, so the arm's guard skips no live key.
+  for (const key of POLICY_SCAN_DATA.keys()) assert.ok(POLICY_SCANS.has(key), `${key} is a POLICY_SCANS member`);
 });
 
 test("a policy scan is in the gate's run even when the budget would crowd it out", () => {

@@ -53,7 +53,8 @@ const FULL_SUITE_FILES = new Set([
 ]);
 
 /** Files only the linter reads: `test:gate` lints the whole tree on every run, so a change to
- * one selects no tests. */
+ * one selects no tests — except the data arm's whole-tree reader, final-newline, whose read set
+ * is every tracked file and whose `""` entry reaches a lint-only change too. */
 const LINT_ONLY_FILES = new Set(["eslint.config.js"]);
 
 /** Documentation: a change to one that no module names cannot reach a test. */
@@ -438,8 +439,9 @@ const SCANNER_DISTANCE = 2;
  * must fail the gate that merges it. A new policy scan joins the set here; one added later and
  * left out of it is silently skipped by the budgeted gate, which is how a raw-`os.tmpdir()`
  * offender merged and left main red (BUGS.md 2026-11-19). The set's registration is pinned on the
- * real tree in test/affected-tests.test.ts. */
-const POLICY_SCANS = new Set([
+ * real tree in test/affected-tests.test.ts. A scan that reads data files joins POLICY_SCAN_DATA
+ * beside this set, so a change to those files selects it too. */
+export const POLICY_SCANS = new Set([
   "test/archive-heading-duplicates.test.ts",
   "test/backlog-stamps.test.ts",
   "test/comment-width.test.ts",
@@ -464,6 +466,29 @@ const POLICY_SCANS = new Set([
   "test/vocabulary.test.ts",
 ]);
 
+/** The data files each registered policy scan reads as data: exact repo-relative paths, or
+ * directory prefixes ending "/", and "" for the whole tree — final-newline's read set is every
+ * tracked file (`git ls-files`), so any changed file, a lint-only one included, can drop a final
+ * newline. A change to a file in a scan's set can add an offender only in that file, so
+ * `selectAffected` ranks the scan at distance 0 for it, like the code arm. Each set was verified
+ * from the scan's own file reads; the ten code-only readers stay on the code arm alone, and
+ * `unlanded-series-claims`, which scans src/ and test/ comments, is one of them. Every key must
+ * be a `POLICY_SCANS` member, pinned in test/affected-tests.test.ts. */
+export const POLICY_SCAN_DATA = new Map<string, readonly string[]>([
+  ["test/archive-heading-duplicates.test.ts", ["PLANS-DONE.md", "BUGS-FIXED.md"]],
+  ["test/backlog-stamps.test.ts", ["PLANS.md", "BUGS.md", "QUESTIONS.md"]],
+  ["test/design-doc-headers.test.ts", ["PLANS-DONE.md", "plans/"]],
+  ["test/final-newline.test.ts", [""]],
+  ["test/fixed-validation-gaps.test.ts", ["BUGS.md", "BUGS-FIXED.md"]],
+  ["test/glossary-table-sync.test.ts", ["plans/", "docs/glossary.md"]],
+  ["test/invariants-doc.test.ts", ["docs/invariants.md"]],
+  ["test/live-archive-duplicates.test.ts", ["PLANS.md", "PLANS-DONE.md", "BUGS.md", "BUGS-FIXED.md"]],
+  ["test/live-bug-duplicates.test.ts", ["BUGS.md"]],
+  ["test/live-planned-duplicates.test.ts", ["PLANS.md"]],
+  ["test/live-questions-duplicates.test.ts", ["QUESTIONS.md"]],
+  ["test/stray-placeholders.test.ts", ["PLANS.md", "BUGS.md", "QUESTIONS.md"]],
+]);
+
 /** Whether a gating test is one of the repo-wide policy scans a budgeted gate must always run. */
 function isPolicyScan(test: string): boolean {
   return POLICY_SCANS.has(test);
@@ -481,8 +506,8 @@ function isCommandNode(id: string): boolean {
 /** What a change selects: the gating test files to run (source ids, sorted) and how far each is
  * from the change — 0 for a changed test file, 1 for a test that imports a changed file, names
  * its directory or runs the command that loads it, one more per import hop beyond, and
- * SCANNER_DISTANCE at most for a tree scanner (0 for the repo-wide policy scans, which a budgeted
- * gate must always run).
+ * SCANNER_DISTANCE at most for a tree scanner (0 for the repo-wide policy scans — for any code
+ * change and for any change to a data file they read — which a budgeted gate must always run).
  * When the change cannot be mapped, `reason` names the first change that forced it and `tests`
  * is the full suite; the tests the mapped part reached keep their distance, the rest have none. */
 interface AffectedSelection {
@@ -534,6 +559,15 @@ export function selectAffected(graph: DepGraph, changed: readonly string[]): Aff
     distance.set(id, d);
     queue.push(id);
   };
+  // The data arm, before the seeds: a scan that reads a changed file as data can catch an
+  // offender only in that file, so it ranks at distance 0 — and setting it first lets a URL
+  // literal's import chain (docs/invariants.md edges invariants-doc at 1) not outrank the read.
+  // An unregistered key is inert here; test/affected-tests.test.ts pins every key as a member.
+  for (const [scan, data] of POLICY_SCAN_DATA) {
+    if (!POLICY_SCANS.has(scan)) continue;
+    if (changed.some((file) => data.some((d) => d === "" || file === d || (d.endsWith("/") && file.startsWith(d)))))
+      visit(scan, 0);
+  }
   for (const seed of seeds) visit(seed, 0);
   for (const seed of seeds) {
     for (const [from, set] of graph.prefixDeps) if ([...set].some((p) => seed.startsWith(p))) visit(from, 1);
@@ -580,7 +614,8 @@ export function fitBudget(
     .sort((a, b) => a.d - b.d || a.ms - b.ms || (a.test < b.test ? -1 : a.test > b.test ? 1 : 0));
   // The policy scans rank first and are kept even when they no longer fit, so the budget spent
   // on the tests behind them is what is left once they are paid for. A scan with no distance
-  // (no code changed) cannot catch a new offender and is ranked like every other test.
+  // (no code and no mapped data file changed) cannot catch a new offender and is ranked like
+  // every other test.
   const scans = ranked.filter((r) => isPolicyScan(r.test) && Number.isFinite(r.d));
   const rest = ranked.filter((r) => !scans.includes(r));
   const run: string[] = [];
