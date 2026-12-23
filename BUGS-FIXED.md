@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The ACP surface's /pause and /resume refuse the instance-1 pause key the CLI accepts and the streak gate writes, so an instance-1 pause cannot be lifted over ACP (found by the coverage role 2026-12-23) — fixed 2026-12-23 by the coverage role
+
+**Symptom.** `/pause feature-1` and `/resume feature-1` in an ACP session answer the CLI's
+"unknown role" refusal, and `/resume feature` answers "feature was not paused" while the marker
+holds `feature-1` — so a pause the streak gate wrote (its event names `feature-1`) or the
+dashboard's instance-1 row pause wrote could not be lifted from the ACP/Paseo-driven surface at
+all. The GUI lifts it through its own row Resume and the CLI through `--role feature-1`; only
+ACP had no reach.
+
+**Repro.** test/acp-commands.test.ts's new test drives the commands over a seeded root with the
+default deps: `/pause feature-1` answers "Paused feature-1 — it starts no new runs." and the
+marker holds `["feature-1"]`; `/resume feature` keeps the exact-key "feature was not paused.";
+`/resume feature-1` answers "Resumed feature-1." and the marker is removed; `/wake feature-1`
+still refuses. Before the fix the first command rejected.
+
+**Cause.** The handlers resolved every role word through resolveRoleWord → parseRoleFlag against
+`knownRoleIds`, which lists base ids and the `-2`… runners but not `<role>-1` — instance 1 is
+the bare id, so the pause key was outside the set. The CLI's pause/resume take the key through
+pauseTargetRoles's own `${base}-1` check (src/cli/cli-operator-commands.ts), pinned by its test;
+wake and abort refuse the key on both surfaces.
+
+**Fix.** pauseHandler and resumeHandler resolve through the new resolvePauseRoleWord — the
+instance-1 key accepted like the CLI's pause resolver, every other word unchanged — so the
+pause/resume surfaces match; wake and abort keep resolveRoleWord, and the new test pins the
+wake refusal beside the reach.
+
+**Validation gap:** no-repro — the drift had no user report and no failing test; it surfaced
+from grepping the id-set oracles across surfaces (knownRoleIds's set, the CLI's feature-1 pin,
+the streak gate's event naming), and the new test is its repro.
+
 ### The dashboard's Roles-row Pause for instance 1 of a multi-instance role writes the whole-role key, halting every sibling instance (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom.** On a team running the default `instances: 3`, clicking Pause on the Roles card's

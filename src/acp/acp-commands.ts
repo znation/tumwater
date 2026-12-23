@@ -53,6 +53,7 @@ import { initProject, type InitResult } from "../init/init.js";
 import { knownRoleIdsCached } from "../config/config.js";
 import { allRoleIds } from "../roles/roles.js";
 import { roleLabel } from "../roles/role-labels.js";
+import { INSTANCE_ROLES } from "../roles/runner-ids.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
@@ -281,6 +282,16 @@ async function resolveRoleWord(root: string, word: string, deps: TeamControlDeps
   return withCliWording(root, () => parseRoleFlag(["--role", word], deps.knownRoleIds(root)) ?? "");
 }
 
+/** The role words `/pause` and `/resume` accept: `resolveRoleWord` plus the instance-1 pause
+ * key (`feature-1`, `bugfix-1`) — the key the streak gate and the dashboard's row pause write,
+ * which `knownRoleIds` lacks because instance 1 is the bare id. The CLI's pause/resume take it
+ * through the same `${base}-1` check; wake and abort keep `resolveRoleWord` alone, as the CLI
+ * refuses the instance key there too. */
+async function resolvePauseRoleWord(root: string, word: string, deps: TeamControlDeps): Promise<string> {
+  if ([...INSTANCE_ROLES].some((base) => word === `${base}-1`)) return word;
+  return resolveRoleWord(root, word, deps);
+}
+
 /** `/stop`'s three answers, shared by the command and the mode picker: not running says so, a
  * delivered SIGTERM says in-flight runs are aborted and resumed at the next start (the plan's
  * sentence), and a pid gone before the signal arrived is already stopped. */
@@ -400,7 +411,8 @@ const stopHandler: CommandHandler = async (rest, ctx, deps) => {
 
 /** `/pause [<role…>] [for <duration>]` and `/resume [<role…>]`: the team or the named roles,
  * over the same marker cores the CLI writes. Every role word resolves before any marker write
- * (the wakeHandler Promise.all shape), so an unknown id writes nothing. */
+ * (the wakeHandler Promise.all shape), so an unknown id writes nothing. Role words take the
+ * CLI's pause reach — the instance-1 pause key included, resolvePauseRoleWord. */
 const pauseHandler: CommandHandler = async (rest, ctx, deps) => {
   const forIdx = rest.indexOf("for");
   const roleWords = forIdx === -1 ? rest : rest.slice(0, forIdx);
@@ -412,7 +424,7 @@ const pauseHandler: CommandHandler = async (rest, ctx, deps) => {
     const changed = deps.pauseEveryone(ctx.root, timed?.untilMs);
     return changed ? `Paused the team.${forClause}` : "The team is already paused.";
   }
-  const roles = await Promise.all(roleWords.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  const roles = await Promise.all(roleWords.map((w) => resolvePauseRoleWord(ctx.root, w, deps)));
   return roles
     .map((role) => {
       const changed = deps.pauseOneRole(ctx.root, role, timed?.untilMs);
@@ -423,11 +435,12 @@ const pauseHandler: CommandHandler = async (rest, ctx, deps) => {
     .join("\n");
 };
 
-/** `/resume [<role…>]`: lift the named roles' pauses or the team marker; idempotent. */
+/** `/resume [<role…>]`: lift the named roles' pauses or the team marker; idempotent. Role words
+ * take the CLI's pause reach, the instance-1 pause key included (resolvePauseRoleWord). */
 const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0)
     return deps.resumeEveryone(ctx.root) ? "The team runs again." : "The team was not paused.";
-  const roles = await Promise.all(rest.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  const roles = await Promise.all(rest.map((w) => resolvePauseRoleWord(ctx.root, w, deps)));
   return roles
     .map((role) => (deps.resumeOneRole(ctx.root, role) ? `Resumed ${role}.` : `${role} was not paused.`))
     .join("\n");

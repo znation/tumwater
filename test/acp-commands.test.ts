@@ -25,7 +25,7 @@ import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
-import { scheduledWakeDir, configPath, roleInboxDir } from "../src/paths.js";
+import { scheduledWakeDir, configPath, roleInboxDir, pausedRolesPath } from "../src/paths.js";
 import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { expectOkAsync as expectOk } from "./helpers/exit-capture.js";
@@ -34,7 +34,9 @@ import { writeJsonFile } from "../src/files/json-files.js";
 import { defaultConfig } from "../src/config/config.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
 import { acpClientOver, fixedRunningSessionOpen } from "./helpers/acp-client.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { tmpdir, makeRepo } from "./fixtures/repo-fixtures.js";
+import { initProject } from "../src/init/init.js";
+import { readJson } from "./helpers/json-read.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
 import type { InitResult } from "../src/init/init.js";
 
@@ -239,6 +241,30 @@ test("/resume lifts the team marker or one role", async () => {
   const role = fakeDeps({ resumeOneRole: (_root, r) => { role.calls.push(`resumeOneRole:${r}`); return false; } });
   assert.equal(await runAcpCommand("/resume review", ctx(), role.deps), "review was not paused.");
   assert.deepEqual([...calls, ...role.calls], ["resumeEveryone", "resumeOneRole:review"]);
+});
+
+test("/pause and /resume reach the instance-1 pause key the streak gate and the row pause write", async () => {
+  // The streak gate's breaker trip and the dashboard's instance-1 row pause write the
+  // `feature-1` key (INV-A14), and the CLI's pause/resume take it — but knownRoleIds lacks
+  // it (instance 1 is the bare id), so an instance-1 pause could never be lifted over ACP.
+  const repo = makeRepo();
+  await initProject(repo, "acp instance-1 pause key test");
+  const deps = defaultTeamControlDeps();
+  const paused = await runAcpCommand("/pause feature-1", ctx({ root: repo }), deps);
+  assert.equal(paused, "Paused feature-1 — it starts no new runs.");
+  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(repo)).roles, ["feature-1"],
+    "the instance key lands in the marker, never the bare whole-role id");
+  // The bare word stays exact-key, as on the CLI: it names the id the marker does not hold.
+  const exact = await runAcpCommand("/resume feature", ctx({ root: repo }), deps);
+  assert.equal(exact, "feature was not paused.");
+  assert.deepEqual(readJson<{ roles: string[] }>(pausedRolesPath(repo)).roles, ["feature-1"],
+    "the base word lifted nothing");
+  const resumed = await runAcpCommand("/resume feature-1", ctx({ root: repo }), deps);
+  assert.equal(resumed, "Resumed feature-1.");
+  assert.equal(fs.existsSync(pausedRolesPath(repo)), false, "the last removal deletes the marker");
+  // The instance key stays a pause/resume-only reach: wake refuses it, as the CLI does.
+  await assert.rejects(() => runAcpCommand("/wake feature-1", ctx({ root: repo }), deps),
+    /unknown role: feature-1/);
 });
 
 test("/wake resolves role words or `all` through the known ids", async () => {
