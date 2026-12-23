@@ -36,7 +36,8 @@ interface GapRead {
 const ARCHIVE_TAIL_BYTES = 64 * 1024;
 
 /** The timestamp of one file's newest complete event line, read from its tail instead of the
- * whole file: null when the tail cannot answer (no complete event line found), which leaves
+ * whole file: null when the tail cannot answer — no complete event line found, or a read
+ * that came up short (the file shrank between the walk's stat and this read) — which leaves
  * the caller to fall back to the full read. A read that starts mid-line drops its leading
  * fragment, and a trailing fragment without its newline is not a complete line — the same
  * torn-tail policy readCompleteLines applies. */
@@ -49,13 +50,18 @@ function lastCompleteEventTs(file: string, size: number): number | null {
   } catch {
     return null;
   }
+  let got: number;
   try {
-    fs.readSync(fd, buf, 0, window, size - window);
+    got = fs.readSync(fd, buf, 0, window, size - window);
   } catch {
     return null;
   } finally {
     fs.closeSync(fd);
   }
+  // A short read — the file shrank under the walk's stat — leaves the rest of the window
+  // untouched, so the decoded tail could answer a timestamp the file never held. The tail
+  // cannot answer; the caller's whole read takes over.
+  if (got !== window) return null;
   let text = buf.toString("utf8");
   if (size > window) {
     const nl = text.indexOf("\n");

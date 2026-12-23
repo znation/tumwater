@@ -5,10 +5,10 @@
  * plus the two rules behind them: a run_end fills a take's result only when it names the same
  * (source, run), and the newest lifecycle state overrides the ones before it. Each expected line
  * is the contract wording pendingLine builds; the events are written straight to the log with
- * explicit stamps, so no clock or server sits between the test and the read. The last three
- * tests pin the archive walk's tail-read policy: a tail read that fails answers null and the
- * caller falls back to the whole read, and an archive ending mid-line answers the skip from its
- * last complete line — the torn-tail policy readCompleteLines applies. */
+ * explicit stamps, so no clock or server sits between the test and the read. The last four
+ * tests pin the archive walk's tail-read policy: a tail read that fails or comes up short
+ * answers null and the caller falls back to the whole read, and an archive ending mid-line
+ * answers the skip from its last complete line — the torn-tail policy readCompleteLines applies. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -166,6 +166,46 @@ test("an archive whose tail read fails is read whole instead of skipped, keeping
     (fs as { readSync: unknown }).readSync = realReadSync;
   }
   assert.equal(catchUp.message, "While the agent was closed: 1 run, 1 new question.");
+});
+
+test("an archive whose tail read comes up short is read whole instead of skipped, keeping its gap events", () => {
+  const root = tmpdir("acp-catch-up-short-read-");
+  logEvent(root, { source: "director", type: "run_start", run: 1, ts: 1001 });
+  logEvent(root, { source: "director", type: "question_posted", question: "which backend?", ts: 1002 });
+  archiveAtGen1(root);
+
+  // The bytes a shrunken read leaves standing in the window: an event line stamped before the
+  // cursor, taken from logEvent's own writer so the fill carries the canonical event shape.
+  const scratch = tmpdir("acp-catch-up-short-read-scratch-");
+  logEvent(scratch, { source: "director", type: "question_posted", question: "seen before", ts: 999 });
+  const stale = Buffer.from(fs.readFileSync(eventsLogPath(scratch), "utf8").trimEnd() + "\n");
+
+  // The shrink's signature: the file shrank between the walk's stat and the tail read, so the
+  // window's single read returns 0 bytes and the buffer keeps whatever it held. The contract:
+  // a read that did not fill the window cannot answer — the stale line's timestamp must not
+  // skip the archive, whose gap events the whole-file read that follows then counts.
+  const realReadSync = fs.readSync;
+  let shortened = false;
+  (fs as { readSync: unknown }).readSync = function (...args: unknown[]): number {
+    if (!shortened) {
+      shortened = true;
+      const [, buffer, offset, length] = args as [number, Buffer, number, number];
+      for (let at = 0; at < length; at += stale.length) {
+        stale.copy(buffer, offset + at, 0, Math.min(stale.length, length - at));
+      }
+      return 0;
+    }
+    return Reflect.apply(realReadSync, fs, args) as number;
+  };
+  let catchUp;
+  try {
+    catchUp = buildCatchUp(root, { cwd: "/", cursor: { offset: 0, ts: 1000 }, feed: "merges", pendingPrompts: [], updatedAt: 0 });
+  } finally {
+    (fs as { readSync: unknown }).readSync = realReadSync;
+  }
+  assert.ok(shortened, "the tail-window read ran and came up short");
+  assert.equal(catchUp.message, "While the agent was closed: 1 run, 1 new question.",
+    "the short read answers null, so the archive is read whole and its gap events are kept");
 });
 
 test("an archive ending mid-line answers the skip from its last complete line, and the torn fragment counts as no event", () => {
