@@ -155,30 +155,28 @@ function parseListArgs(args: string[], command: string): ListArgs {
   return parsed;
 }
 
-/** The `--done` half of the list shell's frame builder: the newest finished entries (BUGS.md
- * ## Fixed or PLANS.md ## Done), filtered by `--grep`, limited by `-n`, as the exact `--json`
- * payload or prose text — re-read per call so a follow frame renumbers as a fresh list would.
- * The caller serializes the payload through sayJson (one-shot, byte-exact) or the follow's
- * frame wrapper; only prose passes through say's terminal sanitization. */
-function renderFinishedList(
-  root: string,
+/** One finished section's rendered frame — the newest finished entries (done plans or fixed
+ * bugs), numbered 1-based before filtering so `--grep` matches keep their unfiltered
+ * numbers, filtered by `--grep`, capped at `count ?? 10` with the matches left out as the
+ * older tail, as the `--json` payload `{ entries: [{position, title, body, completedOn}],
+ * older }` or prose. Readers: the per-kind `--list --done` frame builder below
+ * (renderFinishedList) and `tumwater backlog --done` (runBacklogDone in
+ * cli-query-commands.ts), which shares the per-kind contract across both kinds in one
+ * view. */
+export function renderFinishedSection(
+  entries: readonly BacklogEntry[],
   fileName: string,
-  bugSection: boolean,
+  what: string,
+  dateRe: RegExp,
   grep: string | null,
   count: number | null,
   json: boolean,
 ): string | object {
-  const numbered = (bugSection ? fixedBugEntries(root) : donePlanEntries(root)).map((entry, i) => ({
-    entry,
-    position: i + 1,
-  }));
-  const pattern = grep;
-  const matches = pattern === null ? numbered : numbered.filter((m) => entryMatches(m.entry, pattern));
-  const limit = count ?? 10;
-  const shown = matches.slice(0, limit);
+  const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
+  const matches = grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
+  const shown = matches.slice(0, count ?? 10);
   const older = matches.length - shown.length;
   if (json) {
-    const dateRe = bugSection ? FIXED_DATE_RE : DONE_DATE_RE;
     return {
       entries: shown.map(({ entry: e, position }) => ({
         position,
@@ -189,12 +187,33 @@ function renderFinishedList(
       older,
     };
   }
-  const what = bugSection ? "fixed bugs" : "done plans";
-  if (shown.length === 0) return pattern === null ? `no ${what}` : `no ${what} match "${pattern}"`;
+  if (shown.length === 0) return grep === null ? `no ${what}` : `no ${what} match "${grep}"`;
   const lines = shown.map((m) => `${m.position}. ${m.entry.title}`);
   if (older > 0) lines.push(`(${older} older; -n ${matches.length} shows more)`);
-  const header = pattern === null ? `${what} in ${fileName}, newest first:` : `${what} in ${fileName} matching "${pattern}", newest first:`;
+  const header =
+    grep === null
+      ? `${what} in ${fileName}, newest first:`
+      : `${what} in ${fileName} matching "${grep}", newest first:`;
   return `${header}\n${lines.join("\n")}`;
+}
+
+/** The `--done` half of the list shell's frame builder: reads the kind's finished entries
+ * (BUGS.md ## Fixed or PLANS.md ## Done, re-read per call so a follow frame renumbers as a
+ * fresh list would) and delegates the rendering to renderFinishedSection. The caller
+ * serializes the payload through sayJson (one-shot, byte-exact) or the follow's frame
+ * wrapper; only prose passes through say's terminal sanitization. */
+function renderFinishedList(
+  root: string,
+  fileName: string,
+  bugSection: boolean,
+  grep: string | null,
+  count: number | null,
+  json: boolean,
+): string | object {
+  const entries = bugSection ? fixedBugEntries(root) : donePlanEntries(root);
+  const what = bugSection ? "fixed bugs" : "done plans";
+  const dateRe = bugSection ? FIXED_DATE_RE : DONE_DATE_RE;
+  return renderFinishedSection(entries, fileName, what, dateRe, grep, count, json);
 }
 
 /** One numbered entry as the active list prints it: `position` is the unfiltered 1-based

@@ -15,16 +15,8 @@ import { statusPayload } from "../ui/status-payload.js";
 import { renderStatus } from "../ui/status-render.js";
 import { gotSuffix } from "../text/text.js";
 import { agree, listChangedSentence, plural, validPositionRange } from "../text/phrases.js";
-import {
-  type BacklogEntry,
-  backlogPayload,
-  completionDate,
-  donePlanEntries,
-  fixedBugEntries,
-  entryMatches,
-  DONE_DATE_RE,
-  FIXED_DATE_RE,
-} from "../backlog/backlog.js";
+import { backlogPayload, donePlanEntries, fixedBugEntries, DONE_DATE_RE, FIXED_DATE_RE } from "../backlog/backlog.js";
+import { renderFinishedSection } from "./cli-backlog-view.js";
 import { backlogHolds, backlogInProgress } from "../backlog/backlog-eligibility.js";
 import { readyBacklog, heldBacklog, grepBacklog, positionBacklog, renderBacklogMarkdown, type BacklogView, type PositionedEntry } from "../backlog/backlog-render.js";
 import { loadQuarantine, releaseQuarantinedTest } from "../review/known-flakes.js";
@@ -174,57 +166,15 @@ function diffPathArg(args: string[]): string | undefined {
  * (`-n` needs `--done`, `--ready`/`--held` refuse beside it) are cmdBacklog's gates. */
 const DONE_FLAG: FlagSpec = { names: ["--done"] };
 
-/** One finished section of `tumwater backlog --done` — the newest done plans or fixed bugs
- * (donePlanEntries/fixedBugEntries: newest first, live `## Done`/`## Fixed` leftovers
- * included), numbered 1-based before filtering so `--grep`'s matches keep their unfiltered
- * numbers, capped at `count ?? 10` with the matches left out as the sibling's older tail.
- * The per-kind `--list --done` contract (renderFinishedList in cli-backlog-view.ts) mirrored
- * across both kinds in one view: the sibling's header, row, older and empty lines and its
- * `{ entries: [{position, title, body, completedOn}], older }` payload shape, with `what`
- * naming the section, `fileName` the archive the header names and `dateRe` the heading date
- * `completedOn` reads with. */
-function finishedSection(
-  entries: BacklogEntry[],
-  fileName: string,
-  what: string,
-  dateRe: RegExp,
-  grep: string | null,
-  count: number | null,
-  json: boolean,
-): string | object {
-  const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
-  const matches = grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
-  const shown = matches.slice(0, count ?? 10);
-  const older = matches.length - shown.length;
-  if (json) {
-    return {
-      entries: shown.map(({ entry: e, position }) => ({
-        position,
-        title: e.title,
-        body: e.body,
-        completedOn: completionDate(e.title, dateRe),
-      })),
-      older,
-    };
-  }
-  if (shown.length === 0) return grep === null ? `no ${what}` : `no ${what} match "${grep}"`;
-  const lines = shown.map((m) => `${m.position}. ${m.entry.title}`);
-  if (older > 0) lines.push(`(${older} older; -n ${matches.length} shows more)`);
-  const header =
-    grep === null
-      ? `${what} in ${fileName}, newest first:`
-      : `${what} in ${fileName} matching "${grep}", newest first:`;
-  return `${header}\n${lines.join("\n")}`;
-}
-
 /** The `tumwater backlog --done` branch: both finished sections in one frame — done plans
- * then fixed bugs (the active view's plans-then-bugs order), each filtered by `--grep` under
- * unfiltered numbers and capped at `-n <count>` (default 10) — prose as the two labeled
- * sections joined by a blank line, or `--json` as `{ donePlans, fixedBugs }`, each
- * `{ entries, older }`. `-f/--follow` repaints both sections per frame, re-reading the
- * archives per frame as the finished lists' contract allows; the follow gate above already
- * refuses `--json` beside `-f`, so every frame is prose (the stringify keeps the union the
- * one-shot branch shares honest). */
+ * then fixed bugs (the active view's plans-then-bugs order), each rendered by the shared
+ * renderFinishedSection (cli-backlog-view.ts), the per-kind `--list --done` contract, so
+ * both sections filter by `--grep` under unfiltered numbers and cap at `-n <count>`
+ * (default 10) — prose as the two labeled sections joined by a blank line, or `--json` as
+ * `{ donePlans, fixedBugs }`, each `{ entries, older }`. `-f/--follow` repaints both
+ * sections per frame, re-reading the archives per frame as the finished lists' contract
+ * allows; the follow gate above already refuses `--json` beside `-f`, so every frame is
+ * prose (the stringify keeps the union the one-shot branch shares honest). */
 async function runBacklogDone(
   root: string,
   grep: string | null,
@@ -235,8 +185,8 @@ async function runBacklogDone(
 ): Promise<void> {
   const count = nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw, BACKLOG_MAX_LISTED);
   const build = (): string | object => {
-    const donePlans = finishedSection(donePlanEntries(root), "PLANS-DONE.md", "done plans", DONE_DATE_RE, grep, count, json);
-    const fixedBugs = finishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
+    const donePlans = renderFinishedSection(donePlanEntries(root), "PLANS-DONE.md", "done plans", DONE_DATE_RE, grep, count, json);
+    const fixedBugs = renderFinishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
     return json ? { donePlans, fixedBugs } : `${donePlans}\n\n${fixedBugs}`;
   };
   if (follow) {
