@@ -30,6 +30,68 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 **Verify:** rebuild (node scripts/tsc.mjs, then scripts/stamp-build.mjs — the worktree dist is stale at slot setup), then `node scripts/check-permit.mjs node dist/test/test-runner.js <the test names above>` from the built tree — confirm its "running N file(s)" line names every file passed — plus the backlog gate files for this filing's PLANS.md edit (backlog-stamps backlog-structure stray-placeholders live-planned-duplicates live-bug-duplicates live-archive-duplicates plans-citations). The four modes' scan bodies, the writers' read points and the list payload's row shape are re-read at implementation time because main moves during a filing day.
 
+### Page the operator on the two silent stops: a post-merge review dropped at its failure limit, and the GitHub-issues mirror going dark (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of the prompt-verbs `--expect-id` entry now under ## Planned, which takes src/inbox/*, src/cli/cli-help-text.ts, docs/cli.md and the inbox/prompt tests — none of which is src/events/event-notify.ts or docs/config.md; anchors verified at c81ca50e9 and unchanged at 336397ba9 — NOTIFY_EVENT_TYPES in src/events/event-notify.ts (the fourteen-member list; review_dropped and github_issues_unavailable absent, and the header comment enumerating the logging sites), the review_dropped formatter ("review dropped for <sha> after repeated failures: <reason> (commit stays on main unreviewed)") in src/events/event-format-review.ts, the drop path src/review/post-merge-review-settle.ts settlePostReviewOutcome/fileDroppedReview over POST_REVIEW_FAILURE_LIMIT (src/review/post-merge-review.ts), the mirror-outage path src/github/issue-scan.ts polled by src/orchestrator/orchestrator-poll.ts, the literal pin and the per-type spawn cases in test/event-notify.test.ts, docs/config.md's Notify events table and its data-driven in-order pin in test/config-doc.test.ts, and the merged budget_fallback paging precedent whose shape this entry copies)
+
+**Goal.** The `notify` hook pages the operator on the states that hold the team or need a human —
+but two silent stops are log-only. `review_dropped` fires when a post-merge review gives up at
+POST_REVIEW_FAILURE_LIMIT and its commit stays on main unreviewed: the review safety net is gone
+on a change that already merged, and the operator hears of it only if they run `tumwater logs` or
+`tumwater report` (which counts dropped reviews per role). `github_issues_unavailable` fires once
+per outage when the issues scan finds gh missing, logged out or unable to list after it was usable:
+the mirror the README headlines ("reads the repo's open issues hourly and closes the ones a
+finished entry fixed") has stopped, and fixing it is a human act (a `gh` login) that nothing pages
+for. Both events are logged by the orchestrator's own process, both are already deduplicated at
+their log sites (one per drop, one per outage), and both fit the allowlist's stated character —
+a hold, a failure, or a state only a human can clear.
+
+**Approach.** Copy the merged budget_fallback paging precedent — "Page the operator when the
+budget cap is reached and the team switches to its cost-free fallback" in PLANS-DONE.md — no new
+plumbing:
+
+1. Add `"review_dropped"` to NOTIFY_EVENT_TYPES in src/events/event-notify.ts directly after
+   `"merge_failed"` (the same merge/review family) and `"github_issues_unavailable"` directly
+   after `"entry_refused"`, before `"supervisor_exit"` (which stays last — it is paged from the
+   supervisor process, not the orchestrator), each with a per-line comment naming the state.
+2. Extend the header comment's logging-site enumeration with the two new loggers: src/review/
+   post-merge-review-settle.ts (reached from the runner's settlePostReviewOutcome and the merge
+   drain's fileDroppedReview) and src/github/issue-scan.ts (polled by src/orchestrator/
+   orchestrator-poll.ts). Both are inside subscribeEvents' scope, so the notifier, the Paseo
+   watcher's line set (isPaseoNotifyWorthy) and the shared per-type gap gate pick the types up
+   with no further edit.
+3. Update test/event-notify.test.ts's literal deepEqual pin to the new list in order, and add one
+   spawn case in the file's existing per-type pattern (the recording command that appends
+   `TYPE|ROLE|MESSAGE`) proving a review_dropped event spawns the hook once with
+   TUMWATER_EVENT_TYPE=review_dropped and TUMWATER_EVENT_MESSAGE the formatter's line.
+4. docs/config.md's Notify events table gains a `review_dropped` row after the `merge_failed` row
+   and a `github_issues_unavailable` row after the `entry_refused` row — the array's order is the
+   table's order (test/config-doc.test.ts is data-driven over both and needs no edit).
+
+No change to docs/invariants.md (INV-A13 binds the file's symbols, never the member list — as
+the budget_fallback precedent stated), to docs/how-it-works.md (its notify claims name the budget
+types, which stay on the list), to `tumwater notify --test` (still sends `merge_failed`), or to
+the report fold (review_dropped counts there independently; github_issues_unavailable is
+deliberately absent from the report fold, per report-usage-fold.ts's own comment).
+
+**Files touched.** src/events/event-notify.ts docs/config.md test/event-notify.test.ts
+
+**Acceptance criteria.**
+
+1. NOTIFY_EVENT_TYPES contains `review_dropped` directly after `merge_failed` and
+   `github_issues_unavailable` directly after `entry_refused`, before `supervisor_exit`; the
+   literal pin in test/event-notify.test.ts deep-equals the new fourteen-plus-two list in that
+   order and passes.
+2. docs/config.md's Notify events table lists every NOTIFY_EVENT_TYPES entry in order — the
+   data-driven pin in test/config-doc.test.ts passes without editing it — and each new row is two
+   cells with both cells non-empty.
+3. A `review_dropped` event appended to the event log spawns the configured notify command once
+   with TUMWATER_EVENT_TYPE=review_dropped and TUMWATER_EVENT_MESSAGE the formatter's rendered
+   line ("review dropped for <sha> after repeated failures: …"), subject to the shared once-a-
+   minute per-type gap — pinned by the new spawn case in test/event-notify.test.ts.
+4. `tumwater paseo watch` pages both new types (its line set is the allowlist plus
+   `paseo_notify_test`) — the dynamic pins in test/paseo-watch.test.ts pass without editing.
+5. The change touches exactly the three files named above (git diff), `tumwater notify --test`
+   still sends `merge_failed`, and docs/invariants.md and docs/how-it-works.md are unedited.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
