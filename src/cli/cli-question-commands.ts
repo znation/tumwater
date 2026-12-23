@@ -236,14 +236,23 @@ function parseQuestionsInvocation(root: string, args: string[]): QuestionsInvoca
   return { words: scan.words, jsonFlag: scan.jsonFlag, followFlag: scan.followFlag, file: scan.file, expectTitle: scan.expectTitle, answeredFlag: scan.answeredFlag, limit: scan.limit, grep: scan.grep, show: scan.show, roles: scan.roles };
 }
 
+/** Refuse the two answer-only flags on every surface that does not answer: `--file` and
+ * `--expect-title` name `questions answer`'s decision input, so the --show branch, the
+ * --answered branch, the open list, and --follow's rival check each refuse them with the
+ * same sentence. The editor form's own --expect-title refusal names its different rule and
+ * stays separate. */
+function rejectAnswerOnlyFlags(file: string | undefined, expectTitle: string | undefined): void {
+  if (file !== undefined) fail("--file only applies to questions answer <n>");
+  if (expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
+}
+
 /** The `--show` output branch: one open (or, with `--answered`, answered) question in full. */
 function sayShownQuestion(root: string, inv: QuestionsInvocation): void {
   const { show, answeredFlag, jsonFlag, grep, words, file, expectTitle, limit, roles } = inv;
   if (grep !== undefined) fail("--grep does not apply to --show");
   if (roles !== undefined) fail("--role does not apply to --show");
   if (words.length > 0) fail("--show prints one open question; it takes no subcommand");
-  if (file !== undefined) fail("--file only applies to questions answer <n>");
-  if (expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
+  rejectAnswerOnlyFlags(file, expectTitle);
   if (answeredFlag) {
     if (limit !== undefined) fail("-n does not apply to --show");
     const a = answeredQuestionAt(root, show!);
@@ -270,8 +279,7 @@ function sayShownQuestion(root: string, inv: QuestionsInvocation): void {
 function sayAnsweredQuestions(root: string, inv: QuestionsInvocation): void {
   const { jsonFlag, grep, words, file, expectTitle, limit, roles } = inv;
   if (words.length > 0) fail("--answered lists answered questions; it takes no subcommand");
-  if (file !== undefined) fail("--file only applies to questions answer <n>");
-  if (expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
+  rejectAnswerOnlyFlags(file, expectTitle);
   if (jsonFlag) sayJson(answeredQuestionPayload(root, limit ?? 10, grep, roles));
   else say(answeredQuestionList(root, limit ?? 10, grep, roles));
 }
@@ -356,8 +364,7 @@ function refuseFollowRivals(inv: QuestionsInvocation): void {
   if (inv.jsonFlag) failFollowJsonRival("questions --json");
   if (inv.show !== undefined) fail("-f/--follow repaints the list; --show prints one question in full — drop one of them");
   if (inv.words.length > 0) fail("-f/--follow repaints the list; questions answer writes one change — drop the follow");
-  if (inv.file !== undefined) fail("--file only applies to questions answer <n>");
-  if (inv.expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
+  rejectAnswerOnlyFlags(inv.file, inv.expectTitle);
 }
 
 /** `tumwater questions --answered` — one list, once or followed: the follow arm repaints the
@@ -374,8 +381,7 @@ async function runAnsweredList(root: string, inv: QuestionsInvocation, seams: Fo
 /** `tumwater questions` with no subcommand — one list, once or followed: the follow arm
  * repaints the open list until Ctrl+C or the parent exits, the once arm prints it. */
 async function runOpenList(root: string, inv: QuestionsInvocation, seams: FollowViewSeams): Promise<void> {
-  if (inv.file !== undefined) fail("--file only applies to questions answer <n>");
-  if (inv.expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
+  rejectAnswerOnlyFlags(inv.file, inv.expectTitle);
   if (inv.followFlag) {
     // Each frame re-reads QUESTIONS.md, so an answered question leaves the next repaint.
     await followView(() => openQuestionList(root, inv.grep, inv.roles), seams);
