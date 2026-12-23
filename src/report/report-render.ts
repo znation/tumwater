@@ -3,7 +3,7 @@
  * data — no I/O, no clock reads — so the bounds argued at collection hold here unchanged). The
  * command half (cmdReport) lives in report.ts, alongside it in src/report/. report-render.ts
  * sits beside src/failure/failure-render.ts — the failure digest's Markdown render of the same
- * shape — because it is a pure render with no ink or UI dependency, and core modules
+ * shape — because it is a pure render with no UI dependency, and core modules
  * (collections.ts, history-data.ts) name it in their contracts. The trailing-window renderer
  * was split out to report-since-render.ts (mirroring the collection split report-data.ts /
  * report-since-data.ts); it imports the shared formatting helpers below, which stay here so the

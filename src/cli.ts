@@ -6,7 +6,7 @@
  * command token through the COMMAND_HANDLERS table below. Every command imports its own module
  * lazily, inside its table row: the dispatcher
  * statically loads only the argument parsing, output, repo gate and help it shares, so
- * `tumwater report` never pays for the orchestrator or ink, and `tumwater logs` never pays for
+ * `tumwater report` never pays for the orchestrator, and `tumwater logs` never pays for
  * the status collectors. A process that starts, runs one command and exits (the CLI as the
  * team's agents and the test suite call it, ~700 spawns a suite run) must not compile every
  * module every time: no command module, no agent backend, no orchestrator on the dispatcher's
