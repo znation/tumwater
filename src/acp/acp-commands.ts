@@ -28,6 +28,7 @@ import { fileBacklogEntry, type FileEntryOutcome } from "../backlog/backlog-file
 import {
   questionAgeSuffix,
   questionListPayload,
+  renderShownQuestion,
   tryAnswerQuestion,
   UNCLOSED_FENCE_MESSAGE,
   type AnswerOutcome,
@@ -200,7 +201,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "inbox", inputHint: "", description: "list the prompts queued for every role" },
   { name: "plan", inputHint: "[--list] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue" },
   { name: "bug", inputHint: "[--list] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue" },
-  { name: "questions", inputHint: "", description: "list the open questions" },
+  { name: "questions", inputHint: "[--show <n>]", description: "list the open questions, or show one in full" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
 ];
 
@@ -484,8 +485,18 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
 
 /** `/questions`: the open questions numbered from 1 in file order, each with its age (when the
  * heading is dated) and asker, closing with the answer form — the same numbers `/answer`
- * consumes. */
-const questionsHandler: CommandHandler = async (_rest, ctx, deps) => {
+ * consumes. `/questions --show <n>` answers the nth open question in full through the CLI's own
+ * renderer (renderShownQuestion), resolving the same questions[n - 1] row `/answer` consumes;
+ * any other rest refuses with the usage sentence, reading and recording nothing. */
+const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length > 0) {
+    const number = Number(rest[1]);
+    if (rest.length !== 2 || rest[0] !== "--show" || !/^\d+$/.test(rest[1] ?? "") || !Number.isInteger(number) || number < 1)
+      throw new Error("questions --show takes a question number: /questions --show <n>");
+    const listed = deps.readOpenQuestions(ctx.root).questions[number - 1];
+    if (listed === undefined) return `No open question ${number} — /questions lists the numbers.`;
+    return renderShownQuestion(listed);
+  }
   const { questions } = deps.readOpenQuestions(ctx.root);
   if (questions.length === 0) return "No open questions — the team files one when it needs your decision.";
   const lines = questions.map((q) =>

@@ -1,10 +1,10 @@
 /** Part 7's ACP backlog commands (src/acp/acp-commands.ts) driven with injected cores, the
  * same harness shape as test/acp-commands.test.ts: `/plan` and `/bug` hand the shared
  * backlog-file core the first line's title and the later lines' body and answer the filed
- * heading and stamp or the core's problem sentence; `/questions` renders the open list
- * numbered from 1; `/answer` checks its number against the listed question (so a stale number
- * refuses), records the answer with the listed title as the expected title, commits, and wakes
- * the asker — never the CLI's fail()-based cores. */
+ * heading and stamp or the core's problem sentence; `/questions` renders the open list numbered
+ * from 1 and `--show <n>` shows one in full; `/answer` checks its number against the listed
+ * question (so a stale number refuses), records the answer with the listed title as the expected
+ * title, commits, and wakes the asker — never the CLI's fail()-based cores. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -123,6 +123,85 @@ test("/questions with nothing open says so", async () => {
     "No open questions — the team files one when it needs your decision.",
   );
   assert.deepEqual(calls, ["readOpenQuestions"]);
+});
+
+// The `--show <n>` viewing mode: the reply is the CLI's own renderer's text for the same
+// questions[n - 1] row the list numbers and /answer consumes — heading, blank line, whole body,
+// the heading alone when the body is empty — and a rest that is not exactly `--show <n>` refuses
+// with the usage sentence without reading or recording anything.
+
+test("/questions --show 2 answers the second question in full — heading, blank line, whole body", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [
+      { position: 1, title: "Which runner owns retries?", body: "first body", askedBy: "qa" },
+      { position: 2, title: "Cut v2 now", body: "Options:\n1. cut\n2. wait\n\nReasoning: the queue is deep.", askedBy: "director" },
+    ],
+  });
+  const reply = await runAcpCommand("/questions --show 2", ctx(), deps);
+  assert.equal(reply, "Cut v2 now\n\nOptions:\n1. cut\n2. wait\n\nReasoning: the queue is deep.");
+  assert.deepEqual(calls, ["readOpenQuestions"]);
+});
+
+test("/questions --show shows the heading alone when the body is empty", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Q?", body: "", askedBy: null }],
+  });
+  assert.equal(await runAcpCommand("/questions --show 1", ctx(), deps), "Q?");
+  assert.deepEqual(calls, ["readOpenQuestions"]);
+});
+
+test("/questions --show past the open list answers /answer's sentence without recording", async () => {
+  const two = fakeDeps({
+    questions: [
+      { position: 1, title: "One?", body: "", askedBy: null },
+      { position: 2, title: "Two?", body: "", askedBy: null },
+    ],
+  });
+  assert.equal(
+    await runAcpCommand("/questions --show 3", ctx(), two.deps),
+    "No open question 3 — /questions lists the numbers.",
+  );
+  assert.deepEqual(two.calls, ["readOpenQuestions"]);
+  const none = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/questions --show 1", ctx(), none.deps),
+    "No open question 1 — /questions lists the numbers.",
+  );
+  assert.deepEqual(none.calls, ["readOpenQuestions"]);
+});
+
+test("/questions --show with a rest that is not exactly --show <n> refuses without reading", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Q?", body: "b", askedBy: null }],
+  });
+  for (const text of [
+    "/questions --show",
+    "/questions --show x",
+    "/questions --show 0",
+    "/questions --show -1",
+    "/questions --show 1 extra",
+    "/questions --show 1 --show 1",
+    "/questions whatever",
+  ]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /questions --show takes a question number: \/questions --show <n>/,
+    );
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("/questions --show 2 shows the row /answer 2 answers", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [
+      { position: 1, title: "One?", body: "b1", askedBy: "qa" },
+      { position: 2, title: "Two?", body: "b2", askedBy: "qa" },
+    ],
+  });
+  const shown = await runAcpCommand("/questions --show 2", ctx(), deps);
+  assert.ok(shown.startsWith("Two?\n\nb2"));
+  await runAcpCommand("/answer 2 do it", ctx(), deps);
+  assert.ok(calls.includes("recordQuestionAnswer:2:do it:Two?"));
 });
 
 test("/answer records the decision against the listed title, commits QUESTIONS.md and wakes the asker", async () => {

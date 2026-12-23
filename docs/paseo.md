@@ -112,7 +112,7 @@ Paseo's composer:
 | `/inbox` | list the prompts queued for every role |
 | `/plan [--list] \| <title> + body lines` | file a plan under PLANS.md ## Planned, or --list the queue |
 | `/bug [--list] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue |
-| `/questions` | list the open questions |
+| `/questions [--show <n>]` | list the open questions, or show one in full |
 | `/answer <n> <decision>` | answer the nth open question |
 
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
