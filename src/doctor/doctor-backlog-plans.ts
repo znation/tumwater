@@ -1,11 +1,11 @@
-import { andMore, quoteHeading, readDoc, readBacklogChecked, staleWaitOutcome, REFUSAL_NOTE_MAX, STALE_PLAN_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
+import { andMore, quoteHeading, readDoc, readBacklogChecked, staleWaitOutcome, staleWaitEntries, REFUSAL_NOTE_MAX, STALE_PLAN_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
 import { agree, plural } from "../text/phrases.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { VALIDATION_GAP_TAGS } from "../roles/role-guidance.js";
 import fs from "node:fs";
 import path from "node:path";
 import { truncate } from "../text/text.js";
-import { ageInDays, donePlans, filingDate, openBugEntries, plannedPlanEntries, type BacklogEntry } from "../backlog/backlog.js";
+import { donePlans, filingDate, openBugEntries, plannedPlanEntries, type BacklogEntry } from "../backlog/backlog.js";
 import { backlogInProgress, entryHold, entryHoldAgainst, entryKindLabel, isPlanStalled } from "../backlog/backlog-eligibility.js";
 import { isNeedsReviewNoteLine } from "../roles/role-guidance.js";
 import { planDependencyProblems, plannedPartKeys } from "../backlog/backlog-parts.js";
@@ -428,13 +428,11 @@ export function checkStalePlans(root: string): CheckOutcome {
   const planned = plannedPlanEntries(root);
   const parts = plannedPartKeys(planned);
   const inProgress = backlogInProgress(root).plans;
-  const stale = planned.flatMap((entry, index) => {
-    if (entryHoldAgainst(entry, parts) !== null) return [];
-    if (inProgress[index] !== null) return [];
-    const stamp = filingDate(entry.title);
-    if (stamp === null) return [];
-    const days = ageInDays(stamp);
-    return days >= STALE_PLAN_DAYS ? [{ position: index + 1, title: entry.title, days }] : [];
+  const stale = staleWaitEntries(planned, {
+    thresholdDays: STALE_PLAN_DAYS,
+    dateOf: filingDate,
+    skip: (entry, index) => entryHoldAgainst(entry, parts) !== null || inProgress[index] !== null,
+    numbered: true,
   });
   return staleWaitOutcome(stale,
       "no planned plan free for the feature role has waited more than 14 days for a run",

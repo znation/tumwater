@@ -18,7 +18,7 @@ import { currentBranch, targetBranch } from "../git/git.js";
 import { porcelainStatusPaths } from "../git/git-diff.js";
 import { gitTry } from "../git/git-run.js";
 import { stampedSubject } from "../run/commit-message.js";
-import { fixedBugEntries, isRetiredTitle, type BacklogEntry } from "../backlog/backlog.js";
+import { ageInDays, fixedBugEntries, isRetiredTitle, type BacklogEntry } from "../backlog/backlog.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { briefFile } from "../brief/brief.js";
 import { BACKLOG_FILES } from "../backlog/backlog-md.js";
@@ -30,8 +30,9 @@ import { type CheckOutcome, okOutcome, warnOutcome } from "./doctor-outcome.js";
  * (checkStaleQueuedMerges, checkPostReviews, checkStalePrompts and the
  * mergeWaitPhrase helper) and the uncommitted-
  * edits-in-the-primary-checkout check. This module also hosts the helpers and constants the
- * per-document checks import — readDoc and its checked wrapper readDocChecked, andMore, and the
- * age/heading-trim bounds — so the per-document reads cannot drift. The per-document
+ * per-document checks import — readDoc and its checked wrapper readDocChecked, andMore, the
+ * stale-wait age scan, and the age/heading-trim bounds — so the per-document reads cannot
+ * drift. The per-document
  * checks live in doctor-backlog-plans.ts (the plan-document structure and fix-claim checks) and
  * doctor-backlog-bugs.ts (open bugs, questions and holds). All of them warn instead of failing:
  * damaged documentation is operator signal, not a broken environment. doctor.ts composes them
@@ -106,6 +107,36 @@ interface WaitedEntry {
   position?: number;
   title: string;
   days: number;
+}
+
+/** The age scan the three stale-wait rows share: per entry, read its filing stamp through
+ * `dateOf`, skip an undated heading, and keep the entry once backlog.js's ageInDays — the one
+ * age formula, floored at 0 — reads `thresholdDays` or more whole days. `skip` drops the
+ * entries the row does not judge (a refused bug, a held plan); `numbered` stamps each kept
+ * entry with its 1-based `--list` position, which only the numbered files (bugs, plans) carry.
+ * Readers: checkStaleQuestions and checkStaleBugs in doctor-backlog-bugs.ts and
+ * checkStalePlans in doctor-backlog-plans.ts, each feeding the result to staleWaitOutcome. */
+export function staleWaitEntries(
+  entries: readonly BacklogEntry[],
+  scan: {
+    thresholdDays: number;
+    dateOf: (title: string) => string | null;
+    skip?: (entry: BacklogEntry, index: number) => boolean;
+    numbered?: boolean;
+  },
+): WaitedEntry[] {
+  const stale: WaitedEntry[] = [];
+  entries.forEach((entry, index) => {
+    if (scan.skip?.(entry, index)) return;
+    const stamp = scan.dateOf(entry.title);
+    if (stamp === null) return;
+    const days = ageInDays(stamp);
+    if (days < scan.thresholdDays) return;
+    stale.push(
+      scan.numbered ? { position: index + 1, title: entry.title, days } : { title: entry.title, days },
+    );
+  });
+  return stale;
 }
 
 /** The stale-wait doctor rows — checkStaleQuestions, checkStaleBugs, checkStalePlans — each say

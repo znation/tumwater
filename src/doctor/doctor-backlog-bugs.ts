@@ -1,7 +1,7 @@
-import { andMore, quoteHeading, readBacklogChecked, staleWaitOutcome, REFUSAL_NOTE_MAX, STALE_QUESTION_DAYS, STALE_BUG_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
+import { andMore, quoteHeading, readBacklogChecked, staleWaitOutcome, staleWaitEntries, REFUSAL_NOTE_MAX, STALE_QUESTION_DAYS, STALE_BUG_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
 import { truncate } from "../text/text.js";
 import { plural, agree } from "../text/phrases.js";
-import { ageInDays, filingDate, openBugEntries, openQuestionEntries, plannedPlanEntries } from "../backlog/backlog.js";
+import { filingDate, openBugEntries, openQuestionEntries, plannedPlanEntries } from "../backlog/backlog.js";
 import { questionFilingDate } from "../backlog/backlog-question-answer.js";
 import { duplicateOpenQuestions } from "../backlog/backlog-structure.js";
 import { entryHoldAgainst, needsReviewNote, refusalNote } from "../backlog/backlog-eligibility.js";
@@ -38,11 +38,9 @@ import { type CheckOutcome, okOutcome, warnOutcome } from "./doctor-outcome.js";
 export function checkStaleQuestions(root: string): CheckOutcome {
   const doc = readBacklogChecked(root, "QUESTIONS.md");
   if (typeof doc !== "string") return doc;
-  const stale = openQuestionEntries(root).flatMap((q) => {
-    const stamp = questionFilingDate(q.title);
-    if (stamp === null) return [];
-    const days = ageInDays(stamp);
-    return days >= STALE_QUESTION_DAYS ? [{ title: q.title, days }] : [];
+  const stale = staleWaitEntries(openQuestionEntries(root), {
+    thresholdDays: STALE_QUESTION_DAYS,
+    dateOf: questionFilingDate,
   });
   return staleWaitOutcome(stale,
       "no open question has waited more than 7 days for an answer",
@@ -85,12 +83,11 @@ export function checkDuplicateOpenQuestions(root: string): CheckOutcome {
 export function checkStaleBugs(root: string): CheckOutcome {
   const doc = readBacklogChecked(root, "BUGS.md");
   if (typeof doc !== "string") return doc;
-  const stale = openBugEntries(root).flatMap((entry, index) => {
-    if (refusalNote(entry.body) !== null || needsReviewNote(entry.body) !== null) return [];
-    const stamp = filingDate(entry.title);
-    if (stamp === null) return [];
-    const days = ageInDays(stamp);
-    return days >= STALE_BUG_DAYS ? [{ position: index + 1, title: entry.title, days }] : [];
+  const stale = staleWaitEntries(openBugEntries(root), {
+    thresholdDays: STALE_BUG_DAYS,
+    dateOf: filingDate,
+    skip: (entry) => refusalNote(entry.body) !== null || needsReviewNote(entry.body) !== null,
+    numbered: true,
   });
   return staleWaitOutcome(stale,
       "no open bug free for the bugfix role has waited more than 3 days for a fix",
