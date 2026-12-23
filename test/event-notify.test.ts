@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { NOTIFY_EVENT_TYPES, NOTIFY_MIN_GAP_MS, newNotifier, notifyCommandEnv, isNotifyFailure, notifyExitWarning, notifyTeamDown } from "../src/events/event-notify.js";
+import { fileURLToPath } from "node:url";
+import { defaultSchedule, NOTIFY_EVENT_TYPES, NOTIFY_MIN_GAP_MS, newNotifier, notifyCommandEnv, isNotifyFailure, notifyExitWarning, notifyTeamDown } from "../src/events/event-notify.js";
 import { TUMWATER_SOURCE, logEvent, subscribeEvents } from "../src/events/events.js";
 import { formatEvent } from "../src/events/event-format.js";
 import { defaultConfig, loadConfig } from "../src/config/config.js";
@@ -617,4 +619,55 @@ test("isNotifyFailure holds for each failure shape and nothing else", () => {
   assert.ok(!isNotifyFailure({ ...warning("notify command exited with code 1"), source: "feature" }));
   assert.ok(!isNotifyFailure({ ...warning("notify command exited with code 1"), type: "run_start" }));
   assert.ok(!isNotifyFailure(warning("something else")));
+});
+
+// The three tests below pin defaultSchedule, the production scheduler behind the gap gate's
+// `schedule` seam (newNotifier's default, runPaseoWatch's options.schedule default). The
+// notifier and watch tests above pass a capturing stub instead, so without these the real
+// helper — its delay, its cancel, and its unref — is exercised by no test. The unref rule is
+// the one a plain timer cannot show in-process: the third test spends a spawned child to watch
+// the process exit while the held timer is still pending.
+
+test("defaultSchedule runs the held fn no earlier than the delay", async () => {
+  let firedAfterMs = -1;
+  const start = Date.now();
+  defaultSchedule(() => {
+    firedAfterMs = Date.now() - start;
+  }, 40);
+  await waitFor(() => firedAfterMs >= 0, "the held flush fires", 5_000);
+  // The delay is the contract's argument: a timer that ignored it (or read 0) would fire in
+  // ~1 ms and fail this floor. The floor sits 5 ms under the delay, not on it: Node's timer
+  // clock truncates the start to a whole ms, so setTimeout(40) can measure 39 ms against a
+  // Date.now() taken just before the call — a rounding artifact, not an early fire.
+  assert.ok(firedAfterMs >= 35, `the held fn fired after ${firedAfterMs} ms, well under the 40 ms delay`);
+});
+
+test("defaultSchedule's cancel stops the held fn from firing", async () => {
+  let fired = 0;
+  const cancel = defaultSchedule(() => {
+    fired++;
+  }, 100);
+  cancel();
+  // Past the delay plus margin: a cancelled timer never runs, so this is a race-free zero.
+  await sleep(200);
+  assert.equal(fired, 0, "a cancelled page never runs");
+});
+
+test("defaultSchedule's timer is unref'd: a held page does not keep a process alive", () => {
+  // The built module, resolved from this test's own location — the same dist path the suite
+  // runs. The child schedules a 5 s held page and then has nothing left: if the timer were
+  // ref'd the loop would stay alive to 5 s and print FIRED; the 3 s spawn timeout bounds the
+  // broken shape, so a regression fails here instead of hanging the suite.
+  const modulePath = fileURLToPath(new URL("../src/events/event-notify.js", import.meta.url));
+  const script = `import(${JSON.stringify(modulePath)}).then(({ defaultSchedule }) => {
+    defaultSchedule(() => console.log("FIRED"), 5_000);
+    console.log("SCHEDULED");
+  });`;
+  const start = Date.now();
+  const r = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 3_000 });
+  const elapsed = Date.now() - start;
+  assert.equal(r.status, 0, `the child exited clean (status ${r.status}, signal ${r.signal})`);
+  assert.ok(elapsed < 2_000, `the child exited in ${elapsed} ms, not held to the 5 s delay`); // timing-bound-ok: boundedness contract — an unref'd timer must let the child exit at once; 2 s sits far under the 5 s hold
+  assert.ok(r.stdout.includes("SCHEDULED"), "the child scheduled the held page");
+  assert.ok(!r.stdout.includes("FIRED"), "the held page never ran: the timer did not hold the loop");
 });
