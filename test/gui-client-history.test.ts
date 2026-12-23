@@ -915,6 +915,62 @@ test("the drill-down's Show transcript button loads the transcript on demand and
   assert.match(card(), />Show transcript</);
 });
 
+// The field-level twin of the malformed run-detail payload test above: the shared field
+// fetcher's guard, at its two sites — each names its own field in the mismatch sentence.
+test("a field-less /api/run reply errors the patch and transcript fetchers naming the endpoint, the field, and the likely cause", async () => {
+  let reply: Record<string, unknown> = {};
+  const scope = clientScope<{
+    histDetails: Map<string, Record<string, unknown>>;
+    histDetailCardHtml(entry: unknown, key: string): string;
+    toggleHistPatch(key: string): Promise<void>;
+    toggleHistTranscript(key: string): Promise<void>;
+  }>(HISTORY_REGIONS, ["histDetails", "histDetailCardHtml", "toggleHistPatch", "toggleHistTranscript"], {
+    icon: iconStub,
+    renderHistory: () => {},
+    getJson: () => Promise.resolve(reply),
+  });
+  const { histDetails, histDetailCardHtml, toggleHistPatch, toggleHistTranscript } = scope;
+  const card = () => histDetailCardHtml(histDetails.get("clean#9"), "clean#9");
+
+  histDetails.set("clean#9", { state: "ok", text: "h", hasCommit: true });
+  await toggleHistPatch("clean#9");
+  assert.match(
+    card(),
+    /<div class='err'>\/api\/run answered clean run 9 without a patch field — the running tumwater may not match this dashboard<\/div>/,
+    "the patch site names the patch field in the mismatch sentence",
+  );
+
+  reply = { patch: "p" };
+  await toggleHistTranscript("clean#9");
+  assert.match(
+    card(),
+    /<div class='err'>\/api\/run answered clean run 9 without a transcript field — the running tumwater may not match this dashboard<\/div>/,
+    "the transcript site names the transcript field in the mismatch sentence",
+  );
+});
+
+// The scaffold's own default line for an error field carrying no message — the render-seam
+// twin of the card-level "Run detail unavailable" pin in the state-branch test above.
+test("a message-less patch or transcript error field renders the scaffold's own failed-to-load line", () => {
+  const { histDetails, histDetailCardHtml } = clientScope<{
+    histDetails: Map<string, Record<string, unknown>>;
+    histDetailCardHtml(entry: unknown, key: string): string;
+  }>(HISTORY_REGIONS, ["histDetails", "histDetailCardHtml"], { icon: iconStub });
+
+  histDetails.set("clean#9", { state: "ok", text: "h", hasCommit: true, patch: { state: "error" } });
+  assert.match(
+    histDetailCardHtml(histDetails.get("clean#9"), "clean#9"),
+    /<div class='err'>the patch failed to load<\/div>/,
+    "the patch scaffold's default names the patch",
+  );
+  histDetails.set("clean#8", { state: "ok", text: "h", transcript: { state: "error" } });
+  assert.match(
+    histDetailCardHtml(histDetails.get("clean#8"), "clean#8"),
+    /<div class='err'>the transcript failed to load<\/div>/,
+    "the transcript scaffold's default names the transcript",
+  );
+});
+
 test("the drill-down's Show prompts button reloads the transcript with prompts and toggles it", async () => {
   const urls: string[] = [];
   let fail = false;
