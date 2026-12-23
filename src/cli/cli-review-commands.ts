@@ -32,7 +32,7 @@ import {
 import { roleInScope } from "../roles/runner-ids.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { shortSha } from "../text/format.js";
-import { validPositionRange } from "../text/phrases.js";
+import { listChangedSentence, validPositionRange } from "../text/phrases.js";
 import { parseOneOfList } from "../text/suggest.js";
 
 /** The missing-value wording of `reviews --status` (shared by the gate's statusFlagSpec and
@@ -223,7 +223,7 @@ async function cmdReviewsAccept(root: string, args: string[]): Promise<void> {
   }
 
   if (outcome.status === "identity-mismatch") {
-    fail(`post-merge review ${position} is now ${roleLabel(outcome.role)} ${shortSha(outcome.commit)} — the list changed since you read it; nothing changed`);
+    fail(listChangedSentence("post-merge review", position, `${roleLabel(outcome.role)} ${shortSha(outcome.commit)}`));
   }
   if (outcome.status === "settled") {
     fail(`post-merge review ${position} already merged its fix on main — nothing to accept`);

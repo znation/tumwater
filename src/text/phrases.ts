@@ -403,6 +403,26 @@ export function validPositionRange(count: number): string {
   return count > 0 ? ` — valid: 1-${count}` : "";
 }
 
+/** The refusal sentence a position-keyed verb's `--expect-*` identity guard prints when the
+ * addressed position now holds a different row than the list the operator read: the row's own
+ * subject and now-identity in the `<subject> <position> is now <current> — the list changed
+ * since you read it; nothing changed` shape. One home for the backlog entry guard
+ * (`entryMovedSentence`, src/backlog/backlog-write.ts), the salvage `--drop`/`--apply` guard,
+ * the reviews `--accept` guard and the quarantine `--release` guard, so the tail cannot drift
+ * among them. `shape.hash` prefixes the position with `#` (the backlog entry's `entry #N`
+ * addressing); `shape.quote` wraps the current identity in double quotes (the entry title and
+ * the test name); the queue verbs leave both off. The tests pin the sentence byte-for-byte. */
+export function listChangedSentence(
+  subject: string,
+  position: number,
+  current: string,
+  shape: { hash?: boolean; quote?: boolean } = {},
+): string {
+  const pos = shape.hash ? `#${position}` : String(position);
+  const now = shape.quote ? `"${current}"` : current;
+  return `${subject} ${pos} is now ${now} — the list changed since you read it; nothing changed`;
+}
+
 /** The success flash for a config write that found the key already unset and, on an empty
  * line, had nothing to clear: `<subject> is not set in tumwater.json, so nothing was cleared`.
  * One home for the sentence's bytes, shared by the CLI's per-role write

@@ -24,6 +24,7 @@ import {
   type SalvagePatch,
 } from "../status/status-salvage.js";
 import { formatAge, prunePhrase } from "../text/datetime.js";
+import { listChangedSentence } from "../text/phrases.js";
 import { liveConfig } from "../config/config.js";
 import { formatBytes } from "../text/format.js";
 
@@ -206,7 +207,7 @@ async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
   refuseTeamWorkspace(root);
   const patch = patchAtOrDie(root, position);
   if (expectFile !== null && expectFile !== patch.file) {
-    fail(`salvage patch ${position} is now ${patch.file} — the list changed since you read it; nothing changed`);
+    fail(listChangedSentence("salvage patch", position, patch.file));
   }
   if (!dropSalvagePatch(root, patch.file)) fail(`could not drop salvaged patch ${patch.file}`);
   if (json) {
@@ -249,7 +250,7 @@ async function cmdSalvageApply(root: string, args: string[]): Promise<void> {
   if (!(await isGitRepo(root))) fail(SALVAGE_APPLY_NEEDS_CHECKOUT);
   const patch = patchAtOrDie(root, position);
   if (expectFile !== null && expectFile !== patch.file) {
-    fail(`salvage patch ${position} is now ${patch.file} — the list changed since you read it; nothing changed`);
+    fail(listChangedSentence("salvage patch", position, patch.file));
   }
   if (dryRun) {
     const applies = await checkSalvagePatchForOperator(root, patch.file);

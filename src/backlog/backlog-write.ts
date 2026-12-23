@@ -24,7 +24,7 @@ import { actionableEntryRanges, type ActionableEntryRange } from "./backlog-inde
 import { entryKey } from "./backlog-parts.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
-import { validPositionRange } from "../text/phrases.js";
+import { listChangedSentence, validPositionRange } from "../text/phrases.js";
 import { fail } from "../terminal.js";
 import { holdAt, type EntryHold } from "./backlog-eligibility.js";
 import { collapseWhitespace, trimLeadingBlankLines, trimTrailingBlankLines, truncate } from "../text/text.js";
@@ -279,7 +279,7 @@ export function withLocatedEntry<S>(
  * `--expect-title <title>` does not match the heading now at the addressed position — the
  * section shifted between the caller's `--list` read and this write, and nothing changed. */
 export function entryMovedSentence(n: number, title: string): string {
-  return `entry #${n} is now "${title}" — the list changed since you read it; nothing changed`;
+  return listChangedSentence("entry", n, title, { hash: true, quote: true });
 }
 
 /** The section-remove entry point, the appendEntry analogue: the same cross-process lock, so a

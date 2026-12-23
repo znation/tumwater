@@ -13,7 +13,7 @@ import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/sta
 import { statusPayload } from "../ui/status-payload.js";
 import { renderStatus } from "../ui/status-render.js";
 import { gotSuffix } from "../text/text.js";
-import { agree, plural, validPositionRange } from "../text/phrases.js";
+import { agree, listChangedSentence, plural, validPositionRange } from "../text/phrases.js";
 import { backlogPayload } from "../backlog/backlog.js";
 import { backlogHolds, backlogInProgress } from "../backlog/backlog-eligibility.js";
 import { readyBacklog, heldBacklog, grepBacklog, positionBacklog, renderBacklogMarkdown, type BacklogView, type PositionedEntry } from "../backlog/backlog-render.js";
@@ -332,7 +332,7 @@ async function cmdQuarantineRelease(root: string, args: string[]): Promise<void>
   }
   const test = rows[position - 1]!.test;
   if (expectTest !== null && expectTest !== test) {
-    fail(`quarantined test ${position} is now "${test}" — the list changed since you read it; nothing changed`);
+    fail(listChangedSentence("quarantined test", position, test, { quote: true }));
   }
   if (!releaseQuarantinedTest(root, test)) {
     fail(`quarantined test at position ${position} is already gone`);
