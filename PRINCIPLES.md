@@ -25,31 +25,34 @@ file; phrase each principle positively.
 
 ## Budgets
 
-The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
+The steward's measure of the codebase, taken from main's tip by `npm run budgets`
+(scripts/budgets.mjs) when touched.
 
-- **Code size**: 592 src / ~151,268 lines; 981 test / ~301,149 lines.
-- **Module-size ceiling**: 37 src files exceed 600 lines, 15 exceed 700, 6 exceed 800; the
-  largest is src/cli/cli-help-text.ts at 1228. Hold it by extracting named helpers, not by
+- **Code size**: 592 src / ~152,308 lines; 987 test / ~305,151 lines.
+- **Module-size ceiling**: 40 src files exceed 600 lines, 16 exceed 700, 6 exceed 800; the
+  largest is src/cli/cli-help-text.ts at 1324. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
   (`tumwater-paseo`, plans/paseo-plugin.md): its dev dependencies — the Paseo plugin SDK and the
   libraries Paseo supplies at runtime — install only there and are outside these counts, and it
   ships with no runtime dependency (user decision, 2026-12-07).
-- **Per-function complexity**: 289 split-large-function plans have landed (`## Done` `### `
-  headings containing "is split into"). Plan a split only when a named function is genuinely
-  large and a name answers a reader's question better — never for a complexity-N number alone,
-  and never re-split an already-small function to chase a line count.
+- **Per-function complexity**: 289 split-large-function plans have landed; the heading rule
+  (`## Done` `### ` headings containing "is split into") reads 290 because the Budgets
+  measurement plan's own heading quotes the count's grep command — not a split. Plan a split
+  only when a named function is genuinely large and a name answers a reader's question better —
+  never for a complexity-N number alone, and never re-split an already-small function to chase
+  a line count.
 
-_Last measured 2026-12-22 by the steward role from main's tip 8295933a (code size,
-module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). 211 commits since f4013b96: src grew 587→592 files
-(~150,430→~151,268 lines) — five new modules (merge-backlog-repairs,
-merge-readded-finished, merge-readded-planned, tool-call-guard, tool-call-types),
-none over 600 lines; backlog-md.ts grew to 655, moving the >600 band 36→37 while
-the >700/>800 bands (15/6) held with identical members and cli-help-text.ts ticked
-1227→1228; test grew 948→981 files (~292,791→~301,149 lines), adding sixteen
-gui-client seam tests plus gui route/server contract tests, live duplicate scans
-(bugs/planned/questions), merge-readded-finished/planned, race fixtures, and
-runtime-deps/timing-bound policy tests; split count (289) and dependencies
-(0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
+_Last measured 2026-12-23 by the steward role from main's tip 26236a90e, via `npm run
+budgets` (scripts/budgets.mjs, whose offline test pins every figure from a fixture's
+inputs); the steward cross-checked the file counts, band counts, and largest file by
+hand. 107 commits since 8295933a: src held 592 files and grew ~151,268→~152,308 lines;
+test grew 981→987 files (~301,149→~305,151 lines), adding budgets-script,
+cli-backlog-expect-title, cli-wake-expect-id, merge-backlog-repairs, seen-title-guard,
+and tool-call-guard tests; the >600 band moved 37→40 (acp-commands.ts at 706,
+prompt-commands.ts at 619, inbox.ts at 603 crossed it; none left), >700 moved 15→16
+(acp-commands.ts), >800 held 6 with identical members, and cli-help-text.ts grew
+1228→1324; dependencies held (0 runtime, 5 dev; plugin 0 runtime, 7 dev); the
+split-heading count reads 290 — the new heading is the Budgets measurement plan itself,
+not a split, so the family is still 289._
