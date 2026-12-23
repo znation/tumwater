@@ -189,12 +189,13 @@ export function parseInitArgs(args: string[]): InitArgs {
   return { ...base, prompt };
 }
 
-/** The four modes of `tumwater prompt`: enqueue free-form text (the default), list the queue,
+/** The seven modes of `tumwater prompt`: enqueue free-form text (the default), list the queue,
  * cancel one entry by its 1-based position, edit one entry's text in place by that same
- * position, or move one entry to the head of its role's queue (`--top <n>`). `role` is the raw
+ * position, move one entry to the head of its role's queue (`--top <n>`), move one to the back
+ * (`--bottom <n>`), or print one entry in full (`--show <n>`). `role` is the raw
  * `--role <id>` value (null when absent) — cli.ts validates it
  * against the live config, since this parser has no config to read. `json` is every mode:
- * the machine-readable render of the same view — for the three queue-mutating modes and the
+ * the machine-readable render of the same view — for the four queue-mutating modes and the
  * enqueue forms, one acknowledgement object the command prints in place of its prose reply. */
 type PromptArgs =
   | { mode: "enqueue"; role: string | null; text: string; atDelayMs: number | null; attachPaths: string[]; json: boolean }
