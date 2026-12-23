@@ -16,7 +16,7 @@ import { imageReferencePaths } from "../src/inbox/inbox-attachments.js";
 import { notBeforeMs } from "../src/inbox/prompt-not-before.js";
 import { queueFileStamp } from "../src/files/file-queue.js";
 import { roleInboxDir } from "../src/paths.js";
-import { eventsOfType } from "./fixtures/log-fixtures.js";
+import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { errnoError, patchFsMethod, withThrowingFs } from "./helpers/fs-faults.js";
 
@@ -113,6 +113,64 @@ test("movePromptToTop carries an attached image to the new stem and leaves no ol
   // The fulfilling sweep under the new file finds and removes the moved image.
   removeSameStemSiblings(root, "feature", newFile);
   assert.equal(fs.existsSync(ref), false, "the new-stem image is swept with its prompt");
+});
+
+/** The reorder's attachment half is best effort per image: one that cannot be renamed stays
+ * under the old stem, named in a warning, while the attachments around it still move — so a
+ * single unmovable file never fails the reorder or strands the rest under a dead stem. */
+test("movePromptToTop warns and still completes the reorder when one attachment cannot be renamed", () => {
+  const root = tmpdir();
+  enqueueRolePrompt(root, "feature", "first");
+  const second = enqueueRolePrompt(root, "feature", "second");
+  const oldStem = path.basename(second, ".md");
+  const stuck = path.join(roleInboxDir(root, "feature"), `${oldStem}.png`);
+  const free = path.join(roleInboxDir(root, "feature"), `${oldStem}-2.png`);
+  fs.writeFileSync(stuck, "png-bytes");
+  fs.writeFileSync(free, "png-bytes");
+  fs.writeFileSync(second, `second\n\n[image attached: ${stuck}]\n[image attached: ${free}]`);
+
+  // Only the stuck image's rename fails; the queue file's own tmp+rename falls through.
+  const undo = patchFsMethod("renameSync", (orig) => (...args: unknown[]) => {
+    if (args[0] === stuck) throw errnoError("EBUSY");
+    return (orig as (...a: unknown[]) => unknown)(...args);
+  });
+  try {
+    const outcome = movePromptToTop(root, "feature", 2);
+    assert.equal(outcome.status, "topped", "the reorder completes despite the unmovable attachment");
+    // The preview still leads with the moved prompt's body (its truncation to 80 chars is
+    // inbox.ts's own contract, pinned in the preview's tests, not re-derived here).
+    assert.ok(outcome.status === "topped" && outcome.preview.startsWith("second"), "the preview leads with the body");
+  } finally {
+    undo();
+  }
+
+  // The reorder completed: the prompt leads the queue and the old queue file is gone.
+  const after = queuedFiles(root, "feature");
+  assert.equal(after.length, 2);
+  const newFile = after[0] as string;
+  assert.notEqual(newFile, second, "the prompt moved to a new stem");
+  assert.equal(fs.existsSync(second), false);
+  const records = queuedRolePrompts(root, "feature");
+  assert.equal(records.length, 2);
+  assert.ok(records[0]?.startsWith("second"), "the moved prompt leads the queue");
+  assert.ok(records[1]?.startsWith("first"), "the other prompt keeps its place behind it");
+
+  // The stuck image stays under the old stem and its reference passes through unchanged;
+  // the movable one took the new stem, and the moved text names its new path.
+  assert.ok(fs.existsSync(stuck), "the unmovable attachment stayed where it is");
+  const newText = fs.readFileSync(newFile, "utf8");
+  assert.ok(newText.includes(`[image attached: ${stuck}]`), "the stuck reference passes through unchanged");
+  const movedRef = imageReferencePaths(newText).find((p) => p !== stuck) as string;
+  assert.ok(movedRef, "the movable attachment's reference names a new path");
+  assert.ok(path.basename(movedRef).startsWith(path.basename(newFile, ".md")), "it moved under the new stem");
+  assert.ok(fs.existsSync(movedRef), "the moved image exists at its new path");
+  assert.equal(fs.existsSync(free), false, "the old-stem name is gone");
+
+  // One warning names the stuck attachment in full, and the move still logged its event.
+  assert.deepEqual(warningMessages(root), [`${path.basename(stuck)}: EBUSY`]);
+  const events = eventsOfType(root, "prompt_topped");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.source, "feature");
 });
 
 test("movePromptToTop whose queue-file write fails moves the image back and leaves the queue as it was", () => {
