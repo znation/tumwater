@@ -10,11 +10,11 @@
 // `.tumwater/state`, and EACCES there is an errno waiting cannot fix, so
 // acquireStep names it and fails now (src/concurrency/lock.ts's one throw rule).
 
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { skipIfRoot, tmpdir } from "./fixtures/repo-fixtures.js";
 import { setConfigKey } from "../src/config/config-write.js";
 import { replaceConfigText } from "../src/config/config-write-whole.js";
 import { defaultConfig, loadConfig, saveConfig } from "../src/config/config.js";
@@ -25,7 +25,9 @@ const CONFIG_LOCK = path.join(".tumwater", "state", "config.lock");
  * entries (mode 0o555), so any lock publication inside it fails with EACCES.
  * Returns the root, the state dir, and the config file's exact pre-write bytes;
  * the caller restores the mode in a finally so the fixture cleanup can walk out
- * (the chmod-and-restore shape test/backlog-write.test.ts's 0o000 file uses). */
+ * (the chmod-and-restore shape test/backlog-write.test.ts's 0o000 file uses). Both tests guard
+ * with skipIfRoot: under root the chmod cannot hold, the lock publishes, and the refusal the
+ * test asserts is a failure that cannot fire — the fixture's documented reason. */
 function seedReadOnlyStateRoot(): { dir: string; stateDir: string; before: string } {
   const dir = tmpdir();
   saveConfig(dir, defaultConfig());
@@ -53,7 +55,8 @@ function assertLockRefusal(
   assert.match(error, /EACCES/, `names the errno: ${error}`);
 }
 
-test("setConfigKey answers the one cannot-acquire-lock sentence and leaves the file byte-identical when the lock cannot be published", () => {
+test("setConfigKey answers the one cannot-acquire-lock sentence and leaves the file byte-identical when the lock cannot be published", (t: TestContext) => {
+  if (skipIfRoot(t)) return;
   const { dir, stateDir, before } = seedReadOnlyStateRoot();
   try {
     const result = setConfigKey(dir, "maxDailyCostUsd", "42");
@@ -74,7 +77,8 @@ test("setConfigKey answers the one cannot-acquire-lock sentence and leaves the f
   }
 });
 
-test("replaceConfigText answers the same sentence when the lock cannot be published, and the two writers' refusals are one sentence", () => {
+test("replaceConfigText answers the same sentence when the lock cannot be published, and the two writers' refusals are one sentence", (t: TestContext) => {
+  if (skipIfRoot(t)) return;
   const { dir, stateDir, before } = seedReadOnlyStateRoot();
   try {
     const candidate = { ...defaultConfig(), maxDailyCostUsd: 42 };
