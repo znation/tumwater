@@ -71,7 +71,8 @@ example rather than enumerated — the full list is `tumwater doctor --list-chec
   `github-upstream-closes` banner prints), `qa coverage`, `update`. The `github issues`
   row warns too when an open plan or bug still mirrors an issue GitHub closed upstream, naming
   the entry and the retire-or-reopen remedy.
-- **Backlog health** — `plans stuck in Planned`, `backlog headings`, `refusals`,
+- **Backlog health** — `plans stuck in Planned`, `backlog headings`, `duplicate open bugs`,
+  `stray placeholders`, `refusals`,
   `stalled entries`, `plan dependencies`, `stale questions`, `duplicate open questions`, `stale bugs`, `stale plans`, `held bugs`,
   `regressed fixes`, `flaky checks`, `uncommitted backlog` (the backlog rows live in
   src/doctor/doctor-backlog-plans.ts and doctor-backlog-bugs.ts).
