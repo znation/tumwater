@@ -13,6 +13,7 @@ import {
   duplicatePlannedEntries,
   duplicateOpenBugEntries,
   duplicateOpenQuestions,
+  malformedNeedsReviewFinding,
   renderDuplicatePlansBlock,
   type StrandedPlanEntry,
 } from "../src/backlog/backlog-structure.js";
@@ -1542,4 +1543,63 @@ test("backlogStructureReason passes a deletion of a genuinely new ## Notes secti
     "## Planned\n\n### A (planned 2026-09-25)\n\n## Done\n",
   );
   assert.equal(await backlogStructureReason(wt, "main", ["PLANS.md"]), undefined);
+});
+
+// malformedNeedsReviewFinding is the write-time validator for a `Needs review` hold note
+// dropped without its **bold span**. The stage-check integration pins only that a span-less
+// note yields a finding; these unit pins cover the branches that check never reaches: the
+// fence walk, the non-date skip, the base-line skip, the file guard, the (+N more) tail, and
+// the finding's full wording (L7: coverage counts lines executed, not asserted consequences).
+
+test("malformedNeedsReviewFinding flags the span-less note a change adds, naming file and note", () => {
+  const base = "# Bugs\n\n## Open\n\n### A bug: details (found by qa 2026-09-30)\n";
+  const note = "Needs review 2026-12-22 by coverage: too large for one run";
+  const head = `${base}\n${note}\n`;
+  assert.equal(
+    malformedNeedsReviewFinding("BUGS.md", head, base),
+    'BUGS.md adds a "Needs review" hold note without the **bold span** its template requires' +
+      ' — the note is written the one way a model can miss the reader.' +
+      ' Write it as **Needs review <date> by <role>: <why>**.' +
+      ` The note: ${note}`,
+  );
+});
+
+test("malformedNeedsReviewFinding never flags a span-less note quoted inside a fenced block", () => {
+  const base = "# Bugs\n\n## Open\n";
+  const head = `${base}\n\`\`\`\nNeeds review 2026-12-22 by coverage: too large for one run\n\`\`\`\n`;
+  assert.equal(malformedNeedsReviewFinding("BUGS.md", head, base), undefined);
+});
+
+test("malformedNeedsReviewFinding skips a Needs-review mention whose word is not a date", () => {
+  const base = "# Plans\n\n## Planned\n";
+  const head = `${base}\nNeeds review soon by the director\n`;
+  assert.equal(malformedNeedsReviewFinding("PLANS.md", head, base), undefined);
+});
+
+test("malformedNeedsReviewFinding skips a note the base already held and guards the file name", () => {
+  const note = "Needs review 2026-12-22 by coverage: too large for one run";
+  // A file this validator does not guard is never flagged, whatever it holds.
+  assert.equal(malformedNeedsReviewFinding("QUESTIONS.md", `## Open\n\n${note}\n`, ""), undefined);
+  // A note the merge-base already held is carried by the change, not added by it.
+  const bugsBase = `# Bugs\n\n## Open\n\n${note}\n`;
+  const bugsHead = `# Bugs\n\n## Open\n\n${note}\n\n**Symptom:** it broke.\n`;
+  assert.equal(malformedNeedsReviewFinding("BUGS.md", bugsHead, bugsBase), undefined);
+});
+
+test("malformedNeedsReviewFinding names the first three span-less notes and counts the rest", () => {
+  const base = "# Bugs\n\n## Open\n";
+  const notes = [
+    "Needs review 2026-12-01 by coverage: one",
+    "Needs review 2026-12-02 by coverage: two",
+    "Needs review 2026-12-03 by coverage: three",
+    "Needs review 2026-12-04 by coverage: four",
+  ];
+  const head = `${base}\n${notes.join("\n")}\n`;
+  assert.equal(
+    malformedNeedsReviewFinding("BUGS.md", head, base),
+    'BUGS.md adds a "Needs review" hold note without the **bold span** its template requires' +
+      ' — the note is written the one way a model can miss the reader.' +
+      ' Write it as **Needs review <date> by <role>: <why>**.' +
+      ` The note: ${notes[0]}; ${notes[1]}; ${notes[2]} (+1 more)`,
+  );
 });
