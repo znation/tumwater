@@ -502,6 +502,12 @@ test("scheduledWakes carries each wake's marker-file stem as wakeId, the --expec
     wakes.every((w) => typeof w.wakeId === "string" && w.wakeId.length > 0),
     "every row carries a non-empty wakeId",
   );
+  // Pin the pairing, not just the set: each row's wakeId must name the marker file whose
+  // deadline is that row's atMs, so a wakeId lifted from another wake's file fails here too.
+  for (const w of wakes) {
+    const marker = JSON.parse(fs.readFileSync(path.join(dir, `${w.wakeId}.json`), "utf8"));
+    assert.equal(marker.notBeforeMs, w.atMs, `row ${w.wakeId} carries its own marker's deadline`);
+  }
 });
 
 test("scheduledWake reads the earliest pending timed wake and nothing else, leaving the markers", () => {
