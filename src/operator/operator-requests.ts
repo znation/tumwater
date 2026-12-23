@@ -9,6 +9,7 @@ import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { dateStamp } from "../text/datetime.js";
 import { saveRunnerState, zeroCounters } from "../runner/runner-state.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
+import type { RunnerState } from "../runner/runner-state-types.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
 import { clearBackoff } from "../scheduling/backoff.js";
 import {
@@ -104,6 +105,55 @@ function warnStatePersistFailed(root: string, role: string, err: unknown): void 
   );
 }
 
+/** The applied roles of one consumed runner-state request marker. `affectedRoles` is every
+ * runner the marker named holds, whether its apply threw or not — a runner's in-memory apply
+ * landed before any save warning; `runnerlessSaved` is the requested roles with no runner
+ * whose state file was rewritten and saved — a failed save is named by its warning, claimed
+ * by neither. */
+interface AppliedRequestRoles {
+  affectedRoles: string[];
+  runnerlessSaved: string[];
+}
+
+/** The shared consume skeleton of the runner-state request markers (`reset-counters`, `wake`):
+ * resolve the marker's targets once, apply `applyToRunner` to every affected runner, then
+ * rewrite every requested runnerless role's state file — fresh load, `transform`, save, then
+ * `afterRunnerlessSaved` when the save succeeded. Each role runs inside its own try: a failed
+ * role warns (warnStatePersistFailed) and the loop moves on, so one unwritable state file never
+ * strands the roles after it and no throw reaches the poll loop's absent catch. Returns null
+ * when no marker exists — the caller does nothing — and the applied roles otherwise. */
+function applyRequestToTargets(
+  root: string,
+  markerFile: string,
+  runners: RoleRunner[],
+  applyToRunner: (runner: RoleRunner) => void,
+  transform: (state: RunnerState) => RunnerState,
+  afterRunnerlessSaved?: (role: string) => void,
+): AppliedRequestRoles | null {
+  const affected = roleRequestTargets(markerFile, runners);
+  if (affected === null) return null;
+  const affectedRoles: string[] = [];
+  for (const r of affected) {
+    affectedRoles.push(r.role);
+    try {
+      applyToRunner(r);
+    } catch (err) {
+      warnStatePersistFailed(root, r.role, err);
+    }
+  }
+  const runnerlessSaved: string[] = [];
+  for (const role of runnerlessTargets(root, markerFile, runners)) {
+    try {
+      saveRunnerState(root, transform(loadRunnerState(root, role)));
+      runnerlessSaved.push(role);
+      afterRunnerlessSaved?.(role);
+    } catch (err) {
+      warnStatePersistFailed(root, role, err);
+    }
+  }
+  return { affectedRoles, runnerlessSaved };
+}
+
 /** Consume a pending reset request from `tumwater reset-counters`, if any: the CLI zeroed the
  * state files only when no team was running; this zeroes the affected runners' in-memory
  * copies (which then re-save), or their next run's save would resurrect the pre-reset values,
@@ -111,34 +161,23 @@ function warnStatePersistFailed(root: string, role: string, err: unknown): void 
  * left to its marker. */
 export function consumeResetRequest(root: string, runners: RoleRunner[]): void {
   const markerFile = resetRequestPath(root);
-  const affected = roleRequestTargets(markerFile, runners);
-  if (affected === null) return;
-  for (const r of affected) {
-    try {
-      r.resetCounters();
-    } catch (err) {
-      warnStatePersistFailed(root, r.role, err);
-    }
-  }
   // A runner's reset already applied in memory (resetCounters mutates then saves), so it counts
   // as applied; a runnerless role is reached only through its file, so it counts only when the
   // save succeeded — a failed one is named by its warning, never claimed by the summary event.
-  const runnerless = runnerlessTargets(root, markerFile, runners);
-  const runnerlessReset: string[] = [];
-  for (const role of runnerless) {
-    try {
-      saveRunnerState(root, zeroCounters(loadRunnerState(root, role)));
-      runnerlessReset.push(role);
-    } catch (err) {
-      warnStatePersistFailed(root, role, err);
-    }
-  }
-  const applied = [...affected.map((r) => r.role), ...runnerlessReset];
-  if (applied.length > 0) {
-    const [only] = applied;
+  const applied = applyRequestToTargets(
+    root,
+    markerFile,
+    runners,
+    (r) => r.resetCounters(),
+    zeroCounters,
+  );
+  if (applied === null) return;
+  const summary = [...applied.affectedRoles, ...applied.runnerlessSaved];
+  if (summary.length > 0) {
+    const [only] = summary;
     // One role → filed under that role; several → one harness-level event listing them.
-    if (applied.length === 1 && only) logRequestEvent(root, { source: only, type: "counters_reset" });
-    else logRequestEvent(root, { source: TUMWATER_SOURCE, type: "counters_reset", roles: applied });
+    if (summary.length === 1 && only) logRequestEvent(root, { source: only, type: "counters_reset" });
+    else logRequestEvent(root, { source: TUMWATER_SOURCE, type: "counters_reset", roles: summary });
   }
   removeQuiet(markerFile);
 }
@@ -312,26 +351,19 @@ export function cancelScheduledWakes(root: string, roles?: string[]): number {
 /** Apply one wake marker that is due: wake the runners it names (every runner for a corrupt
  * marker), write the cleared schedule for runnerless roles, then remove the marker. */
 function applyWakeMarker(root: string, markerFile: string, runners: RoleRunner[]): void {
-  const affected = roleRequestTargets(markerFile, runners);
-  if (affected === null) return;
-  for (const r of affected) {
-    try {
+  const applied = applyRequestToTargets(
+    root,
+    markerFile,
+    runners,
+    (r) => {
       r.wake();
-    } catch (err) {
-      warnStatePersistFailed(root, r.role, err);
-      continue; // warn stands in for the wake event; nothing persisted to celebrate
-    }
-    logRequestEvent(root, { source: r.role, type: "wake", reason: "operator" }); // vocabulary-ok: wake reason code
-  }
-  for (const role of runnerlessTargets(root, markerFile, runners)) {
-    try {
-      saveRunnerState(root, clearBackoff(loadRunnerState(root, role), Date.now()));
-    } catch (err) {
-      warnStatePersistFailed(root, role, err);
-      continue;
-    }
-    logRequestEvent(root, { source: role, type: "wake", reason: "operator" }); // vocabulary-ok: wake reason code
-  }
+      // A wake() that threw never reaches this event: the helper's warn stands in for it.
+      logRequestEvent(root, { source: r.role, type: "wake", reason: "operator" }); // vocabulary-ok: wake reason code
+    },
+    (state) => clearBackoff(state, Date.now()),
+    (role) => logRequestEvent(root, { source: role, type: "wake", reason: "operator" }), // vocabulary-ok: wake reason code
+  );
+  if (applied === null) return;
   removeQuiet(markerFile);
 }
 
