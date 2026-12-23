@@ -9,6 +9,84 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Page the operator when a provider-failure hold stops a provider's roles: add `rate_limit_hold` to the notify allowlist (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of the pending `wake --cancel` `--expect-id` entry, which takes src/operator/*, src/cli/*, docs/cli.md and the wake tests — none of which is src/events/event-notify.ts or docs/config.md, so the two merge in either order; anchors verified at 9210db0ec, main's tip)
+
+**Goal.** The `notify` hook pages the states that hold the team or need a human — but one hold that
+stops role starts is log-only. `rate_limit_hold` fires when several roles' runs end on the same
+provider failure kind within a short window (429s, or a connection/timeout/5xx/model-load backend
+failure, src/team/team-hold.ts): the roles on that provider start no new runs until the hold
+re-opens (the director is exempt — the formatter's line says so). A dead provider, an expired key
+or a used-up subscription window holds those roles for the whole spell, and the operator hears of it
+only by pulling: the report folds the hold into its after-the-fact `Held by provider holds` line
+(report-holds.ts/providerHoldMs), the doctor audits standing holds (`checkProviderHolds` in
+src/doctor/doctor-holds.ts), and neither push channel — the notify hook's allowlist nor the Paseo
+watcher's line set, which derives from it — carries the type. The list's own exclusions mark the
+criterion: `lesson_groomed` is deliberately off because grooming "is routine curation, not a hold
+or a failure", and `budget_resumed`/`role_cap_resumed`/`subscription_window_reset` are pinned
+absent in test/event-notify.test.ts because the pager pages stops, not resumptions — while
+`rate_limit_hold` is a hold and a failure at once, the closest sibling being the merged
+`budget_fallback` precedent (roles keep running on the fallback, yet the page fires). The event is
+already deduplicated at its log site — src/team/team-polls.ts logs one per quiet→held crossing —
+carries kind, roles, holdMs and escalation (provider when one is configured), and renders through
+`resourceEventMessage`'s rate-limit arm ("waiting: provider limit …" or "waiting: backend failing
+…", naming the hit roles, the provider scope and the hold's length), so the page needs no new
+plumbing.
+
+**Approach.** Copy the merged page-operator precedent — "Page the operator on the two silent stops"
+in PLANS-DONE.md — no new plumbing:
+
+1. Add `"rate_limit_hold"` to NOTIFY_EVENT_TYPES in src/events/event-notify.ts directly after
+   `"disk_low"` (the two "new work is held" resource holds read as a pair; `"main_red_hold"` and
+   the rest shift down), with a per-line comment naming the state in the family's voice — e.g.
+   `// provider-failure hold — that provider's roles start no new runs until it re-opens` (the
+   array's trailing comments sit on code lines, which the comment-width gate exempts).
+2. No header edit: the header's logging-site enumeration already names src/team/team-polls.ts —
+   this type's logger — so with the addition that citation resolves to an allowlisted type (it is
+   the enumeration's only named logger with no allowlisted type today).
+3. Update test/event-notify.test.ts's literal deepEqual pin to the new seventeen-member list in
+   order, and add one spawn case in the file's existing per-type pattern (the recording command
+   that appends `TYPE|ROLE|MESSAGE`) proving a `rate_limit_hold` event spawns the hook once with
+   TUMWATER_EVENT_TYPE=rate_limit_hold and TUMWATER_EVENT_MESSAGE the formatter's rendered line.
+4. docs/config.md's Notify events table gains a `rate_limit_hold` row between the `disk_low` and
+   `main_red_hold` rows — the array's order is the table's order (test/config-doc.test.ts is
+   data-driven over both and needs no edit).
+
+No change to docs/invariants.md (INV-A13 binds the gap rule and the burst wording, never the member
+list — as the budget_fallback and review_dropped precedents stated), to `tumwater notify --test`
+(still sends `merge_failed`), or to the report fold (provider-holdMs counts there independently —
+report-fold.ts's RATE_LIMIT_TYPES keeps the pair retained).
+
+**Files touched.** src/events/event-notify.ts docs/config.md test/event-notify.test.ts
+
+**Acceptance criteria.**
+
+1. NOTIFY_EVENT_TYPES contains `rate_limit_hold` directly after `disk_low` and before
+   `main_red_hold`; the literal pin in test/event-notify.test.ts deep-equals the new
+   seventeen-member list in that order and passes.
+2. docs/config.md's Notify events table lists every NOTIFY_EVENT_TYPES entry in order — the
+   data-driven pin in test/config-doc.test.ts passes without editing it — and the new row sits
+   between the `disk_low` and `main_red_hold` rows with both cells non-empty.
+3. A `rate_limit_hold` event appended to the event log spawns the configured notify command once
+   with TUMWATER_EVENT_TYPE=rate_limit_hold and TUMWATER_EVENT_MESSAGE the formatter's rendered
+   line (the `waiting: provider limit …` or `waiting: backend failing …` rendering, naming the hit
+   roles and the hold's length), subject to the shared once-a-minute per-type gap — pinned by the
+   new spawn case in test/event-notify.test.ts.
+4. `tumwater paseo watch` pages the new type (its line set is the allowlist plus
+   `paseo_notify_test`) — the dynamic pins in test/paseo-watch.test.ts pass without editing.
+5. The change touches exactly the three files named above (git diff); `tumwater notify --test` still
+   sends `merge_failed`; docs/invariants.md and docs/how-it-works.md are unedited.
+
+**Out of scope** (settled elsewhere, or left as it is): `rate_limit_resumed` and the other lift
+events stay off the list — the pager pages stops, not resumptions, and the test file's absent-pins
+for `budget_resumed`/`role_cap_resumed`/`subscription_window_reset` carry the convention;
+`maintenance_quota_hold` and the quiet-hours pair stay off (routine governance the report names —
+the maintenance allowance in its held-wall-clock gate list — not a failure);
+`quiet_hours_started`/`team_paused`/`role_paused` stay off (operator-set, not silent); the
+model-check hold stays warning-only (plans/model-check.md "Surfaces" settled it, with the doctor row
+and status's `modelChecks` carrying it); and no escalation gating is added — every
+`rate_limit_hold` pages, the shared gap gate bounding bursts and the escalating hold ladder
+lengthening relapse episodes, one opinionated default before a knob.
+
 ### Give `tumwater wake --cancel <n>` the seen-identity guard the family's last position-keyed write lacks — an optional `--expect-id <wakeId>` carrying the wake's marker-file stem, so a cancel whose position now holds another scheduled wake refuses with the family's shared list-changed sentence naming the wake now there, removing and rewriting nothing, instead of dropping the wrong one — the prompt-verbs entry (merged 2026-12-23) closed the inbox's four verbs and the backlog verbs, the answer surfaces, reviews, quarantine, salvage and the Paseo question card closed the same days, leaving the pending-wake list the only position-keyed destructive write the family does not cover: `wake --list` numbers the wakes earliest-deadline-first under the call's `--role` scope and `wake --cancel <n>` drops the Nth (`cancelWakeAtOutcome` → `cancelScheduledWakeAt`, src/operator/operator-requests.ts, removing `scoped[position - 1]`), but between the operator's read and the cancel the list shifts the same way the inbox does — a wake that comes due is consumed by the orchestrator's poll (`consumeWakeRequest` applies due markers, one file each), and new wakes arrive from the dashboard's "Wake later" menu or another terminal's `wake --in` — so position n can hold another wake by write time, and the cancel drops it: the role the caller meant keeps waiting, the dropped role's wake is gone, and the confirmation prints the row it dropped (`cancelled scheduled wake 2 (in 2h — feature, qa)`) only after the write has happened, so the wrong target is seen after, never before; the identity exists and the writer already holds it — every scheduled wake is one marker file named `<now>-<pid>-<random hex>.json` under `scheduledWakeDir` (src/paths.ts), written once and never renamed (a role-scoped cancel rewrites its contents in place), and `cancelScheduledWakeAt` resolves the target's `file` at the position before removing it — the same file-stem identity class `promptIdFor` gives prompts and the merged prompt guard compares — while `wake --list --json` rows carry only `{position, roles, atMs}` (`listWakes` in src/operator/operator-intent.ts, via `pendingScheduledWakes`, which strips the file `pendingWakeMarkers` already returns) and no surface shows the stem; the fix carries the stem as the row's `wakeId` (`wake --list --json` shows it, the prose row unchanged — the plumbing stays stripped, the prompt entry's own shape), threads an optional expected id from the cancel shell through `cancelWakeAtOutcome` to `cancelScheduledWakeAt`'s existing target resolution (no new race window — the comparison rides the read the writer already performs), and a mismatch answers a `moved` outcome the shell fails with `listChangedSentence`'s shared sentence — "wake <n> is now <the wake now at the position, by its own `in <duration> — <roles>` fragment> — the list changed since you read it; nothing changed" — removing or rewriting no marker file and printing no JSON under `--json` (the wake section's own rule: "every refusal keeps its wording and prints no JSON"); a position past the (scoped) list keeps today's `not_found` wording even with the flag, the flag on any other wake form refuses with a usage sentence naming `wake --cancel <n>`, and the dashboard, ACP and `tumwater paseo control` wake surfaces are unchanged (they cancel by role or wake immediately — no position-keyed wake write exists on them) and `tumwater guide` is unchanged (the guide names the verbs, not every flag — the family's entries do the same) (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of every entry now on main — the prompt-verbs, page-operator and budgeted-gate entries all merged during this filing day and none takes a file this entry takes: this takes the wake modules and the wake stanza of src/cli/cli-help-text.ts and the wake line of docs/cli.md, the prompt entry's help and docs edits rode the prompt stanza and prompt rows, so the shared files meet at different lines only, as the questions/backlog row pairs did; re-read the wake stanza and the wake line at implementation time because main moves during a filing day; touches src/operator/operator-requests.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts src/cli/cli-flag-specs.ts src/cli/cli-marker-commands.ts src/cli/cli-help-text.ts docs/cli.md test/cli-wake-expect-id.test.ts test/cli-operator-commands.test.ts test/docs-cli-control-holds.test.ts test/cli-arg-strictness.test.ts)
 
 **Goal.** `tumwater wake --cancel <n>` — the seen-identity family's last position-keyed destructive write — refuses a cancel whose position now holds another scheduled wake instead of dropping the wrong one, and `wake --list --json` shows each wake's stable id so a caller can carry it from the read to the write.
