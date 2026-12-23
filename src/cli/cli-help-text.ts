@@ -805,17 +805,21 @@ Usage:
                                    body), the numbering "questions" lists and "questions
                                    answer <n>" takes; --json prints {position, title, body,
                                    askedBy, since, ageDays}
-  tumwater questions answer [--json] <n> "<decision>"
+  tumwater questions answer [--json] <n> "<decision>" [--expect-title <title>]
                                    Answer the Nth open question: stamps today's date on the
                                    entry and moves it to ## Answered with your decision.
                                    --json prints the result as data and must precede <n>:
                                    a --json after the decision is recorded as part of it;
-                                   roles read the answer at their next run
-  tumwater questions answer [--json] <n> --file <path>
+                                   roles read the answer at their next run; --expect-title
+                                   <title> answers only while position <n> still holds that
+                                   title — a list that moved since you read it refuses and
+                                   nothing changes
+  tumwater questions answer [--json] <n> --file <path> [--expect-title <title>]
                                    Read the decision from the file (- for stdin, as a lone
                                    - decision also does) with its lines kept; a ## or ###
                                    heading line outside a code fence, or an unclosed fence,
-                                   is refused
+                                   is refused; --expect-title <title> guards the position
+                                   the same way it guards the inline form
   tumwater questions answer [--json] <n>
                                    With no decision, open the question in $VISUAL/$EDITOR;
                                    only the text above the marker line is recorded
@@ -1168,11 +1172,14 @@ Usage:
                                    "uninitialized"
   tumwater paseo control --contract <n> --cwd <dir>
                          --action pause|resume|wake|stop|answer [--question <n>
-                         --decision <text>]
+                         --decision <text> --expect-title <title>]
                                    Run one team control over the checkout at --cwd and answer
                                    one JSON value: {contract, ok, message} — the pause,
                                    resume, all-roles wake, stop and question answer the CLI
-                                   and the dashboard run, with the same sentences they print.
+                                   and the dashboard run, with the same sentences they print;
+                                   answer's --expect-title <title> answers only while
+                                   position <n> still holds that title, a moved list
+                                   answering ok: false with the shared moved sentence.
                                    A contract or flag problem prints the usage/contract error
                                    document and exits 2; an action the checkout refuses (stop
                                    with no team, answer on a missing question) answers ok: false

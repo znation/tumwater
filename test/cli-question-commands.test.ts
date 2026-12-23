@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnLockHolder, stopChild } from "./helpers/child-process.js";
+import { execFileSync, spawnSync } from "node:child_process";
 import { answerQuestion, sayAnswered } from "../src/cli/cli-question-commands.js";
 import { tryAnswerQuestion, openQuestionList, questionListPayload, answeredQuestionList, answeredQuestionAt, answeredQuestionPayload, answeredQuestionSummaries } from "../src/backlog/backlog-question-answer.js";
 import { openQuestionEntries } from "../src/backlog/backlog.js";
 import { writeTextAtomic } from "../src/files/files.js";
 import { primaryWorktreeLockPath } from "../src/paths.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { initProject } from "../src/init/init.js";
+import { CLI, cli } from "./helpers/cli-harness.js";
+import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { attempt } from "./helpers/exit-capture.js";
 import { dateOf } from "./helpers/oracles.js";
 
@@ -511,4 +514,75 @@ test("answeredQuestionSummaries is the compact newest-first list, with an empty 
   assert.deepEqual(answeredQuestionSummaries(root, 0), []);
   seed(root, "# Questions\n\n## Open\n\n## Answered\n");
   assert.deepEqual(answeredQuestionSummaries(root, 5), []);
+});
+
+/** The --expect-title CLI tests' repo: two open questions, so answering one shifts the other
+ * up — the window the seen-title guard closes. These run the spawned CLI (the commit path
+ * needs a real checkout), the harness cli-questions-strictness.test.ts uses. */
+async function expectTitleRepo(): Promise<string> {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions expect title");
+  fs.writeFileSync(
+    path.join(repo, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### First: which renderer?\n\nbody one\n\n### Second: which backend?\n\nbody two\n\n## Answered\n\n_None._\n",
+  );
+  return repo;
+}
+
+/** The shared moved refusal, in the CLI's fail wording — the sentence answerRefusalMessage's
+ * header names ("both surfaces say the same thing"). */
+const MOVED_REFUSAL = 'tumwater: question 1 is now "First: which renderer?" — the list changed while you edited; nothing changed';
+
+test("questions answer --expect-title refuses a moved position with the shared moved sentence, writing and committing nothing", async () => {
+  const repo = await expectTitleRepo();
+  const file = path.join(repo, "QUESTIONS.md");
+  const before = fs.readFileSync(file, "utf8");
+  const r = await cli(repo, "questions", "answer", "1", "ship it", "--expect-title", "Second: which backend?");
+  assert.equal(r.code, 1);
+  assert.equal(r.stderr.trim(), MOVED_REFUSAL);
+  assert.equal(fs.readFileSync(file, "utf8"), before, "QUESTIONS.md byte-identical");
+  const log = execFileSync("git", ["log", "--format=%s"], { cwd: repo, encoding: "utf8" });
+  assert.doesNotMatch(log, /Answer question/, "no operator commit landed");
+});
+
+test("questions answer --expect-title with the matching title answers question 1, committed as tumwater(operator): Answer question: <title>", async () => {
+  const repo = await expectTitleRepo();
+  const r = await cli(repo, "questions", "answer", "1", "ship it", "--expect-title", "First: which renderer?");
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /answered question 1: First: which renderer\? — moved to ## Answered/);
+  const md = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");
+  assert.match(md, /\*\*Answered \d{4}-\d{2}-\d{2} by the user:\*\* ship it/);
+  const log = execFileSync("git", ["log", "--format=%s", "-1"], { cwd: repo, encoding: "utf8" });
+  assert.match(log, /Answer question: First: which renderer\?/);
+});
+
+test("questions answer --file carries the same two --expect-title arms", async () => {
+  const repo = await expectTitleRepo();
+  const file = path.join(repo, "QUESTIONS.md");
+  const ans = path.join(repo, "ans.md");
+  fs.writeFileSync(ans, "ship it\nwith lines kept\n");
+  const before = fs.readFileSync(file, "utf8");
+  const mismatch = await cli(repo, "questions", "answer", "1", "--file", ans, "--expect-title", "Second: which backend?");
+  assert.equal(mismatch.code, 1);
+  assert.equal(mismatch.stderr.trim(), MOVED_REFUSAL);
+  assert.equal(fs.readFileSync(file, "utf8"), before, "QUESTIONS.md byte-identical");
+  const match = await cli(repo, "questions", "answer", "1", "--file", ans, "--expect-title", "First: which renderer?");
+  assert.equal(match.code, 0, match.stderr);
+  const md = fs.readFileSync(file, "utf8");
+  assert.match(md, /by the user:\*\*\n\nship it\nwith lines kept/);
+});
+
+test("questions answer's lone - stdin form carries the same two --expect-title arms", async () => {
+  const repo = await expectTitleRepo();
+  const file = path.join(repo, "QUESTIONS.md");
+  const before = fs.readFileSync(file, "utf8");
+  const spawn = (title: string) =>
+    spawnSync(process.execPath, [CLI, "questions", "answer", "1", "-", "--expect-title", title], { cwd: repo, input: "ship it\nwith lines kept\n", encoding: "utf8" });
+  const mismatch = spawn("Second: which backend?");
+  assert.equal(mismatch.status, 1);
+  assert.equal(mismatch.stderr.trim(), MOVED_REFUSAL);
+  assert.equal(fs.readFileSync(file, "utf8"), before, "QUESTIONS.md byte-identical");
+  const match = spawn("First: which renderer?");
+  assert.equal(match.status, 0, match.stderr);
+  assert.match(fs.readFileSync(file, "utf8"), /by the user:\*\*\n\nship it\nwith lines kept/);
 });

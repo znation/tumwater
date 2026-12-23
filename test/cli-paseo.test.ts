@@ -326,7 +326,7 @@ test("a control action with no --cwd exits 2 with the needs-cwd usage error", as
   assert.equal(JSON.parse(res.stdout).message, "control needs --cwd <dir>");
 });
 
-test("--question outside --action answer exits 2 with the only-apply usage error", async () => {
+test("--question/--expect-title outside --action answer exits 2 with the only-apply usage error", async () => {
   const root = await initializedRepo();
   const res = await cli(
     tmpdir("paseo-ctl-q-notanswer-"),
@@ -342,7 +342,23 @@ test("--question outside --action answer exits 2 with the only-apply usage error
     "1",
   );
   assert.equal(res.code, 2);
-  assert.equal(JSON.parse(res.stdout).message, "--question and --decision only apply to --action answer");
+  assert.equal(JSON.parse(res.stdout).message, "--question, --decision and --expect-title only apply to --action answer");
+  // The guard flag joins the pair in the same refusal: outside answer it names all three.
+  const title = await cli(
+    tmpdir("paseo-ctl-t-notanswer-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "pause",
+    "--expect-title",
+    "Ship X?",
+  );
+  assert.equal(title.code, 2);
+  assert.equal(JSON.parse(title.stdout).message, "--question, --decision and --expect-title only apply to --action answer");
 });
 
 test("a flag missing its value on status exits 2 naming the flag", async () => {

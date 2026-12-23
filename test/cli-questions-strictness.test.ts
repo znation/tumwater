@@ -169,6 +169,44 @@ test("questions answer --file refuses extra words, repeats, and the equals form"
   assert.equal(fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8"), OPEN_ONE);
 });
 
+test("questions --expect-title refusals: listing forms, the editor form, an empty value, the equals form and a repeat", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions expect-title refusals");
+  fs.writeFileSync(path.join(repo, "QUESTIONS.md"), OPEN_ONE);
+  // The listing forms take no decision to guard: the flag refuses with the file's existing
+  // "only applies to questions answer" shape.
+  for (const args of [
+    ["questions", "--expect-title", "Cap the spend?"],
+    ["questions", "--show", "1", "--expect-title", "Cap the spend?"],
+    ["questions", "--answered", "--expect-title", "Cap the spend?"],
+  ]) {
+    const r = await cli(repo, ...args);
+    assert.equal(r.code, 1, `exit 1 for ${JSON.stringify(args.slice(1))}`);
+    assert.match(r.stderr, /--expect-title only applies to questions answer <n>/);
+  }
+  // The editor form reads the question's own title before it opens the buffer — it is its own
+  // guard, so the flag refuses naming the decision and --file forms.
+  const editor = await cli(repo, "questions", "answer", "1", "--expect-title", "Cap the spend?");
+  assert.equal(editor.code, 1);
+  assert.match(
+    editor.stderr,
+    /--expect-title only applies to questions answer <n> "<decision>" and questions answer <n> --file <path>/,
+  );
+  // An empty value refuses naming the fix (the --grep precedent), the equals form names the
+  // separate-token shape, and a repeat refuses the way every sibling flag's does.
+  const empty = await cli(repo, "questions", "answer", "1", "ship it", "--expect-title", "");
+  assert.equal(empty.code, 1);
+  assert.match(empty.stderr, /--expect-title needs text/);
+  const eq = await cli(repo, "questions", "answer", "1", "ship it", "--expect-title=Cap");
+  assert.equal(eq.code, 1);
+  assert.match(eq.stderr, /--expect-title=Cap is not accepted — give the value as a separate token/);
+  const twice = await cli(repo, "questions", "answer", "1", "ship it", "--expect-title", "a", "--expect-title", "b");
+  assert.equal(twice.code, 1);
+  assert.match(twice.stderr, /--expect-title may only be given once/);
+  // Every refusal left the question open and the file untouched.
+  assert.equal(fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8"), OPEN_ONE);
+});
+
 test("questions answer --file refuses a phantom heading or unclosed fence, accepts a fenced heading", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli questions file guard");
@@ -229,14 +267,14 @@ test("questions unknown flags list every valid flag and hint a near miss", async
   assert.match(near.stderr, /unknown argument: --ansered .*did you mean `--answered`\?/);
   assert.match(
     near.stderr,
-    /valid flags for tumwater questions: --json, --file, --answered, --show, --grep, --role, -n, -f, --follow/,
+    /valid flags for tumwater questions: --json, --file, --expect-title, --answered, --show, --grep, --role, -n, -f, --follow/,
   );
   // A far-off word is a typo of nothing, so it stays hint-free but still names the full list.
   const far = await cli(repo, "questions", "--totally");
   assert.equal(far.code, 1);
   assert.match(
     far.stderr,
-    /unknown argument: --totally \(valid flags for tumwater questions: --json, --file, --answered, --show, --grep, --role, -n, -f, --follow\)/,
+    /unknown argument: --totally \(valid flags for tumwater questions: --json, --file, --expect-title, --answered, --show, --grep, --role, -n, -f, --follow\)/,
   );
   assert.doesNotMatch(far.stderr, /did you mean/);
 });

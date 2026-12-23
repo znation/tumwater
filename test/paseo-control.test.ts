@@ -69,6 +69,30 @@ test("answer on a question number that does not exist answers ok: false", async 
   assert.equal(res.message, "no question at position 1 (0 open)");
 });
 
+test("answer's expectedTitle guard: a moved position answers ok: false with the shared moved sentence, a match answers", async () => {
+  const root = await repo();
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n### Ship Y? (asked by plan 2026-10-13)\n\nbody\n\n## Answered\n\n_None._\n",
+  );
+  const file = path.join(root, "QUESTIONS.md");
+  const before = fs.readFileSync(file, "utf8");
+  const mismatch = await runPaseoControlAction(root, "answer", 1, "ship it", "Ship Y? (asked by plan 2026-10-13)");
+  assert.equal(mismatch.ok, false);
+  assert.equal(
+    mismatch.message,
+    'question 1 is now "Ship X? (asked by plan 2026-10-12)" — the list changed while you edited; nothing changed',
+  );
+  assert.equal(fs.readFileSync(file, "utf8"), before, "QUESTIONS.md untouched");
+  const match = await runPaseoControlAction(root, "answer", 1, "ship it", "Ship X? (asked by plan 2026-10-12)");
+  assert.equal(match.ok, true);
+  assert.ok(match.message.startsWith("answered question 1: Ship X? (asked by plan 2026-10-12)"));
+  // No flag: today's behavior — the position answers whatever it now holds.
+  const bare = await runPaseoControlAction(root, "answer", 1, "second ship");
+  assert.equal(bare.ok, true);
+  assert.ok(bare.message.startsWith("answered question 1: Ship Y? (asked by plan 2026-10-13)"));
+});
+
 test("answer records the decision, moves the block and wakes the asker", async () => {
   const root = await repo();
   fs.writeFileSync(

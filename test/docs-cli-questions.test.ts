@@ -39,6 +39,7 @@ import {
   answeredQuestionList,
   answeredQuestionAt,
   answeredQuestionPayload,
+  answerRefusalMessage,
   tryAnswerQuestion,
 } from "../src/backlog/backlog-question-answer.js";
 import { entryMatches } from "../src/backlog/backlog.js";
@@ -257,6 +258,29 @@ test("docs-cli-questions: the --file answer form reads `-` from stdin and keeps 
   assert.equal(outcome.status, "answered");
   const md = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
   assert.match(md, /\*\*Answered \d{4}-\d{2}-\d{2} by the user:\*\*\n\nuse\nsqlite/);
+});
+
+test("docs-cli-questions: the row's --expect-title claim is tryAnswerQuestion's expectedTitle guard, refused with the shared moved sentence", () => {
+  const row = rowText();
+  quotedClaim(
+    row,
+    "docs-cli-questions: the --expect-title claim",
+    /`--expect-title <title>`, valid on the inline, `--file` and lone-`-` forms, answers only while position `<n>` still holds that title — the entry's title as `tumwater questions` lists it — and a position now holding another question refuses with `question <n> is now "<title>" — the list changed while you edited; nothing changed`, writing and committing nothing/,
+  );
+  // The guard is the core's own: a mismatched expectedTitle answers `moved` and writes nothing,
+  // and the sentence is the shared answerRefusalMessage one the CLI, dashboard and control
+  // surfaces all render ("both surfaces say the same thing").
+  const root = questionRoot();
+  const before = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  const moved = tryAnswerQuestion(root, 1, "yes", "Ship X? (asked by feature-2 2026-12-10)");
+  assert.deepEqual(moved, { status: "moved", title: "Cap the spend?" });
+  assert.equal(fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8"), before, "the refused answer wrote nothing");
+  assert.equal(
+    answerRefusalMessage(1, moved),
+    'question 1 is now "Cap the spend?" — the list changed while you edited; nothing changed',
+  );
+  // The matching title answers — the row's "only while position <n> still holds that title".
+  assert.equal(tryAnswerQuestion(root, 1, "yes", "Cap the spend?").status, "answered");
 });
 
 test("docs-cli-questions: the --json rows carry exactly the fields the row names, since/ageDays only when the heading is stamped", () => {

@@ -32,11 +32,12 @@ import { bodyStructureProblem, normalizeEntryBody } from "../backlog/backlog-wri
  * count-flag contract and the clear over-range rebuke, not for memory. */
 const QUESTIONS_MAX_LISTED = 100_000;
 
-/** The `tumwater questions answer` entry point: `tryAnswerQuestion` without a title check, its
- * refusals mapped to `fail` (exit 1) with the CLI's wording. Returns the answered question's
- * title plus the collapsed decision that landed in the file. */
-export function answerQuestion(root: string, n: number, rawDecision: string): { title: string; decision: string } {
-  return answeredOrFail(n, tryAnswerQuestion(root, n, rawDecision));
+/** The `tumwater questions answer` entry point: `tryAnswerQuestion`'s jacket, its refusals
+ * mapped to `fail` (exit 1) with the CLI's wording. `expectedTitle` is the optional seen-title
+ * guard — a position now holding another question refuses with the shared moved sentence.
+ * Returns the answered question's title plus the collapsed decision that landed in the file. */
+export function answerQuestion(root: string, n: number, rawDecision: string, expectedTitle?: string): { title: string; decision: string } {
+  return answeredOrFail(n, tryAnswerQuestion(root, n, rawDecision, expectedTitle));
 }
 
 /** Map a non-answered outcome to the CLI's `fail` wording via the shared refusal sentence
@@ -95,6 +96,7 @@ interface QuestionsInvocation {
   jsonFlag: boolean;
   followFlag: boolean;
   file: string | undefined;
+  expectTitle: string | undefined;
   answeredFlag: boolean;
   limit: number | undefined;
   grep: string | undefined;
@@ -102,9 +104,9 @@ interface QuestionsInvocation {
   roles: string[] | undefined;
 }
 
-/** The scanner's mutable state as one pass walks `args`: the eight returned fields (the
- * exact shape `QuestionsInvocation` holds) plus `numbered` — the marker that the question's
- * number positional has been seen, which is not a returned field. */
+/** The scanner's mutable state as one pass walks `args`: the returned fields (the exact shape
+ * `QuestionsInvocation` holds) plus `numbered` — the marker that the question's number
+ * positional has been seen, which is not a returned field. */
 interface QuestionsScan extends QuestionsInvocation {
   numbered: boolean;
 }
@@ -152,14 +154,22 @@ function readPreNumberFlag(root: string, scan: QuestionsScan, args: string[], i:
   return undefined;
 }
 
-/** The `--file` arm (valid anywhere), the `!numbered && --json` arm, and the unknown
- * `--`-flag gate — in that order. Returns `i` when `--file`/`--json` consumed the token; the
+/** The `--file` and `--expect-title` arms (valid anywhere), the `!numbered && --json` arm, and
+ * the unknown `--`-flag gate — in that order. Returns `i` when one consumed the token; the
  * unknown-flag arm never returns (it `fail`s). */
 function readAnywhereFlag(scan: QuestionsScan, args: string[], i: number): number | undefined {
   const arg = args[i] as string;
   if (arg === "--file") {
     rejectRepeatFlag(scan.file !== undefined, "--file");
     scan.file = promptFileValue(args[++i]);
+    return i;
+  }
+  if (arg === "--expect-title") {
+    rejectRepeatFlag(scan.expectTitle !== undefined, "--expect-title");
+    const title = args[++i];
+    if (title === undefined || title === "")
+      fail('--expect-title needs text (usage: tumwater questions answer <n> "<decision>" --expect-title <title>)');
+    scan.expectTitle = title;
     return i;
   }
   if (!scan.numbered && arg === "--json") {
@@ -169,13 +179,13 @@ function readAnywhereFlag(scan: QuestionsScan, args: string[], i: number): numbe
   }
   if (scan.numbered && arg === "--role") return undefined;
   if (arg.startsWith("--") && arg !== "--json") {
-    rejectEqualsForm(arg, [JSON_FLAG, FILE_FLAG, { names: ["--show"], value: true, valueName: "<n>" }, { names: ["--grep"], value: true, valueName: "<text>" }, { names: ["--role"], value: true, valueName: "<id>[,<id>...]" }, FOLLOW_FLAG]);
+    rejectEqualsForm(arg, [JSON_FLAG, FILE_FLAG, { names: ["--expect-title"], value: true, valueName: "<title>" }, { names: ["--show"], value: true, valueName: "<n>" }, { names: ["--grep"], value: true, valueName: "<text>" }, { names: ["--role"], value: true, valueName: "<id>[,<id>...]" }, FOLLOW_FLAG]);
     // The complete flag set (this gate only sees `--`-flags, but `-n` is a real flag the
     // list should not omit) plus the same did-you-mean hint the sibling commands'
     // unknown-argument gate (cli-flag-specs's failUnknownArgument) attaches, so a mistyped
     // `--ansered` names `--answered` instead of only printing the valid list — the missing
     // treatment the questions gate was the one unknown-argument caller without.
-    const spellings = ["--json", "--file", "--answered", "--show", "--grep", "--role", "-n", ...FOLLOW_FLAG.names];
+    const spellings = ["--json", "--file", "--expect-title", "--answered", "--show", "--grep", "--role", "-n", ...FOLLOW_FLAG.names];
     fail(`unknown argument: ${arg} (valid flags for tumwater questions: ${spellings.join(", ")})${typoSuffix(arg, spellings)}`);
   }
   return undefined;
@@ -205,7 +215,7 @@ function assertQuestionsFlags(scan: QuestionsScan): void {
  * into JSON mode. Unknown `--`-prefixed tokens stay refused even there, so a misspelled
  * flag is still an error rather than silent decision text. */
 function parseQuestionsInvocation(root: string, args: string[]): QuestionsInvocation {
-  const scan: QuestionsScan = { words: [], jsonFlag: false, followFlag: false, numbered: false, file: undefined, answeredFlag: false, limit: undefined, grep: undefined, show: undefined, roles: undefined };
+  const scan: QuestionsScan = { words: [], jsonFlag: false, followFlag: false, numbered: false, file: undefined, expectTitle: undefined, answeredFlag: false, limit: undefined, grep: undefined, show: undefined, roles: undefined };
   for (let i = 0; i < args.length; i++) {
     const consumed = readPreNumberFlag(root, scan, args, i) ?? readAnywhereFlag(scan, args, i);
     if (consumed !== undefined) {
@@ -222,16 +232,17 @@ function parseQuestionsInvocation(root: string, args: string[]): QuestionsInvoca
     scan.words.push(args[i] as string);
   }
   assertQuestionsFlags(scan);
-  return { words: scan.words, jsonFlag: scan.jsonFlag, followFlag: scan.followFlag, file: scan.file, answeredFlag: scan.answeredFlag, limit: scan.limit, grep: scan.grep, show: scan.show, roles: scan.roles };
+  return { words: scan.words, jsonFlag: scan.jsonFlag, followFlag: scan.followFlag, file: scan.file, expectTitle: scan.expectTitle, answeredFlag: scan.answeredFlag, limit: scan.limit, grep: scan.grep, show: scan.show, roles: scan.roles };
 }
 
 /** The `--show` output branch: one open (or, with `--answered`, answered) question in full. */
 function sayShownQuestion(root: string, inv: QuestionsInvocation): void {
-  const { show, answeredFlag, jsonFlag, grep, words, file, limit, roles } = inv;
+  const { show, answeredFlag, jsonFlag, grep, words, file, expectTitle, limit, roles } = inv;
   if (grep !== undefined) fail("--grep does not apply to --show");
   if (roles !== undefined) fail("--role does not apply to --show");
   if (words.length > 0) fail("--show prints one open question; it takes no subcommand");
   if (file !== undefined) fail("--file only applies to questions answer <n>");
+  if (expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
   if (answeredFlag) {
     if (limit !== undefined) fail("-n does not apply to --show");
     const a = answeredQuestionAt(root, show!);
@@ -256,17 +267,19 @@ function sayShownQuestion(root: string, inv: QuestionsInvocation): void {
 
 /** The `--answered` list output branch. */
 function sayAnsweredQuestions(root: string, inv: QuestionsInvocation): void {
-  const { jsonFlag, grep, words, file, limit, roles } = inv;
+  const { jsonFlag, grep, words, file, expectTitle, limit, roles } = inv;
   if (words.length > 0) fail("--answered lists answered questions; it takes no subcommand");
   if (file !== undefined) fail("--file only applies to questions answer <n>");
+  if (expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
   if (jsonFlag) sayJson(answeredQuestionPayload(root, limit ?? 10, grep, roles));
   else say(answeredQuestionList(root, limit ?? 10, grep, roles));
 }
 
-/** The `--file` answer flow: refuse a trailing word, answer from the file, and commit. */
-async function answerFromFile(root: string, n: number, file: string, words: string[], jsonFlag: boolean): Promise<void> {
+/** The `--file` answer flow: refuse a trailing word, answer from the file under the optional
+ * seen-title guard, and commit. */
+async function answerFromFile(root: string, n: number, file: string, words: string[], jsonFlag: boolean, expectTitle: string | undefined): Promise<void> {
   if (words.length > 2) fail(`unexpected argument ${JSON.stringify(words[2])} — with --file the decision comes from the file`);
-  const answered = answerQuestionFromText(root, n, readPromptFileArg(file));
+  const answered = answerQuestionFromText(root, n, readPromptFileArg(file), expectTitle);
   await commitAndReportAnswer(root, n, jsonFlag, answered.title, answered.decision);
 }
 
@@ -290,24 +303,24 @@ async function answerFromEditor(root: string, n: number, jsonFlag: boolean): Pro
  * A lone `-` decision is the documented stdin form (docs/cli.md: "`-` for stdin"): the decision
  * comes from stdin with its lines kept, the same path `--file -` takes — a literal `-` is never
  * recorded as the decision. */
-async function answerFromDecision(root: string, n: number, words: string[], jsonFlag: boolean): Promise<void> {
+async function answerFromDecision(root: string, n: number, words: string[], jsonFlag: boolean, expectTitle: string | undefined): Promise<void> {
   const decision = words.slice(2).join(" ").trim();
   if (decision === "")
     fail('questions answer needs a decision: questions answer <n> "<decision>"');
   if (decision === "-") {
-    const answered = answerQuestionFromText(root, n, readPromptFileArg("-"));
+    const answered = answerQuestionFromText(root, n, readPromptFileArg("-"), expectTitle);
     await commitAndReportAnswer(root, n, jsonFlag, answered.title, answered.decision);
     return;
   }
   // answerQuestion collapses the free-form decision to one line before writing it; report
   // that written text in the --json payload so it matches the file, not the caller's spacing.
-  const { title, decision: writtenDecision } = answerQuestion(root, n, decision);
+  const { title, decision: writtenDecision } = answerQuestion(root, n, decision, expectTitle);
   await commitAndReportAnswer(root, n, jsonFlag, title, writtenDecision);
 }
 
 /** The `questions answer` branch: the inline, editor-backed and `--file` answer flows. */
 async function runQuestionsAnswer(root: string, inv: QuestionsInvocation): Promise<void> {
-  const { jsonFlag, grep, words, file, roles } = inv;
+  const { jsonFlag, grep, words, file, expectTitle, roles } = inv;
   if (grep !== undefined) fail("--grep only applies to listing questions");
   if (roles !== undefined) fail("--role only applies to listing questions");
   if (words[0] !== "answer")
@@ -324,9 +337,15 @@ async function runQuestionsAnswer(root: string, inv: QuestionsInvocation): Promi
         raw === undefined ? "" : decimalSlipClause(raw, "positive")
       }`,
     );
-  if (file !== undefined) return answerFromFile(root, n, file, words, jsonFlag);
-  if (words.length === 2) return answerFromEditor(root, n, jsonFlag);
-  return answerFromDecision(root, n, words, jsonFlag);
+  if (file !== undefined) return answerFromFile(root, n, file, words, jsonFlag, expectTitle);
+  if (words.length === 2) {
+    // The editor form reads the question's own title before it opens the buffer, so it is its
+    // own guard — the flag names the decision and --file forms, which have no title to read.
+    if (expectTitle !== undefined)
+      fail('--expect-title only applies to questions answer <n> "<decision>" and questions answer <n> --file <path> — the editor form checks the title it read itself');
+    return answerFromEditor(root, n, jsonFlag);
+  }
+  return answerFromDecision(root, n, words, jsonFlag, expectTitle);
 }
 
 /** A follow repaints a LIST; it cannot compose with a mode that is not a list — a JSON
@@ -337,6 +356,7 @@ function refuseFollowRivals(inv: QuestionsInvocation): void {
   if (inv.show !== undefined) fail("-f/--follow repaints the list; --show prints one question in full — drop one of them");
   if (inv.words.length > 0) fail("-f/--follow repaints the list; questions answer writes one change — drop the follow");
   if (inv.file !== undefined) fail("--file only applies to questions answer <n>");
+  if (inv.expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
 }
 
 /** `tumwater questions --answered` — one list, once or followed: the follow arm repaints the
@@ -354,6 +374,7 @@ async function runAnsweredList(root: string, inv: QuestionsInvocation, seams: Fo
  * repaints the open list until Ctrl+C or the parent exits, the once arm prints it. */
 async function runOpenList(root: string, inv: QuestionsInvocation, seams: FollowViewSeams): Promise<void> {
   if (inv.file !== undefined) fail("--file only applies to questions answer <n>");
+  if (inv.expectTitle !== undefined) fail("--expect-title only applies to questions answer <n>");
   if (inv.followFlag) {
     // Each frame re-reads QUESTIONS.md, so an answered question leaves the next repaint.
     await followView(() => openQuestionList(root, inv.grep, inv.roles), seams);

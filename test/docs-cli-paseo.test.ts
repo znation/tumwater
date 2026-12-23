@@ -429,8 +429,8 @@ test("docs-cli-paseo: the row's contract-error claim: a missing or unsupported `
 test("docs-cli-paseo: the row's five control actions are the parser's action list", async () => {
   assert.match(
     answerRow(),
-    /--action pause\|resume\|wake\|stop\|answer \[--question <n> --decision <text>\]/,
-    "the row must name the five actions and the answer pair",
+    /--action pause\|resume\|wake\|stop\|answer \[--question <n> --decision <text> --expect-title <title>\]/,
+    "the row must name the five actions and the answer flag pair plus its guard",
   );
   assert.deepEqual(PASEO_CONTROL_ACTIONS, ["pause", "resume", "wake", "stop", "answer"]);
 });
@@ -566,6 +566,70 @@ test("docs-cli-paseo: the row's answer refusal is the CLI's own missing-question
   const value = answer(ctlRes.stdout);
   assert.equal(value.ok, false);
   assert.equal(value.message, sentence, "the refusal is the shared answer-refusal sentence");
+});
+
+test("docs-cli-paseo: the row's --expect-title claim: a moved position answers ok: false with the shared moved sentence, a match answers", async () => {
+  assert.match(
+    answerRow(),
+    /`--expect-title <title>` is the answer action's seen-title guard, answering only while position `<n>` still holds that title, a moved list answering `ok: false` with the shared moved sentence and writing nothing/,
+    "the row must claim the answer action's seen-title guard",
+  );
+  const question = (root: string): void => {
+    writeBacklogFile(root, "QUESTIONS.md", [
+      { heading: "## Open", body: "### Ship X? (asked by plan 2026-12-13)\n\nPick one.\n\n### Ship Y? (asked by plan 2026-12-14)\n\nPick two." },
+      { heading: "## Answered" },
+    ]);
+  };
+  const root = await initializedRepo();
+  question(root);
+  const before = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  const mismatch = await cli(
+    tmpdir("paseo-doc-ctlantitle-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "answer",
+    "--question",
+    "1",
+    "--decision",
+    "Ship it",
+    "--expect-title",
+    "Ship Y? (asked by plan 2026-12-14)",
+  );
+  assert.equal(mismatch.code, 0);
+  const bad = answer(mismatch.stdout);
+  assert.equal(bad.ok, false);
+  assert.equal(
+    bad.message,
+    'question 1 is now "Ship X? (asked by plan 2026-12-13)" — the list changed while you edited; nothing changed',
+    "the refusal is the shared moved sentence",
+  );
+  assert.equal(fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8"), before, "QUESTIONS.md untouched");
+  const match = await cli(
+    tmpdir("paseo-doc-ctlantitle2-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "answer",
+    "--question",
+    "1",
+    "--decision",
+    "Ship it",
+    "--expect-title",
+    "Ship X? (asked by plan 2026-12-13)",
+  );
+  assert.equal(match.code, 0);
+  const good = answer(match.stdout);
+  assert.equal(good.ok, true);
+  assert.ok((good.message as string).startsWith("answered question 1: Ship X? (asked by plan 2026-12-13)"));
 });
 
 test("docs-cli-paseo: the row's answer claim: control answers the CLI's sentences joined, commits QUESTIONS.md and wakes the asker", async () => {

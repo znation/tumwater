@@ -46,12 +46,15 @@ interface PaseoControlResult {
 
 /** Run one control action over `root`. A core that throws (an unreadable config, a filesystem
  * failure) comes back as `ok: false` with its sentence — the plugin prints `message` as is,
- * so no path here reaches `fail()` or an unhandled throw. */
+ * so no path here reaches `fail()` or an unhandled throw. The answer action's `expectedTitle`
+ * is the optional seen-title guard the CLI's `--expect-title` carries: a position now holding
+ * another question refuses with the shared moved sentence, writing nothing. */
 export async function runPaseoControlAction(
   root: string,
   action: PaseoControlAction,
   question: number | null,
   decision: string | null,
+  expectedTitle?: string,
 ): Promise<PaseoControlResult> {
   try {
     switch (action) {
@@ -64,7 +67,7 @@ export async function runPaseoControlAction(
       case "stop":
         return stopResult(root);
       case "answer":
-        return await answerResult(root, question ?? 0, decision ?? "");
+        return await answerResult(root, question ?? 0, decision ?? "", expectedTitle);
     }
   } catch (err) {
     return { ok: false, message: errorMessage(err) };
@@ -125,14 +128,16 @@ function stopResult(root: string): PaseoControlResult {
 
 /** `answer`: record the decision on the nth open question, commit QUESTIONS.md the way
  * `tumwater questions answer` and ACP's `/answer` do, and wake the asking role — the CLI's
- * confirmation plus the wake sentence. A missing, fenced or moved question answers
+ * confirmation plus the wake sentence. A missing, fenced or moved question — with an
+ * `expectedTitle`, a position whose title is not the one the caller saw — answers
  * `ok: false` with the shared answerRefusalMessage sentence as data, never a throw. */
 async function answerResult(
   root: string,
   n: number,
   rawDecision: string,
+  expectedTitle?: string,
 ): Promise<PaseoControlResult> {
-  const outcome = tryAnswerQuestion(root, n, rawDecision);
+  const outcome = tryAnswerQuestion(root, n, rawDecision, expectedTitle);
   if (outcome.status !== "answered")
     return { ok: false, message: answerRefusalMessage(n, outcome) };
   await commitOperatorBacklogEdit(

@@ -177,20 +177,23 @@ async function statusAnswer(contract: number, cwds: readonly string[]): Promise<
 }
 
 /** The parsed `control` flags: contract, the one target `--cwd`, the action, and the `answer`
- * pair. The action's own validity (answer needs `--question`/`--decision`, the others must not
- * carry them) is checked here too, so every refusal is the usage error document, exit 2. */
+ * action's `--question`/`--decision` pair plus its optional `--expect-title` guard. The action's
+ * own validity (answer needs `--question`/`--decision`, the others must not carry them) is
+ * checked here too, so every refusal is the usage error document, exit 2. */
 interface ParsedControl {
   contract: number;
   cwd: string;
   action: PaseoControlAction;
   question: number | null;
   decision: string | null;
+  expectTitle: string | null;
 }
 
 /** Parse `tumwater paseo control`'s flags: `--contract`, exactly one `--cwd`, `--action`,
- * and `--question <n>` / `--decision <text>` for the answer action. Returns the parsed
- * values, or the contract error document (bad `--contract`) or a usage error document (any
- * other flag problem). */
+ * and `--question <n>` / `--decision <text>` for the answer action, with `--expect-title
+ * <title>` as the answer's optional seen-title guard. Returns the parsed values, or the
+ * contract error document (bad `--contract`) or a usage error document (any other flag
+ * problem). */
 function parseControlArgs(
   args: readonly string[],
 ): { ok: true; parsed: ParsedControl } | { ok: false; answer: PaseoAnswer } {
@@ -202,6 +205,7 @@ function parseControlArgs(
       { name: "--action", required: true },
       { name: "--question" },
       { name: "--decision", allowLeadingDash: true },
+      { name: "--expect-title", allowLeadingDash: true },
     ],
     "control",
   );
@@ -210,6 +214,7 @@ function parseControlArgs(
   const action = parsed.single.get("--action") ?? null;
   const question = parsed.single.get("--question") ?? null;
   const decision = parsed.single.get("--decision") ?? null;
+  const expectTitle = parsed.single.get("--expect-title") ?? null;
   if (action === null) return { ok: false, answer: usageAnswer("control needs --action") };
   if (!isPaseoControlAction(action))
     return { ok: false, answer: usageAnswer(`unknown --action: ${action} — try one of ${PASEO_CONTROL_ACTIONS.join(", ")}`) };
@@ -218,8 +223,8 @@ function parseControlArgs(
     if (!/^\d+$/.test(question) || Number(question) < 1)
       return { ok: false, answer: usageAnswer(`--question needs a positive question number (got "${question}")`) };
     if (decision === null) return { ok: false, answer: usageAnswer("answer needs --decision <text>") };
-  } else if (question !== null || decision !== null) {
-    return { ok: false, answer: usageAnswer("--question and --decision only apply to --action answer") };
+  } else if (question !== null || decision !== null || expectTitle !== null) {
+    return { ok: false, answer: usageAnswer("--question, --decision and --expect-title only apply to --action answer") };
   }
   if (cwd === null) return { ok: false, answer: usageAnswer("control needs --cwd <dir>") };
   return {
@@ -230,6 +235,7 @@ function parseControlArgs(
       action,
       question: question === null ? null : Number(question),
       decision,
+      expectTitle,
     },
   };
 }
@@ -262,6 +268,7 @@ async function controlAnswer(parsed: ParsedControl): Promise<PaseoAnswer> {
     parsed.action,
     parsed.question,
     parsed.decision,
+    parsed.expectTitle ?? undefined,
   );
   return { contract: parsed.contract, ok: result.ok, message: result.message };
 }
