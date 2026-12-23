@@ -29,8 +29,8 @@ and hands the team's repository to every other agent Paseo opens on it.
   catches up on what ran, merged, went wrong and got asked.
 - Sends a notification when the team posts a question, crosses a budget limit, pauses a role,
   runs low on disk, goes down, or when main is red, remote CI fails, a merge fails, a review is
-  dropped, an update is blocked, a refusal merges, or the issues mirror goes dark — and on a
-  notify test; Paseo can mute this plugin's notifications.
+  dropped, an update is blocked, a refusal merges, the issues mirror goes dark, or a provider
+  hold opens — and on a notify test; Paseo can mute this plugin's notifications.
 - Tells every other agent opened on a team's repository that the team is there, and gives it four
   tools: read the team's status, read its open questions, file a bug, file a plan.
 

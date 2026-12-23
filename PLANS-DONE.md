@@ -5,6 +5,85 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Page the operator when a provider-failure hold stops a provider's roles: add `rate_limit_hold` to the notify allowlist (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of the pending `wake --cancel` `--expect-id` entry, which takes src/operator/*, src/cli/*, docs/cli.md and the wake tests — none of which is src/events/event-notify.ts or docs/config.md, so the two merge in either order; anchors verified at 9210db0ec, main's tip) — done 2026-12-23 by the feature role
+
+**Goal.** The `notify` hook pages the states that hold the team or need a human — but one hold that
+stops role starts is log-only. `rate_limit_hold` fires when several roles' runs end on the same
+provider failure kind within a short window (429s, or a connection/timeout/5xx/model-load backend
+failure, src/team/team-hold.ts): the roles on that provider start no new runs until the hold
+re-opens (the director is exempt — the formatter's line says so). A dead provider, an expired key
+or a used-up subscription window holds those roles for the whole spell, and the operator hears of it
+only by pulling: the report folds the hold into its after-the-fact `Held by provider holds` line
+(report-holds.ts/providerHoldMs), the doctor audits standing holds (`checkProviderHolds` in
+src/doctor/doctor-holds.ts), and neither push channel — the notify hook's allowlist nor the Paseo
+watcher's line set, which derives from it — carries the type. The list's own exclusions mark the
+criterion: `lesson_groomed` is deliberately off because grooming "is routine curation, not a hold
+or a failure", and `budget_resumed`/`role_cap_resumed`/`subscription_window_reset` are pinned
+absent in test/event-notify.test.ts because the pager pages stops, not resumptions — while
+`rate_limit_hold` is a hold and a failure at once, the closest sibling being the merged
+`budget_fallback` precedent (roles keep running on the fallback, yet the page fires). The event is
+already deduplicated at its log site — src/team/team-polls.ts logs one per quiet→held crossing —
+carries kind, roles, holdMs and escalation (provider when one is configured), and renders through
+`resourceEventMessage`'s rate-limit arm ("waiting: provider limit …" or "waiting: backend failing
+…", naming the hit roles, the provider scope and the hold's length), so the page needs no new
+plumbing.
+
+**Approach.** Copy the merged page-operator precedent — "Page the operator on the two silent stops"
+in PLANS-DONE.md — no new plumbing:
+
+1. Add `"rate_limit_hold"` to NOTIFY_EVENT_TYPES in src/events/event-notify.ts directly after
+   `"disk_low"` (the two "new work is held" resource holds read as a pair; `"main_red_hold"` and
+   the rest shift down), with a per-line comment naming the state in the family's voice — e.g.
+   `// provider-failure hold — that provider's roles start no new runs until it re-opens` (the
+   array's trailing comments sit on code lines, which the comment-width gate exempts).
+2. No header edit: the header's logging-site enumeration already names src/team/team-polls.ts —
+   this type's logger — so with the addition that citation resolves to an allowlisted type (it is
+   the enumeration's only named logger with no allowlisted type today).
+3. Update test/event-notify.test.ts's literal deepEqual pin to the new seventeen-member list in
+   order, and add one spawn case in the file's existing per-type pattern (the recording command
+   that appends `TYPE|ROLE|MESSAGE`) proving a `rate_limit_hold` event spawns the hook once with
+   TUMWATER_EVENT_TYPE=rate_limit_hold and TUMWATER_EVENT_MESSAGE the formatter's rendered line.
+4. docs/config.md's Notify events table gains a `rate_limit_hold` row between the `disk_low` and
+   `main_red_hold` rows — the array's order is the table's order (test/config-doc.test.ts is
+   data-driven over both and needs no edit).
+
+No change to docs/invariants.md (INV-A13 binds the gap rule and the burst wording, never the member
+list — as the budget_fallback and review_dropped precedents stated), to `tumwater notify --test`
+(still sends `merge_failed`), or to the report fold (provider-holdMs counts there independently —
+report-fold.ts's RATE_LIMIT_TYPES keeps the pair retained).
+
+**Files touched.** src/events/event-notify.ts docs/config.md test/event-notify.test.ts test/paseo-plugin-overview.test.ts paseo-plugin/OVERVIEW.md — the last two are gate-forced: test/paseo-plugin-overview.test.ts pins NOTIFY_FAMILIES' keys to equal the allowlist plus the notify-test type both ways, and requires the OVERVIEW trigger sentence to carry each kind's family phrase, so every new allowlist member takes both surfaces in the same change (the same expansion the silent-stops paging entry needed, merged 2026-12-23)
+
+**Acceptance criteria.**
+
+1. NOTIFY_EVENT_TYPES contains `rate_limit_hold` directly after `disk_low` and before
+   `main_red_hold`; the literal pin in test/event-notify.test.ts deep-equals the new
+   seventeen-member list in that order and passes.
+2. docs/config.md's Notify events table lists every NOTIFY_EVENT_TYPES entry in order — the
+   data-driven pin in test/config-doc.test.ts passes without editing it — and the new row sits
+   between the `disk_low` and `main_red_hold` rows with both cells non-empty.
+3. A `rate_limit_hold` event appended to the event log spawns the configured notify command once
+   with TUMWATER_EVENT_TYPE=rate_limit_hold and TUMWATER_EVENT_MESSAGE the formatter's rendered
+   line (the `waiting: provider limit …` or `waiting: backend failing …` rendering, naming the hit
+   roles and the hold's length), subject to the shared once-a-minute per-type gap — pinned by the
+   new spawn case in test/event-notify.test.ts.
+4. `tumwater paseo watch` pages the new type (its line set is the allowlist plus
+   `paseo_notify_test`) — the dynamic pins in test/paseo-watch.test.ts pass without editing.
+5. The change touches exactly the five files named above (git diff) — the three the plan named plus
+   the two the gate forces, per Files touched; `tumwater notify --test` still
+   sends `merge_failed`; docs/invariants.md and docs/how-it-works.md are unedited.
+
+**Out of scope** (settled elsewhere, or left as it is): `rate_limit_resumed` and the other lift
+events stay off the list — the pager pages stops, not resumptions, and the test file's absent-pins
+for `budget_resumed`/`role_cap_resumed`/`subscription_window_reset` carry the convention;
+`maintenance_quota_hold` and the quiet-hours pair stay off (routine governance the report names —
+the maintenance allowance in its held-wall-clock gate list — not a failure);
+`quiet_hours_started`/`team_paused`/`role_paused` stay off (operator-set, not silent); the
+model-check hold stays warning-only (plans/model-check.md "Surfaces" settled it, with the doctor row
+and status's `modelChecks` carrying it); and no escalation gating is added — every
+`rate_limit_hold` pages, the shared gap gate bounding bursts and the escalating hold ladder
+lengthening relapse episodes, one opinionated default before a knob.
+
 ### Make the budgeted gate run the registered policy scans that read a changed data file — a PLANS.md, BUGS.md, BUGS-FIXED.md, PLANS-DONE.md, QUESTIONS.md, `plans/` design-doc or docs/glossary.md edit selects none of the twelve scans that police those files today, so a duplicate heading, a stray placeholder, a malformed stamp, a missing final newline, a stale design-doc header or a drifted glossary table merges green on exactly the changes that could violate it and only the main watch's after-the-fact full check reddens main — while the code arm is already covered: `selectAffected`'s `codeChanged` path fires all twenty-two `POLICY_SCANS` at distance 0 for any src/test change, but no data-file arm exists: the live scans locate the tree through `repoRoot` (test/helpers/repo-root.ts) rather than naming a file through a `new URL` literal, so no dependency edge reaches them from the data files they read, and only `backlog-structure.test.ts` is reached at all (its `new URL("../../PLANS.md", import.meta.url)` literal edges PLANS.md) — measured against the compiled graph at ea0d8f7bc: `selectAffected(["PLANS.md"])` returns 7 tests and zero policy scans, `["BUGS.md"]` 6 and zero, `["QUESTIONS.md"]` 5 and zero, `["plans/agent-backends.md"]` 5 and zero, `["docs/glossary.md"]` 5 and zero, and `["docs/invariants.md"]` reaches only `invariants-doc` through its URL literal — and INV-DB1's Guarantee codifies the hole ("A scan with no distance (the change mapped to no code, so no new offender is possible) is ranked like every other test and not force-kept") beside the pin arm "(including that a doc change reaches no scan)", while the 2026-11-19 finding (a raw-`os.tmpdir()` offender merged and left main red) and the 2026-12-19 registration fix established the rule the data arm breaks — the scans are the only tests that catch a new policy offender, so a change that adds one must fail the gate that merges it — and the paths through a malformed backlog edit are open: every role's backlog edit (plan, bugfix and steward runs) and the operator's primary steering path (their own agent editing PLANS.md and BUGS.md, landed through `tumwater land`) go through direct file edits the write door does not guard, so the merge gate's scans are their only detector, and the merge-time in-lock check runs the same budgeted gate command (`check.mergeCommand` falls back to `gateCommand`) (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of the two waiting entries — it shares no file with either: the expect-id guard entry takes the four inbox modules, the prompt stanzas of src/cli/cli-help-text.ts and the prompt rows of docs/cli.md, the page-operator entry takes src/events/event-notify.ts, docs/config.md and test/event-notify.test.ts, this takes test/affected-tests.ts, test/affected-tests.test.ts and docs/invariants.md's INV-DB1 fields only, so the three merge in either order; re-read `selectAffected`'s seed loop, the scanner-injection block and INV-DB1's current text at implementation time because main moves during a filing day; touches test/affected-tests.ts test/affected-tests.test.ts docs/invariants.md) — done 2026-12-23 by the feature role
 
 **Goal.** A change whose files are data files the registered policy scans read as data — the live backlog files, the two archives, the `plans/` design docs, docs/glossary.md, docs/invariants.md — now selects each scan that reads the changed file at distance 0, force-kept by the budget like the code arm's, so a malformed backlog edit fails the authoring gate and the merge-time in-lock check instead of merging and leaving the main watch to redden main after the fact.

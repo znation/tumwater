@@ -50,6 +50,7 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
       "role_streak_paused",
       "role_cap_paused",
       "disk_low",
+      "rate_limit_hold",
       "main_red_hold",
       "remote_ci_failed",
       "merge_failed",
@@ -198,6 +199,36 @@ test("a main_red_hold spawns the notify command once with the harness role and t
     assert.equal(line.type, "main_red_hold");
     assert.equal(line.source, "tumwater");
     assert.ok(line.message.includes(" main ") && line.message.includes("is red"), `unexpected message: ${line.message}`);
+  } finally {
+    notifier.dispose();
+  }
+});
+
+test("a rate_limit_hold event spawns the notify command once with the provider-limit hold line", async () => {
+  const root = tmpdir();
+  const out = path.join(root, "notify-out.txt");
+  const notifier = newNotifier(root);
+  notifier.update({ notify: recorderCommand(out) });
+  try {
+    const event = logEvent(root, {
+      source: TUMWATER_SOURCE,
+      type: "rate_limit_hold",
+      provider: "deepinfra",
+      kind: "rate-limit",
+      roles: ["feature", "bugfix"],
+      holdMs: 120_000,
+      escalation: 0,
+    });
+    await waitFor(() => recordedLines(out).length === 1, "one recorded line");
+    const line = parseLine(recordedLines(out)[0] ?? "");
+    assert.equal(line.type, "rate_limit_hold");
+    assert.equal(line.source, "tumwater");
+    assert.equal(line.message, formatEvent(event));
+    // The fact that distinguishes this page: the provider's roles start no new runs until the
+    // hold re-opens — the line names the hit roles, the provider scope and the hold's length.
+    assert.ok(line.message.includes("waiting: provider limit"), `unexpected message: ${line.message}`);
+    assert.ok(line.message.includes("feature, bugfix"), `unexpected message: ${line.message}`);
+    assert.ok(line.message.includes("for 2m"), `unexpected message: ${line.message}`);
   } finally {
     notifier.dispose();
   }

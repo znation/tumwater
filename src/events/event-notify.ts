@@ -34,6 +34,7 @@ export const NOTIFY_EVENT_TYPES = [
   "role_streak_paused", // the error-streak circuit breaker auto-paused a role
   "role_cap_paused", // the role's own daily cost cap is reached — it stops starting runs
   "disk_low", // free space on the worktrees volume dropped below diskHoldGB — new work is held
+  "rate_limit_hold", // provider-failure hold — that provider's roles start no new runs until it re-opens
   "main_red_hold", // main's own check is red — roles keep authoring, and the ci healer is handed the failing tests
   "remote_ci_failed", // GitHub Actions failed on a pushed main the ci role cannot see itself — one page per sha turning failed
   "merge_failed", // the merge slot finished without merging a change

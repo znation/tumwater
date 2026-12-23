@@ -190,6 +190,7 @@ const NOTIFY_FAMILIES: Record<string, string> = {
   role_streak_paused: "pauses a role",
   role_cap_paused: "pauses a role",
   disk_low: "runs low on disk",
+  rate_limit_hold: "a provider hold opens",
   main_red_hold: "main is red",
   remote_ci_failed: "remote CI fails",
   merge_failed: "a merge fails",
