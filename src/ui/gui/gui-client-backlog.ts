@@ -351,6 +351,12 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
   $("backlogready").addEventListener("change", (ev) => setBacklogReady(ev.target.checked));
   $("backlogheld").checked = backlogHeld;
   $("backlogheld").addEventListener("change", (ev) => setBacklogHeld(ev.target.checked));
+  // The gone-case line every prompt-row action's reply shares: the prompt left the inbox
+  // between listing and click, and the line names whoever took it — the director when the
+  // row's dataset carries no role. One builder so the five arms' wording cannot drift.
+  function promptGoneLine(el) {
+    return "No longer in the inbox — " + (el.dataset.role ? roleLabel(el.dataset.role) : "the director") + " already took it";
+  }
   $("backlog").addEventListener("click", async (ev) => {
     const ser = clickClosest(ev, "button[data-action='seriestoggle']");
     if (ser) { toggleBacklogSeries(ser.dataset.series); return; }
@@ -374,7 +380,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
           ? "Moved to the back: " + (d.preview || "")
           : d && d.status === "already_last"
             ? "Already last"
-            : "No longer in the inbox — " + (bottom.dataset.role ? roleLabel(bottom.dataset.role) : "the director") + " already took it");
+            : promptGoneLine(bottom));
       return;
     }
     const top = clickClosest(ev, "button.rowaction[data-action='prompttop']");
@@ -384,7 +390,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
           ? "Moved to the front: " + (d.preview || "")
           : d && d.status === "already_first"
             ? "Already first"
-            : "No longer in the inbox — " + (top.dataset.role ? roleLabel(top.dataset.role) : "the director") + " already took it");
+            : promptGoneLine(top));
       return;
     }
     const cancel = clickClosest(ev, "button.rowaction[data-action='promptcancel']");
@@ -392,7 +398,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       await postAction("/api/prompt-cancel", { role: cancel.dataset.role, file: cancel.dataset.file }, (d) =>
         d && d.status === "cancelled"
           ? "Cancelled: " + (d.preview || "")
-          : "No longer in the inbox — " + (cancel.dataset.role ? roleLabel(cancel.dataset.role) : "the director") + " already took it");
+          : promptGoneLine(cancel));
       return;
     }
     const view = clickClosest(ev, "button.rowaction[data-action='promptview']");
@@ -402,7 +408,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       try {
         const d = await getJson("/api/prompt-text?role=" + encodeURIComponent(edit.dataset.role) + "&file=" + encodeURIComponent(edit.dataset.file));
         if (d && d.status === "gone") {
-          showFlash("No longer in the inbox — " + (edit.dataset.role ? roleLabel(edit.dataset.role) : "the director") + " already took it");
+          showFlash(promptGoneLine(edit));
           refresh();
         } else {
           beginQueuedEdit(edit.dataset.role, edit.dataset.file, (d && d.text) || "");
@@ -420,7 +426,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       await postAction("/api/prompt-edit", { role: save.dataset.role, file: save.dataset.file, text }, (d) =>
         d && d.status === "edited"
           ? "Edited: " + (d.newText || "")
-          : "No longer in the inbox — " + (save.dataset.role ? roleLabel(save.dataset.role) : "the director") + " already took it");
+          : promptGoneLine(save));
       endQueuedEdit();
       return;
     }
