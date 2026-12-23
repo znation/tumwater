@@ -9,7 +9,7 @@
  * duplicated, missing or malformed value, equals-form spelling) fails fast with an
  * actionable message instead of the command silently running with default behavior. */
 import { fail } from "../terminal.js";
-import { BRANCH_VALUE_ERROR, failFollowJsonRival, failOverDurationCap, parseCountFlag, parseDurationFlag, parsePositionFlag, parsePortFlag, rejectRepeatFlag, ROLE_VALUE_ERROR, TOKEN_VALUE_ERROR } from "./cli-args.js";
+import { BRANCH_VALUE_ERROR, failFollowJsonRival, failOverDurationCap, parseCountFlag, parseDurationFlag, parsePositionFlag, parsePortFlag, rejectFlagLookingValue, rejectRepeatFlag, ROLE_VALUE_ERROR, TOKEN_VALUE_ERROR } from "./cli-args.js";
 import { PAUSE_FOR_MAX_MS } from "../operator/pause-cap.js";
 import { allRoleIds } from "../roles/roles.js";
 import { didYouMean, suggestClosest, typoSuffix } from "../text/suggest.js";
@@ -235,6 +235,27 @@ export const WAKE_CANCEL_FLAG: FlagSpec = {
   optionalValue: true,
   valueName: "<n>",
   validate: (v) => parsePositionFlag("--cancel", v, "wake --cancel 2"),
+};
+
+/** The `--expect-id <wakeId>` flag spec for `tumwater wake --cancel <n>`: the seen-identity
+ * guard the prompt and backlog position verbs carry, on the wake family's last position-keyed
+ * write. The value is the wake's stable id — its marker file's stem, which `wake --list --json`
+ * shows as each row's `wakeId` — so a cancel whose position now holds another scheduled wake
+ * refuses with the shared list-changed sentence instead of dropping the wrong one. The stem is
+ * an opaque token the body only compares, never re-parses, so the gate owns its whole shape
+ * check: a missing or empty value fails naming the flag, and a flag-looking one is refused with
+ * the shared rejectFlagLookingValue wording (a valued flag claims the next token even when it
+ * looks like a known flag, so `--expect-id --json` would otherwise serve with the literal id
+ * "--json"). */
+export const WAKE_EXPECT_ID_FLAG: FlagSpec = {
+  names: ["--expect-id"],
+  value: true,
+  valueName: "<wakeId>",
+  missingValue: "wake --expect-id needs a value",
+  validate: (value) => {
+    if (value === "") fail("wake --expect-id needs a value");
+    rejectFlagLookingValue("--expect-id", value);
+  },
 };
 
 /** `wake --list`: print the pending scheduled wakes instead of writing one. Takes no value. */

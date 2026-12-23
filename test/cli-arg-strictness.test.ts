@@ -47,7 +47,7 @@ test("commands reject unknown arguments instead of silently ignoring them", asyn
   r = await cli(repo, "wake", "--reason", "fixed");
   assert.equal(r.code, 1);
   assert.match(r.stderr, /unknown argument: --reason/);
-  assert.match(r.stderr, /valid flags for tumwater wake: --role <id>/);
+  assert.match(r.stderr, /valid flags for tumwater wake: --role <id>, --in <duration>, --cancel \[<n>\], --expect-id <wakeId>, --list, --json/);
   assert.ok(!fs.existsSync(wakeRequestPath(repo)), "no marker written");
 
   // `run` takes exactly one flag (--branch); anything else is rejected and names it.

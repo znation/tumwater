@@ -6,6 +6,7 @@ import {
   PAUSE_FOR_OVERFLOW_HINT,
   REASON_FLAG,
   WAKE_CANCEL_FLAG,
+  WAKE_EXPECT_ID_FLAG,
   WAKE_LIST_FLAG,
   WAKE_IN_FLAG,
   rejectUnknownArgs,
@@ -42,9 +43,10 @@ const markerCommandCores: Record<MarkerCommand, (root: string, args: string[]) =
 export async function runMarkerCommand(root: string, command: MarkerCommand, args: string[]): Promise<void> {
   // `pause` alone accepts `--for <duration>` (the timed pause), `--reason <text>` (the
   // operator pause's why), and `--json` (one acknowledgement object instead of the prose
-  // confirmation); `wake` alone accepts `--in <duration>` (the scheduled wake) and
+  // confirmation); `wake` alone accepts `--in <duration>` (the scheduled wake),
   // `--cancel [<n>]` (drop the pending scheduled wakes, or just the Nth as `--list` numbers
-  // it), `--list` (show them), and `--json` (one acknowledgement object on every form,
+  // it), `--expect-id <wakeId>` (pin the positional cancel to the wake id `--list --json`
+  // shows), `--list` (show them), and `--json` (one acknowledgement object on every form,
   // or the wake rows with --list); `reclaim` alone accepts `--dry-run` (list the
   // candidates, clean nothing) and `--json` (one acknowledgement object on either form — the
   // dry-run candidates, or the requested/reclaimed/nothing outcome of the real pass);
@@ -54,7 +56,7 @@ export async function runMarkerCommand(root: string, command: MarkerCommand, arg
   // not list it, instead of being silently ignored (cli-arg-strictness.test.ts pins rows).
   const perCommandFlags: Record<MarkerCommand, FlagSpec[]> = {
     "reset-counters": [ROLE_FLAG, JSON_FLAG],
-    wake: [ROLE_FLAG, WAKE_IN_FLAG, WAKE_CANCEL_FLAG, WAKE_LIST_FLAG, JSON_FLAG],
+    wake: [ROLE_FLAG, WAKE_IN_FLAG, WAKE_CANCEL_FLAG, WAKE_EXPECT_ID_FLAG, WAKE_LIST_FLAG, JSON_FLAG],
     abort: [ROLE_FLAG, ABORT_ALL_FLAG, JSON_FLAG],
     pause: [
       ROLE_FLAG,

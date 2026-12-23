@@ -1377,7 +1377,7 @@ test("the reclaim topic's help field lists deepEqual the --json payloads cmdRecl
   }
 });
 
-// The wake topic carries five brace lists — the --list row list {position, roles, atMs} and
+// The wake topic carries five brace lists — the --list row list {position, wakeId, roles, atMs} and
 // the four acknowledgement lists, the request/scheduled one carrying the conditional inMs and
 // atMs annotations and the three cancel lists the conditional roles — against the --json
 // payloads cmdWake emits. The wake arms write only marker and state files (no git spawn, the
@@ -1390,13 +1390,14 @@ test("the wake topic's help field lists deepEqual the --json payloads cmdWake em
   // the section's --list tests — skipped like pause's and resume's {role, status} rows, its
   // absence a loud failure.
   const isWakeRowList = (list: HelpBraceList): boolean =>
-    list.keys.length === 3 &&
+    list.keys.length === 4 &&
     list.keys[0] === "position" &&
-    list.keys[1] === "roles" &&
-    list.keys[2] === "atMs" &&
+    list.keys[1] === "wakeId" &&
+    list.keys[2] === "roles" &&
+    list.keys[3] === "atMs" &&
     list.conditional.length === 0;
   const rows = lists.filter(isWakeRowList);
-  assert.ok(rows.length === 1, `help wake carries ${rows.length} row lists, expected one {position, roles, atMs}`);
+  assert.ok(rows.length === 1, `help wake carries ${rows.length} row lists, expected one {position, wakeId, roles, atMs}`);
   const acks = lists.filter((list) => !isWakeRowList(list));
   // The request/scheduled list: the base names the immediate ack, the annotation-extended list
   // the scheduled ack — inMs and atMs between roles and live, the emitter's insertion order.

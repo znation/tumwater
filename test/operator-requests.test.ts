@@ -563,8 +563,8 @@ test("pendingScheduledWakes lists future entries by deadline and deletes nothing
   const corrupt = path.join(scheduledWakeDir(root), "4.json");
   fs.writeFileSync(corrupt, "{nope");
   assert.deepEqual(pendingScheduledWakes(root, now), [
-    { roles: ["a"], atMs: now + 10_000 },
-    { roles: ["b"], atMs: now + 20_000 },
+    { wakeId: "2", roles: ["a"], atMs: now + 10_000 },
+    { wakeId: "1", roles: ["b"], atMs: now + 20_000 },
   ]);
   assert.ok(fs.existsSync(past) && fs.existsSync(corrupt));
 });

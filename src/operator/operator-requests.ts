@@ -246,28 +246,39 @@ function pendingWakeMarkers(root: string, now: number): { file: string; roles: s
 }
 
 /** The well-formed pending scheduled wakes, earliest deadline first: the readable shape of
- * pendingWakeMarkers (without the file paths), so display surfaces share one reader of the
- * format. Pure: skips past-deadline and corrupt files and deletes nothing. */
-export function pendingScheduledWakes(root: string, now: number): { roles: string[]; atMs: number }[] {
-  return pendingWakeMarkers(root, now).map(({ roles, atMs }) => ({ roles, atMs }));
+ * pendingWakeMarkers, so display surfaces share one reader of the format. Each row carries the
+ * marker file's stem as its `wakeId` — the wake's stable identity (the file is written once and
+ * never renamed), which `wake --list --json` shows and the positional cancel's `--expect-id`
+ * guard compares — beside the roles and deadline; the file path itself stays out of the display
+ * shape. Pure: skips past-deadline and corrupt files and deletes nothing. */
+export function pendingScheduledWakes(root: string, now: number): { wakeId: string; roles: string[]; atMs: number }[] {
+  return pendingWakeMarkers(root, now).map(({ file, roles, atMs }) => ({ wakeId: path.basename(file, ".json"), roles, atMs }));
 }
 
 /** Remove ONE pending scheduled wake by its 1-based position in the pending list (the number
  * `wake --list` prints — `wake --cancel 2` drops the second), or with `roles` the position in
  * the list restricted to wakes naming any of them. The marker file is removed WHOLE even when
- * the wake names several roles; a position past the (filtered) list removes nothing. Returns
- * the removed wake's roles and deadline plus `pending`, the filtered pendings left after the
- * call — the miss wording the intent layer prints is built from `pending`. */
+ * the wake names several roles; a position past the (filtered) list removes nothing. With
+ * `expectedId` — the wake the caller saw at the position, its marker file's stem — the removal
+ * is guarded: when the position now holds another wake, the call answers a `moved` outcome
+ * carrying the wake now there (its roles and deadline) and removes or rewrites nothing, the
+ * comparison riding the pending read the writer already makes (no new race window). A position
+ * past the (scoped) list keeps its miss outcome even with the flag. Returns the removed wake's
+ * roles and deadline plus `pending`, the filtered pendings left after the call — the miss wording
+ * the intent layer prints is built from `pending`. */
 export function cancelScheduledWakeAt(
   root: string,
   position: number,
   now: number,
   roles?: string[],
-): { wake?: { roles: string[]; atMs: number }; pending: number } {
+  expectedId?: string,
+): { wake?: { roles: string[]; atMs: number }; pending: number; moved?: { roles: string[]; atMs: number } } {
   const markers = pendingWakeMarkers(root, now);
   const scoped = roles !== undefined ? markers.filter((m) => m.roles.some((r) => roles.includes(r))) : markers;
   const target = scoped[position - 1];
   if (!target) return { wake: undefined, pending: scoped.length };
+  if (expectedId !== undefined && path.basename(target.file, ".json") !== expectedId)
+    return { moved: { roles: target.roles, atMs: target.atMs }, pending: scoped.length };
   removeQuiet(target.file);
   return { wake: { roles: target.roles, atMs: target.atMs }, pending: scoped.length - 1 };
 }

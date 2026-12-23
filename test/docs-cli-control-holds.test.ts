@@ -106,22 +106,22 @@ test("the row claims --in 45m's marker is written immediately, consumed no earli
     /`wake --in 45m` schedules the wake for 45 minutes from now — the marker is written immediately but consumed no earlier than the deadline, like `pause --for`'s auto-resume, and each scheduled wake stands on its own, so later wakes do not cancel it,/);
 });
 
-test("the row claims --cancel [<n>] drops the Nth whole wake as --list numbers it under that --role scope, and bare --cancel keeps dropping every pending wake or the named roles' share", () => {
+test("the row claims --cancel [<n>] drops the Nth whole wake as --list numbers it under that --role scope, --expect-id pins the drop to the wake id the list showed, and bare --cancel keeps dropping every pending wake or the named roles' share", () => {
   const segment = holdSegment();
   quotedClaim(segment, "the row's --cancel positional rule",
-    /`--cancel <n>` drops just the Nth whole scheduled wake exactly as `wake --list` numbers it under that `--role` scope, so an operator holding several wakes can drop one/);
+    /`--cancel <n>` drops just the Nth whole scheduled wake exactly as `wake --list` numbers it under that `--role` scope, so an operator holding several wakes can drop one — `--expect-id <wakeId>` pins the drop to the wake id the list showed, a position now holding another wake refusing with the shared list-changed sentence and writing nothing/);
   quotedClaim(segment, "the row's bare --cancel rule",
     /bare `--cancel` keeps dropping every pending wake, or the named roles' share\)/);
   quotedClaim(segment, "the row's --cancel flag surface",
     /`tumwater wake --cancel \[<n>\] \[--role <id>\[,<id>\.\.\.\]\]` drops the pending scheduled wakes \(or that role's share of them\)/);
 });
 
-test("the row claims wake --list [--role] [--json] prints {position, roles, atMs} per wake", () => {
+test("the row claims wake --list [--role] [--json] prints {position, wakeId, roles, atMs} per wake", () => {
   const segment = holdSegment();
   quotedClaim(segment, "the row's wake --list flag surface",
     /`tumwater wake --list \[--role <id>\[,<id>\.\.\.\]\] \[--json\]` lists them/);
   quotedClaim(segment, "the row's wake --list json shape",
-    /`--json` prints `\{position, roles, atMs\}` per wake, `position` being the number `wake --list` prints and `wake --cancel <n>` takes under that `--role` scope;/);
+    /`--json` prints `\{position, wakeId, roles, atMs\}` per wake, `position` being the number `wake --list` prints and `wake --cancel <n>` takes under that `--role` scope, and `wakeId` the wake's marker-file stem its `--expect-id` guard compares;/);
 });
 
 test("the row enumerates the wake --json acknowledgement of the immediate, --in and --cancel forms, and every refusal keeps its wording and prints no JSON", () => {
@@ -152,10 +152,10 @@ async function jsonCli(root: string, ...args: string[]): Promise<Json> {
 async function jsonListCli(
   root: string,
   ...args: string[]
-): Promise<Array<{ position: number; roles: string[]; atMs: number }>> {
+): Promise<Array<{ position: number; wakeId: string; roles: string[]; atMs: number }>> {
   const r = await cli(root, ...args);
   assert.equal(r.code, 0, `${args.join(" ")} failed: ${r.stderr}`);
-  return JSON.parse(r.stdout) as Array<{ position: number; roles: string[]; atMs: number }>;
+  return JSON.parse(r.stdout) as Array<{ position: number; wakeId: string; roles: string[]; atMs: number }>;
 }
 
 /** The scheduled-wake marker files the fixture holds, each parsed. */
@@ -361,7 +361,17 @@ test("wake --list --role scopes the numbering --cancel <n> takes", async () => {
   await jsonCli(root, "wake", "--in", "45m", "--role", "clean", "--json");
   const dedupe = await jsonCli(root, "wake", "--in", "1h", "--role", "dedupe", "--json");
   const scoped = await jsonListCli(root, "wake", "--list", "--role", "dedupe", "--json");
-  assert.deepEqual(scoped, [{ position: 1, roles: ["dedupe"], atMs: dedupe.atMs }], "the scoped list numbers from 1");
+  // The row's wakeId is the marker file's stem — read from the fixture's own files, matched by
+  // the deadline the --in acknowledgement reported.
+  const stems = fs
+    .readdirSync(scheduledWakeDir(root))
+    .filter((n) => n.endsWith(".json"))
+    .map((n) => ({
+      stem: n.slice(0, -".json".length),
+      ...readJson<{ at: number; roles: string[]; notBeforeMs: number }>(path.join(scheduledWakeDir(root), n)),
+    }));
+  const wakeId = stems.find((f) => f.notBeforeMs === dedupe.atMs)!.stem;
+  assert.deepEqual(scoped, [{ position: 1, wakeId, roles: ["dedupe"], atMs: dedupe.atMs }], "the scoped list numbers from 1");
   const cancelled = await jsonCli(root, "wake", "--cancel", "1", "--role", "dedupe", "--json");
   assert.equal(cancelled.status, "cancelled");
   assert.equal(cancelled.position, 1);
@@ -516,7 +526,7 @@ test("the dashboard's wake routes reach the same cores the CLI calls", () => {
   const cliSide = fileUnder(ROOT, "src/cli/cli-operator-commands.ts");
   assert.match(cliSide, /requestWakeOutcome\(root, targetRoles\(root, args\), inMs\)/, "the CLI's wake reaches requestWakeOutcome");
   assert.match(cliSide, /cancelWakesOutcome\(root, namedRoleList\(root, args\) \?\? undefined\)/, "the CLI's bare cancel reaches cancelWakesOutcome");
-  assert.match(cliSide, /cancelWakeAtOutcome\(root, parsePositionFlag\("--cancel", positionRaw, "wake --cancel 2"\)/, "the CLI's positional cancel reaches cancelWakeAtOutcome");
+  assert.match(cliSide, /cancelWakeAtOutcome\(root, position, namedRoleList\(root, args\) \?\? undefined, now, flagValue\(args, "--expect-id"\) \?\? undefined\)/, "the CLI's positional cancel reaches cancelWakeAtOutcome with the guard flag");
 });
 
 test("the drawer's wake buttons carry the row-action names, and status's payload carries the reason and the wakes", () => {

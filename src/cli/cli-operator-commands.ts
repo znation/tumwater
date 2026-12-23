@@ -5,7 +5,7 @@ import { errorMessage, splitCommaList } from "../text/text.js";
 import { PAUSE_FOR_OVERFLOW_HINT, REASON_VALUE_ERROR } from "./cli-flag-specs.js";
 import { ROLE_VALUE_ERROR } from "./cli-args.js";
 import { distinctOrdered } from "../collections.js";
-import { agree, plural, teamResumePhrase, pauseReasonSuffix } from "../text/phrases.js";
+import { agree, listChangedSentence, plural, teamResumePhrase, pauseReasonSuffix } from "../text/phrases.js";
 import { INSTANCE_ROLES, runnerIds } from "../roles/runner-ids.js";
 import { allRoleIds } from "../roles/roles.js";
 import {
@@ -27,6 +27,7 @@ import {
   cancelWakesOutcome,
   listWakes,
   renderWakeList,
+  wakeRowFragment,
   requestAbort,
   requestAbortAll,
   requestResetCounters,
@@ -155,7 +156,11 @@ export async function cmdResetCounters(root: string, args: string[]): Promise<vo
  * auto-resume takes — the wake applies at the deadline, not at submit. With `--cancel`, the
  * pending scheduled wakes (or the named roles' share) are dropped instead; no wake is
  * written. With `--list`, every pending scheduled wake (or the named roles')
- * is printed, earliest first — `--json` as an array of {position, roles, atMs}; read-only.
+ * is printed, earliest first — `--json` as an array of {position, wakeId, roles, atMs};
+ * read-only. `--cancel <n>` also takes `--expect-id <wakeId>`, pinning the cancel to the wake
+ * id the list showed at that position: a position now holding another wake refuses with the
+ * shared list-changed sentence and writes nothing, and the flag on any other wake form
+ * refuses with a usage sentence.
  * `--json` takes every form: each of the three mutating forms prints one acknowledgement
  * object (the outcome core's payload) instead of its prose line; every refusal keeps its
  * existing stderr wording and exit 1 and prints no JSON, and every text form prints exactly
@@ -182,25 +187,43 @@ export async function cmdWake(root: string, args: string[]): Promise<void> {
 function wakeList(root: string, args: string[]): void {
   const inRaw = flagValue(args, "--in");
   if (inRaw !== null || args.includes("--cancel")) fail("wake --list cannot be combined with --in or --cancel");
+  rejectWakeExpectIdMisplaced(args);
   const now = Date.now();
   const roles = namedRoleList(root, args) ?? undefined;
   const wakes = listWakes(root, roles, now);
   say(args.includes("--json") ? JSON.stringify(wakes) : renderWakeList(wakes, now, roles));
 }
 
+/** The `--expect-id` usage refusal for wake's forms the guard does not ride: the flag pins
+ * `wake --cancel <n>`'s position, so a bare `--cancel`, `--in`, `--list` or the immediate
+ * request fails with the usage sentence and changes nothing — the same shape the prompt
+ * guard's non-position modes and the questions answer refusals carry. */
+function rejectWakeExpectIdMisplaced(args: string[]): void {
+  if (args.includes("--expect-id")) fail("--expect-id only applies to wake --cancel <n>");
+}
+
 /** `wake --cancel`: the `--in` rival gate, then the one-by-position vs drop-all fork. `wake
  * --cancel <n>` drops ONE pending wake by the number `wake --list` prints under the same --role
- * scope; a bare `wake --cancel` keeps dropping every pending wake (or the named roles' share).
+ * scope, and takes the `--expect-id <wakeId>` guard the prompt family's position verbs carry:
+ * a position now holding another wake refuses with the shared list-changed sentence, writing
+ * nothing. A bare `wake --cancel` keeps dropping every pending wake (or the named roles'
+ * share), and the guard flag on any form but the positional one refuses with the usage sentence.
  * `optionalFlagValue` is the gate's own read (cli-flag-specs') so the two cannot disagree about
  * whether a value token was claimed; each path reports via the shared `--json`/prose tail. */
 function wakeCancel(root: string, args: string[], inRaw: string | null | undefined): void {
   if (inRaw !== null) fail("wake --cancel and --in cannot be combined");
   const positionRaw = optionalFlagValue(args, "--cancel");
   if (positionRaw !== null) {
-    const o = cancelWakeAtOutcome(root, parsePositionFlag("--cancel", positionRaw, "wake --cancel 2"), namedRoleList(root, args) ?? undefined);
+    const position = parsePositionFlag("--cancel", positionRaw, "wake --cancel 2");
+    const now = Date.now();
+    const o = cancelWakeAtOutcome(root, position, namedRoleList(root, args) ?? undefined, now, flagValue(args, "--expect-id") ?? undefined);
+    // The guard's refusal: exit 1 with the shared sentence, prose and --json alike (a refusal
+    // is a refusal), the writer having removed and rewritten no marker file.
+    if (o.moved) fail(listChangedSentence("wake", position, wakeRowFragment(o.moved, now)));
     sayJsonOrRender(args, o.payload, () => o.message);
     return;
   }
+  rejectWakeExpectIdMisplaced(args);
   const o = cancelWakesOutcome(root, namedRoleList(root, args) ?? undefined);
   sayJsonOrRender(args, o.payload, () => o.message);
 }
@@ -208,6 +231,7 @@ function wakeCancel(root: string, args: string[], inRaw: string | null | undefin
 /** `wake [--in <duration>]`: the duration parse and the 90-day cap, then the request. A bare
  * `wake` with no `--in` requests an immediate wake (the marker is consumed within one poll). */
 function wakeRequest(root: string, args: string[], inRaw: string | null | undefined): void {
+  rejectWakeExpectIdMisplaced(args);
   const inMs = inRaw !== null ? parseDurationFlag("wake --in", inRaw) : undefined;
   if (inMs !== undefined) failOverDurationCap("wake --in", inMs, PAUSE_FOR_MAX_MS);
   // requestWakeOutcome takes the duration, not a deadline: it reads the clock once for both the

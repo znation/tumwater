@@ -173,15 +173,20 @@ export function cancelWakeAt(root: string, position: number, roles?: string[], n
  * removed wake's own role list (`wakeRoles` — distinct from the call's target scope `roles`,
  * which a scoped call also carries) and deadline, and `pending`, the pendings left after the
  * removal. A miss (a position past the (scoped) list) carries `status: "not_found"` with
- * `position` and `pending` and nothing else — no `wakeRoles` and no `atMs`. `message` is the
+ * `position` and `pending` and nothing else — no `wakeRoles` and no `atMs`. A `moved` guard
+ * refusal (the `--expect-id` stem differs from the wake now at the position) carries the wake
+ * now there — its roles and deadline, for the shell's moved sentence — and no message or
+ * payload: the shell fails with the shared sentence and prints no JSON. `message` is the
  * text `cancelWakeAt` prints today. */
 export function cancelWakeAtOutcome(
   root: string,
   position: number,
   roles?: string[],
   now = Date.now(),
-): { message: string; payload: Record<string, unknown> } {
-  const { wake, pending } = cancelScheduledWakeAt(root, position, now, roles);
+  expectedId?: string,
+): { message: string; payload: Record<string, unknown>; moved?: { roles: string[]; atMs: number } } {
+  const { wake, pending, moved } = cancelScheduledWakeAt(root, position, now, roles, expectedId);
+  if (moved) return { message: "", payload: {}, moved };
   if (!wake) {
     return {
       message: `no scheduled wake at position ${position}${roles ? ` for ${roles.join(", ")}` : ""} (${plural(pending, "scheduled wake")} pending)`,
@@ -189,28 +194,37 @@ export function cancelWakeAtOutcome(
     };
   }
   return {
-    message: `cancelled scheduled wake ${position} (in ${humanUntil(wake.atMs, now)} — ${wake.roles.join(", ")})`,
+    message: `cancelled scheduled wake ${position} (${wakeRowFragment(wake, now)})`,
     payload: { command: "wake", status: "cancelled", position, wakeRoles: wake.roles, atMs: wake.atMs, pending, ...(roles ? { roles } : {}) },
   };
 }
 
 /** The pending scheduled wakes (`tumwater wake --list`), earliest first; with `roles`, only the
  * wakes naming any of them. Each row carries its 1-based `position` in the (optionally scoped)
- * list — the same number `wake --list` prints and `wake --cancel <n>` addresses. Read-only. */
+ * list — the same number `wake --list` prints and `wake --cancel <n>` addresses — its `wakeId`
+ * (the marker file's stem: the wake's stable identity, which `wake --cancel <n> --expect-id`
+ * takes from the row it read), the wake's full roles list and deadline. Read-only. */
 export function listWakes(
   root: string,
   roles: string[] | undefined,
   now: number,
-): { position: number; roles: string[]; atMs: number }[] {
+): { position: number; wakeId: string; roles: string[]; atMs: number }[] {
   const wakes = pendingScheduledWakes(root, now);
   const kept = roles ? wakes.filter((w) => w.roles.some((r) => roles.includes(r))) : wakes;
   return kept.map((w, i) => ({ position: i + 1, ...w }));
 }
 
+/** One wake's own row fragment — `in <duration> — <roles>` — the shape `renderWakeList`'s
+ * lines, the positional cancel's confirmation and the moved refusal's naming all carry, so a
+ * surface's number and wake cannot drift from the row `wake --list` shows. */
+export function wakeRowFragment(w: { roles: string[]; atMs: number }, now: number): string {
+  return `in ${humanUntil(w.atMs, now)} — ${w.roles.join(", ")}`;
+}
+
 /** `wake --list`'s text: one numbered line per wake, or the empty wording `cancelWakes` uses. */
 export function renderWakeList(wakes: { roles: string[]; atMs: number }[], now: number, roles?: string[]): string {
   return numberedList(
-    wakes.map((w) => `in ${humanUntil(w.atMs, now)} — ${w.roles.join(", ")}`),
+    wakes.map((w) => wakeRowFragment(w, now)),
     noWakePending(roles),
   );
 }

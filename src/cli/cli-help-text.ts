@@ -1121,14 +1121,19 @@ Usage:
                                    { command, roles, status:"reset" } acknowledgement
                                    object (roles the resolved targets) instead of the
                                    prose line
-  tumwater wake [--role <id>[,<id>...]] [--in <dur> [--json] | --cancel [<n>] [--json] | --list [--json]]
+  tumwater wake [--role <id>[,<id>...]] [--in <dur> [--json] | --cancel [<n>] [--expect-id <wakeId>] [--json] | --list [--json]]
                                    Wake sleeping roles — the named roles (or all) run
                                    within one poll; --in schedules the wake for later;
                                    --cancel drops pending scheduled wakes (the named roles' share),
                                    or --cancel <n> drops just the NTH whole wake as wake --list
-                                   numbers it under that --role scope; --list shows every pending
-                                   scheduled wake, earliest first (--json prints {position, roles,
-                                   atMs}); --json on the immediate, --in, or --cancel forms
+                                   numbers it under that --role scope; --expect-id <wakeId> pins
+                                   the cancel to the wake id --list --json shows for it — a
+                                   position now holding another wake refuses with \`wake <n> is
+                                   now in <duration> — <roles> — the list changed since you read
+                                   it; nothing changed\`, writing nothing, and the flag on any
+                                   other wake form refuses; --list shows every pending
+                                   scheduled wake, earliest first (--json prints {position,
+                                   wakeId, roles, atMs}); --json on the immediate, --in, or --cancel forms
                                    prints the one acknowledgement object instead of the prose
                                    line: {command:"wake", status:"requested" | "scheduled",
                                    roles, inMs (inMs only when the form is scheduled), atMs (atMs
