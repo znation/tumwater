@@ -67,6 +67,30 @@ export function tryReleaseEntry(
   });
 }
 
+/** The lock-read-guard-write prologue the three exiting writers share (releaseEntry,
+ * moveEntryToTop and moveEntryToBottom): resolve the kind's section target, take the
+ * cross-process worktree lock, read the nth entry's lines, fail with entryMovedSentence when
+ * the caller's `--expect-title` no longer matches the heading now at the position, run the
+ * writer's mutation on the lines (the mutation owns its own boundary refusals), write them
+ * back, and report the file and title beside the mutation's extra outcome fields. One home
+ * for the prologue so the seen-title guard and the lock window cannot drift between writers. */
+function withEntryMutation<T extends object>(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  expectedTitle: string | undefined,
+  mutate: (w: { lines: string[]; entry: ActionableEntryRange; sectionTitle: string }) => T,
+): { file: string; title: string } & T {
+  const { fileName, sectionTitle } = backlogTarget(kind);
+  return withPrimaryWorktreeLock(root, () => {
+    const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+    const extra = mutate({ lines, entry, sectionTitle });
+    writeTextAtomic(file, lines.join("\n"));
+    return { file: fileName, title: entry.title, ...extra };
+  });
+}
+
 /** Lift the Refused or Needs-review note from the
  * `n`th entry (1-based, as `--list` numbers them) of the kind's open section and write the
  * file, under the same lock the cancel and edit writers hold, returning which hold it lifted.
@@ -80,14 +104,10 @@ export function releaseEntry(
   n: number,
   expectedTitle?: string,
 ): { file: string; title: string; lifted: LiftableHold } {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  return withPrimaryWorktreeLock(root, () => {
-    const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  return withEntryMutation(root, kind, n, expectedTitle, ({ lines, entry }) => {
     const lifted = liftRefusal(lines, entry);
     if (lifted === null) fail(`${kind} #${n} "${entry.title}" carries no Refused or Needs review note`);
-    writeTextAtomic(file, lines.join("\n"));
-    return { file: fileName, title: entry.title, lifted };
+    return { lifted };
   });
 }
 
@@ -105,14 +125,10 @@ export function moveEntryToTop(
   n: number,
   expectedTitle?: string,
 ): { file: string; title: string } {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  return withPrimaryWorktreeLock(root, () => {
-    const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  return withEntryMutation(root, kind, n, expectedTitle, ({ lines, entry, sectionTitle }) => {
     if (n === 1) fail(`${kind} #1 "${entry.title}" is already first`);
     spliceEntryToTop(lines, sectionTitle, entry);
-    writeTextAtomic(file, lines.join("\n"));
-    return { file: fileName, title: entry.title };
+    return {};
   });
 }
 
@@ -146,14 +162,10 @@ export function moveEntryToBottom(
   n: number,
   expectedTitle?: string,
 ): { file: string; title: string } {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  return withPrimaryWorktreeLock(root, () => {
-    const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  return withEntryMutation(root, kind, n, expectedTitle, ({ lines, entry, sectionTitle }) => {
     if (n === entryCount(lines.join("\n"), sectionTitle)) fail(`${kind} #${n} "${entry.title}" is already last`);
     spliceEntryToBottom(lines, sectionTitle, entry);
-    writeTextAtomic(file, lines.join("\n"));
-    return { file: fileName, title: entry.title };
+    return {};
   });
 }
 
