@@ -15,7 +15,7 @@ import { startPromptTurn, type PromptTurn } from "../src/acp/acp-turn.js";
 import { queuedRolePrompts } from "../src/inbox/inbox.js";
 import { eventsLogPath, roleInboxDir, piLogPath } from "../src/paths.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
-import { acpClientOver, fixedRunningSessionOpen, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, fixedRunningSessionOpen, sendTextPrompt, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { waitFor, sleep } from "./helpers/wait.js";
 
@@ -156,10 +156,7 @@ test("/prompt <role> <text> queues the prompt for that role, not the director's"
   const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
-  const result = await client.request("session/prompt", {
-    sessionId,
-    prompt: [{ type: "text", text: "/prompt feature fix the widget" }],
-  }) as { stopReason: string };
+  const result = await sendTextPrompt(client, sessionId, "/prompt feature fix the widget");
   // The temp checkout's team is down, so the turn queues, says so, and ends at once.
   assert.equal(result.stopReason, "end_turn");
   const all = client.notifications.map((n) => JSON.stringify(n.params)).join("\n");
@@ -174,10 +171,7 @@ test("/prompt with a wider gap between role and text keeps the body whole", asyn
   const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
-  const result = await client.request("session/prompt", {
-    sessionId,
-    prompt: [{ type: "text", text: "/prompt  feature fix the widget" }],
-  }) as { stopReason: string };
+  const result = await sendTextPrompt(client, sessionId, "/prompt  feature fix the widget");
   assert.equal(result.stopReason, "end_turn");
   // The body starts at the role word, whatever the gap: no first character of it is eaten.
   assert.deepEqual(queuedRolePrompts(repo, "feature"), ["fix the widget"]);
@@ -187,10 +181,7 @@ test("/prompt with an unknown role answers the suggestion wording and queues not
   const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
-  const result = await client.request("session/prompt", {
-    sessionId,
-    prompt: [{ type: "text", text: "/prompt featuree fix the widget" }],
-  }) as { stopReason: string };
+  const result = await sendTextPrompt(client, sessionId, "/prompt featuree fix the widget");
   assert.equal(result.stopReason, "end_turn");
   const texts = await agentTexts(client);
   assert.ok(texts.some((t) => t.includes("unknown role: featuree")), "the CLI's unknown-role wording");
@@ -205,10 +196,7 @@ test("/prompt without a role or a body answers the shape error and queues nothin
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   for (const text of ["/prompt", "/prompt feature"]) {
-    const result = await client.request("session/prompt", {
-      sessionId,
-      prompt: [{ type: "text", text }],
-    }) as { stopReason: string };
+    const result = await sendTextPrompt(client, sessionId, text);
     assert.equal(result.stopReason, "end_turn");
   }
   const texts = await agentTexts(client);

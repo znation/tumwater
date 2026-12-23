@@ -13,7 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, runningTeamServerRig, type AcpClient } from "./helpers/acp-client.js";
+import { sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, runningTeamServerRig, sendTextPrompt, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath, piLogPath } from "../src/paths.js";
 import { CARD_VERSION } from "../src/acp/acp-cards.js";
@@ -99,10 +99,7 @@ test("a problem run end arrives as a failed tumwater-run card", async () => {
 
 test("the prompt walks queued, taken and done under one card id, and the gate folds to a review card", async () => {
   const rig = await cardRig(true);
-  const prompt = rig.client.request("session/prompt", {
-    sessionId: rig.sessionId,
-    prompt: [{ type: "text", text: "do a thing" }],
-  }) as Promise<{ stopReason: string }>;
+  const prompt = sendTextPrompt(rig.client, rig.sessionId, "do a thing");
   const queued = await waitForCard(
     rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",

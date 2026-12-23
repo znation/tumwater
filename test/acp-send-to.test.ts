@@ -12,7 +12,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { sessionUpdates, waitForCard, agentMessageTexts, runningTeamServerRig, type AcpClient } from "./helpers/acp-client.js";
+import { sessionUpdates, waitForCard, agentMessageTexts, runningTeamServerRig, sendTextPrompt, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath } from "../src/paths.js";
 import { sendToFallbackMessage } from "../src/acp/acp-config-options.js";
@@ -100,10 +100,7 @@ test("a picked role takes the plain message and the turn follows that role's run
   assert.equal(optionOf(set, "send_to").currentValue, "feature");
   assert.equal(optionOf(set, "feed").currentValue, "merges", "the feed option rides unchanged");
 
-  const prompt = rig.client.request("session/prompt", {
-    sessionId: rig.sessionId,
-    prompt: [{ type: "text", text: "do a thing" }],
-  }) as Promise<{ stopReason: string }>;
+  const prompt = sendTextPrompt(rig.client, rig.sessionId, "do a thing");
   const queued = await waitForCard(
     rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
@@ -139,10 +136,7 @@ test("a role disabled after the pick falls back to the director with one message
     path.join(rig.root, "tumwater.json"),
     `${JSON.stringify({ roles: { feature: { enabled: false }, plan: { enabled: false } } })}\n`,
   );
-  const prompt = rig.client.request("session/prompt", {
-    sessionId: rig.sessionId,
-    prompt: [{ type: "text", text: "still queued" }],
-  }) as Promise<{ stopReason: string }>;
+  const prompt = sendTextPrompt(rig.client, rig.sessionId, "still queued");
   const queued = await waitForCard(
     rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
@@ -173,10 +167,7 @@ test("/prompt still overrides the pick for one message and leaves it standing", 
     optionId: "send_to",
     value: "feature",
   });
-  const prompt = rig.client.request("session/prompt", {
-    sessionId: rig.sessionId,
-    prompt: [{ type: "text", text: "/prompt director check the queue" }],
-  }) as Promise<{ stopReason: string }>;
+  const prompt = sendTextPrompt(rig.client, rig.sessionId, "/prompt director check the queue");
   const queued = await waitForCard(
     rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
@@ -190,10 +181,7 @@ test("/prompt still overrides the pick for one message and leaves it standing", 
   const result = await prompt;
   assert.equal(result.stopReason, "end_turn");
   // The pick stands: the next plain message still follows feature.
-  const next = rig.client.request("session/prompt", {
-    sessionId: rig.sessionId,
-    prompt: [{ type: "text", text: "another" }],
-  }) as Promise<{ stopReason: string }>;
+  const next = sendTextPrompt(rig.client, rig.sessionId, "another");
   const again = await waitForCard(
     rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued" && c.data.role === "feature",

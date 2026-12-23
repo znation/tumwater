@@ -374,6 +374,21 @@ export function agentMessageTexts(client: AcpClient): string[] {
     .map((u) => (u.content as { text?: string } | undefined)?.text ?? "");
 }
 
+/** Sends one text-block prompt as a `session/prompt` request, settling with the turn's
+ * stopReason. The one home of the text-array request shape the routing and queueing tests
+ * repeat; acp-server.test.ts keeps the raw wire spellings it pins (string prompt, empty
+ * blocks, image blocks, missing sessionId). */
+export function sendTextPrompt(
+  client: AcpClient,
+  sessionId: string,
+  text: string,
+): Promise<{ stopReason: string }> {
+  return client.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text }],
+  }) as Promise<{ stopReason: string }>;
+}
+
 /** Spawns `tumwater acp` in `cwd` and returns a client wired to its stdio. */
 export function spawnAcpClient(cwd: string, extraEnv?: NodeJS.ProcessEnv): SpawnedAcpClient {
   const child = spawn(process.execPath, [CLI, "acp"], {

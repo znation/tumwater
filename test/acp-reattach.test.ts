@@ -21,7 +21,7 @@ import { promptIdFromText } from "../src/inbox/prompt-not-before.js";
 import type { TeamFacts } from "../src/acp/acp-session-open.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
-import { agentText, sessionUpdates, sessionOpenServerRig, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
+import { agentText, sessionUpdates, sessionOpenServerRig, sendTextPrompt, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo } from "./fixtures/repo-fixtures.js";
 import { sleep } from "./helpers/wait.js";
 
@@ -178,15 +178,9 @@ test("resume reports a pending prompt read in the gap and one still queued with 
   // Two prompts whose turns stay open (the team reads running via the orchestrator.json above,
   // and no runner dequeues). The second one replaces the first turn, but both queue files —
   // and both pending records — stand.
-  void first.client.request("session/prompt", {
-    sessionId,
-    prompt: [{ type: "text", text: "fix the tests" }],
-  }).catch(() => {});
+  void sendTextPrompt(first.client, sessionId, "fix the tests").catch(() => {});
   await waitMs();
-  void first.client.request("session/prompt", {
-    sessionId,
-    prompt: [{ type: "text", text: "ship it" }],
-  }).catch(() => {});
+  void sendTextPrompt(first.client, sessionId, "ship it").catch(() => {});
   await waitMs();
   const queued = queuedFiles(dir, "director");
   assert.equal(queued.length, 2);

@@ -18,7 +18,7 @@ import { INVALID_PARAMS_CODE, METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.j
 import { installStdoutGuard } from "../src/acp/acp-command.js";
 import { queuedFiles } from "../src/inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
-import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, spawnAcpClient, sendTextPrompt, type AcpClient } from "./helpers/acp-client.js";
 import { cli } from "./helpers/cli-harness.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
@@ -213,7 +213,7 @@ test("session/prompt: /help lists the commands, a prompt with no text gets the o
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
-  const help = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "/help" }] }) as { stopReason: string };
+  const help = await sendTextPrompt(client, sessionId, "/help");
   assert.equal(help.stopReason, "end_turn");
   const helpText = await chunkText(client, 1);
   assert.match(helpText, /^Commands:/);
@@ -221,7 +221,7 @@ test("session/prompt: /help lists the commands, a prompt with no text gets the o
   assert.match(helpText, /\/stop/);
   // Plain text is a director prompt from part 5a on (its own test below); a prompt with no
   // text at all has nothing to submit and keeps the one-line refusal.
-  const other = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "" }] }) as { stopReason: string };
+  const other = await sendTextPrompt(client, sessionId, "");
   assert.equal(other.stopReason, "end_turn");
   assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
 });
@@ -251,7 +251,7 @@ test("session/prompt: /status answers the status message instead of the one-line
   });
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
-  const result = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "/status" }] }) as { stopReason: string };
+  const result = await sendTextPrompt(client, sessionId, "/status");
   assert.equal(result.stopReason, "end_turn");
   assert.equal(
     await chunkText(client, 1),
@@ -273,7 +273,7 @@ test("session/prompt with plain text queues a director prompt and answers the te
   await chunkText(client, 0);
   // The rig's checkout has no live team on disk: the turn submits the prompt for real (the
   // queue file lands), says the team is stopped, and ends the turn at once.
-  const prompt = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "do a thing" }] }) as Promise<{ stopReason: string }>;
+  const prompt = sendTextPrompt(client, sessionId, "do a thing");
   const updateOf = (note: { params: unknown }): Record<string, unknown> | undefined =>
     (note.params as { update?: Record<string, unknown> }).update;
   const isCard = (note: { params: unknown }): boolean =>
@@ -307,9 +307,9 @@ test("a session/cancel that lands during the prompt ends the turn cancelled", as
   await chunkText(client, 0);
   // The prompt's turn checks cancellation once, after yielding a loop pass; a cancel written
   // behind it in the pipe lands during that yield and wins.
-  const prompt = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "do a thing" }] });
+  const prompt = sendTextPrompt(client, sessionId, "do a thing");
   client.notify("session/cancel", { sessionId });
-  const result = (await prompt) as { stopReason: string };
+  const result = await prompt;
   assert.equal(result.stopReason, "cancelled");
   await drain();
   // The cancelled turn answers no message of its own: session/new's title, greeting and
@@ -326,11 +326,11 @@ test("a session/cancel during the second prompt's yield window parks even though
   // stays on the session — the feed's skip hook keeps reading it. A cancel arriving while
   // the NEXT prompt's handler waits for its turn must still park: a turn check ahead of the
   // park would find the finished turn and drop the cancel.
-  const first = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "first" }] });
+  const first = sendTextPrompt(client, sessionId, "first");
   await first;
-  const second = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "second" }] });
+  const second = sendTextPrompt(client, sessionId, "second");
   client.notify("session/cancel", { sessionId });
-  const result = (await second) as { stopReason: string };
+  const result = await second;
   assert.equal(result.stopReason, "cancelled");
 });
 
