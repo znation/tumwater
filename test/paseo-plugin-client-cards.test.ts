@@ -204,7 +204,7 @@ test(
 );
 
 test(
-  "answering sends the workspace directory, the question number, and the trimmed decision",
+  "answering sends the workspace directory, the question number, the trimmed decision, and the title",
   { skip: pluginSchemaSkip },
   async () => {
     const data = questionData();
@@ -218,8 +218,8 @@ test(
     assert.ok(button, "the Answer button renders");
     (button.props.onPress as () => void)();
     assert.deepEqual(clientFixture.rpcCalls, [
-      { cwd: DIRECTORY, question: 7, decision: "yes, merge it" },
-    ], "the request carries the workspace directory, the number, and the trimmed decision");
+      { cwd: DIRECTORY, question: 7, decision: "yes, merge it", title: "Ship the merge?" },
+    ], "the request carries the workspace directory, the number, the trimmed decision, and the card's title");
     await settle();
     const after = texts(rerender(data));
     assert.ok(after.includes("Recorded."), `the reply shows after the RPC resolves: ${after}`);

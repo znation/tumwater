@@ -65,24 +65,26 @@ test("the answer control is disabled when answered, busy, or workspace-less", ()
   assert.equal(questionAnswerDisabled(true, true, null), true);
 });
 
-test("the answer request carries the trimmed decision and the workspace directory", () => {
+test("the answer request carries the trimmed decision, the workspace directory, and the title", () => {
   const workspace = { directory: "/work/team" };
-  assert.deepEqual(questionAnswerRequest(7, "  yes, merge it  ", workspace), {
+  assert.deepEqual(questionAnswerRequest(7, "Ship the merge?", "  yes  ", workspace), {
     cwd: "/work/team",
     question: 7,
-    decision: "yes, merge it",
+    decision: "yes",
+    title: "Ship the merge?",
   });
-  assert.deepEqual(questionAnswerRequest(1, "x", workspace), {
+  assert.deepEqual(questionAnswerRequest(1, "Roll out?", "x", workspace), {
     cwd: "/work/team",
     question: 1,
     decision: "x",
+    title: "Roll out?",
   });
 });
 
 test("the answer request is null without a workspace or with a blank decision", () => {
-  assert.equal(questionAnswerRequest(7, "yes", null), null);
-  assert.equal(questionAnswerRequest(7, "", { directory: "/work/team" }), null);
-  assert.equal(questionAnswerRequest(7, "   \t ", { directory: "/work/team" }), null);
+  assert.equal(questionAnswerRequest(7, "t", "yes", null), null);
+  assert.equal(questionAnswerRequest(7, "t", "", { directory: "/work/team" }), null);
+  assert.equal(questionAnswerRequest(7, "t", "   \t ", { directory: "/work/team" }), null);
 });
 
 test("the row lookup matches on cwd and on toplevel and finds nothing for neither", () => {

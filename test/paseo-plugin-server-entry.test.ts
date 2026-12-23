@@ -2,8 +2,10 @@
  * module no test executes — the text pins in test/paseo-plugin.test.ts read its source, while
  * this file runs `contribute()` against a fake SDK context and a fake `tumwater` on PATH. It
  * pins what the Question card's Answer button reads: the answer contract's handler — the
- * control argv it runs (the wire contract src/cli's parser reads) and the guards over the
- * CLI's answer (a failed call's message, a non-object answer, an object with no message). It
+ * control argv it runs (the wire contract src/cli's parser reads), the `--expect-title` guard
+ * it appends and the one rerun without the flag when an install predates it, and the guards
+ * over the CLI's answer (a failed call's message, a non-object answer, an object with no
+ * message). It
  * also pins the start handshake's documented failure behavior: one console.error line naming
  * the reason and the update URL, the provider still registered, and no usage source — the
  * handshake is forced to fail (the shim's `paseo status` exits 1), which is also what keeps
@@ -49,6 +51,7 @@ interface AnswerInput {
   cwd: string;
   question: number;
   decision: string;
+  title: string;
 }
 type AnswerHandler = (input: AnswerInput, context: { paseo: object }) => Promise<unknown>;
 
@@ -88,6 +91,15 @@ async function startEntry(): Promise<StartedEntry> {
       "fi",
       'if [ "$2" = "control" ]; then',
       `  printf '%s\\n' "$@" > "${path.join(dir, "argv.txt")}"`,
+      `  echo call >> "${path.join(dir, "calls.txt")}"`,
+      '  if [ -f "' + path.join(dir, "preflag") + '" ]; then',
+      '    case " $* " in',
+      '      *" --expect-title "*)',
+      `        printf '%s\\n' '{"contract":1,"error":"usage","message":"unknown argument: --expect-title"}'`,
+      "        exit 2",
+      "        ;;",
+      "    esac",
+      "  fi",
       "fi",
       `cat "${path.join(dir, "answer.txt")}"`,
       'if [ -f "' + path.join(dir, "fail") + '" ]; then',
@@ -161,6 +173,13 @@ function recordedArgv(dir: string): string[] {
   return fs.readFileSync(path.join(dir, "argv.txt"), "utf8").trimEnd().split("\n");
 }
 
+/** How many control calls the shim recorded — a rerun counts as its own call. */
+function controlCalls(dir: string): number {
+  const file = path.join(dir, "calls.txt");
+  if (!fs.existsSync(file)) return 0;
+  return fs.readFileSync(file, "utf8").trim().split("\n").length;
+}
+
 test(
   "the failed handshake logs one line naming the reason and the update URL, and stays inert",
   { skip: pluginSchemaSkip },
@@ -198,7 +217,10 @@ test(
     const entry = await startEntry();
     try {
       fs.writeFileSync(path.join(entry.dir, "answer.txt"), '{"ok":true,"message":"answered"}');
-      await entry.answer({ cwd: "/repo/checkout", question: 7, decision: "accept" }, { paseo: {} });
+      await entry.answer(
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
+        { paseo: {} },
+      );
       assert.deepEqual(recordedArgv(entry.dir), [
         "paseo",
         "control",
@@ -210,6 +232,8 @@ test(
         "7",
         "--decision",
         "accept",
+        "--expect-title",
+        "Ship the merge?",
         "--contract",
         "1",
       ]);
@@ -228,10 +252,11 @@ test(
       fs.writeFileSync(path.join(entry.dir, "answer.txt"), '{"message":"the team is paused"}');
       fs.writeFileSync(path.join(entry.dir, "fail"), "");
       const answer = await entry.answer(
-        { cwd: "/repo/checkout", question: 7, decision: "accept" },
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
         { paseo: {} },
       );
       assert.deepEqual(answer, { ok: false, message: "the team is paused" });
+      assert.equal(controlCalls(entry.dir), 1, "a failure that is not the usage refusal is not rerun");
     } finally {
       entry.stop();
     }
@@ -246,7 +271,7 @@ test(
     try {
       fs.writeFileSync(path.join(entry.dir, "answer.txt"), "42");
       const answer = await entry.answer(
-        { cwd: "/repo/checkout", question: 7, decision: "accept" },
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
         { paseo: {} },
       );
       assert.deepEqual(answer, { ok: false, message: "the answer call returned an unexpected shape" });
@@ -264,10 +289,38 @@ test(
     try {
       fs.writeFileSync(path.join(entry.dir, "answer.txt"), '{"ok":true}');
       const answer = await entry.answer(
-        { cwd: "/repo/checkout", question: 7, decision: "accept" },
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
         { paseo: {} },
       );
       assert.deepEqual(answer, { ok: false, message: "the answer call carried no message" });
+    } finally {
+      entry.stop();
+    }
+  },
+);
+
+test(
+  "an install that predates the flag reruns the control call once without --expect-title",
+  { skip: pluginSchemaSkip },
+  async () => {
+    const entry = await startEntry();
+    try {
+      // The pre-flag install's usage document on stdout with exit 2: the failure mapping hands
+      // the handler exactly `unknown argument: --expect-title`, which is the rerun's trigger.
+      fs.writeFileSync(
+        path.join(entry.dir, "answer.txt"),
+        '{"ok":true,"message":"answered without the guard"}',
+      );
+      fs.writeFileSync(path.join(entry.dir, "preflag"), "");
+      const reply = await entry.answer(
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
+        { paseo: {} },
+      );
+      assert.deepEqual(reply, { ok: true, message: "answered without the guard" });
+      assert.equal(controlCalls(entry.dir), 2, "the handler makes a second control call");
+      const argv = recordedArgv(entry.dir);
+      assert.ok(!argv.includes("--expect-title"), "the rerun carries no --expect-title");
+      assert.ok(argv.includes("accept"), "the rerun still carries the decision");
     } finally {
       entry.stop();
     }
@@ -282,7 +335,7 @@ test(
     try {
       fs.writeFileSync(path.join(entry.dir, "answer.txt"), '{"ok":true,"message":"answered question 7"}');
       const answer = await entry.answer(
-        { cwd: "/repo/checkout", question: 7, decision: "accept" },
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
         { paseo: {} },
       );
       assert.deepEqual(answer, { ok: true, message: "answered question 7" });
@@ -303,7 +356,7 @@ test(
         '{"ok":false,"message":"question 7 is already answered"}',
       );
       const answer = await entry.answer(
-        { cwd: "/repo/checkout", question: 7, decision: "accept" },
+        { cwd: "/repo/checkout", question: 7, decision: "accept", title: "Ship the merge?" },
         { paseo: {} },
       );
       assert.deepEqual(answer, { ok: false, message: "question 7 is already answered" });

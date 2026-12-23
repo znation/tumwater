@@ -25,6 +25,7 @@ interface QuestionAnswerRequest {
   cwd: string;
   question: number;
   decision: string;
+  title: string;
 }
 
 /** The prompt card's label: a queued prompt shows its position, any other state passes
@@ -60,16 +61,19 @@ export function questionAnswerDisabled(
 
 /** The `tumwater.answer` RPC arguments for a decision, or null when the answer cannot go
  * out: no workspace to send from, or a decision that is empty or only whitespace. The
- * decision is trimmed here, so the component's guard is this null and nothing else. */
+ * decision is trimmed here, so the component's guard is this null and nothing else. The
+ * title rides through as the card displays it — the handler passes it on as the CLI's
+ * `--expect-title` guard, pinning the answer to the question the card shows. */
 export function questionAnswerRequest(
   question: number,
+  title: string,
   decision: string,
   workspace: ClientWorkspaceLike | null,
 ): QuestionAnswerRequest | null {
   if (workspace === null) return null;
   const trimmed = decision.trim();
   if (trimmed === "") return null;
-  return { cwd: workspace.directory, question, decision: trimmed };
+  return { cwd: workspace.directory, question, decision: trimmed, title };
 }
 
 /** The status row for a workspace directory: the row whose cwd or toplevel is that

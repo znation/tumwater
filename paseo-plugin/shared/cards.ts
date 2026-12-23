@@ -63,15 +63,17 @@ export const CARD_METHOD = "_tumwater/card";
 /** The card format's version: 1 for every kind. */
 export const CARD_VERSION = 1;
 
-/** The RPC the question card's Answer button calls: `{ cwd, question, decision }` in,
+/** The RPC the question card's Answer button calls: `{ cwd, question, decision, title }` in,
  * `{ ok, message }` out — the same shape the team panel's control contract uses. The server
- * handler runs `tumwater paseo control --action answer --question <n> --decision <text>`. */
+ * handler runs `tumwater paseo control --action answer --question <n> --decision <text>
+ * --expect-title <title>`, so the decision lands only on the question the card displays. */
 export const tumwaterAnswerContract = defineRpc({
   name: "tumwater.answer",
   input: z.object({
     cwd: z.string(),
     question: z.number(),
     decision: z.string(),
+    title: z.string(),
   }),
   output: z.object({ ok: z.boolean(), message: z.string() }),
 });

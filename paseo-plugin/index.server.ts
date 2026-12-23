@@ -155,14 +155,24 @@ function registerContributions(
       cwds: () => loadCheckoutsDocument(defaultCheckoutsFile()).checkouts.map((c) => c.cwd),
     });
   });
-  // The question card's Answer button (part 7/13) runs `tumwater paseo control --action answer`.
+  // The question card's Answer button (part 7/13) runs `tumwater paseo control --action answer`
+  // with the card's title as `--expect-title`, so a list that moved since the card was drawn
+  // refuses instead of answering whatever now sits at the position.
   server.handle(tumwaterAnswerContract, async (input, context) => {
     setHandle(context.paseo);
     const argv = [
       "paseo", "control", "--cwd", input.cwd, "--action", "answer",
       "--question", String(input.question), "--decision", input.decision,
     ];
-    const answer = await runTumwaterPaseo(argv);
+    let answer = await runTumwaterPaseo([...argv, "--expect-title", input.title]);
+    // An install older than the flag answers exactly this usage refusal for the unknown
+    // argument: rerun the same call once without the flag, so the card keeps answering
+    // exactly as it always has. Any other failure answers as today, and a flag-shaped
+    // title's own refusal (the CLI's "needs a value") is a different sentence that surfaces
+    // as the card's reply without a rerun.
+    if (!answer.ok && answer.message === "unknown argument: --expect-title") {
+      answer = await runTumwaterPaseo(argv);
+    }
     if (!answer.ok) return { ok: false, message: answer.message };
     const value = answer.value as { ok?: unknown; message?: unknown } | null;
     if (value === null || typeof value !== "object")

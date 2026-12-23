@@ -148,11 +148,14 @@ test("the plugin's card method and version are the ones src sends", { skip: plug
 
 test("the answer contract is the tumwater.answer RPC the card's Answer button calls", { skip: pluginSchemaSkip }, () => {
   assert.equal(answerContract.name, "tumwater.answer");
-  // `{ cwd, question, decision }` in: the question NUMBER and the decision text — a string
-  // question or a missing cwd is not the call the server handler runs.
-  assert.equal(answerContract.input.safeParse({ cwd: "/repo", question: 3, decision: "yes" }).success, true);
-  assert.equal(answerContract.input.safeParse({ cwd: "/repo", question: "3", decision: "yes" }).success, false);
-  assert.equal(answerContract.input.safeParse({ question: 3, decision: "yes" }).success, false);
+  // `{ cwd, question, decision, title }` in: the question NUMBER, the decision text, and the
+  // card's title — a string question, or a missing cwd or title, is not the call the server
+  // handler runs.
+  const call = { cwd: "/repo", question: 3, decision: "yes", title: "Which database?" };
+  assert.equal(answerContract.input.safeParse(call).success, true);
+  assert.equal(answerContract.input.safeParse({ ...call, question: "3" }).success, false);
+  assert.equal(answerContract.input.safeParse({ question: 3, decision: "yes", title: "t" }).success, false);
+  assert.equal(answerContract.input.safeParse({ cwd: "/repo", question: 3, decision: "yes" }).success, false);
   // `{ ok, message }` out: both required — the button shows the message.
   assert.equal(answerContract.output.safeParse({ ok: true, message: "answered" }).success, true);
   assert.equal(answerContract.output.safeParse({ ok: "true", message: "x" }).success, false);

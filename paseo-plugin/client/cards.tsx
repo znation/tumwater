@@ -174,7 +174,7 @@ export function QuestionCard(props: PluginTimelineItemProps): ReactElement {
   const [reply, setReply] = useState(null as string | null);
 
   async function submit() {
-    const request = questionAnswerRequest(data.number, decision, workspace);
+    const request = questionAnswerRequest(data.number, data.title, decision, workspace);
     if (request === null) return;
     setBusy(true);
     try {
