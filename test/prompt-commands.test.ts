@@ -1040,7 +1040,7 @@ test("prompt --json with a vision-reroute advisory rides stderr, not stdout", as
 
 // ── the four position verbs' --expect-id seen-identity guard ──────────────────
 // The writers' moved outcomes are pinned in inbox-cancel/top/edit.test.ts; these pin the
-// shells' thread-through and the refusal sayPromptOutcome/sayReorderOutcome turn a moved
+// shells' thread-through and the refusal the shared sayQueueGuardOutcome turns a moved
 // outcome into — exit 1 with the shared sentence, nothing written, in prose and --json
 // alike (a refusal is a refusal).
 

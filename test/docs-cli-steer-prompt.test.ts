@@ -5,8 +5,9 @@
 // field, refusal sentence, list wording or image limit breaks a named case instead of silently
 // stale-ing the doc. Emitters measured: cmdPrompt and its mode runners (runPromptSubmit,
 // runPromptList, runPromptShow, runPromptCancel, runPromptTop/Bottom, runPromptEdit) with the
-// shared reply helpers sayPromptOutcome/sayReorderOutcome/sayPromptGone and the image gate
-// runPromptImageGate in src/inbox/prompt-commands.ts; promptLengthProblem and
+// shared reply helpers sayPromptOutcome/sayReorderOutcome/sayPromptGone, the guard renderer
+// sayQueueGuardOutcome, and the image gate runPromptImageGate in src/inbox/prompt-commands.ts;
+// promptLengthProblem and
 // imagePromptGuidance in src/inbox/inbox-submit.ts; readPromptImageFiles and its extension,
 // size and count rules in src/inbox/inbox-attachments.ts; parsePromptArgs and
 // parsePromptDeferral (the --at grammar, the `now` sentinel and the 90d cap) in
