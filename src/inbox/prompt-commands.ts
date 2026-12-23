@@ -100,6 +100,36 @@ function runRolePromptCommand<O extends CancelOutcome | EditOutcome>(
   }
 }
 
+/** The two guard outcomes every position-keyed queue verb's writer answers before any resolved
+ * reply: "gone" — the role dequeued between listing and the write, a normal race — and
+ * "moved" — the `--expect-id` seen-identity guard found a different prompt's id at the
+ * position, the guard's refusal. CancelOutcome, EditOutcome and ReorderOutcome each carry
+ * both, so one shape names them for all four verbs (cancel, edit, top, bottom). */
+type QueueGuardOutcome = { status: "gone" } | { status: "moved"; promptId: string };
+
+/** Render one outcome's two guard outcomes and report whether it was one: gone prints the
+ * shared gone line — or its `--json` acknowledgement — and exited clean; moved fails with the
+ * shared moved sentence, exit 1, in prose and `--json` alike (a refusal is a refusal), the
+ * writer having left the queue untouched. The predicate narrows the caller's outcome past both
+ * guard shapes, so the resolved reply renders only a resolved outcome. One home so the four
+ * verbs' replies cannot drift on the gone wording, its acknowledgement, or the moved refusal. */
+function sayQueueGuardOutcome<O extends CancelOutcome | EditOutcome | ReorderOutcome>(
+  position: number,
+  role: string,
+  outcome: O,
+  json: boolean,
+): outcome is QueueGuardOutcome & O {
+  if (outcome.status === "gone") {
+    if (json) sayJson({ position, role, status: "gone" });
+    else sayPromptGone(position, role);
+    return true;
+  }
+  if (outcome.status === "moved") {
+    fail(listChangedSentence("prompt", position, outcome.promptId));
+  }
+  return false;
+}
+
 /** The user-facing reply for one resolved cancel or edit — the four branches of cmdPrompt's
  * cancel and edit modes (list-wide and `--role`-scoped each): a concurrent dequeue is a normal
  * race, not an error, so it is reported and exited clean; a resolved one previews the text it
@@ -112,19 +142,11 @@ function runRolePromptCommand<O extends CancelOutcome | EditOutcome>(
  * the same preview the prose line shows (absent for `gone`/`noChange`), so a script can steer
  * a list-wide position without parsing prose. `reply` (an edit given `--at`) adds the delivery
  * time: the prose line ends ` — delivers in <delay>` or ` — delivers now`, and `--json` adds
- * `notBefore`. A `moved` outcome — the seen-identity guard found a different prompt's id at
- * the position — is not a reply but a refusal: fail with the shared moved sentence, exit 1,
- * in prose and `--json` alike (a refusal is a refusal), the writer having left the queue
- * untouched. One helper so the cancel and edit wordings cannot drift. */
+ * `notBefore`. The two guard outcomes — the dequeue's gone and the seen-identity guard's
+ * moved — are rendered by sayQueueGuardOutcome, which also narrows this outcome past them.
+ * One helper so the cancel and edit wordings cannot drift. */
 function sayPromptOutcome(position: number, role: string, outcome: CancelOutcome | EditOutcome, labelRole: boolean, json: boolean, reply?: DeferralReply): void {
-  if (outcome.status === "gone") {
-    if (json) sayJson({ position, role, status: "gone" });
-    else sayPromptGone(position, role);
-    return;
-  }
-  if (outcome.status === "moved") {
-    fail(listChangedSentence("prompt", position, outcome.promptId));
-  }
+  if (sayQueueGuardOutcome(position, role, outcome, json)) return;
   // A resolved cancel carries the removed text; a resolved edit carries what it wrote.
   const text = outcome.status === "cancelled" ? outcome.text : outcome.newText;
   if (json) {
@@ -184,18 +206,11 @@ type ReorderOutcome = { status: "topped" | "bottomed"; preview: string } | { sta
  * it in the user's own command. `verb` is the prose past tense ("topped" or "moved to the back")
  * and is also the --json acknowledgement's `status`; `json` prints the same acknowledgement
  * object sayPromptOutcome prints (the outcome's own preview, which is exactly what the prose
- * line shows). A `moved` outcome is the guard's refusal, not a reply: fail with the shared
- * moved sentence, exit 1, in prose and `--json` alike, nothing renamed. One helper so the two
- * reorder verbs' contract cannot drift. */
+ * line shows). The two guard outcomes are rendered by sayQueueGuardOutcome, which also
+ * narrows this outcome past them. One helper so the two reorder verbs' contract cannot
+ * drift. */
 function sayReorderOutcome(position: number, role: string, outcome: ReorderOutcome, verb: string, labelRole: boolean, json: boolean): void {
-  if (outcome.status === "gone") {
-    if (json) sayJson({ position, role, status: "gone" });
-    else sayPromptGone(position, role);
-    return;
-  }
-  if (outcome.status === "moved") {
-    fail(listChangedSentence("prompt", position, outcome.promptId));
-  }
+  if (sayQueueGuardOutcome(position, role, outcome, json)) return;
   if (json) {
     sayJson({ position, role, status: outcome.status, preview: outcome.preview });
     return;
