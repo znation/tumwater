@@ -9,21 +9,7 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Give the guide's Orient-first backlog clause the `--done` finished-entries view the help text and docs/cli.md already document — so the operator's agent, whose first exposure to `tumwater backlog` is the guide, reaches for the finished view the way it reaches for `--ready` and `--held`: the backlog --done entry merged 2026-12-23 (c651d27b8) and `tumwater help`'s backlog line and docs/cli.md's Check state row both carry `--done` ("lists the newest done plans and fixed bugs instead — read from PLANS-DONE.md and BUGS-FIXED.md"), but the guide — the surface the README tells every operator to run first and docs/steering.md's orient step points at — still describes the command with only its two active-list filters ("`--ready` keeps only what a role could claim and `--held` the parked ones"), so an agent that orients from the guide alone never learns the command answers "what has the team finished"; the fix extends the guide's backlog clause (GUIDE_BODY in src/operator/operator-guide.ts) to name `--done` beside `--ready`/`--held`, keeping the body's 100-column wrap, and pins it in test/operator-guide.test.ts's "the Orient first section names the combined backlog command" test beside its existing `--ready`/`--held` matches — and nothing else: no help-text or docs/cli.md edit (both already carry the flag), no guide section other than Orient first changes, and the clause stays in the guide's plain-terms register (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of every waiting entry — it takes src/operator/operator-guide.ts and test/operator-guide.test.ts only, files no other entry takes, and no src/merge or backlog file changes)
-
-**Goal.** `tumwater guide`'s Orient-first backlog clause names the command's three viewing modes — `--ready`, `--held` and `--done` — so an operator's agent that orients from the guide reaches for the finished-entries view the way `tumwater help` and docs/cli.md already direct it to.
-
-**Approach.** GUIDE_BODY in src/operator/operator-guide.ts is the guide's one static body; its Orient-first backlog bullet ends "`--ready` keeps only what a role could claim and `--held` the parked ones." Extend that tail to name `--done` as the finished-entries view (the newest done plans and fixed bugs, read from the archives), in the guide's plain-terms register and within the body's 100-column wrap (test/operator-guide.test.ts's "the guide body fits 100 columns" pin keeps the width). Wording stays descriptive — the clause tells the agent what the flag answers, it does not restate the archives' file names.
-
-**Files touched.** src/operator/operator-guide.ts, test/operator-guide.test.ts.
-
-**Acceptance criteria.**
-
-- `tumwater guide`'s Orient-first section's backlog bullet names `--done` alongside `--ready` and `--held`, and the guide body still fits 100 columns.
-- test/operator-guide.test.ts's "the Orient first section names the combined backlog command" test gains a `--done` match beside its `--ready`/`--held` matches, so a clause that drops the finished view reddens; the no-per-list-calls assertions stay.
-- The help line and docs/cli.md's Check state row are unchanged (they already carry `--done`); no other guide section changes.
-
-**Verify:** rebuild (node scripts/tsc.mjs, then scripts/stamp-build.mjs), then `node scripts/check-permit.mjs node dist/test/test-runner.js operator-guide docs-cli-guide` from the built tree — confirm its "running N file(s)" line names every file passed — plus the backlog gate files for this filing's PLANS.md edit (backlog-stamps backlog-structure stray-placeholders live-planned-duplicates live-bug-duplicates live-archive-duplicates plans-citations).
+_None yet._
 
 ## Objections
 

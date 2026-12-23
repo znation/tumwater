@@ -53,6 +53,7 @@ test("the Orient first section names the combined backlog command and no per-lis
   assert.match(section, /^- `tumwater backlog` — /m);
   assert.match(section, /--ready/);
   assert.match(section, /--held/);
+  assert.match(section, /--done/);
   assert.ok(!section.includes("`tumwater plan --list`"), "no plan --list bullet");
   assert.ok(!section.includes("`tumwater bug --list`"), "no bug --list bullet");
   assert.ok(!section.includes("`tumwater questions`"), "no questions bullet");
