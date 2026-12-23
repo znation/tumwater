@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The doctor's Commit backlog repair destroys the operator's uncommitted edits when its commit fails — the shared core rolls the file back to HEAD while the report doc and the "commit it by hand" wording promise the failed file stays dirty (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom.** `commitUncommittedBacklog` (src/doctor/doctor-backlog.ts) commits every dirty tracked backlog or brief file through `commitOperatorBacklogEdit`, whose failure arm restores the file to HEAD so the primary checkout stays clean for merges. For a repair that is the wrong arm: the dirty edit is the operator's pre-existing work, and the rollback destroys it — while `BacklogCommitReport`'s doc ("a file whose commit fails stays dirty and lands in `failed`") and the shared line `could not commit <file> — commit it by hand` send the operator to commit a file that is now clean, with nothing to commit. The existing failed-commit test passed only by coincidence: its failure induction (`.git/index.lock`) blocks the rollback too; any ordinary commit failure — a failing pre-commit hook, a git error — lets the rollback succeed and loses the edit.
+
+**Repro.** Offline, on a fixture repo with a dirty PLANS.md and a `.git/hooks/pre-commit` exiting 1: `commitUncommittedBacklog` reports PLANS.md in `failed` while `git status --porcelain -- PLANS.md` is clean and the appended edit is gone from the file.
+
+**Suspected cause.** The rollback was built for operator writes just made (filing, answering, brief) — a discarded write is reproducible by redoing it — and the doctor repair was routed through the same core without opting out, inheriting the discard arm for work that cannot be redone.
+
+**Fix:** `commitOperatorBacklogEdit` takes an optional `opts.rollbackOnFailure` (default true — every operator-write caller keeps the rollback, INV-B5 unchanged); `commitUncommittedBacklog` passes `{ rollbackOnFailure: false }`, so a failed repair commit leaves the file dirty with its edit intact and the "commit it by hand" sentence stays actionable. INV-B5's guarantee now names the repair's opt-out, pinned by the new test in test/doctor-backlog.test.ts.
+
+**Validation gap:** no-fake — the suite's only commit-failure induction (index.lock) also blocked the rollback, masking the defect; confirming it needed a failing-hook shim the fixtures did not have.
+
 ### An operator backlog write whose commit fails is rolled back — the answer or entry is discarded — yet the ACP and Paseo surfaces drop the `committed: false` result and reply with plain success (and wake the owning role for the reverted write), while the CLI's `warnIfUncommitted` and the GUI's `uncommittedTail` still carry the pre-rollback "written but not committed" wording the 2026-10-24 rollback made inaccurate (found by the robustness role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom.** `commitOperatorBacklogEdit` (src/backlog/backlog-commit.ts) restores the file to HEAD whenever its best-effort commit fails — the primary off the base branch, or git fails — so the operator's write is DISCARDED, not left uncommitted (the 2026-10-24 stuck-primary fix; see BUGS-FIXED.md "a backlog write whose commit fails is rolled back"). Its `false` return is the only signal that happened, and the surfaces that call it disagree. The 2026-10-13 surfacing fix (BUGS-FIXED.md "the CLI file/cancel/release/edit/answer writes warn …") covered the CLI, the GUI and the TUI of that day; the ACP and Paseo surfaces were added later and were never covered, and the two surviving texts predate the rollback:

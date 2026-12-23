@@ -1237,6 +1237,23 @@ test("commitUncommittedBacklog reports a failed commit and keeps going", async (
   assert.match(sh(root, "git", "status", "--porcelain", "--", "PLANS.md"), /PLANS\.md/);
 });
 
+test("a failed commit in commitUncommittedBacklog leaves the file dirty with its edit intact", async () => {
+  const root = backlogRepo();
+  fs.appendFileSync(path.join(root, "PLANS.md"), "edit\n");
+  // A failing hook fails the commit without touching index.lock, so the core's HEAD rollback
+  // runs and succeeds — the repair must not let it destroy the dirty edit: the edit is
+  // pre-existing operator work, and the failed-file sentence tells them to commit it by hand.
+  const hook = path.join(root, ".git", "hooks", "pre-commit");
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(hook, 0o755);
+  const r = await commitUncommittedBacklog(root, { baseBranch: "main" } as never);
+  assert.deepEqual(r.committed, []);
+  assert.ok(r.failed.includes("PLANS.md"), JSON.stringify(r.failed));
+  assert.match(sh(root, "git", "status", "--porcelain", "--", "PLANS.md"), /PLANS\.md/);
+  assert.match(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), /edit/);
+});
+
 test("an unreadable brief off the base branch neither throws nor commits", async () => {
   const root = backlogRepo();
   seedCommit(root, "README.md", "# x\n<!-- tumwater:prompt:start -->\nidea\n<!-- tumwater:prompt:end -->\n", "readme");

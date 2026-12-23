@@ -456,7 +456,9 @@ export interface BacklogCommitReport {
  * merges the `uncommitted backlog` row warns would be blocked. When the primary is off the base
  * branch or the status cannot be read it commits nothing and reports a skip sentence; a file whose
  * commit fails stays dirty and lands in `failed` while the other listed files are still attempted.
- * Never throws. */
+ * The shared core rolls a failed commit back to HEAD for operator writes; this repair passes
+ * `rollbackOnFailure: false`, so the dirty edit survives a failed commit and the
+ * `could not commit … commit it by hand` sentence stays actionable. Never throws. */
 export async function commitUncommittedBacklog(root: string, config: TumwaterConfig | undefined): Promise<BacklogCommitReport> {
   const d = await dirtyBacklogFiles(root, config);
   if (d.primary === null || d.primary !== d.base)
@@ -466,7 +468,10 @@ export async function commitUncommittedBacklog(root: string, config: TumwaterCon
   const committed: string[] = [];
   const failed: string[] = [];
   for (const name of d.dirty) {
-    const ok = await commitOperatorBacklogEdit(root, name, stampedSubject("operator", `Commit uncommitted ${name}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+    // rollbackOnFailure: false — the dirty edit is the operator's pre-existing work this repair
+    // exists to land: a failed commit must leave it dirty for the "commit it by hand" sentence,
+    // never roll it back to HEAD and destroy it.
+    const ok = await commitOperatorBacklogEdit(root, name, stampedSubject("operator", `Commit uncommitted ${name}`), { rollbackOnFailure: false }); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
     (ok ? committed : failed).push(name);
   }
   return { base: d.base, committed, failed, skipped: null };

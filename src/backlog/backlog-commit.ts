@@ -10,9 +10,16 @@ import { commitOnlyArgs, gitTry } from "../git/git-run.js";
  * not on the base branch (the ref-push arm: the working tree is not main's), or git failed —
  * and in that case restores the file to its committed state so the primary checkout does not
  * stay dirty and block every merge touching it with "the merge would overwrite files in the
- * primary checkout". It never throws. `--only` with a pathspec commits just that file's
- * working-tree content and leaves other staged or dirty paths alone. */
-export async function commitOperatorBacklogEdit(root: string, file: string, subject: string): Promise<boolean> {
+ * primary checkout". `opts.rollbackOnFailure: false` skips that restore: the doctor repair
+ * commits pre-existing dirty operator work, and a failed commit must leave the edit for the
+ * operator to commit by hand, never destroy it. It never throws. `--only` with a pathspec
+ * commits just that file's working-tree content and leaves other staged or dirty paths alone. */
+export async function commitOperatorBacklogEdit(
+  root: string,
+  file: string,
+  subject: string,
+  opts?: { rollbackOnFailure?: boolean },
+): Promise<boolean> {
   try {
     return await withYieldedPrimaryWorktreeLockAsync(root, async () => {
       const primary = await currentBranch(root);
@@ -20,11 +27,13 @@ export async function commitOperatorBacklogEdit(root: string, file: string, subj
         primary !== null &&
         targetBranch(loadConfigSafe(root).config?.baseBranch, primary) === primary &&
         (await gitTry(root, ...(await commitOnlyArgs(root, subject, [file])))) !== null;
-      if (!committed) {
+      if (!committed && opts?.rollbackOnFailure !== false) {
         // The write landed in the working tree but could not be committed to the base branch:
         // roll the file back to its committed state (HEAD) so the primary checkout stays clean
         // for the next fast-forward instead of refusing every merge that touches it. Only this
-        // file is touched; other staged or dirty paths are left alone.
+        // file is touched; other staged or dirty paths are left alone. The repair arm
+        // (rollbackOnFailure: false) keeps the dirty edit: it is the operator's pre-existing
+        // work, not a write a retry can redo.
         await gitTry(root, "checkout", "HEAD", "--", file);
       }
       return committed;
