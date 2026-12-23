@@ -15,7 +15,14 @@ import path from "node:path";
 import { defaultConfig, loadConfigCached, slotCount } from "../config/config.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { slotWorktreePath, isCanonicalSlotDir, slotsStatePath } from "../paths.js";
-import { readSlotsState, slotForDir, updateSlotsState, type SlotPurpose } from "./slots-state.js";
+import {
+  readSlotsState,
+  slotForDir,
+  updateSlotsState,
+  type SlotPurpose,
+  type SlotRecord,
+  type SlotsState,
+} from "./slots-state.js";
 import { salvageSlotLeftovers } from "./slot-salvage.js";
 import { beginWorktreeUse } from "./worktree-use.js";
 import { ensureDetachedWorktree, removeWorktreeDir } from "./worktree.js";
@@ -52,26 +59,6 @@ interface LeaseSlotOptions {
    * mid-run broken file used to error every lease with a raw load failure before any pi run
    * (2026-10-08) even though the orchestrator held a good config all along. */
   slotBudget?: number;
-}
-
-/** The parts of a slot record this module reads and writes — structurally slots-state.ts's
- * SlotRecord. Redeclared rather than imported so the persisted shape stays owned by the state
- * module and this one depends only on the fields it uses. */
-interface PoolSlot {
-  dir: string;
-  lease: { role: string; purpose: SlotPurpose; since: number; pid: number } | null;
-  pinnedFor: string | null;
-  /** When the current pin began (epoch ms), or null when unpinned. Optional so slot records
-   * written before this field existed read as "pin age unknown" (the doctor warns only on a
-   * known-old pin). */
-  pinnedAt?: number | null;
-  lastRole: string | null;
-  lastReleasedAt: number | null;
-  unsettledRun?: string | null;
-}
-
-interface PoolState {
-  slots: PoolSlot[];
 }
 
 /** In-process waiters per root, woken when any slot is released. Keyed by resolved root so two
@@ -140,7 +127,7 @@ function raceAbort(wait: Promise<void>, signal?: AbortSignal): Promise<void> {
  * Pins are kept, and the freed slots become candidates for the current claim. A dead lease never
  * released, so its role is recorded as the slot's last holder here, and a dead run as unsettled:
  * whatever it left in the slot is that role's unfinished work (slot-salvage.ts). */
-function clearDeadLeases(state: PoolState, pid: number): void {
+function clearDeadLeases(state: SlotsState, pid: number): void {
   for (const slot of state.slots) {
     if (slot.lease === null || slot.lease.pid === pid) continue;
     slot.lastRole = slot.lease.role;
@@ -149,15 +136,15 @@ function clearDeadLeases(state: PoolState, pid: number): void {
   }
 }
 
-function claim(slot: PoolSlot, role: string, purpose: SlotPurpose, now: number, pid: number): string {
+function claim(slot: SlotRecord, role: string, purpose: SlotPurpose, now: number, pid: number): string {
   slot.lease = { role, purpose, since: now, pid };
   return slot.dir;
 }
 
 /** The free slot released most recently among `slots`, or undefined when none qualifies. A
  * never-released slot sorts as oldest. */
-function mostRecentlyReleased(slots: PoolSlot[]): PoolSlot | undefined {
-  return slots.reduce<PoolSlot | undefined>(
+function mostRecentlyReleased(slots: SlotRecord[]): SlotRecord | undefined {
+  return slots.reduce<SlotRecord | undefined>(
     (best, slot) =>
       best === undefined || (slot.lastReleasedAt ?? -1) > (best.lastReleasedAt ?? -1) ? slot : best,
     undefined,
@@ -170,7 +157,7 @@ function mostRecentlyReleased(slots: PoolSlot[]): PoolSlot | undefined {
  * pinned for another role is reserved and never chosen. */
 function chooseSlot(
   root: string,
-  state: PoolState,
+  state: SlotsState,
   role: string,
   purpose: SlotPurpose,
   count: number,
