@@ -133,6 +133,42 @@ test("role --retire-lesson with no value refuses with the gate's needs-a-value w
   assert.equal(r.stderr.trim(), "tumwater: --retire-lesson needs a value");
 });
 
+// The retire write's one remaining failure path: the store reads fine and the held check
+// passes, but the lessons directory is read-only, so the lock's temp dir cannot be created
+// inside it. acquireStep names a non-retryable errno and fails now (waiting to the deadline
+// would replace the real cause with a timeout), and retireLesson's catch surfaces it as one
+// clean CLI failure — the write-failures file's oracle on the lessons-store side: exit 1, no
+// acknowledgement, the named lock failure on stderr, no stack trace, store byte-identical.
+test("role --retire-lesson against a read-only lessons store exits 1 naming the lock failure, store untouched", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role retire unwritable store");
+  const store = roleLessonsPath(repo, "feature");
+  const dir = path.dirname(store);
+  writeRoleLessons(store, 3, [
+    { id: "L1", date: "2026-11-20", text: "first" },
+    { id: "L2", date: "2026-11-21", text: "second" },
+  ]);
+  const before = fs.readFileSync(store, "utf8");
+  fs.chmodSync(dir, 0o555); // the store reads; the lock's mkdir inside the dir cannot
+  try {
+    const r = await cli(repo, "role", "feature", "--retire-lesson", "L1");
+    assert.equal(r.code, 1, "the write failure exits 1, not 0 and not a stack trace");
+    assert.equal(r.stdout, "", "no acknowledgement prints before the failure");
+    assert.match(r.stderr, /cannot acquire lock/, "stderr names the lock the write could not take");
+    assert.ok(
+      r.stderr.includes(path.join(dir, "feature.md.lock")),
+      `the message names this store's lock path, got: ${r.stderr}`,
+    );
+    assert.match(r.stderr, /EACCES: permission denied/, "the read-only dir's errno rides through");
+    assert.doesNotMatch(r.stderr, /holds no lesson/, "the held check passed — the store holds L1");
+    assert.doesNotMatch(r.stderr, /^\s+at\s/m, "one clean failure line, no stack frames");
+    assert.equal(fs.readFileSync(store, "utf8"), before, "the store is left byte-identical");
+    assert.deepEqual(readRoleLessons(store).lessons.map((l) => l.id), ["L1", "L2"]);
+  } finally {
+    fs.chmodSync(dir, 0o755); // restore so the harness cleanup can remove the repo
+  }
+});
+
 test("role --clear-notes and --notes-file write the role's notes", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli role notes");
