@@ -40,6 +40,7 @@ function fakeDeps(over?: {
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async () => { calls.push("readStatus"); throw new Error("unused"); },
+    listInbox: () => { calls.push("listInbox"); throw new Error("unused"); },
     initialize: async () => { calls.push("initialize"); throw new Error("unused"); },
     knownRoleIds: () => ["director", "feature", "bugfix"],
     mainConfigPath: async () => null,

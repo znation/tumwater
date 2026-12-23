@@ -25,7 +25,11 @@ import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
-import { scheduledWakeDir } from "../src/paths.js";
+import { scheduledWakeDir, configPath } from "../src/paths.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
+import { writeJsonFile } from "../src/files/json-files.js";
+import { defaultConfig } from "../src/config/config.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
 import { acpClientOver, fixedRunningSessionOpen } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
@@ -59,6 +63,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
+    listInbox: (root) => { calls.push(`listInbox:${root}`); return "every inbox is empty"; },
     initialize: async (_root, brief, opts) => {
       calls.push(`initialize:${brief}:${opts.adopt === true ? "adopt" : "brief"}`);
       return { adopted: opts.adopt === true } as InitResult;
@@ -429,8 +434,10 @@ test("the offer set: uninitialized offers help/init/status, /start only while do
   );
   const down = fakeDeps();
   assert.ok(availableCommandNames(ctx(), down.deps).includes("start"));
+  assert.ok(availableCommandNames(ctx(), down.deps).includes("inbox"), "/inbox rides the queue files, not the team's liveness");
   const up = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 1 }) });
   assert.ok(!availableCommandNames(ctx(), up.deps).includes("start"));
+  assert.ok(availableCommandNames(ctx(), up.deps).includes("inbox"));
   assert.ok(availableCommands(ctx(), up.deps).every((c) => c.name !== "init"));
 });
 
@@ -446,7 +453,46 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
+  assert.match(text, /\/inbox — list the prompts queued for every role/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
+});
+
+test("/inbox answers the core's prose verbatim, the call carrying the root", async () => {
+  const rendered = "director:\n1. steer the director (queued 2m ago) [17 of 4096 chars]";
+  const { deps, calls } = fakeDeps({
+    listInbox: (root) => { calls.push(`listInbox:${root}`); return rendered; },
+  });
+  assert.equal(await runAcpCommand("/inbox", ctx(), deps), rendered);
+  assert.deepEqual(calls, ["listInbox:/repo"]);
+});
+
+/** A temp project root carrying the config the queue readers resolve role ids through — the
+ * prompt-commands fixture's shape, so the /inbox pins below read real queue files. */
+function queueRoot(): string {
+  const root = tmpdir();
+  writeJsonFile(configPath(root), defaultConfig());
+  return root;
+}
+
+test("/inbox renders the whole team's queue as the CLI's prompt --list prints it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "re-check coverage", Date.now() + 90 * 60_000);
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "deliverable now");
+  enqueueRolePrompt(root, "feature", "ship the fix");
+  const lines = (await runAcpCommand("/inbox", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines.length, 5);
+  assert.equal(lines[0], "director:");
+  // The deferred prompt counts down instead of ageing; the deliverable one keeps its age.
+  assert.match(lines[1]!, /^1\. re-check coverage \(delivers in 2h\) \[17 of 4096 chars\]$/);
+  assert.match(lines[2]!, /^2\. deliverable now \(queued \S+ ago\) \[15 of 4096 chars\]$/);
+  assert.equal(lines[3], "feature:");
+  assert.match(lines[4]!, /^1\. ship the fix \(queued \S+ ago\) \[12 of 4096 chars\]$/);
+});
+
+test("/inbox answers the CLI's whole-inbox empty line on an empty queue", async () => {
+  const reply = await runAcpCommand("/inbox", ctx({ root: queueRoot() }), defaultTeamControlDeps());
+  assert.equal(reply, "every inbox is empty");
 });
 
 test("session/set_mode maps stopped to stopNow, running to launch or resume, paused to pause", async () => {
@@ -519,7 +565,7 @@ test("session/new offers the initialized command list without /start while the t
     (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update");
   const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
     .map((c) => c.name);
-  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "plan", "bug", "questions", "answer"]);
+  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "questions", "answer"]);
 });
 
 test("the default copyMainConfig copies byte-identically and a mid-copy kill leaves no truncated config", async () => {

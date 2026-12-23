@@ -109,6 +109,7 @@ Paseo's composer:
 | `/wake <role…> \| all [in <duration>]` | wake roles now, or at a time |
 | `/abort <role…> \| all` | abort the named roles' runs, or every role's |
 | `/prompt <role> <text>` | queue a prompt for one role |
+| `/inbox` | list the prompts queued for every role |
 | `/plan <title> + body lines` | file a plan under PLANS.md ## Planned |
 | `/bug <title> + body lines` | file a bug under BUGS.md ## Open |
 | `/questions` | list the open questions |

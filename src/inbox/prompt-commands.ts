@@ -260,6 +260,15 @@ function promptListFrame(root: string, args: string[], grep: string | null, vali
   return renderQueuedList(prompts, Date.now(), DIRECTOR_PROMPT_MAX_CHARS);
 }
 
+/** The whole-inbox view: exactly the CLI's unscoped `prompt --list` path — no `--role`, no
+ * `--grep` — over the cached, never-throwing id set, so a transiently broken tumwater.json
+ * cannot take it down. One renderer and one empty string, so a surface answering this (the ACP
+ * session's `/inbox`) cannot drift from the CLI's on order, numbering, the age/countdown
+ * wording or the size bracket. */
+export function renderWholeInbox(root: string): string {
+  return promptListFrame(root, [], null, knownRoleIdsCached(root));
+}
+
 /** `--list` mode — the list-mode dispatcher: `-f/--follow` repaints the same view every
  * couple of seconds until Ctrl+C or the parent process exits (the followView family),
  * composing with `--role` and `--grep` and refusing `--json` (a live view is one repainted

@@ -32,6 +32,7 @@ import {
   type AnswerOutcome,
 } from "../backlog/backlog-question-answer.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
+import { renderWholeInbox } from "../inbox/prompt-commands.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
 import {
@@ -83,6 +84,9 @@ export interface TeamControlDeps {
   abortAllRoles: (root: string) => RequestResult;
   /** The status snapshot `/status` renders (src/status/status-data.ts). */
   readStatus: (root: string) => Promise<StatusSnapshot>;
+  /** The CLI's unscoped `prompt --list` prose: the whole team's queue as one rendered list
+   * (renderWholeInbox), the empty-inbox line included — the reply `/inbox` gives. */
+  listInbox: (root: string) => string;
   /** initProject (it throws, never exits; the message is the reply on failure). */
   initialize: (root: string, briefText: string, opts: { adopt?: boolean }) => Promise<InitResult>;
   /** The role ids a `--role`-shaped argument accepts (built-ins plus the config's). */
@@ -124,6 +128,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     abortRole: requestAbort,
     abortAllRoles: requestAbortAll,
     readStatus: snapshot,
+    listInbox: renderWholeInbox,
     initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
     knownRoleIds: (root) => knownRoleIdsCached(root) ?? allRoleIds(),
     mainConfigPath: defaultMainConfigPath,
@@ -186,6 +191,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "wake", inputHint: "<role…> | all [in <duration>]", description: "wake roles now, or at a time" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
+  { name: "inbox", inputHint: "", description: "list the prompts queued for every role" },
   { name: "plan", inputHint: "<title> + body lines", description: "file a plan under PLANS.md ## Planned" },
   { name: "bug", inputHint: "<title> + body lines", description: "file a bug under BUGS.md ## Open" },
   { name: "questions", inputHint: "", description: "list the open questions" },
@@ -531,6 +537,11 @@ export function resolveAcpPromptRole(root: string, word: string, deps: TeamContr
   return resolveRoleWord(root, word, deps);
 }
 
+/** `/inbox`'s reply: the core's prose verbatim — the rendered whole-team queue, the CLI's
+ * empty-inbox line included — so the handler adds no wording of its own and the ACP view
+ * cannot drift from `tumwater prompt --list`. */
+const inboxHandler: CommandHandler = async (_rest, ctx, deps) => deps.listInbox(ctx.root);
+
 const HANDLERS: Record<string, CommandHandler> = {
   help: async (_rest, ctx, deps) => helpText(ctx, deps),
   status: statusHandler,
@@ -545,6 +556,7 @@ const HANDLERS: Record<string, CommandHandler> = {
   // takes it into a prompt turn first — so this arm answers only the shape error (and the
   // offer check above answers the unavailable one).
   prompt: async () => { throw new Error("prompt takes a role and text"); },
+  inbox: inboxHandler,
   plan: fileBacklogHandler("plan"),
   bug: fileBacklogHandler("bug"),
   questions: questionsHandler,
