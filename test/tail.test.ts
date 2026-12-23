@@ -239,6 +239,53 @@ test("followFile's throw report cannot kill the process when stderr's pipe reade
   assert.equal(code, 0, `the consumer throw and the dead stderr pipe must not kill the child (exit ${code})`);
 });
 
+test("followFile survives a consumer that throws on the rotation drain: the missed batch is reported once and skipped, the fresh file still delivers", async () => {
+  const file = path.join(tmpdir(), "throwing-drain.jsonl");
+  fs.writeFileSync(file, "old line\n");
+  const written: string[] = [];
+  // The drain report writes fd 2 with fs.writeSync (same seam as the poll-consumer test
+  // above), so capture fd 2 here. Capture only, never write fd 2: the runner's stderr stays clean.
+  const realWriteSync = fs.writeSync;
+  const capture = ((fd: number, data: unknown): number => {
+    if (fd !== 2) return (realWriteSync as (fd: number, data: unknown) => number)(fd, data);
+    written.push(String(data));
+    return Buffer.byteLength(String(data));
+  }) as typeof fs.writeSync;
+  (fs as { writeSync: unknown }).writeSync = capture;
+  const seen: string[] = [];
+  let stop = (): void => {};
+  try {
+    // The rotation drain delivers through the same guarded wrapper as the poll's batches: a
+    // consumer throw there must be reported and skipped too, never escape the poll timer (an
+    // uncaughtException kills the process — src/ installs no handler), and never stop the
+    // follow: the fresh file's lines must still arrive.
+    stop = followFile(file, fs.statSync(file).size, (lines) => {
+      if (lines.includes("missed one")) throw new Error("drain exploded");
+      seen.push(...lines);
+    }, 25);
+    await sleep(100); // a poll consumes the pre-existing content (nothing delivered: fromEnd)
+    // The append and the rename are back-to-back synchronous calls, so no poll runs between
+    // them and the drain's batch is exactly the missed lines — the throw is deterministic.
+    fs.appendFileSync(file, "missed one\nmissed two\n");
+    fs.renameSync(file, file + ".1");
+    fs.writeFileSync(file, "");
+    fs.appendFileSync(file, "fresh\n");
+    await waitFor(() => seen.includes("fresh"), `the fresh file to deliver "fresh" after the drain throw (got ${JSON.stringify(seen)})`);
+    await sleep(100); // several more polls: the skipped batch is not redelivered or re-reported
+    assert.deepEqual(seen.filter(Boolean), ["fresh"], "the thrown-on drain batch is skipped, not redelivered");
+    // The skip is loud and once: stderr carries the wrapper's full report naming the followed
+    // file (not the <file>.1 archive) and the consumer's error.
+    const reports = written.filter((w) => w.includes("drain exploded"));
+    assert.equal(reports.length, 1, `the failed batch is reported once (got ${JSON.stringify(written)})`);
+    assert.equal(reports[0], `followFile: consumer threw on ${file}: drain exploded — batch skipped\n`);
+  } finally {
+    stop();
+    (fs as { writeSync: unknown }).writeSync = realWriteSync;
+    fs.rmSync(file, { force: true });
+    fs.rmSync(file + ".1", { force: true });
+  }
+});
+
 test("withTail reseeds when the file is truncated in place (same inode)", () => {
   // The rotation tests cover rename (new dev/ino); this pins the other half of the reseed
   // condition: an in-place truncation keeps the inode but shrinks below the consumed
