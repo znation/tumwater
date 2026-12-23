@@ -795,7 +795,9 @@ stale settings.
 - The web dashboard opens on Team: alerts for whatever needs you — a spent budget, or the standing blue `no-cap` advisory a billable team without a daily cap raises, a failing or
   stuck role, a stopped team, disk and install drift, orphaned processes, open questions, refused
   entries, running on the fallback chain, a model that failed its model check, a stalled poll
-  loop, the GitHub-issues mirror family (no `gh`, a failed scan, issues the
+  loop, a standing per-provider failure hold (the blue `provider-hold` alert naming each held
+  provider, its hold kind and its re-open countdown — it informs and self-clears, so like the
+  mirror family's upstream-closes note it raises no needs-you count), the GitHub-issues mirror family (no `gh`, a failed scan, issues the
   director has not declined, has not reported fixed and has not mirrored, fixes waiting on a
   push, and — blue, asking
   nothing, so it does not raise the needs-you count — issues GitHub closed upstream while this
@@ -808,8 +810,7 @@ stale settings.
   it is the sidebar's `Main` row and the header badge. What stays in the report rather than the
   band — one `tumwater doctor` row each — includes stale questions, a stalled entry, a stale plan, a broken plan
   dependency clause, a stranded plan, a duplicated heading, finished history, a bad Validation gap
-  trace, a false Fix, a stale claim, a regressed fix, an over-cap PRINCIPLES.md, and a provider
-  hold; a stale build, a pause and quiet hours ride in the header badges and their own doctor rows
+  trace, a false Fix, a stale claim, a regressed fix, an over-cap PRINCIPLES.md; a stale build, a pause and quiet hours ride in the header badges and their own doctor rows
   (`update`, `pause`, `quiet hours`) instead. The
   band names the same `needsYou` count the tab's badge and the page title carry, and — while it
   has alerts — shows one `Open Health check` control next to it that routes through the existing
