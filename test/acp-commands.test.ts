@@ -265,6 +265,30 @@ test("/wake with a roleless `in <duration>` needs role ids like the bare form", 
   assert.deepEqual(calls, []);
 });
 
+test("/wake refuses a bare trailing `in` — the missing duration, not an unknown role", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of ["/wake in", "/wake feature in", "/wake all in"]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /wake in <duration> needs a duration after `in`/,
+      text,
+    );
+  }
+  assert.deepEqual(calls, [], "nothing woke");
+});
+
+test("/wake takes `all` on its own — role words beside it refuse and wake nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of ["/wake all feature", "/wake feature all", "/wake director all feature"]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /wake takes `all` on its own/,
+      text,
+    );
+  }
+  assert.deepEqual(calls, []);
+});
+
 test("/wake with a bad `in` duration answers the CLI's wording and wakes nothing", async () => {
   const { deps, calls } = fakeDeps();
   await assert.rejects(() => runAcpCommand("/wake feature in 0", ctx(), deps), /needs a duration like 45s/);
@@ -302,6 +326,18 @@ test("/abort aborts one role; a refused core's error is the reply", async () => 
   assert.deepEqual(calls, ["abortRole:director"]);
   const refused = fakeDeps({ abortRole: () => ({ ok: false, error: "tumwater is not running" }) });
   assert.equal(await runAcpCommand("/abort director", ctx(), refused.deps), "tumwater is not running");
+});
+
+test("/abort takes `all` on its own — role words beside it refuse and abort nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of ["/abort all director", "/abort director all"]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /abort takes `all` on its own/,
+      text,
+    );
+  }
+  assert.deepEqual(calls, []);
 });
 
 test("/pause takes a role list, timed or not, and names every role's outcome", async () => {

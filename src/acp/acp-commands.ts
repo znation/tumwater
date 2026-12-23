@@ -411,11 +411,15 @@ const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
 
 /** `/wake <role…>|all [in <duration>]`: the resolved roles now, or scheduled when the argument
  * list ends in `in <duration>` — a trailing `in` token plus one duration token; a role id is
- * never `in` and `all` is the whole-team keyword, so the suffix is unambiguous. The duration
- * parses and caps through the CLI's wording exactly as `/stop`'s arm does; the scheduled
- * answer is requestWakeOutcome's scheduled confirmation, verbatim. */
+ * never `in` and `all` is the whole-team keyword, so the suffix is unambiguous. `all` stands
+ * alone and a trailing `in` always carries its duration: a bare trailing `in` or role words
+ * beside `all` refuse with a usage sentence and wake nothing. The duration parses and caps
+ * through the CLI's wording exactly as `/stop`'s arm does; the scheduled answer is
+ * requestWakeOutcome's scheduled confirmation, verbatim. */
 const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
   const timed = rest.length >= 2 && rest[rest.length - 2] === "in";
+  if (!timed && rest[rest.length - 1] === "in")
+    throw new Error("wake in <duration> needs a duration after `in` — `/wake feature in 45m`");
   const words = timed ? rest.slice(0, -2) : rest;
   if (words.length === 0) throw new Error("wake needs role ids or `all`");
   const inMs = timed
@@ -426,15 +430,23 @@ const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
       })
     : undefined;
   const ids = deps.knownRoleIds(ctx.root);
-  const roles = words[0] === "all" ? ids : await Promise.all(words.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  if (words.includes("all")) {
+    if (words.length > 1)
+      throw new Error("wake takes `all` on its own — the role ids or `all`, not both");
+    return deps.wakeRoles(ctx.root, ids, inMs);
+  }
+  const roles = await Promise.all(words.map((w) => resolveRoleWord(ctx.root, w, deps)));
   return deps.wakeRoles(ctx.root, roles, inMs);
 };
 
 /** `/abort <role…>|all`: one marker per named role in order — a refused result's error is the
- * reply, the CLI's fail-fast order — or the whole-team abortAllRoles for `all`. */
+ * reply, the CLI's fail-fast order — or the whole-team abortAllRoles for `all`, which stands
+ * alone: role words beside it refuse with a usage sentence and abort nothing. */
 const abortHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0) throw new Error("abort needs role ids or `all`");
-  if (rest[0] === "all") {
+  if (rest.includes("all")) {
+    if (rest.length > 1)
+      throw new Error("abort takes `all` on its own — the role ids or `all`, not both");
     const result = deps.abortAllRoles(ctx.root);
     return result.ok ? result.message : result.error;
   }
