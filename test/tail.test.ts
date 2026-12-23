@@ -162,6 +162,50 @@ test("followFile waits for a missing file to appear", async () => {
   }
 });
 
+test("followFile survives a consumer that throws: reported on stderr, the batch skipped, the follow keeps delivering", async () => {
+  const file = path.join(tmpdir(), "throwing-consumer.jsonl");
+  fs.writeFileSync(file, "first\n");
+  const written: string[] = [];
+  const realErrWrite = process.stderr.write;
+  process.stderr.write = ((chunk: unknown): boolean => {
+    written.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  const seen: string[] = [];
+  let explode = true;
+  let stop = (): void => {};
+  try {
+    // The opening poll delivers "first" synchronously; without a guard the consumer's throw
+    // escapes followFile itself (and from a timer tick it would kill the process as an
+    // uncaughtException — no uncaughtException handler exists in src/).
+    assert.doesNotThrow(() => {
+      stop = followFile(file, 0, (lines) => {
+        if (explode) {
+          explode = false;
+          throw new Error("consumer exploded");
+        }
+        seen.push(...lines);
+      }, 25);
+    });
+    // The thrown-on batch is skipped, not retried: "first" must never come back...
+    fs.appendFileSync(file, "second\n");
+    await waitFor(() => seen.includes("second"), `the follow to keep delivering after the throw (got ${JSON.stringify(seen)})`);
+    fs.appendFileSync(file, "third\n");
+    await waitFor(() => seen.includes("third"), `the follow to keep delivering (got ${JSON.stringify(seen)})`);
+    await sleep(100); // several more poll intervals: a skipped batch is not redelivered
+    assert.ok(!seen.includes("first"), "the thrown-on batch is skipped, not redelivered");
+    assert.deepEqual(seen.filter(Boolean), ["second", "third"]);
+    // ...and the skip is loud: stderr names the file and the consumer's error.
+    assert.ok(
+      written.some((w) => w.includes("consumer exploded") && w.includes(file)),
+      `stderr to report the throw with the file path (got ${JSON.stringify(written)})`,
+    );
+  } finally {
+    stop();
+    process.stderr.write = realErrWrite;
+  }
+});
+
 test("withTail reseeds when the file is truncated in place (same inode)", () => {
   // The rotation tests cover rename (new dev/ino); this pins the other half of the reseed
   // condition: an in-place truncation keeps the inode but shrinks below the consumed

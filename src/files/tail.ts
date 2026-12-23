@@ -267,7 +267,9 @@ export function statRoleLog<T>(
  * beginning of the new content — detected by a shrink (the same-path truncate) and by an
  * inode change (the rename + fresh file whose replacement can outgrow the old offset within
  * one poll interval, which size alone reads as an append). A missing file simply delivers
- * nothing until it appears. Returns a stop function that ends polling.
+ * nothing until it appears. A consumer that throws does not stop the follow: the throw is
+ * reported on stderr and that batch is skipped, never redelivered. Returns a stop function
+ * that ends polling.
  *
  * Polling is unconditional (setInterval + stat) rather than fs.watchFile's change detection:
  * watchFile only fires when the stat differs from its asynchronously established baseline, so
@@ -294,6 +296,19 @@ export function followFile(
   // The dev/ino pair of the file the current `offset` was measured against — null until the
   // first successful stat, so the caller's seed offset is honored on the opening poll.
   let seen: { dev: number; ino: number } | null = null;
+  // A consumer that throws (a render bug, a write to a dead peer) must not kill the process:
+  // the poll runs inside setInterval, whose callback throw surfaces as an uncaughtException
+  // (src/ installs no handler). Report the throw on stderr, skip the failed batch — the
+  // offset still advances past it, so a deterministically failing batch is reported once,
+  // never re-thrown every poll — and keep following.
+  const deliver = (lines: string[], end?: number): void => {
+    try {
+      onLines(lines, end);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`followFile: consumer threw on ${file}: ${message} — batch skipped\n`);
+    }
+  };
   const poll = (): void => {
     if (stopped) return;
     let st: fs.Stats;
@@ -311,7 +326,7 @@ export function followFile(
     // appended between the last poll and the rename — so the archive the rotation left behind
     // is drained first.
     if (seen && (st.dev !== seen.dev || st.ino !== seen.ino)) {
-      drainRotatedTail(file, offset, seen, onLines);
+      drainRotatedTail(file, offset, seen, deliver);
       offset = 0;
     }
     seen = { dev: st.dev, ino: st.ino };
@@ -321,8 +336,8 @@ export function followFile(
     // lines written between rotation and this poll are not skipped.
     if (size === offset) return;
     const { lines, end } = readCompleteLines(file, offset, size);
-    onLines(lines, end);
-    offset = end;
+    deliver(lines, end);
+    offset = end; // Advances past a skipped batch too — the throw is reported, not retried.
   };
   poll(); // Deliver what is already past `offset`.
   const timer = setInterval(poll, intervalMs);
