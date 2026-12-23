@@ -75,6 +75,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       calls.push(`fileBacklogEntry:${kind}:${title}:${body}`);
       return { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
     },
+    listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
     recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
       calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);

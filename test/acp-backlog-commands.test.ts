@@ -21,6 +21,7 @@ import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
  * what) the command called. The team cores keep the plain defaults of the part-6 harness. */
 function fakeDeps(over?: {
   file?: FileEntryOutcome;
+  list?: string;
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   answer?: AnswerOutcome;
   wake?: string | null;
@@ -48,6 +49,10 @@ function fakeDeps(over?: {
     fileBacklogEntry: async (root, kind, title, body) => {
       calls.push(`fileBacklogEntry:${root}:${kind}:${title}:${body}`);
       return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
+    },
+    listBacklog: (root, kind) => {
+      calls.push(`listBacklog:${root}:${kind}`);
+      return over?.list ?? "no open bugs";
     },
     readOpenQuestions: () => {
       calls.push("readOpenQuestions");
@@ -172,4 +177,42 @@ test("/answer shape errors: no number, a non-number, or no decision", async () =
     await assert.rejects(() => runAcpCommand(text, ctx(), deps), /answer takes a question number and a decision/);
   }
   assert.deepEqual(calls, []);
+});
+
+// The `--list` viewing mode: the reply is the CLI's active-list prose verbatim (the fake
+// supplies its text), the call record carries listBacklog and nothing else — no filing, no
+// commit, no wake — and the session's team is down (fakeDeps' default liveness), which the
+// read-only mode serves just the same.
+
+test("/plan --list answers the queue prose verbatim without filing, committing or waking", async () => {
+  const prose = "planned features in PLANS.md:\n1. add retry backoff (planned 2026-12-20) [working on it: feature #2]";
+  const { deps, calls } = fakeDeps({ list: prose });
+  assert.equal(await runAcpCommand("/plan --list", ctx(), deps), prose);
+  assert.deepEqual(calls, ["listBacklog:/repo:plan"]);
+});
+
+test("/bug --list answers the bug queue the same way", async () => {
+  const prose = "open bugs in BUGS.md:\n1. doctor hangs (reported by the operator 2026-12-20)";
+  const { deps, calls } = fakeDeps({ list: prose });
+  assert.equal(await runAcpCommand("/bug --list", ctx(), deps), prose);
+  assert.deepEqual(calls, ["listBacklog:/repo:bug"]);
+});
+
+test("/plan --list with a word after it refuses without listing or filing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/plan --list extra", ctx(), deps), /plan --list takes no arguments/);
+  assert.deepEqual(calls, []);
+});
+
+test("/bug --list with a word after it refuses without listing or filing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/bug --list extra", ctx(), deps), /bug --list takes no arguments/);
+  assert.deepEqual(calls, []);
+});
+
+test("/plan --anything-else still files an entry titled --anything-else", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/plan --anything-else", ctx(), deps);
+  assert.deepEqual(calls, ["fileBacklogEntry:/repo:plan:--anything-else:"]);
+  assert.equal(reply, "Filed plan: --anything-else — PLANS.md ## Planned (reported by the user 2026-12-07).");
 });

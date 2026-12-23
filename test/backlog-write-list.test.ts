@@ -5,6 +5,7 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { entryKey } from "../src/backlog/backlog-parts.js";
 import { openBugs, plannedPlans, entryAgeSuffix } from "../src/backlog/backlog.js";
+import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -742,6 +743,60 @@ test("bug --list names the recurrence wait's days left, and --json carries waitC
   assert.equal(parsed.entries[1]!.waitClosesInDays, 0);
   assert.equal("waitClosesInDays" in parsed.entries[2]!, false);
   assert.equal("waitClosesInDays" in parsed.entries[3]!, false);
+});
+
+// The ACP `/plan --list` and `/bug --list` seam: renderActiveListText is the one export the
+// ACP handler answers through, so its text must equal what `tumwater plan/bug --list` prints
+// for the same fixture — the one-renderer contract — marks, tails and all.
+
+test("renderActiveListText prints the plan queue with hold and claim marks, as the CLI does", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), seededPlansForList());
+  const p1 = "Export series, part 1/2: add export (planned 2026-10-01)";
+  const p2 = "Export series, part 2/2: add import (planned 2026-10-02) (requires Export series 1/2 landed)";
+  saveRunnerState(repo, {
+    ...loadRunnerState(repo, "feature-2"),
+    claim: { file: "PLANS.md", key: entryKey(p1), title: p1, at: 1, source: "assigned" },
+  });
+  const expected = [
+    "planned features in PLANS.md:",
+    `1. ${p1} [working on it: feature #2]${entryAgeSuffix(p1)}`,
+    `2. ${p2} [blocked: requires Export series 1/2]${entryAgeSuffix(p2)}`,
+  ].join("\n");
+  assert.equal(renderActiveListText(repo, "plan"), expected);
+  assert.equal((await cli(repo, "plan", "--list")).stdout, `${expected}\n`);
+});
+
+test("renderActiveListText prints the bug queue with the recurrence-wait tail, as the CLI does", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "BUGS.md"), [
+    "# Bugs", "", "## Open", "",
+    "### waiting bug (reported by the operator 2026-10-01)", "",
+    `**Needs review ${utcDaysAgoKey(6)} by bugfix: waiting for the next failure**`, "",
+    "### open bug (reported by the operator 2026-10-02)", "",
+    "body two", "",
+    "## Fixed", "", "_None yet._", "",
+  ].join("\n"));
+  const b1 = "waiting bug (reported by the operator 2026-10-01)";
+  const b2 = "open bug (reported by the operator 2026-10-02)";
+  const expected = [
+    "open bugs in BUGS.md:",
+    `1. ${b1} [blocked: waiting for a recurrence] (closes in 1 d unless it recurs)${entryAgeSuffix(b1)}`,
+    `2. ${b2}${entryAgeSuffix(b2)}`,
+  ].join("\n");
+  assert.equal(renderActiveListText(repo, "bug"), expected);
+  assert.equal((await cli(repo, "bug", "--list")).stdout, `${expected}\n`);
+});
+
+test("renderActiveListText answers the CLI's empty lines for a missing or empty section", () => {
+  const repo = makeRepo();
+  assert.equal(renderActiveListText(repo, "plan"), "no planned features");
+  assert.equal(renderActiveListText(repo, "bug"), "no open bugs");
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", "_None yet._", ""].join("\n"),
+  );
+  assert.equal(renderActiveListText(repo, "plan"), "no planned features");
 });
 
 // The help topics' --json field lists and the payloads the CLI actually prints: the four list

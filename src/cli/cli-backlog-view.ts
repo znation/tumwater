@@ -378,6 +378,20 @@ function renderActiveList(
   return activeListProse(view, fileName, command, bugSection);
 }
 
+/** The CLI's active-list prose for one filing command's queue — the text `tumwater bug --list`
+ * and `tumwater plan --list` print for the same repo state — fixed to the per-command values
+ * the CLI specs pass (`bug`: BUGS.md under `Open`; `plan`: PLANS.md under `Planned`) and driven
+ * through the same private phases, unfiltered. The one seam the ACP `/plan --list` and
+ * `/bug --list` replies render through, so they cannot drift from the CLI's on numbering, hold
+ * marks, claim marks, age suffixes or blocked-series grouping. */
+export function renderActiveListText(root: string, command: "bug" | "plan"): string {
+  const fileName = command === "bug" ? "BUGS.md" : "PLANS.md";
+  const sectionTitle = command === "bug" ? "Open" : "Planned";
+  const bugSection = sectionTitle === "Open";
+  const view = activeListView(root, bugSection, sectionTitle, null, false, false);
+  return activeListEmptyLine(view, command) ?? activeListProse(view, fileName, command, bugSection);
+}
+
 /** The `--done` rivals a list cannot honour, in the order the shell checked them: `-n`
  * only limits the finished entries listed, and `--ready`/`--held` are active-list filters
  * (`--done`'s entries carry no holds). */

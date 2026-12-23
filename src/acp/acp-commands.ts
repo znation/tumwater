@@ -13,6 +13,7 @@ import path from "node:path";
 import { git } from "../git/git-run.js";
 import { writeBytesAtomic } from "../files/files.js";
 import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cli-args.js";
+import { renderActiveListText } from "../cli/cli-backlog-view.js";
 import {
   PAUSE_FOR_MAX_MS,
   requestAbort,
@@ -98,6 +99,10 @@ export interface TeamControlDeps {
   /** The backlog-file core (`/plan`, `/bug`): file, commit on main and wake, answering the
    * problem sentence when a check stops it (src/backlog/backlog-file-entry.ts). */
   fileBacklogEntry: (root: string, kind: "bug" | "plan", title: string, body: string) => Promise<FileEntryOutcome>;
+  /** The CLI's active-list prose for one kind's queue — the text `tumwater bug --list` and
+   * `tumwater plan --list` print (src/cli/cli-backlog-view.ts renderActiveListText); the
+   * `/plan --list` and `/bug --list` replies answer it verbatim. */
+  listBacklog: (root: string, kind: "bug" | "plan") => string;
   /** The open-questions list `/questions` renders and `/answer` checks its number against
    * (questionListPayload). */
   readOpenQuestions: (root: string) => ReturnType<typeof questionListPayload>;
@@ -141,6 +146,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       writeBytesAtomic(path.join(root, "tumwater.json"), fs.readFileSync(src));
     },
     fileBacklogEntry,
+    listBacklog: renderActiveListText,
     readOpenQuestions: questionListPayload,
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
     wakeAsker: wakeQuestionAsker,
@@ -192,8 +198,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "", description: "list the prompts queued for every role" },
-  { name: "plan", inputHint: "<title> + body lines", description: "file a plan under PLANS.md ## Planned" },
-  { name: "bug", inputHint: "<title> + body lines", description: "file a bug under BUGS.md ## Open" },
+  { name: "plan", inputHint: "[--list] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue" },
+  { name: "bug", inputHint: "[--list] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue" },
   { name: "questions", inputHint: "", description: "list the open questions" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
 ];
@@ -448,9 +454,16 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
  * backlog-file core files, commits and wakes as the dashboard does — never the CLI's
  * fail()-based filePlan/fileBug. The title is the rest of the first line, the body the later
  * lines as typed; the reply names the filed heading and its stamp, or answers the core's
- * problem sentence (an empty title, an over-long wake, an unsound body). */
+ * problem sentence (an empty title, an over-long wake, an unsound body). `/plan --list` and
+ * `/bug --list` answer the CLI's active-list prose for the queue instead — read-only, no
+ * filing — and any word after `--list` refuses with the usage sentence. */
 const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
+    if (rest[0] === "--list") {
+      if (rest.length > 1)
+        throw new Error(`${kind} --list takes no arguments — file with /${kind} <title> + body lines`);
+      return deps.listBacklog(ctx.root, kind);
+    }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;
     const section = kind === "plan" ? "PLANS.md ## Planned" : "BUGS.md ## Open";
