@@ -23,6 +23,7 @@ import {
   unlinkAllMissingTolerant,
   walkFiles,
   writeTextAtomic,
+  xdgConfigHomeDir,
 } from "../src/files/files.js";
 import { runningAsRoot, skipIfRoot, tmpdir } from "./fixtures/repo-fixtures.js";
 import { backdate } from "./helpers/backdate.js";
@@ -134,6 +135,14 @@ test("findOnPath locates executables like spawn would resolve them", () => {
   // Missing binary or empty PATH.
   assert.equal(findOnPath("definitely-missing-xyz", dir), null);
   assert.equal(findOnPath("pi", ""), null);
+});
+
+test("xdgConfigHomeDir takes XDG_CONFIG_HOME only when set and non-empty", () => {
+  assert.equal(xdgConfigHomeDir({ XDG_CONFIG_HOME: "/xdg" }, "/home/op"), "/xdg");
+  // The XDG base-directory rule: unset OR empty takes the ~/.config default. An empty value
+  // read through `path.join` would land every reader on a cwd-relative path ("opencode", "git").
+  assert.equal(xdgConfigHomeDir({}, "/home/op"), path.join("/home/op", ".config"));
+  assert.equal(xdgConfigHomeDir({ XDG_CONFIG_HOME: "" }, "/home/op"), path.join("/home/op", ".config"));
 });
 
 test("statOrNull treats a missing file as no data, not an error", () => {

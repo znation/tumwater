@@ -300,7 +300,7 @@ children inherit the environment, and pointing XDG at a private copy would strip
 identity (git's `.gitconfig`). The operator's global opencode config and `AGENTS.md` therefore
 still load into team runs; `tumwater doctor` warns about any MCP server or plugin/agent/instructions
 entry they carry (it scans `$XDG_CONFIG_HOME/opencode`, or `~/.config/opencode` when
-`XDG_CONFIG_HOME` is unset — the folder a run actually loads).
+`XDG_CONFIG_HOME` is unset or empty — the folder a run actually loads).
 
 **Where sessions and spill files live.** All sessions share one database per team root at
 `.tumwater/opencode/opencode.db` (the catalog would otherwise be re-fetched per session); a run's

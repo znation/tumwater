@@ -124,6 +124,16 @@ test("operatorMcpNames prefers XDG_CONFIG_HOME when set", () => {
   assert.deepEqual(operatorMcpNames({ XDG_CONFIG_HOME: xdg }, os.homedir()), ["x"]);
 });
 
+test("operatorMcpNames falls back to the home config when XDG_CONFIG_HOME is empty", () => {
+  // An empty XDG_CONFIG_HOME must take the ~/.config default, not a cwd-relative "opencode"
+  // dir: reading nothing would leave the operator's MCP servers enabled for team runs.
+  const home = tmpdir();
+  const configDir = path.join(home, ".config", "opencode");
+  fs.mkdirSync(configDir, { recursive: true });
+  fs.writeFileSync(path.join(configDir, "config.json"), JSON.stringify({ mcp: { servers: { home: { type: "local" } } } }));
+  assert.deepEqual(operatorMcpNames({ XDG_CONFIG_HOME: "" }, home), ["home"]);
+});
+
 test("operatorMcpNames keeps // and trailing-comma shapes that sit inside a string value", () => {
   const home = tmpdir();
   const configDir = path.join(home, ".config", "opencode");
