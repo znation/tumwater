@@ -275,7 +275,10 @@ test("multi-byte UTF-8 characters straddling chunk boundaries arrive intact", as
     // (and decodes) each chunk on its own — the condition that corrupts per-chunk decoding.
     await new Promise<void>((resolve, reject) => {
       socket.once("error", reject);
-      socket.write(frame(body.subarray(0, splitAt)), () => setTimeout(resolve, 50));
+      // The pause runs through helpers/wait's sleep — the suite's one home for real-time
+      // pauses — and the promise stays pending across it so a socket error still rejects,
+      // exactly as the hand-rolled timer left it.
+      socket.write(frame(body.subarray(0, splitAt)), () => void sleep(50).then(resolve, reject));
     });
     await new Promise<void>((resolve, reject) => {
       socket.once("error", reject);
