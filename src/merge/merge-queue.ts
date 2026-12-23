@@ -160,20 +160,9 @@ export function queueDepth(root: string): number {
 // the same write-once discipline the inbox caches for prompts.
 const entryCache = new Map<string, StatKeyedValue<MergeEntry>>();
 
-/** True when `v` carries every field a MergeEntry requires, with the right type. The merge
- * queue is one JSON object per file, so a file that parses to anything else — a scalar, an
- * array, an object missing a required field — is foreign or torn and reads as no entry.
- * Checking only `role` and `sha` left the `as MergeEntry` cast unsound: a foreign file that
- * happened to carry those two fields was handed downstream with `run` and `summary`
- * undefined, which surface as bogus session names (`tumwater-<role>-undefined-review`) and
- * `undefined` in the reviewer's prompt. Optional fields are checked only when present.
- *
- * The three numeric fields go through nonNegativeNumber, not a bare `typeof === "number"`:
- * JSON's `1e999` parses to Infinity, so a hand-edited file could carry a non-finite run or
- * enqueuedAt past a typeof check, and both feed plumbing downstream (session names, queue
- * ordering, the status payload). Exported too: the commit-trailer readers in commit-message.ts
- * (claimOf / priorReviewOf) fail closed on the exact shapes this module's queue-file reader
- * accepts, so the commit and the queue cannot drift out of agreement. */
+/** The optional `priorReview` field's shape guard: a string sha, a reasons array of strings,
+ * and optional counts as an array of non-negative numbers. Exported for the commit-trailer
+ * reader (commit-message.ts's priorReviewOf), which fails closed on this exact shape. */
 export function isPriorReview(v: unknown): v is PriorReview {
   if (!isJsonObject(v)) return false;
   return (
@@ -184,6 +173,20 @@ export function isPriorReview(v: unknown): v is PriorReview {
   );
 }
 
+/** True when `v` carries every field a MergeEntry requires, with the right type. The merge
+ * queue is one JSON object per file, so a file that parses to anything else — a scalar, an
+ * array, an object missing a required field — is foreign or torn and reads as no entry.
+ * Checking only `role` and `sha` left the `as MergeEntry` cast unsound: a foreign file that
+ * happened to carry those two fields was handed downstream with `run` and `summary`
+ * undefined, which surface as bogus session names (`tumwater-<role>-undefined-review`) and
+ * `undefined` in the reviewer's prompt. Optional fields are checked only when present.
+ *
+ * The five numeric fields go through nonNegativeNumber, not a bare `typeof === "number"`:
+ * JSON's `1e999` parses to Infinity, so a hand-edited file could carry a non-finite run or
+ * enqueuedAt past a typeof check, and both feed plumbing downstream (session names, queue
+ * ordering, the status payload). The guards are exported too: the commit-trailer readers in
+ * commit-message.ts (claimOf / priorReviewOf) fail closed on the exact shapes this module's
+ * queue-file reader accepts, so the commit and the queue cannot drift out of agreement. */
 function isMergeEntry(v: unknown): v is MergeEntry {
   if (!isJsonObject(v)) return false;
   const e = v;

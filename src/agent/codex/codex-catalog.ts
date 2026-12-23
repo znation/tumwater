@@ -39,8 +39,9 @@ export interface CodexCatalogEntry {
  * (`<root>/.tumwater/codex-home`, codexHomeDir), so a run with no configured home never lands
  * in the operator's personal `~/.codex`. Only a config that names `~/.codex` still reaches it.
  * With neither a configDir nor a root (a caller with no team root at hand), the CLI's own
- * default `~/.codex` is kept so a known home always exists. Pure. Shared by the adapter, pi's
- * seamContextWindow and the codex-account seed, so all three read one home. */
+ * default `~/.codex` is kept so a known home always exists. Pure. Shared by the adapter,
+ * pi's seamContextWindow, the codex-account seed, the doctor's codex checks and retention,
+ * so every codex-home read resolves one home. */
 export function codexHome(config: { configDir?: string }, root?: string): string {
   const dir = config.configDir;
   if (dir === undefined) return root === undefined ? path.join(os.homedir(), ".codex") : codexHomeDir(root);

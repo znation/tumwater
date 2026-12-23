@@ -63,8 +63,9 @@ function seamKeyedPairFields(
 
 /** The resolved model fields of a pure `fallback` selector string: parsed as a pure selector
  * (no legacy provider in scope), with the ambient top-level thinking when the selector
- * carries none. fallbackPair's map and string branches and tierOwnChain share this
- * assembly, so all three read one rule for how a `fallback` selector resolves. */
+ * carries none. Its one call site is tierOwnChain's step map, which the string/list and
+ * per-tier map forms of `fallback` both converge into — fallbackPair reaches the same
+ * assembly through resolveTierFallbacks, so every form reads one resolution rule. */
 function fallbackSelectorFields(
   selector: string,
   config: TumwaterConfig,
