@@ -460,6 +460,7 @@ export const POLICY_SCANS = new Set([
   "test/repo-fixtures.test.ts",
   "test/retired-names.test.ts",
   "test/runtime-deps.test.ts",
+  "test/seen-title-guard.test.ts",
   "test/stray-placeholders.test.ts",
   "test/timing-bound.test.ts",
   "test/unlanded-series-claims.test.ts",

@@ -4,7 +4,7 @@
  * section. Each comes as an exiting writer (the CLI) and a non-exiting `try…` core that refuses as
  * data (the dashboard); entry lookup and the section's file target are
  * backlog-write.ts's. */
-import { backlogTarget, entryMovedSentence, findEntry, readEntryLines, withLocatedEntry } from "./backlog-write.js";
+import { backlogTarget, findEntry, readEntryLinesGuarded, withLocatedEntry } from "./backlog-write.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
 import { withoutNeedsReviewNotes, withoutRefusalNotes } from "./backlog-eligibility.js";
 import { writeTextAtomic } from "../files/files.js";
@@ -80,8 +80,7 @@ function withEntryMutation<T extends object>(
 ): { file: string; title: string } & T {
   const { fileName, sectionTitle } = backlogTarget(kind);
   return withPrimaryWorktreeLock(root, () => {
-    const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+    const { file, lines, entry } = readEntryLinesGuarded(root, fileName, sectionTitle, n, expectedTitle);
     const extra = mutate({ lines, entry, sectionTitle });
     writeTextAtomic(file, lines.join("\n"));
     return { file: fileName, title: entry.title, ...extra };

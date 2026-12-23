@@ -11,7 +11,7 @@ import { trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 import { fail } from "../terminal.js";
 import { sectionEntryLines, sectionSpan, stripEntryStamp } from "./backlog-md.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
-import { backlogTarget, entryMovedSentence, readEntryLines, withLocatedEntry } from "./backlog-write.js";
+import { backlogTarget, readEntryLinesGuarded, withLocatedEntry } from "./backlog-write.js";
 
 /** `tumwater plan --retire <n> [--reason <text>]`: move the nth `## Planned` entry to
  * `## Done` as a retired record — closed without being built — keeping its body and adding a
@@ -122,8 +122,7 @@ function retireEntryLocked(
   reason?: string | null,
   expectedTitle?: string,
 ): { file: string; title: string; retiredOn: string } {
-  const { file, lines, entry } = readEntryLines(root, fileName, fromSection, n);
-  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  const { file, lines, entry } = readEntryLinesGuarded(root, fileName, fromSection, n, expectedTitle);
   return retireEntryAt(file, fileName, toSection, lines, entry, reason);
 }
 

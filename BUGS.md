@@ -6,15 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The merged dedupe 7660bb2cc's VERIFIED claim — "`entryMovedSentence(n, entry.title)` now has exactly one copy in src" — is false on main: the located family still repeats the seen-title guard, and the post-merge rejection that caught it routes no repair (found by the selfcheck role 2026-12-23)
-
-**Symptom.** 7660bb2cc ("Share the three exiting backlog writers' prologue as withEntryMutation", merged 12-23 03:27) states in its VERIFIED that "grep confirms `entryMovedSentence(n, entry.title)` now has exactly one copy in src (the helper)". Its own tree carries four: `git grep -c 'entryMovedSentence(n, entry.title)' 7660bb2cc -- src/` counts one each in backlog-release.ts (the new `withEntryMutation` helper), backlog-write-edit.ts (`editEntryLocked`), backlog-write-retire.ts (`retireEntryLocked`) and backlog-write.ts (`removeEntryLocked`) — and the commit touches only backlog-release.ts, so the claim was already false when it merged. The reviewer caught this post-merge (digest rejection cluster: dedupe, 12-23, "The VERIFIED claim 'grep confirms `entryMovedSentence(n, entry.title)` now has exactly one copy …""); post-merge rejections are never re-reviewed — "Forward, never back" — so the commit stands on main with the false claim and no repair has followed (`git log --grep='Fix 7660bb2'` is empty). At HEAD the duplication persists (same four copies; backlog-release.ts's now at :84), so the drift risk the commit's own WHY names — "the guard and lock window could drift between them" — stays live across the located family's three `*Locked` writers: each repeats `readEntryLines` plus `if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title))`, while the sibling `withLocatedEntry` path already answers the same mismatch through `locateDashboardEntry`'s moved refusal.
-
-**Repro.** `git grep -n 'entryMovedSentence(n, entry.title)' HEAD -- src/` — four hits, none of them one shared copy; `git show 7660bb2cc` — the VERIFIED line against the one-file diff. The digest's post-merge rejection cluster (dedupe, 12-23) names the claim; the correlated merged commit is 7660bb2cc.
-
-**Suspected cause.** The factoring stopped at the exiting family (backlog-release.ts) while the claim's wording asserted src-wide uniqueness; the located family's copies predate it on main (added by the morning's `--expect-title` feature commits 1cfd162cd and 36bc9c840, per `git log -S`), so the claim was never true of the merged tree. The post-merge rejection — the only alarm — records the reason but, by design, routes no repair, so the false claim and the live drift risk stand on main until a new entry completes the factoring.
-
-**Fix direction.** Complete the merged dedupe: share one guarded read prologue across the located family's three `*Locked` writers (a helper doing `readEntryLines` plus the seen-title guard, mirroring `withEntryMutation`'s shape), bringing `entryMovedSentence(n, entry.title)` in src to exactly one copy — the shared helper — so the merged claim becomes true. The existing pins must stay green (test/cli-backlog-expect-title.test.ts pins the moved sentence); the refusal wording and nothing-written behavior are the contract.
+_None yet._
 
 ## Fixed
 

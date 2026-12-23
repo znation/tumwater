@@ -193,11 +193,11 @@ export function findEntry(md: string, sectionTitle: string, n: number): Actionab
   return actionableEntryRanges(md, sectionTitle)[n - 1];
 }
 
-/** The shared read half of the two in-place entry rewrites (remove and edit): resolve the
+/** The plain read the guarded shared read (readEntryLinesGuarded) builds on: resolve the
  * file, read it — an absent file is an empty section, never a seed, since cancel removes and
  * edit rewrites but neither writes scaffolding — locate the nth actionable entry, and split
  * the text into the lines the splice operates on. */
-export function readEntryLines(
+function readEntryLines(
   root: string,
   fileName: string,
   sectionTitle: string,
@@ -282,6 +282,24 @@ export function entryMovedSentence(n: number, title: string): string {
   return listChangedSentence("entry", n, title, { hash: true, quote: true });
 }
 
+/** The guarded read the four position-keyed writers share: readEntryLines plus the seen-title
+ * guard, so the guard's wording and its place under the caller's lock live in one copy —
+ * removeEntryLocked here, editEntryLocked in backlog-write-edit.ts, retireEntryLocked in
+ * backlog-write-retire.ts and withEntryMutation in backlog-release.ts. The callers hold the
+ * cross-process worktree lock; a mismatch fails with entryMovedSentence before any write, and
+ * an absent expectedTitle skips the guard. */
+export function readEntryLinesGuarded(
+  root: string,
+  fileName: string,
+  sectionTitle: string,
+  n: number,
+  expectedTitle?: string,
+): { file: string; lines: string[]; entry: ActionableEntryRange } {
+  const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  return { file, lines, entry };
+}
+
 /** The section-remove entry point, the appendEntry analogue: the same cross-process lock, so a
  * cancel and a merge's working-tree fast-forward cannot each clobber the other's
  * read-modify-write. */
@@ -314,8 +332,7 @@ function removeEntryLocked(
   n: number,
   expectedTitle?: string,
 ): { file: string; title: string } {
-  const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  const { file, lines, entry } = readEntryLinesGuarded(root, fileName, sectionTitle, n, expectedTitle);
   spliceOutEntry(file, lines, entry);
   return { file: fileName, title: entry.title };
 }

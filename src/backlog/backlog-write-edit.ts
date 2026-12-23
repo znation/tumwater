@@ -13,8 +13,7 @@ import { headingMetadata, stripEntryStamp } from "./backlog-md.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
 import {
   backlogTarget,
-  entryMovedSentence,
-  readEntryLines,
+  readEntryLinesGuarded,
   requireBodyStructurallySound,
   requireEntryTitle,
   splitEntryFile,
@@ -61,8 +60,7 @@ function editEntryLocked(
   body: string,
   expectedTitle?: string,
 ): { file: string; title: string; unchanged?: true } {
-  const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
+  const { file, lines, entry } = readEntryLinesGuarded(root, fileName, sectionTitle, n, expectedTitle);
   const result = spliceInEditedEntry(file, lines, entry, title, body);
   if ("refused" in result) fail(result.refused);
   return result.wrote ? { file: fileName, title } : { file: fileName, title, unchanged: true };
