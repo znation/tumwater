@@ -47,6 +47,14 @@ export const FEED_BURST_MAX = 20;
 /** The burst window in ms. */
 export const FEED_BURST_WINDOW_MS = 10_000;
 
+/** The open-run map's bound: a team runs a few dozen roles at once, so this is headroom over
+ * any real concurrency. A run that dies without a `run_end` (a SIGKILL'd generation, the
+ * crash-loop guard's own exit) would otherwise keep its entry forever in a session that can
+ * live weeks; at the bound the oldest-inserted entry is evicted, and its `run_end` (if one
+ * ever arrives) closes through the never-opened card id below — the same degrade a run the
+ * feed joined mid-flight shows. Exported for the bounding test. */
+export const OPEN_RUNS_MAX = 128;
+
 /** The run_end results that read as a problem (the merges level cards them; the `all` level
  * fails the run's card on them). Exported for the prompt turn, which fails its own card on
  * the same set (src/acp/acp-turn.ts). */
@@ -334,6 +342,13 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
       case "run_start": {
         if (level !== "all") break;
         const cardId = runCardId(ev, ev.ts);
+        // Bound the map before inserting: evict the oldest-inserted entry (Map iteration is
+        // insertion order) so runs that never log a run_end cannot grow it without limit.
+        while (openRuns.size >= OPEN_RUNS_MAX) {
+          const oldest = openRuns.keys().next().value;
+          if (oldest === undefined) break;
+          openRuns.delete(oldest);
+        }
         openRuns.set(`${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}`, { cardId });
         if (deps.sendCard !== undefined) {
           count(emitCard(runCard({ id: cardId, source: eventRole(ev), run: eventRun(ev), state: "in_progress" }), true));

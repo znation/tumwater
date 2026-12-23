@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { startActivityFeed, watchCardsForEvent } from "../src/acp/acp-feed.js";
+import { startActivityFeed, watchCardsForEvent, OPEN_RUNS_MAX, FEED_BURST_WINDOW_MS } from "../src/acp/acp-feed.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import { agentText as text, sessionUpdates, runningTeamSessionOpen, runningTeamServerRig, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
@@ -316,6 +316,88 @@ test("the plugin's card classification is the feed's: the same events yield the 
     const expected = events.flatMap((ev) => watchCardsForEvent(ev as HarnessEvent));
     assert.equal(expected.length, 5, "the classifier itself yields the five merges-level cards");
     assert.deepEqual(feedCards, expected, "the ACP feed's cards equal the watcher's cards, same order");
+  } finally {
+    feed.stop();
+  }
+});
+
+test("the open-run map is bounded: a run that dies without a run_end cannot grow it without limit", async () => {
+  // The fault: a run killed before it logs run_end (a SIGKILL'd generation, the crash-loop
+  // guard's exit) leaks its openRuns entry forever in a session that can live weeks. The fix
+  // bounds the map at OPEN_RUNS_MAX, evicting the oldest-inserted entry; an evicted run's
+  // run_end then closes through the never-opened card id (run:source#n@end-ts), the same
+  // degrade a run the feed joined mid-flight shows.
+  const root = tmpdir("acp-feed-openruns-");
+  fs.mkdirSync(path.join(root, ".tumwater", "log"), { recursive: true });
+  const eventsFile = path.join(root, ".tumwater", "log", "events.jsonl");
+  fs.writeFileSync(eventsFile, "");
+  interface SentFrame {
+    [key: string]: unknown;
+    sessionUpdate: string;
+    toolCallId?: string;
+    status?: string;
+    content?: { type: string; text: string };
+  }
+  const updates: SentFrame[] = [];
+  // The burst cap's clock, frozen: the 129-event batch fills the cap's window, so the run_ends
+  // ride a later batch only after the clock jumps past FEED_BURST_WINDOW_MS.
+  let clock = 1_700_000_000_000;
+  const feed = startActivityFeed({
+    root,
+    send: (update) => { updates.push(update as SentFrame); },
+    readMode: () => "running",
+    intervalMs: 5,
+    now: () => clock,
+  });
+  try {
+    feed.setLevel("all");
+    // Let the feed seed at the log's end so the appended events land in the follow tail.
+    await sleep(50);
+    const openTs = (run: number): number => 1_700_000_100_000 + run;
+    const endTs = (run: number): number => 1_700_000_900_000 + run;
+    const opens = Array.from({ length: OPEN_RUNS_MAX + 1 }, (_, i) => ({
+      ts: openTs(i + 1), source: "feature", type: "run_start", run: i + 1,
+    }));
+    fs.appendFileSync(eventsFile, `${opens.map((e) => JSON.stringify(e)).join("\n")}\n`);
+    // Wait for the batch to be processed: the fold message lands once the cap folds the excess.
+    let processed = false;
+    for (let attempt = 0; !processed && attempt < 600; attempt += 1) {
+      processed = updates.some(
+        (u) => u.sessionUpdate === "agent_message_chunk" && (u.content?.text ?? "").includes("more events"),
+      );
+      if (!processed) await sleep(5);
+    }
+    assert.ok(processed, "the run_start batch was delivered (fold message seen)");
+    // Run 1 was opened (the first entries ride under the cap); run 129's insert evicted it.
+    assert.ok(
+      updates.some((u) => u.sessionUpdate === "tool_call" && u.toolCallId === `run:feature#1@${openTs(1)}` && u.status === "in_progress"),
+      "run 1 opened in place first",
+    );
+    clock += FEED_BURST_WINDOW_MS + 1_000;
+    fs.appendFileSync(eventsFile, `${[
+      { ts: endTs(1), source: "feature", type: "run_end", run: 1, result: "changed", summary: "ok" },
+      { ts: endTs(2), source: "feature", type: "run_end", run: 2, result: "changed", summary: "ok" },
+    ].map((e) => JSON.stringify(e)).join("\n")}\n`);
+    let closed = false;
+    for (let attempt = 0; !closed && attempt < 600; attempt += 1) {
+      closed = updates.some((u) => u.sessionUpdate === "tool_call_update" && u.toolCallId === `run:feature#2@${openTs(2)}`);
+      if (!closed) await sleep(5);
+    }
+    assert.ok(closed, "the run_end batch was delivered");
+    // Run 2 is still tracked: its end updates the card the feed opened.
+    assert.ok(
+      updates.some((u) => u.sessionUpdate === "tool_call_update" && u.toolCallId === `run:feature#2@${openTs(2)}` && u.status === "completed"),
+      "a tracked run closes under its own open id",
+    );
+    // Run 1 was evicted: its end falls back to the never-opened card id, never its open id.
+    assert.ok(
+      updates.some((u) => u.sessionUpdate === "tool_call_update" && u.toolCallId === `run:feature#1@${endTs(1)}` && u.status === "completed"),
+      "the evicted run closes under the fallback card id",
+    );
+    assert.ok(
+      !updates.some((u) => u.sessionUpdate === "tool_call_update" && u.toolCallId === `run:feature#1@${openTs(1)}`),
+      "the evicted run never updates its stale open card",
+    );
   } finally {
     feed.stop();
   }
