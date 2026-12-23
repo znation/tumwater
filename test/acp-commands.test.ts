@@ -564,6 +564,15 @@ test("/inbox cancel refuses every rest but `cancel <role> <n>`", async () => {
   }
 });
 
+test("/inbox cancel refuses a position that overflows Number.isInteger as the usage sentence", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(
+    () => runAcpCommand(`/inbox cancel feature ${"9".repeat(400)}`, ctx(), deps),
+    /\/inbox cancel takes a role and a prompt number: \/inbox cancel <role> <n>/,
+  );
+  assert.deepEqual(calls, [], "the overflow position never reaches the cancel core");
+});
+
 test("/inbox cancel with an unknown role answers the CLI's wording and cancels nothing", async () => {
   const { deps, calls } = fakeDeps();
   await assert.rejects(() => runAcpCommand("/inbox cancel nope 1", ctx(), deps), /unknown role: nope/);
