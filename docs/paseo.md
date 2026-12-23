@@ -104,10 +104,10 @@ Paseo's composer:
 | `/init <brief> \| --adopt \| --copy` | initialize this checkout |
 | `/start` | start the team when it is down |
 | `/stop [in <duration>]` | stop the team now, or at a time |
-| `/pause [<role>] [for <duration>]` | pause the team or one role |
-| `/resume [<role>]` | resume the team or one role |
+| `/pause [<role…>] [for <duration>]` | pause the team or the named roles |
+| `/resume [<role…>]` | resume the team or the named roles |
 | `/wake <role…> \| all [in <duration>]` | wake roles now, or at a time |
-| `/abort <role>` | abort that role's current run |
+| `/abort <role…> \| all` | abort the named roles' runs, or every role's |
 | `/prompt <role> <text>` | queue a prompt for one role |
 | `/plan <title> + body lines` | file a plan under PLANS.md ## Planned |
 | `/bug <title> + body lines` | file a bug under BUGS.md ## Open |

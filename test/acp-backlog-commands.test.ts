@@ -38,6 +38,7 @@ function fakeDeps(over?: {
     resumeOneRole: () => { calls.push("resumeOneRole"); return true; },
     wakeRoles: (_root, roles) => { calls.push(`wakeRoles:${roles.join(",")}`); return "woken"; },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
+    abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async () => { calls.push("readStatus"); throw new Error("unused"); },
     initialize: async () => { calls.push("initialize"); throw new Error("unused"); },
     knownRoleIds: () => ["director", "feature", "bugfix"],

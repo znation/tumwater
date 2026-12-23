@@ -23,6 +23,7 @@ import {
 } from "../src/acp/acp-commands.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
+import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
 import { scheduledWakeDir } from "../src/paths.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
@@ -56,6 +57,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       return "woken";
     },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
+    abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
     initialize: async (_root, brief, opts) => {
       calls.push(`initialize:${brief}:${opts.adopt === true ? "adopt" : "brief"}`);
@@ -264,6 +266,91 @@ test("/abort aborts one role; a refused core's error is the reply", async () => 
   assert.deepEqual(calls, ["abortRole:director"]);
   const refused = fakeDeps({ abortRole: () => ({ ok: false, error: "tumwater is not running" }) });
   assert.equal(await runAcpCommand("/abort director", ctx(), refused.deps), "tumwater is not running");
+});
+
+test("/pause takes a role list, timed or not, and names every role's outcome", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/pause feature review", ctx(), deps),
+    "Paused feature — it starts no new runs.\nPaused review — it starts no new runs.",
+  );
+  assert.deepEqual(calls, ["pauseOneRole:feature", "pauseOneRole:review"]);
+  const timed = fakeDeps();
+  const before = Date.now();
+  const reply = await runAcpCommand("/pause feature review for 30m", ctx(), timed.deps);
+  assert.equal(timed.calls.length, 2);
+  for (const call of timed.calls) {
+    const until = Number(call.slice(call.lastIndexOf(":") + 1));
+    assert.ok(until >= before + 30 * 60_000 && until <= Date.now() + 30 * 60_000 + 1_000, "deadline ~now+30m");
+  }
+  assert.match(
+    reply,
+    /^Paused feature — it starts no new runs\. for 30m — it resumes automatically\.\nPaused review — it starts no new runs\. for 30m — it resumes automatically\.$/,
+  );
+});
+
+test("/pause's list keeps the already-paused answer per role", async () => {
+  const wrote: string[] = [];
+  const { deps } = fakeDeps({
+    pauseOneRole: (_root, role) => { wrote.push(role); return role !== "review"; },
+  });
+  assert.equal(
+    await runAcpCommand("/pause feature review", ctx(), deps),
+    "Paused feature — it starts no new runs.\nreview is already paused.",
+  );
+  assert.deepEqual(wrote, ["feature", "review"]);
+});
+
+test("/pause, /resume and /abort lists refuse an unknown role before any marker write", async () => {
+  for (const text of ["/pause feature nope", "/resume feature nope", "/abort feature nope"]) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), /unknown role: nope/);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("/resume takes a role list and names each role's lift", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/resume feature review", ctx(), deps),
+    "Resumed feature.\nResumed review.",
+  );
+  assert.deepEqual(calls, ["resumeOneRole:feature", "resumeOneRole:review"]);
+});
+
+test("/abort takes a role list in order and summarizes the aborted roles", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/abort feature review", ctx(), deps),
+    "abort requested for feature, review — the running team applies each within ~2s",
+  );
+  assert.deepEqual(calls, ["abortRole:feature", "abortRole:review"]);
+});
+
+test("/abort's list is fail-fast: the first refused core's error is the reply, earlier writes stand", async () => {
+  const wrote: string[] = [];
+  const { deps } = fakeDeps({
+    abortRole: (_root, role) => {
+      wrote.push(role);
+      return role === "review" ? { ok: false, error: "tumwater is not running" } : { ok: true, message: "aborted" };
+    },
+  });
+  assert.equal(await runAcpCommand("/abort feature review", ctx(), deps), "tumwater is not running");
+  assert.deepEqual(wrote, ["feature", "review"]);
+});
+
+test("bare /abort refuses with the usage sentence; `all` rides abortAllRoles", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/abort", ctx(), deps), /abort needs role ids or `all`/);
+  assert.deepEqual(calls, []);
+  assert.equal(await runAcpCommand("/abort all", ctx(), deps), "aborted all");
+  assert.deepEqual(calls, ["abortAllRoles"]);
+  const refused = fakeDeps({ abortAllRoles: () => ({ ok: false, error: "tumwater is not running" }) });
+  assert.equal(await runAcpCommand("/abort all", ctx(), refused.deps), "tumwater is not running");
+});
+
+test("the production wiring names requestAbortAll for abortAllRoles", () => {
+  assert.equal(defaultTeamControlDeps().abortAllRoles, requestAbortAll);
 });
 
 test("/init with a brief initializes and then starts the team", async () => {

@@ -16,6 +16,7 @@ import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cl
 import {
   PAUSE_FOR_MAX_MS,
   requestAbort,
+  requestAbortAll,
   requestScheduledStop,
   requestWake,
   stopTeamNow,
@@ -78,6 +79,8 @@ export interface TeamControlDeps {
   wakeRoles: (root: string, roles: string[], inMs?: number) => string;
   /** requestAbort over one resolved role. */
   abortRole: (root: string, role: string) => RequestResult;
+  /** requestAbortAll over the whole team — one abort marker per enabled runner. */
+  abortAllRoles: (root: string) => RequestResult;
   /** The status snapshot `/status` renders (src/status/status-data.ts). */
   readStatus: (root: string) => Promise<StatusSnapshot>;
   /** initProject (it throws, never exits; the message is the reply on failure). */
@@ -119,6 +122,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     resumeOneRole: resumeRole,
     wakeRoles: (root, roles, inMs) => requestWake(root, roles, inMs),
     abortRole: requestAbort,
+    abortAllRoles: requestAbortAll,
     readStatus: snapshot,
     initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
     knownRoleIds: (root) => knownRoleIdsCached(root) ?? allRoleIds(),
@@ -177,10 +181,10 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "", description: "start the team when it is down" },
   { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
-  { name: "pause", inputHint: "[<role>] [for <duration>]", description: "pause the team or one role" },
-  { name: "resume", inputHint: "[<role>]", description: "resume the team or one role" },
+  { name: "pause", inputHint: "[<role…>] [for <duration>]", description: "pause the team or the named roles" },
+  { name: "resume", inputHint: "[<role…>]", description: "resume the team or the named roles" },
   { name: "wake", inputHint: "<role…> | all [in <duration>]", description: "wake roles now, or at a time" },
-  { name: "abort", inputHint: "<role>", description: "abort that role's current run" },
+  { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "plan", inputHint: "<title> + body lines", description: "file a plan under PLANS.md ## Planned" },
   { name: "bug", inputHint: "<title> + body lines", description: "file a bug under BUGS.md ## Open" },
@@ -358,36 +362,39 @@ const stopHandler: CommandHandler = async (rest, ctx, deps) => {
   throw new Error("stop takes no arguments beyond `in <duration>`");
 };
 
-/** `/pause [<role>] [for <duration>]` and `/resume [<role>]`: the team or one role, over the
- * same marker cores the CLI writes. */
+/** `/pause [<role…>] [for <duration>]` and `/resume [<role…>]`: the team or the named roles,
+ * over the same marker cores the CLI writes. Every role word resolves before any marker write
+ * (the wakeHandler Promise.all shape), so an unknown id writes nothing. */
 const pauseHandler: CommandHandler = async (rest, ctx, deps) => {
   const forIdx = rest.indexOf("for");
   const roleWords = forIdx === -1 ? rest : rest.slice(0, forIdx);
   if (forIdx !== -1 && (forIdx === rest.length - 1 || rest.length > forIdx + 2))
     throw new Error("pause takes at most `for <duration>` after the role");
   const timed = forIdx !== -1 ? await parseForDuration(ctx.root, rest[forIdx + 1]) : null;
-  if (roleWords.length > 1) throw new Error("pause takes one role");
-  const role = roleWords.length > 0 ? await resolveRoleWord(ctx.root, roleWords[0]!, deps) : null;
-  if (role !== null) {
-    const changed = deps.pauseOneRole(ctx.root, role, timed?.untilMs);
-    const forClause = timed === null ? "" : ` for ${durationLabel(timed.ms)} — it resumes automatically.`;
-    return changed
-      ? `Paused ${role} — it starts no new runs.${forClause}`
-      : `${role} is already paused.`;
-  }
-  const changed = deps.pauseEveryone(ctx.root, timed?.untilMs);
   const forClause = timed === null ? "" : ` for ${durationLabel(timed.ms)} — it resumes automatically.`;
-  return changed ? `Paused the team.${forClause}` : "The team is already paused.";
+  if (roleWords.length === 0) {
+    const changed = deps.pauseEveryone(ctx.root, timed?.untilMs);
+    return changed ? `Paused the team.${forClause}` : "The team is already paused.";
+  }
+  const roles = await Promise.all(roleWords.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  return roles
+    .map((role) => {
+      const changed = deps.pauseOneRole(ctx.root, role, timed?.untilMs);
+      return changed
+        ? `Paused ${role} — it starts no new runs.${forClause}`
+        : `${role} is already paused.`;
+    })
+    .join("\n");
 };
 
-/** `/resume [<role>]`: lift one role's pause or the team marker; idempotent like the CLI. */
+/** `/resume [<role…>]`: lift the named roles' pauses or the team marker; idempotent. */
 const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
-  if (rest.length > 1) throw new Error("resume takes one role");
-  if (rest.length === 1) {
-    const role = await resolveRoleWord(ctx.root, rest[0]!, deps);
-    return deps.resumeOneRole(ctx.root, role) ? `Resumed ${role}.` : `${role} was not paused.`;
-  }
-  return deps.resumeEveryone(ctx.root) ? "The team runs again." : "The team was not paused.";
+  if (rest.length === 0)
+    return deps.resumeEveryone(ctx.root) ? "The team runs again." : "The team was not paused.";
+  const roles = await Promise.all(rest.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  return roles
+    .map((role) => (deps.resumeOneRole(ctx.root, role) ? `Resumed ${role}.` : `${role} was not paused.`))
+    .join("\n");
 };
 
 /** `/wake <role…>|all [in <duration>]`: the resolved roles now, or scheduled when the argument
@@ -411,12 +418,24 @@ const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
   return deps.wakeRoles(ctx.root, roles, inMs);
 };
 
-/** `/abort <role>`: one role's marker; a refused result's error is the reply. */
+/** `/abort <role…>|all`: one marker per named role in order — a refused result's error is the
+ * reply, the CLI's fail-fast order — or the whole-team abortAllRoles for `all`. */
 const abortHandler: CommandHandler = async (rest, ctx, deps) => {
-  if (rest.length !== 1) throw new Error("abort takes one role id");
-  const role = await resolveRoleWord(ctx.root, rest[0]!, deps);
-  const result = deps.abortRole(ctx.root, role);
-  return result.ok ? result.message : result.error;
+  if (rest.length === 0) throw new Error("abort needs role ids or `all`");
+  if (rest[0] === "all") {
+    const result = deps.abortAllRoles(ctx.root);
+    return result.ok ? result.message : result.error;
+  }
+  const roles = await Promise.all(rest.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  const messages: string[] = [];
+  for (const role of roles) {
+    const result = deps.abortRole(ctx.root, role);
+    if (!result.ok) return result.error;
+    messages.push(result.message);
+  }
+  return roles.length === 1
+    ? messages[0]!
+    : `abort requested for ${roles.join(", ")} — the running team applies each within ~2s`;
 };
 
 /** `/plan <title>` + body lines and `/bug <title>` + body lines (part 7): the shared
