@@ -15,7 +15,7 @@ import type { SeamModelOverrides, TumwaterConfig } from "./config-schema.js";
 import { validateConfig } from "./config-validation.js";
 import { collapseBackendAliases, overlayDefaults, defaultConfig, knownRoleIdsCached } from "./config.js";
 import { checkDailyBudgetUsd } from "./config-keys.js";
-import { fail, rawConfigObject, withConfigLock, preserveFileRoles, without, writeConfigMutation } from "./config-write-core.js";
+import { fail, rawConfigObject, withConfigLockResult, preserveFileRoles, without, writeConfigMutation } from "./config-write-core.js";
 import { unknownRoleMessage } from "../roles/roles.js";
 
 /** Set the daily cost budget cap in tumwater.json through the shared writer idiom (see
@@ -133,8 +133,9 @@ export function replaceConfigText(
   text: string,
 ): { ok: true; changed: boolean } | { ok: false; error: string } {
   const file = configPath(root);
-  try {
-    return withConfigLock(root, (): { ok: true; changed: boolean } | { ok: false; error: string } => {
+  return withConfigLockResult(
+    root,
+    (): { ok: true; changed: boolean } | { ok: false; error: string } => {
       let raw: unknown;
       try {
         raw = JSON.parse(text);
@@ -164,8 +165,6 @@ export function replaceConfigText(
         return fail(errorMessage(err));
       }
       return { ok: true, changed: true };
-    });
-  } catch (err) {
-    return fail(errorMessage(err)); // lock acquire timeout/failure — nothing written
-  }
+    },
+  );
 }

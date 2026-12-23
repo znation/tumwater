@@ -51,6 +51,23 @@ export function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
 }
 
+/** The result shell both whole-config writers share (writeConfigMutation, replaceConfigText):
+ * the write runs inside the lock, and a lock acquire failure (timeout or error) fails with the
+ * one sentence — nothing was written. The writer's own failures (a broken file, an invalid
+ * candidate, a failed write) are already `{ ok: false }` results inside the lock and pass
+ * through untouched; the config-request write (config-request.ts) sits outside this shell —
+ * its lock failures propagate to its caller by design. */
+export function withConfigLockResult<T extends { ok: true }>(
+  root: string,
+  write: () => T | { ok: false; error: string },
+): T | { ok: false; error: string } {
+  try {
+    return withConfigLock(root, write);
+  } catch (err) {
+    return fail(errorMessage(err)); // lock acquire timeout/failure — nothing written
+  }
+}
+
 /** The one load → mutate → validate → atomic-write idiom the operator-editor verbs share
  * (setDailyBudgetUsd, setConfigKey, unsetConfigKey, setRoleModelFields): a fresh loadConfig that
  * bypasses config.ts's stat cache (a writer must see the latest file), the caller's mutation
@@ -65,8 +82,9 @@ export function writeConfigMutation(
   root: string,
   mutate: (cfg: TumwaterConfig) => TumwaterConfig,
 ): { ok: true } | { ok: false; error: string } {
-  try {
-    return withConfigLock(root, (): { ok: true } | { ok: false; error: string } => {
+  return withConfigLockResult(
+    root,
+    (): { ok: true } | { ok: false; error: string } => {
       let cfg: TumwaterConfig;
       try {
         cfg = loadConfig(root); // fresh — bypasses the stat cache on purpose
@@ -94,10 +112,8 @@ export function writeConfigMutation(
         return fail(errorMessage(err));
       }
       return { ok: true };
-    });
-  } catch (err) {
-    return fail(errorMessage(err)); // lock acquire timeout/failure — nothing written
-  }
+    },
+  );
 }
 
 /** The loaded config viewed as an indexable record: the two known section shapes (a role's
