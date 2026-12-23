@@ -6,6 +6,7 @@ import { loadConfig } from "../src/config/config.js";
 import { commitOperatorBacklogEdit } from "../src/backlog/backlog-commit.js";
 import { handleBacklogFile } from "../src/gui/gui-endpoint-commands.js";
 import { assertClean, initializedRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
+import { wakeRequestPath } from "../src/paths.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { cli } from "./helpers/cli-harness.js";
 
@@ -57,6 +58,29 @@ test("off the base branch the entry is rolled back, and the helper returns false
   assert.equal(sh(repo, "git", "show", "HEAD:BUGS.md"), clean);
   assert.equal(await commitOperatorBacklogEdit(repo, "BUGS.md", "tumwater(operator): x"), false);
   assert.equal(await commitOperatorBacklogEdit(tmpdir(), "BUGS.md", "tumwater(operator): x"), false);
+});
+
+test("a rolled-back filing wakes no role, where the landed filing wakes the bugfix role", async () => {
+  const repo = await initializedRepo();
+  // The control arm first: on the base branch the filing lands and wakes its kind's role, so
+  // the negative arm below measures a wake the rig does write when the commit lands.
+  assert.equal((await cli(repo, "bug", "wake control")).code, 0);
+  const marker = wakeRequestPath(repo);
+  assert.ok(fs.existsSync(marker), "the landed filing wrote the wake marker");
+  assert.deepEqual((JSON.parse(fs.readFileSync(marker, "utf8")) as { roles?: string[] }).roles, ["bugfix"]);
+  fs.rmSync(marker, { force: true });
+  // Off the base branch the commit fails and the write rolls back: a discarded entry wakes no one.
+  sh(repo, "git", "checkout", "-q", "-b", "side");
+  const cfg = loadConfig(repo);
+  cfg.baseBranch = "main";
+  writeConfig(repo, cfg);
+  const rolled = await cli(repo, "bug", "rolled back");
+  assert.equal(rolled.code, 0, rolled.stderr);
+  assert.match(
+    rolled.stderr,
+    /warning: the BUGS\.md write was rolled back — the commit failed and the file is back at its committed state; the write is gone, redo it/,
+  );
+  assert.ok(!fs.existsSync(marker), "a rolled-back filing wakes no role");
 });
 
 test("a backlog write whose commit fails is rolled back to its committed state, leaving the checkout clean", async () => {
