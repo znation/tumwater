@@ -590,6 +590,27 @@ test("a valued role write flag followed by another flag refuses with its own nee
   assert.match(r.stderr, /--instructions-file needs a value \(the next token "--quiet-hours" is a flag, not a value\)/);
 });
 
+test("role's six remaining valued write flags each refuse a flag-shaped value with their own full wording", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role flag loop membership");
+
+  // cmdRole's rejectFlagLookingValue loop is hand-maintained data: a valued write flag missing
+  // from the list takes the next `--` token as its value and fails downstream with a
+  // misleading message. The test above pins --model, --thinking, --notes-file and
+  // --instructions-file, and the retire test pins --retire-lesson; these six are the rest of
+  // the loop, so together the eleven pins cover its membership — dropping any flag from the
+  // loop reddens one of them. Each refusal is pinned in full (flag name, quoted next token),
+  // per site, so a lifted flag or a lost quoting clause cannot pass a looser match.
+  for (const flag of ["--provider", "--backend", "--cap", "--min-run-interval", "--instances", "--quiet-hours"]) {
+    const r = await cli(repo, "role", "feature", flag, "--json");
+    assert.equal(r.code, 1, `${flag} refuses a flag-shaped value`);
+    assert.equal(
+      r.stderr.trim(),
+      `tumwater: ${flag} needs a value (the next token "--json" is a flag, not a value)`,
+    );
+  }
+});
+
 test("role --notes-file and --instructions-file refuse an empty value by name, leaving prior state untouched", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli role empty file values");
