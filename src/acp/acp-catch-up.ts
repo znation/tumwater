@@ -18,7 +18,7 @@ import { plural } from "../text/phrases.js";
 import { queuedRolePromptRecords } from "../inbox/inbox.js";
 import { promptIdFromText } from "../inbox/prompt-not-before.js";
 import type { HarnessEvent } from "../events/events.js";
-import { MODE_EVENTS, PROBLEM_RESULTS, stateChangeText } from "./acp-feed.js";
+import { MODE_EVENTS, isProblemResult, resultOf, stateChangeText } from "./acp-feed.js";
 import type { AcpCursor, AcpPendingPrompt, AcpSessionState } from "./acp-session-state.js";
 
 /** The gap read: the events the cursor has not seen yet, and the byte offset the current log's
@@ -168,7 +168,7 @@ function outcomeFromEvents(promptId: string, events: HarnessEvent[]): PromptOutc
             kind: "taken",
             source: outcome.source,
             run: outcome.run,
-            result: typeof ev.result === "string" ? ev.result : "?",
+            result: resultOf(ev) ?? "?",
           };
         }
         break;
@@ -247,8 +247,7 @@ export function buildCatchUp(root: string, state: AcpSessionState): CatchUp {
         merges++;
         break;
       case "run_end": {
-        const result = typeof ev.result === "string" ? ev.result : undefined;
-        if (result !== undefined && PROBLEM_RESULTS.has(result)) problems++;
+        if (isProblemResult(ev)) problems++;
         break;
       }
       case "question_posted":

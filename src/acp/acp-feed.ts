@@ -56,9 +56,24 @@ export const FEED_BURST_WINDOW_MS = 10_000;
 export const OPEN_RUNS_MAX = 128;
 
 /** The run_end results that read as a problem (the merges level cards them; the `all` level
- * fails the run's card on them). Exported for the prompt turn, which fails its own card on
- * the same set (src/acp/acp-turn.ts). */
-export const PROBLEM_RESULTS = new Set(["error", "rejected", "review_error", "merge_conflict", "merge_blocked"]);
+ * fails the run's card on them, and the prompt turn's own card fails on the same set through
+ * isProblemResult below). */
+const PROBLEM_RESULTS = new Set(["error", "rejected", "review_error", "merge_conflict", "merge_blocked"]);
+
+/** An event's `result` as a string, or undefined when the event carries none (or a non-string).
+ * Deliberately narrower than event-format-fragments' eventResult, which also falls back to a
+ * merge's or build check's `status`: the run cards, the feed's run_end line and the prompt
+ * turn's own card read the run's result alone. */
+export function resultOf(ev: HarnessEvent): string | undefined {
+  return typeof ev.result === "string" ? ev.result : undefined;
+}
+
+/** Whether the event carries one of PROBLEM_RESULTS — the run cards' failed state, the merges
+ * level's run_end gate and the prompt turn's card failure all key off it. */
+export function isProblemResult(ev: HarnessEvent): boolean {
+  const result = resultOf(ev);
+  return result !== undefined && PROBLEM_RESULTS.has(result);
+}
 
 /** The events whose occurrence can move the mode picker (liveness or the pause marker). Exported
  * for the reattach catch-up (src/acp/acp-catch-up.ts), which reports the gap's team state
@@ -183,14 +198,12 @@ function mergedCardFor(ev: HarnessEvent) {
  * at `run_start` (or `runCardId` when the run was never opened); the closed-agent watcher passes
  * the id its own run cards carry. */
 function runEndCardFor(ev: HarnessEvent, cardId: string) {
-  const result = typeof ev.result === "string" ? ev.result : undefined;
-  const problem = result !== undefined && PROBLEM_RESULTS.has(result);
   return runCard({
     id: cardId,
     source: eventRole(ev),
     run: eventRun(ev),
-    state: problem ? "failed" : "completed",
-    ...runCardExtras(ev, result),
+    state: isProblemResult(ev) ? "failed" : "completed",
+    ...runCardExtras(ev, resultOf(ev)),
   });
 }
 
@@ -240,10 +253,8 @@ export function watchCardsForEvent(ev: HarnessEvent): TumwaterCard[] {
       break;
     }
     case "run_end": {
-      const result = typeof ev.result === "string" ? ev.result : undefined;
-      const problem = result !== undefined && PROBLEM_RESULTS.has(result);
       const isDirector = ev.source === "director";
-      if (!problem && !isDirector) break;
+      if (!isProblemResult(ev) && !isDirector) break;
       cards.push(runEndCardFor(ev, `run:${eventRole(ev)}#${eventRun(ev)}@${ev.ts}`));
       break;
     }
@@ -297,7 +308,7 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
   /** The run_end line's words: the result label plus its explaining payload, the same shape
    * the event feed prints (`run #N merged — summary` / `— error`). */
   const runEndText = (ev: HarnessEvent): string => {
-    const result = typeof ev.result === "string" ? ev.result : undefined;
+    const result = resultOf(ev);
     const label = result === undefined ? "?" : eventTypeLabel(result);
     const extra = ev.summary !== undefined ? ` — ${textOr(ev.summary)}` : ev.error !== undefined ? ` — ${textOr(ev.error)}` : "";
     return `run #${ev.run === undefined ? "?" : String(ev.run)} ${label}${extra}`;
@@ -362,8 +373,7 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
         break;
       }
       case "run_end": {
-        const result = typeof ev.result === "string" ? ev.result : undefined;
-        const problem = result !== undefined && PROBLEM_RESULTS.has(result);
+        const problem = isProblemResult(ev);
         if (level === "all") {
           const key = `${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}`;
           const open = openRuns.get(key);

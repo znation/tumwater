@@ -33,7 +33,7 @@ import type { HarnessEvent } from "../events/events.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { shortSha } from "../text/format.js";
 import { errorMessage, textOr } from "../text/text.js";
-import { PROBLEM_RESULTS } from "./acp-feed.js";
+import { isProblemResult, resultOf } from "./acp-feed.js";
 import { startRunStream, type RunStream } from "./acp-run-stream.js";
 import { agentMessageChunk, toolCall, toolCallUpdate } from "./acp-updates.js";
 import { promptCard, type PromptCardState, type TumwaterCard } from "./acp-cards.js";
@@ -150,7 +150,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   /** The final agent message a `run_end` answers with: the result label, its summary, the
    * run's cost, and for a `queued` result the pinned commit with the feed's pointer. */
   const runEndMessage = (ev: HarnessEvent): string => {
-    const result = typeof ev.result === "string" ? ev.result : "?";
+    const result = resultOf(ev) ?? "?";
     let text = `run #${ev.run === undefined ? "?" : String(ev.run)} ${eventTypeLabel(result)}`;
     // The summary, or the error when the run ended without one — the feed's run_end wording.
     if (ev.summary !== undefined) text += ` — ${textOr(ev.summary)}`;
@@ -195,8 +195,8 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
       case "run_end": {
         if (takenRun === null) return;
         if (ev.source !== takenRun.source || ev.run !== takenRun.run) return;
-        const result = typeof ev.result === "string" ? ev.result : undefined;
-        const problem = result !== undefined && PROBLEM_RESULTS.has(result);
+        const result = resultOf(ev);
+        const problem = isProblemResult(ev);
         if (deps.sendCard === undefined) {
           deps.send(toolCallUpdate({
             toolCallId: cardId(),
