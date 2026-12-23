@@ -4,7 +4,7 @@
  * section. Each comes as an exiting writer (the CLI) and a non-exiting `try…` core that refuses as
  * data (the dashboard); entry lookup and the section's file target are
  * backlog-write.ts's. */
-import { backlogTarget, findEntry, readEntryLines, withLocatedEntry } from "./backlog-write.js";
+import { backlogTarget, entryMovedSentence, findEntry, readEntryLines, withLocatedEntry } from "./backlog-write.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
 import { withoutNeedsReviewNotes, withoutRefusalNotes } from "./backlog-eligibility.js";
 import { writeTextAtomic } from "../files/files.js";
@@ -71,15 +71,19 @@ export function tryReleaseEntry(
  * `n`th entry (1-based, as `--list` numbers them) of the kind's open section and write the
  * file, under the same lock the cancel and edit writers hold, returning which hold it lifted.
  * An out-of-range position fails with locateEntry's wording; an entry with neither note
- * fails too, writing nothing. */
+ * fails too, writing nothing. With `expectedTitle` — the caller's `--expect-title <title>`,
+ * the title the `--list` row showed — the located heading is compared inside the lock and a
+ * mismatch fails with entryMovedSentence, lifting no note and writing nothing. */
 export function releaseEntry(
   root: string,
   kind: "bug" | "plan",
   n: number,
+  expectedTitle?: string,
 ): { file: string; title: string; lifted: LiftableHold } {
   const { fileName, sectionTitle } = backlogTarget(kind);
   return withPrimaryWorktreeLock(root, () => {
     const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
     const lifted = liftRefusal(lines, entry);
     if (lifted === null) fail(`${kind} #${n} "${entry.title}" carries no Refused or Needs review note`);
     writeTextAtomic(file, lines.join("\n"));
@@ -90,13 +94,21 @@ export function releaseEntry(
 /** Move the `n`th entry (1-based, as `--list` numbers them) of the kind's open section to the
  * head of that section and write the file, under the same lock as the other writers. Position
  * 1 fails ("is already first") and an out-of-range one fails with locateEntry's wording, both
- * writing nothing. The entry's lines move byte for byte; only the blank lines around the cut
- * and the splice are normalized, and an entry that was the file's last content leaves the file
- * ending as it did before the move (a trailing newline iff it had one). */
-export function moveEntryToTop(root: string, kind: "bug" | "plan", n: number): { file: string; title: string } {
+ * writing nothing. With `expectedTitle` — the caller's `--expect-title <title>`, the title the
+ * `--list` row showed — the located heading is compared inside the lock and a mismatch fails
+ * with entryMovedSentence, moving nothing. The entry's lines move byte for byte; only the blank
+ * lines around the cut and the splice are normalized, and an entry that was the file's last
+ * content leaves the file ending as it did before the move (a trailing newline iff it had one). */
+export function moveEntryToTop(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  expectedTitle?: string,
+): { file: string; title: string } {
   const { fileName, sectionTitle } = backlogTarget(kind);
   return withPrimaryWorktreeLock(root, () => {
     const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
     if (n === 1) fail(`${kind} #1 "${entry.title}" is already first`);
     spliceEntryToTop(lines, sectionTitle, entry);
     writeTextAtomic(file, lines.join("\n"));
@@ -122,13 +134,22 @@ function spliceEntryToTop(lines: string[], sectionTitle: string, entry: Actionab
 
 /** Move the `n`th entry of the kind's open section to the back of that section and write the
  * file, under the same lock as moveEntryToTop. The last position fails ("is already last") and
- * an out-of-range one fails with locateEntry's wording, both writing nothing. The entry's lines
- * move byte for byte; the blank lines around the cut and the splice are normalized, and a file
- * that ended with its section keeps its trailing newline iff it had one before the move. */
-export function moveEntryToBottom(root: string, kind: "bug" | "plan", n: number): { file: string; title: string } {
+ * an out-of-range one fails with locateEntry's wording, both writing nothing. With
+ * `expectedTitle` — the caller's `--expect-title <title>`, the title the `--list` row showed —
+ * the located heading is compared inside the lock and a mismatch fails with
+ * entryMovedSentence, deferring nothing. The entry's lines move byte for byte; the blank lines
+ * around the cut and the splice are normalized, and a file that ended with its section keeps
+ * its trailing newline iff it had one before the move. */
+export function moveEntryToBottom(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  expectedTitle?: string,
+): { file: string; title: string } {
   const { fileName, sectionTitle } = backlogTarget(kind);
   return withPrimaryWorktreeLock(root, () => {
     const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+    if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
     if (n === entryCount(lines.join("\n"), sectionTitle)) fail(`${kind} #${n} "${entry.title}" is already last`);
     spliceEntryToBottom(lines, sectionTitle, entry);
     writeTextAtomic(file, lines.join("\n"));

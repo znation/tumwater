@@ -276,10 +276,10 @@ interface BacklogCommandSpec {
   /** The `--retire` sink both kinds carry: move the Nth entry to the kind's finished section
    * (bug's `## Fixed`, plan's `## Done`) as a retired record. */
   retire: (n: number, reason?: string | null) => { file: string; title: string; retiredOn: string };
-  top: (n: number) => { file: string; title: string };
+  top: (n: number, expectTitle?: string) => { file: string; title: string };
   /** The `--bottom` sink: the `--top` mirror, moving the Nth entry to the end of its section. */
-  bottom: (n: number) => { file: string; title: string };
-  release: (n: number) => { file: string; title: string; lifted: LiftableHold };
+  bottom: (n: number, expectTitle?: string) => { file: string; title: string };
+  release: (n: number, expectTitle?: string) => { file: string; title: string; lifted: LiftableHold };
   releaseRole: string;
   fileOp: (positionals: string[]) => FiledEntry;
   fileText: (text: string) => FiledEntry;
@@ -354,9 +354,9 @@ async function cmdBugCase(root: string, args: string[]): Promise<void> {
     editText: (n, text) => editBugFromText(root, n, text, usage),
     cancel: (n) => cancelBug(root, n),
     retire: (n, reason) => retireBug(root, n, reason),
-    top: (n) => moveEntryToTop(root, "bug", n),
-    bottom: (n) => moveEntryToBottom(root, "bug", n),
-    release: (n) => releaseEntry(root, "bug", n),
+    top: (n, expectTitle) => moveEntryToTop(root, "bug", n, expectTitle),
+    bottom: (n, expectTitle) => moveEntryToBottom(root, "bug", n, expectTitle),
+    release: (n, expectTitle) => releaseEntry(root, "bug", n, expectTitle),
     releaseRole: OPERATOR_FILE_KINDS.bug.role,
     fileOp: (positionals) => fileBug(root, positionals.join(" "), usage),
     fileText: (text) => fileBugFromText(root, text, usage),
@@ -382,9 +382,9 @@ async function cmdPlanCase(root: string, args: string[]): Promise<void> {
     editText: (n, text) => editPlanFromText(root, n, text, usage),
     cancel: (n) => cancelPlan(root, n),
     retire: (n, reason) => retirePlan(root, n, reason),
-    top: (n) => moveEntryToTop(root, "plan", n),
-    bottom: (n) => moveEntryToBottom(root, "plan", n),
-    release: (n) => releaseEntry(root, "plan", n),
+    top: (n, expectTitle) => moveEntryToTop(root, "plan", n, expectTitle),
+    bottom: (n, expectTitle) => moveEntryToBottom(root, "plan", n, expectTitle),
+    release: (n, expectTitle) => releaseEntry(root, "plan", n, expectTitle),
     releaseRole: OPERATOR_FILE_KINDS.plan.role,
     fileOp: (positionals) => filePlan(root, positionals[0] ?? "", positionals.slice(1).join(" "), usage),
     fileText: (text) => filePlanFromText(root, text, usage),

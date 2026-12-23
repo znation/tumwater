@@ -273,6 +273,15 @@ export function withLocatedEntry<S>(
   });
 }
 
+/** The position-keyed writers' seen-title refusal sentence, the backlog twin of the answer
+ * guard's `question <n> is now "…" — the list changed while you edited; nothing changed`
+ * (backlog-question-answer.ts's answerRefusalMessage): the CLI exit writers fail with it when
+ * `--expect-title <title>` does not match the heading now at the addressed position — the
+ * section shifted between the caller's `--list` read and this write, and nothing changed. */
+export function entryMovedSentence(n: number, title: string): string {
+  return `entry #${n} is now "${title}" — the list changed since you read it; nothing changed`;
+}
+
 /** The section-remove entry point, the appendEntry analogue: the same cross-process lock, so a
  * cancel and a merge's working-tree fast-forward cannot each clobber the other's
  * read-modify-write. */

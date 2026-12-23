@@ -155,19 +155,61 @@ export async function fileAndAnnounce(
  * the position flag and `--json` are the whole vocabulary and the scan consumes both — require
  * the position through the shared plain-decimal rule (requirePositionFlag, cli-args.ts), and run
  * the ready-repo gate every backlog write runs. That order — scan, unknown-argument gate,
- * position, repo gate — is the order all five shells run in. Returns the `--json` flag and the
- * parsed position for the caller's write and announcement. */
+ * position, repo gate — is the order all five shells run in. The steering verbs (--top, --bottom,
+ * --release) set `acceptsExpectTitle`, and the scan then peels an optional `--expect-title
+ * <title>` beside the position flag (peelExpectTitleFlag) and returns it for the callback;
+ * until part 2/2 merges the flag stays refused on --cancel and --retire, reaching
+ * rejectUnknownArgs as every unknown token does. Returns the `--json` flag, the parsed
+ * position and the expected title (null when absent or not accepted). */
 async function parsePositionAndGate(
   root: string,
   command: string,
   args: string[],
   flag: string,
-): Promise<{ json: boolean; position: number }> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, flag, `${flag} 2`);
+  acceptsExpectTitle = false,
+): Promise<{ json: boolean; position: number; expectTitle: string | null }> {
+  const { rest: withoutExpectTitle, expectTitle } = acceptsExpectTitle
+    ? peelExpectTitleFlag(command, flag, args)
+    : { rest: args, expectTitle: null };
+  const { json, position: scanned, rest } = scanPositionArgs(withoutExpectTitle, flag, `${flag} 2`);
   rejectUnknownArgs(command, rest, []);
   const position = requirePositionFlag(command, flag, scanned);
   await requireReadyRepo(root);
-  return { json, position };
+  return { json, position, expectTitle };
+}
+
+/** Peel an optional `--expect-title <title>` valued flag out of `args`, mirroring
+ * peelReasonFlag's valued-flag shape: a repeat is refused (rejectRepeatFlag, the "each flag
+ * at most once" rule), and a valueless, empty, or flag-looking value fails with the command
+ * and position flag's own wording — `bug --top --expect-title needs a title` names the verb
+ * in play — so a malformed title is refused before any write or ready-repo gate can mask it.
+ * The value slot is consumed along with the flag so the rest carries only tokens
+ * scanPositionArgs/rejectUnknownArgs should see. */
+function peelExpectTitleFlag(
+  command: string,
+  flag: string,
+  args: string[],
+): { expectTitle: string | null; rest: string[] } {
+  let expectTitle: string | null = null;
+  let seen = false;
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--expect-title") {
+      rejectRepeatFlag(seen, "--expect-title");
+      seen = true;
+      const val = args[i + 1];
+      if (val === undefined || val.trim() === "") fail(`${command} ${flag} --expect-title needs a title`);
+      // A flag-shaped token in the title slot is a rival flag, not a title — refuse it with
+      // the shared wording instead of comparing against the literal text.
+      rejectFlagLookingValue(`${command} ${flag} --expect-title`, val);
+      i++; // the value peels along with the flag
+      expectTitle = val;
+      continue;
+    }
+    rest.push(arg);
+  }
+  return { expectTitle, rest };
 }
 
 /** The one home of an operator backlog write's commit, shared by every `*AndAnnounce` shell in
@@ -284,7 +326,9 @@ export async function retireAndAnnounce(
 }
 
 /** The shell of the `bug --release` and `plan --release` CLI cases, parsed as cancelAndAnnounce
- * parses `--cancel`: `--release <n>`, an optional `--json`, anything else refused. After
+ * parses `--cancel`: `--release <n>`, an optional `--expect-title <title>` (the title the
+ * `--list` row showed, refused when the position now holds another entry), an optional
+ * `--json`, anything else refused. After
  * requireReadyRepo it releases the entry, commits the file on main, and wakes `role` (the
  * released entry is eligible now, and that role may be backed off) with no queued prompt. An
  * entry still held after the release (another note, an unmerged prerequisite) wakes no one and
@@ -295,11 +339,11 @@ export async function releaseAndAnnounce(
   root: string,
   args: string[],
   command: "bug" | "plan",
-  release: (n: number) => { file: string; title: string; lifted: LiftableHold },
+  release: (n: number, expectTitle?: string) => { file: string; title: string; lifted: LiftableHold },
   role: string,
 ): Promise<void> {
-  const { json, position } = await parsePositionAndGate(root, command, args, "--release");
-  const released = release(position);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--release", true);
+  const released = release(position, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Release", released);
   const hold = holdAt(root, command, position);
   const wake = hold === null ? requestWake(root, [role]) : "";
@@ -311,7 +355,9 @@ export async function releaseAndAnnounce(
 }
 
 /** The shell of the `bug --top` and `plan --top` CLI cases, parsed as releaseAndAnnounce parses
- * `--release`: `--top <n>`, an optional `--json`, anything else refused. After requireReadyRepo
+ * `--release`: `--top <n>`, an optional `--expect-title <title>` (the title the `--list` row
+ * showed, refused when the position now holds another entry), an optional `--json`, anything
+ * else refused. After requireReadyRepo
  * it moves the entry to the head of its section and commits the file on main. No wake: a
  * reorder makes no entry newly eligible. Prints `moved <command> to the top of <file>: <title>`
  * (then stillHeldNote when the entry is held) or only the `--json` payload (with `hold` when
@@ -320,10 +366,10 @@ export async function topAndAnnounce(
   root: string,
   args: string[],
   command: "bug" | "plan",
-  top: (n: number) => { file: string; title: string },
+  top: (n: number, expectTitle?: string) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position } = await parsePositionAndGate(root, command, args, "--top");
-  const moved = top(position);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--top", true);
+  const moved = top(position, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Prioritize", moved);
   const hold = holdAt(root, command, 1);
   if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }) });
@@ -334,17 +380,18 @@ export async function topAndAnnounce(
 }
 
 /** `bug --bottom <n>` / `plan --bottom <n>`: the `--top` mirror, deferring the Nth entry to the
- * end of its section. It shares topAndAnnounce's shell (position flag, repo gate, commit on
+ * end of its section. It shares topAndAnnounce's shell (position flag, optional
+ * `--expect-title <title>`, repo gate, commit on
  * main, no wake) and prints `moved <command> to the bottom of <file>: <title>` or the `--json`
  * payload {file, title}. No hold note: a deferred held entry needs no release prompt. */
 export async function bottomAndAnnounce(
   root: string,
   args: string[],
   command: "bug" | "plan",
-  bottom: (n: number) => { file: string; title: string },
+  bottom: (n: number, expectTitle?: string) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position } = await parsePositionAndGate(root, command, args, "--bottom");
-  const moved = bottom(position);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--bottom", true);
+  const moved = bottom(position, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Defer", moved);
   if (json) sayJson({ file: moved.file, title: moved.title });
   else say(`moved ${command} to the bottom of ${moved.file}: ${moved.title}`);
