@@ -57,14 +57,11 @@ export function tryReleaseEntry(
   n: number,
   expectedTitle: string,
 ): ReleaseEntryOutcome {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
-    const lines = md.split("\n");
+  return withTryMutation(root, kind, n, expectedTitle, ({ lines, entry }) => {
     const lifted = liftRefusal(lines, entry);
-    if (lifted === null) return { status: "not_refused", title: entry.title };
-    writeTextAtomic(file, lines.join("\n"));
-    return { status: "released", file: fileName, title: entry.title, lifted };
-  });
+    if (lifted === null) return { ok: false, status: "not_refused" as const };
+    return { ok: true, status: "released" as const, extra: { lifted } };
+  }) as ReleaseEntryOutcome;
 }
 
 /** The lock-read-guard-write prologue the three exiting writers share (releaseEntry,
@@ -88,6 +85,32 @@ function withEntryMutation<T extends object>(
     const extra = mutate({ lines, entry, sectionTitle });
     writeTextAtomic(file, lines.join("\n"));
     return { file: fileName, title: entry.title, ...extra };
+  });
+}
+
+/** The lock-locate-guard-mutate-write prologue the three non-exiting (try*) writers share
+ * (tryReleaseEntry, tryMoveEntryToTop and tryMoveEntryToBottom): resolve the kind's section
+ * target, call withLocatedEntry to take the cross-process lock and locate the nth entry by
+ * position and expected title, run the caller's attempt on the located file, markdown lines
+ * and entry (the attempt owns its own boundary refusals), and on success write the lines back
+ * and report the file and title beside the attempt's extra outcome fields. One home for the
+ * prologue so the lock window and the seen-title guard cannot drift between writers. */
+function withTryMutation<S extends string, T extends object>(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  expectedTitle: string,
+  attempt: (w: { file: string; lines: string[]; entry: ActionableEntryRange; sectionTitle: string }) =>
+    | { ok: false; status: S }
+    | { ok: true; status: S; extra: T },
+): { status: "gone" } | { status: "moved"; title: string } | { status: S; file: string; title: string } & T | { status: S; title: string } {
+  const { fileName, sectionTitle } = backlogTarget(kind);
+  return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
+    const lines = md.split("\n");
+    const result = attempt({ file, lines, entry, sectionTitle });
+    if (!result.ok) return { status: result.status, title: entry.title };
+    writeTextAtomic(file, lines.join("\n"));
+    return { status: result.status, file: fileName, title: entry.title, ...result.extra };
   });
 }
 
@@ -213,14 +236,11 @@ export function tryMoveEntryToTop(
   n: number,
   expectedTitle: string,
 ): MoveEntryOutcome {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
-    if (n === 1) return { status: "already_first", title: entry.title };
-    const lines = md.split("\n");
+  return withTryMutation(root, kind, n, expectedTitle, ({ lines, entry, sectionTitle }) => {
+    if (n === 1) return { ok: false, status: "already_first" as const };
     spliceEntryToTop(lines, sectionTitle, entry);
-    writeTextAtomic(file, lines.join("\n"));
-    return { status: "moved_to_top", file: fileName, title: entry.title };
-  });
+    return { ok: true, status: "moved_to_top" as const, extra: {} };
+  }) as MoveEntryOutcome;
 }
 
 /** What `tryMoveEntryToBottom` did: `moved_to_bottom` wrote the file; `gone`, `moved` and
@@ -239,12 +259,9 @@ export function tryMoveEntryToBottom(
   n: number,
   expectedTitle: string,
 ): MoveEntryToBottomOutcome {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
-    if (n === entryCount(md, sectionTitle)) return { status: "already_last", title: entry.title };
-    const lines = md.split("\n");
+  return withTryMutation(root, kind, n, expectedTitle, ({ lines, entry, sectionTitle }) => {
+    if (n === entryCount(lines.join("\n"), sectionTitle)) return { ok: false, status: "already_last" as const };
     spliceEntryToBottom(lines, sectionTitle, entry);
-    writeTextAtomic(file, lines.join("\n"));
-    return { status: "moved_to_bottom", file: fileName, title: entry.title };
-  });
+    return { ok: true, status: "moved_to_bottom" as const, extra: {} };
+  }) as MoveEntryToBottomOutcome;
 }
