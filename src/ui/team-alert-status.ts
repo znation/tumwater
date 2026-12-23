@@ -21,7 +21,7 @@ import { joinWithMore } from "../text/text.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { STALL_RE } from "./run-progress-model.js";
 import { modelCheckFault } from "../model-check/model-check.js";
-import { formatClock, humanAgo } from "../text/datetime.js";
+import { formatClock, humanAgo, humanUntil } from "../text/datetime.js";
 
 interface StatusAlertsInput {
   snap: Pick<
@@ -36,8 +36,10 @@ interface StatusAlertsInput {
     | "pollStalled"
     | "githubIssues"
     | "githubClose"
+    | "providerHolds"
   >;
   roles: readonly AlertRole[];
+  now: number;
 }
 
 // The GitHub issues tumwater fixed but has not closed (src/github/issue-close.ts): a fix on local
@@ -96,6 +98,30 @@ function pushPollStallAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"]): 
       actions: [],
     });
   }
+}
+
+// A standing provider failure hold (src/team/team-hold.ts `standingHolds`, published through
+// the orchestrator info file and read by status-data.ts): a provider storm holds every role on
+// that provider, so an operator watching idle loops with no log open sees why nothing new
+// starts there. Self-clearing by design — the hold lifts at its own deadline — so it informs
+// (blue, no actions), the maintenance alert's tone, rather than asking. The snapshot carries
+// the holds only while a live orchestrator publishes one.
+function pushProviderHoldAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"], now: number): void {
+  const holds = snap.providerHolds;
+  if (!holds || holds.length === 0) return;
+  const phrased = holds
+    .map(
+      (h) =>
+        `${h.provider ?? "pi's default backend"} (${h.kind}) until it re-opens in ${humanUntil(h.until, now)}`,
+    )
+    .join("; ");
+  out.push({
+    key: "provider-hold",
+    tone: "blue",
+    title: agree(holds.length, "Provider limit is holding new runs", "Provider limits are holding new runs"),
+    detail: `${phrased}. Runs in progress finish; roles on a held provider start no new runs until it re-opens.`,
+    actions: [],
+  });
 }
 
 function pushChainAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"]): void {
@@ -293,10 +319,11 @@ function pushGithubGhAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"]): v
  * input names exactly the fields this run reads. The caller pushes the returned alerts at
  * the position this run used to occupy, so the emitted key order is unchanged. */
 export function buildStatusAlerts(input: StatusAlertsInput): TeamAlert[] {
-  const { snap, roles } = input;
+  const { snap, roles, now } = input;
   const out: TeamAlert[] = [];
   pushMaintenanceAlert(out, snap);
   pushPollStallAlert(out, snap);
+  pushProviderHoldAlert(out, snap, now);
   pushGithubCloseAlert(out, snap);
   pushChainAlert(out, snap);
   pushSpentBudgetAlert(out, snap);

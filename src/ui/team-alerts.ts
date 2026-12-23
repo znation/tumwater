@@ -49,6 +49,7 @@ export function teamAlerts(
     | "maintenance"
     | "pollStalled"
     | "githubIssues"
+    | "providerHolds"
   >,
   questions: readonly string[],
   roles: readonly AlertRole[],
@@ -63,7 +64,7 @@ export function teamAlerts(
   liveness: TeamLiveness | null = null,
 ): TeamAlert[] {
   const out: TeamAlert[] = [];
-  out.push(...buildStatusAlerts({ snap, roles }));
+  out.push(...buildStatusAlerts({ snap, roles, now }));
   if (standings) out.push(...buildStandingAlerts(standings));
   out.push(...buildBacklogAlerts({ questions, refused }));
   out.push(...buildGithubScanAlerts({ snap, now }));

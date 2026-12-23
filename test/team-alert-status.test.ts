@@ -17,8 +17,12 @@ const base = {
   budgetPausedRoles: [],
 };
 
+// A fixed clock for builds whose arms carry no time-dependent field; the provider-hold test
+// pins its countdown against its own instant.
+const fixedNow = Date.UTC(2026, 10, 21, 10, 0, 0);
+
 const alertsFor = (modelChecks: ModelCheckInfo[]) =>
-  buildStatusAlerts({ snap: { ...base, modelChecks }, roles: [] });
+  buildStatusAlerts({ snap: { ...base, modelChecks }, roles: [], now: fixedNow });
 
 test("one failed pair raises one modelcheck alert naming the pair and the way out", () => {
   const probeAt = Date.UTC(2026, 10, 12, 14, 30, 0); // 14:30 local
@@ -63,7 +67,11 @@ test("verified and checking pairs raise nothing; an absent modelChecks block rai
     [],
     "only a failed status raises the alert",
   );
-  assert.deepEqual(buildStatusAlerts({ snap: base, roles: [] }), [], "no modelChecks block: nothing");
+  assert.deepEqual(
+    buildStatusAlerts({ snap: base, roles: [], now: fixedNow }),
+    [],
+    "no modelChecks block: nothing",
+  );
 });
 
 // The session-prune banner (team-alert-status.ts pushMaintenanceAlert): blue, first in the list,
@@ -78,6 +86,7 @@ test("a session-prune pass raises a blue banner that leads the status alerts", (
       modelChecks: [{ pair: "DeepSeek-V4-Flash", status: "failed", seams: ["default"], reason: "no reply", probeAt: startedAt, failures: 2 }],
     },
     roles: [],
+    now: fixedNow,
   });
   assert.equal(alerts[0]?.key, "maintenance", "the banner explains every other symptom, so it sorts first");
   assert.equal(alerts[1]?.key, "modelcheck");
@@ -96,6 +105,7 @@ test("a session-prune pass with no ETA yet omits the ETA clause and names sessio
   const [banner] = buildStatusAlerts({
     snap: pruneSnap({ pid: 4242, task: "session-prune", backend: "files", done: 3, total: 40, startedAt, halfStartedAt: startedAt, updatedAt: startedAt }),
     roles: [],
+    now: fixedNow,
   });
   assert.equal(
     banner?.detail,
@@ -104,7 +114,7 @@ test("a session-prune pass with no ETA yet omits the ETA clause and names sessio
 });
 
 test("no session-prune marker raises no maintenance banner", () => {
-  const alerts = buildStatusAlerts({ snap: base, roles: [] });
+  const alerts = buildStatusAlerts({ snap: base, roles: [], now: fixedNow });
   assert.equal(alerts.some((a) => a.key === "maintenance"), false);
 });
 
@@ -112,7 +122,7 @@ test("no session-prune marker raises no maintenance banner", () => {
 // the stall threshold in minutes, and it names the last stamp so the operator can see the age.
 test("a stalled poll loop raises an amber alert naming the threshold and the last stamp", () => {
   const lastPollAt = Date.UTC(2026, 10, 21, 22, 36, 0);
-  const alerts = buildStatusAlerts({ snap: { ...base, pollStalled: { lastPollAt } }, roles: [] });
+  const alerts = buildStatusAlerts({ snap: { ...base, pollStalled: { lastPollAt } }, roles: [], now: fixedNow });
   assert.equal(alerts.length, 1);
   const [alert] = alerts;
   assert.equal(alert?.key, "pollStalled");
@@ -128,6 +138,7 @@ test("a fix waiting for a push raises a blue alert naming the repo; retired-only
   const waiting = buildStatusAlerts({
     snap: { ...base, githubClose: { repo: "o/r", waitingPush: 1, retiredOnly: 0 } },
     roles: [],
+    now: fixedNow,
   });
   assert.equal(waiting.length, 1);
   assert.equal(waiting[0]?.key, "github-close");
@@ -138,6 +149,7 @@ test("a fix waiting for a push raises a blue alert naming the repo; retired-only
   const both = buildStatusAlerts({
     snap: { ...base, githubClose: { repo: "o/r", waitingPush: 1, retiredOnly: 1 } },
     roles: [],
+    now: fixedNow,
   });
   assert.equal(
     both[0]?.title,
@@ -146,12 +158,68 @@ test("a fix waiting for a push raises a blue alert naming the repo; retired-only
 });
 
 test("no GitHub close figures raise no GitHub close alert", () => {
-  assert.equal(buildStatusAlerts({ snap: base, roles: [] }).some((a) => a.key === "github-close"), false);
+  assert.equal(
+    buildStatusAlerts({ snap: base, roles: [], now: fixedNow }).some((a) => a.key === "github-close"),
+    false,
+  );
 });
 
 test("no stalled poll raises no poll-stall alert", () => {
-  const alerts = buildStatusAlerts({ snap: base, roles: [] });
+  const alerts = buildStatusAlerts({ snap: base, roles: [], now: fixedNow });
   assert.equal(alerts.some((a) => a.key === "pollStalled"), false);
+});
+
+// The standing provider failure hold (team-alert-status.ts pushProviderHoldAlert): a provider
+// storm holds every role on that provider, so an operator watching idle loops with no log open
+// sees why nothing new starts there. Self-clearing by design — the hold lifts at its own
+// deadline — so it informs (blue, no actions) rather than asking.
+test("a standing provider failure hold raises one blue provider-hold alert; an empty hold raises none", () => {
+  const now = Date.UTC(2026, 10, 21, 10, 0, 0);
+  const [alert] = buildStatusAlerts({
+    snap: { ...base, providerHolds: [{ provider: "deepinfra", until: now + 120_000, kind: "rate-limit" }] },
+    roles: [],
+    now,
+  });
+  assert.ok(alert, "a standing hold must raise the provider-hold alert");
+  assert.equal(alert?.key, "provider-hold");
+  assert.equal(alert?.tone, "blue");
+  assert.equal(alert?.title, "Provider limit is holding new runs");
+  assert.equal(
+    alert?.detail,
+    "deepinfra (rate-limit) until it re-opens in 2m. Runs in progress finish; roles on a held provider start no new runs until it re-opens.",
+  );
+  assert.deepEqual(alert?.actions, [], "self-clearing — it informs, not asks");
+
+  // A second entry with no provider names pi's default backend; the title turns plural.
+  const two = buildStatusAlerts({
+    snap: {
+      ...base,
+      providerHolds: [
+        { provider: "deepinfra", until: now + 120_000, kind: "rate-limit" },
+        { until: now + 60_000, kind: "connection" },
+      ],
+    },
+    roles: [],
+    now,
+  });
+  const [pluralAlert] = two.filter((a) => a.key === "provider-hold");
+  assert.equal(pluralAlert?.title, "Provider limits are holding new runs");
+  assert.equal(
+    pluralAlert?.detail,
+    "deepinfra (rate-limit) until it re-opens in 2m; pi's default backend (connection) until it re-opens in 1m. Runs in progress finish; roles on a held provider start no new runs until it re-opens.",
+  );
+
+  // Absent or empty providerHolds raises none.
+  assert.equal(
+    buildStatusAlerts({ snap: base, roles: [], now: fixedNow }).some((a) => a.key === "provider-hold"),
+    false,
+  );
+  assert.equal(
+    buildStatusAlerts({ snap: { ...base, providerHolds: [] }, roles: [], now: fixedNow }).some(
+      (a) => a.key === "provider-hold",
+    ),
+    false,
+  );
 });
 
 // The GitHub issues alerts (plans/github-issues.md, part 3/5): the amber gh banner rides the
@@ -170,7 +238,7 @@ const ghSummary = (over: Partial<NonNullable<StatusSnapshot["githubIssues"]>>) =
 });
 
 test("an unauthenticated gh raises one amber github-gh alert with the doctor's sentence", () => {
-  const alerts = buildStatusAlerts({ snap: ghSnap(ghSummary({ gh: "unauthenticated" })), roles: [] });
+  const alerts = buildStatusAlerts({ snap: ghSnap(ghSummary({ gh: "unauthenticated" })), roles: [], now: fixedNow });
   const [alert] = alerts.filter((a) => a.key === "github-gh");
   assert.equal(alerts.length, 1);
   assert.equal(alert?.tone, "amber");
@@ -182,7 +250,7 @@ test("an unauthenticated gh raises one amber github-gh alert with the doctor's s
 });
 
 test("a missing gh raises the amber alert with the missing-gh sentence", () => {
-  const [alert] = buildStatusAlerts({ snap: ghSnap(ghSummary({ gh: "missing" })), roles: [] });
+  const [alert] = buildStatusAlerts({ snap: ghSnap(ghSummary({ gh: "missing" })), roles: [], now: fixedNow });
   assert.equal(alert?.key, "github-gh");
   assert.equal(
     alert?.detail,
@@ -192,7 +260,7 @@ test("a missing gh raises the amber alert with the missing-gh sentence", () => {
 
 test("a healthy gh with nothing waiting raises none of the GitHub alerts", () => {
   const snap = ghSnap(ghSummary({}));
-  assert.deepEqual(buildStatusAlerts({ snap, roles: [] }), []);
+  assert.deepEqual(buildStatusAlerts({ snap, roles: [], now: fixedNow }), []);
   assert.deepEqual(buildGithubScanAlerts({ snap, now: Date.UTC(2026, 10, 21, 10, 5, 0) }), []);
 });
 
@@ -299,7 +367,7 @@ test("a failed pi seam with no provider or model names its check `pi default`, n
 // the standing blue no-cap advisory instead, naming the day's spend and the remedy.
 
 const budgetAlerts = (budget: Partial<StatusSnapshot["budget"]>) =>
-  buildStatusAlerts({ snap: { ...base, budget: { ...base.budget, ...budget }, modelChecks: [] }, roles: [] });
+  buildStatusAlerts({ snap: { ...base, budget: { ...base.budget, ...budget }, modelChecks: [] }, roles: [], now: fixedNow });
 
 test("a billable team with no cap raises the blue no-cap advisory naming the spend and the remedy", () => {
   const [alert] = budgetAlerts({ free: false, capUsd: 0, spentUsd: 12.34 });
