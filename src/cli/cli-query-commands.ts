@@ -16,7 +16,7 @@ import { renderStatus } from "../ui/status-render.js";
 import { gotSuffix } from "../text/text.js";
 import { agree, listChangedSentence, plural, validPositionRange } from "../text/phrases.js";
 import { backlogPayload, donePlanEntries, fixedBugEntries, DONE_DATE_RE, FIXED_DATE_RE } from "../backlog/backlog.js";
-import { renderFinishedSection } from "./cli-backlog-view.js";
+import { emitListFrame, renderFinishedSection } from "./cli-backlog-view.js";
 import { backlogHolds, backlogInProgress } from "../backlog/backlog-eligibility.js";
 import { readyBacklog, heldBacklog, grepBacklog, positionBacklog, renderBacklogMarkdown, type BacklogView, type PositionedEntry } from "../backlog/backlog-render.js";
 import { loadQuarantine, releaseQuarantinedTest } from "../review/known-flakes.js";
@@ -189,18 +189,7 @@ async function runBacklogDone(
     const fixedBugs = renderFinishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
     return json ? { donePlans, fixedBugs } : `${donePlans}\n\n${fixedBugs}`;
   };
-  if (follow) {
-    await followView(() => {
-      const frame = build();
-      return typeof frame === "string" ? frame : JSON.stringify(frame, null, 2);
-    }, seams);
-    return;
-  }
-  const frame = build();
-  // Prose goes through say's terminal sanitization; the JSON document keeps its raw bytes
-  // through sayJson, the data-surface rule every --json command follows.
-  if (typeof frame === "string") say(frame);
-  else sayJson(frame);
+  await emitListFrame(build, follow, seams);
 }
 
 /** `tumwater backlog`: the planned/open entries as Markdown or as the GUI's JSON payload, or

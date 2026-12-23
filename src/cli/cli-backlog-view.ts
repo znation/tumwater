@@ -415,10 +415,11 @@ function buildListFrame(
     : renderActiveList(root, fileName, command, bugSection, sectionTitle, args.grep, args.ready, args.held, args.json);
 }
 
-/** Delivers a built list frame: a follow invocation re-runs `build` on every repaint (so each
+/** Delivers a built frame: a follow invocation re-runs `build` on every repaint (so each
  * frame re-reads the backlog, the holds and the claims) until the process that started it
- * exits, and a one-shot prints the frame once. */
-async function emitListFrame(
+ * exits, and a one-shot prints the frame once. Shared with cli-query-commands's `backlog
+ * --done` frame, whose build has the same string | object shape. */
+export async function emitListFrame(
   build: () => string | object,
   follow: boolean,
   seams: FollowViewSeams,
