@@ -8,7 +8,7 @@
  * routed to by src/cli.ts.
  */
 import { fail, say, sayJson, warnIfUncommitted } from "../terminal.js";
-import { failFollowJsonRival, parseCountFlag, parsePositionFlag, rejectRepeatFlag } from "./cli-args.js";
+import { failFollowJsonRival, parseCountFlag, parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag } from "./cli-args.js";
 import { FILE_FLAG, FOLLOW_FLAG, JSON_FLAG, rejectEqualsForm } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
@@ -169,6 +169,8 @@ function readAnywhereFlag(scan: QuestionsScan, args: string[], i: number): numbe
     const title = args[++i];
     if (title === undefined || title === "")
       fail('--expect-title needs text (usage: tumwater questions answer <n> "<decision>" --expect-title <title>)');
+    // A `--`-token in the value slot is the caller's flag, not the title — the --file rule.
+    rejectFlagLookingValue("--expect-title", title);
     scan.expectTitle = title;
     return i;
   }

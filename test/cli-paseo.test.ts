@@ -361,6 +361,32 @@ test("--question/--expect-title outside --action answer exits 2 with the only-ap
   assert.equal(JSON.parse(title.stdout).message, "--question, --decision and --expect-title only apply to --action answer");
 });
 
+test("control answer refuses a flag-shaped --expect-title value with the usage error", async () => {
+  // A title is a structural heading, not prose like --decision, so it does not opt into the
+  // leading-dash rule: a `--`-token in the value position refuses instead of being swallowed
+  // as a title that then answers the misleading moved sentence.
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctl-flagtitle-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "answer",
+    "--question",
+    "1",
+    "--decision",
+    "ship it",
+    "--expect-title",
+    "--json",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "--expect-title needs a value");
+});
+
 test("a flag missing its value on status exits 2 naming the flag", async () => {
   const res = await cli(tmpdir("paseo-novalue-"), "paseo", "status", "--contract");
   assert.equal(res.code, 2);

@@ -207,6 +207,23 @@ test("questions --expect-title refusals: listing forms, the editor form, an empt
   assert.equal(fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8"), OPEN_ONE);
 });
 
+test("questions answer --expect-title refuses a flag-shaped value the way --file does", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions expect-title flag value");
+  fs.writeFileSync(path.join(repo, "QUESTIONS.md"), OPEN_ONE);
+  // A `--`-token in the value position is a flag the caller wrote, not the title to guard
+  // against — the --file precedent (rejectFlagLookingValue). Swallowing it would silence
+  // --json and refuse with the misleading "the list changed" sentence instead.
+  const r = await cli(repo, "questions", "answer", "1", "ship it", "--expect-title", "--json");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /--expect-title needs a value \(the next token "--json" is a flag, not a value\)/);
+  // The sibling flag pins the shared wording the new arm now joins.
+  const f = await cli(repo, "questions", "answer", "1", "--file", "--json");
+  assert.equal(f.code, 1);
+  assert.match(f.stderr, /--file needs a value \(the next token "--json" is a flag, not a value\)/);
+  assert.equal(fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8"), OPEN_ONE);
+});
+
 test("questions answer --file refuses a phantom heading or unclosed fence, accepts a fenced heading", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli questions file guard");

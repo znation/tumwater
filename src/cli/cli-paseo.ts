@@ -205,7 +205,9 @@ function parseControlArgs(
       { name: "--action", required: true },
       { name: "--question" },
       { name: "--decision", allowLeadingDash: true },
-      { name: "--expect-title", allowLeadingDash: true },
+      // A title is a structural heading, not prose like --decision: it does not opt into the
+      // leading-dash rule, so a `--`-token in its value slot refuses instead of being swallowed.
+      { name: "--expect-title" },
     ],
     "control",
   );
