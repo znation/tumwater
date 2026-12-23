@@ -173,6 +173,36 @@ test("/stop with a bad duration answers the CLI's wording and schedules nothing"
   assert.deepEqual(calls, []);
 });
 
+test("/stop and /pause refuse malformed argument shapes with their usage sentences, changing nothing", async () => {
+  // /stop's only shapes are the bare form and `in <duration>` — a role word, a lone `in`, or
+  // words past the duration all refuse with the usage sentence and stop nothing.
+  for (const text of ["/stop feature", "/stop in", "/stop in 30m extra", "/stop feature in 30m"]) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /stop takes no arguments beyond `in <duration>`/,
+      text,
+    );
+    assert.deepEqual(calls, [], `${text} changed nothing`);
+  }
+  // /pause's `for <duration>` may follow the roles once and only as the last pair — a `for`
+  // with no duration after it, or words past the duration, refuse with the usage sentence.
+  for (const text of ["/pause for", "/pause feature for", "/pause for 10m extra", "/pause feature for 30m extra"]) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /pause takes at most `for <duration>` after the role/,
+      text,
+    );
+    assert.deepEqual(calls, [], `${text} changed nothing`);
+  }
+  // A well-shaped `for` with a bad duration answers the CLI's duration wording, not the usage
+  // sentence — the guard passes and the parse refuses.
+  const bad = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/pause feature for abc", ctx(), bad.deps), /needs a duration like 45s/);
+  assert.deepEqual(bad.calls, []);
+});
+
 test("/pause pauses the team, one role, or both timed", async () => {
   const { deps } = fakeDeps();
   assert.equal(await runAcpCommand("/pause", ctx(), deps), "Paused the team.");
