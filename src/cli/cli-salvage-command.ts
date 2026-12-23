@@ -9,7 +9,7 @@
  * never writes), and its output shape. */
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
-import { parseGrepFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { parseGrepFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, grepValueError, modeNamed, parseFollowFlag, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
@@ -188,18 +188,49 @@ async function cmdSalvageShow(root: string, args: string[]): Promise<void> {
   }
 }
 
+/** Peel the optional `--expect-file <path>` guard from a drop or apply invocation, leaving the
+ * args for scanPositionArgs. At most once; a missing or empty value names the fix, and a
+ * flag-shaped value names the slipped flag. */
+function scanExpectFile(args: string[], usage: string): { expectFile: string | null; rest: string[] } {
+  let expectFile: string | null = null;
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--expect-file") {
+      rejectRepeatFlag(expectFile !== null, "--expect-file");
+      const raw = args[++i];
+      if (raw === undefined || raw === "") fail(`--expect-file needs a path (usage: ${usage})`);
+      rejectFlagLookingValue("--expect-file", raw);
+      expectFile = raw;
+      continue;
+    }
+    if (arg.startsWith("--expect-file="))
+      fail(`${arg} is not accepted — give the value as a separate token: \`--expect-file <path>\``);
+    rest.push(arg);
+  }
+  return { expectFile, rest };
+}
+
 /** The `tumwater salvage --drop <n>` branch: delete the Nth patch `tumwater salvage` lists —
  * the destructive twin of `--show`, so an operator can clear a reviewed or unwanted patch
  * without `rm` under `.tumwater/salvage/`. Parsed the way cmdSalvageShow parses `--show`,
  * sharing its scanPositionArgs and out-of-range wording, and staying on its
- * refuseTeamWorkspace (no requireReadyRepo) so it never needs a ready tree. `--json`
- * serves the dropped position and file. */
+ * refuseTeamWorkspace (no requireReadyRepo) so it never needs a ready tree. An optional
+ * `--expect-file <path>` pins the position to the file the list printed. `--json` serves the
+ * dropped position and file. */
 async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, "--drop", "--drop 2");
+  const { expectFile, rest: withoutExpect } = scanExpectFile(
+    args,
+    "tumwater salvage --drop 1 --expect-file <path>",
+  );
+  const { json, position: scanned, rest } = scanPositionArgs(withoutExpect, "--drop", "--drop 2");
   rejectUnknownArgs("salvage", rest, []);
   const position = requirePositionFlag("salvage", "--drop", scanned);
   refuseTeamWorkspace(root);
   const patch = patchAtOrDie(root, position);
+  if (expectFile !== null && expectFile !== patch.file) {
+    fail(`salvage patch ${position} is now ${patch.file} — the list changed since you read it; nothing changed`);
+  }
   if (!dropSalvagePatch(root, patch.file)) fail(`could not drop salvaged patch ${patch.file}`);
   if (json) {
     sayJson({ dropped: { position, file: patch.file } });
@@ -215,7 +246,9 @@ async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
  * out-of-range wording. Where `--show` and `--drop` need no repo, apply needs a git checkout:
  * it fails outside one, and it applies against `root` itself, never committing and never
  * deleting the patch (a patch the tree rejects applies nothing). `--json` serves
- * `{ applied: { position, file } }` in place of the prose line.
+ * `{ applied: { position, file } }` in place of the prose line. An optional
+ * `--expect-file <path>` pins the position to the file the list printed, and the check precedes
+ * the preview too.
  *
  * With `--dry-run` the branch asks `checkSalvagePatchForOperator` — the same `git apply
  * --check` read the real apply runs first — and writes nothing: a patch that fits prints
@@ -227,13 +260,20 @@ async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
  * out-of-range gates in the same order, so it fails where the apply would fail and previews
  * only where the apply could run. */
 async function cmdSalvageApply(root: string, args: string[]): Promise<void> {
-  const { json, flags, position: scanned, rest } = scanPositionArgs(args, "--apply", "--apply 2", [DRY_RUN_FLAG.names[0]!]);
+  const { expectFile, rest: withoutExpect } = scanExpectFile(
+    args,
+    "tumwater salvage --apply 1 --expect-file <path>",
+  );
+  const { json, flags, position: scanned, rest } = scanPositionArgs(withoutExpect, "--apply", "--apply 2", [DRY_RUN_FLAG.names[0]!]);
   const dryRun = flags[DRY_RUN_FLAG.names[0]!] === true;
   rejectUnknownArgs("salvage", rest, [JSON_FLAG]);
   const position = requirePositionFlag("salvage", "--apply", scanned);
   refuseTeamWorkspace(root);
   if (!(await isGitRepo(root))) fail(SALVAGE_APPLY_NEEDS_CHECKOUT);
   const patch = patchAtOrDie(root, position);
+  if (expectFile !== null && expectFile !== patch.file) {
+    fail(`salvage patch ${position} is now ${patch.file} — the list changed since you read it; nothing changed`);
+  }
   if (dryRun) {
     const applies = await checkSalvagePatchForOperator(root, patch.file);
     if (json) {

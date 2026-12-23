@@ -650,3 +650,73 @@ test("salvage --dry-run, --show 1 --dry-run and --drop 1 --dry-run are refused, 
   }
   assert.deepEqual(bytesOf(older, newer), before, "a refused preview deletes and writes no patch");
 });
+
+test("salvage --drop --expect-file refuses a drifted position and drops the pinned patch", async () => {
+  const repo = makeRepo();
+  const { older, newer } = seedSalvagePair(repo);
+  const before = bytesOf(older, newer);
+
+  const mismatch = await cli(repo, "salvage", "--drop", "1", "--expect-file", "b.patch");
+  assert.equal(mismatch.code, 1);
+  assert.equal(
+    mismatch.stderr.trim(),
+    "tumwater: salvage patch 1 is now a.patch — the list changed since you read it; nothing changed",
+  );
+  assert.deepEqual(bytesOf(older, newer), before, "both patches are untouched");
+
+  const match = await cli(repo, "salvage", "--drop", "2", "--expect-file", "b.patch");
+  assert.equal(match.code, 0);
+  assert.equal(match.stdout.trim(), "dropped salvaged workspace patch 2: b.patch");
+  assert.equal(fs.existsSync(newer), false);
+  assert.equal(fs.statSync(older).size, before[0]);
+});
+
+test("salvage --apply --expect-file refuses a drifted position before the apply or its dry-run preview", async () => {
+  const { repo, patch, patchBytes } = applyFixture();
+  seedSalvagePair(repo);
+  const fBefore = fs.readFileSync(path.join(repo, "f"), "utf8");
+  const treeBefore = sh(repo, "git", "status", "--porcelain");
+
+  const mismatch = await cli(repo, "salvage", "--apply", "1", "--expect-file", "b.patch");
+  assert.equal(mismatch.code, 1);
+  assert.equal(
+    mismatch.stderr.trim(),
+    "tumwater: salvage patch 1 is now a.patch — the list changed since you read it; nothing changed",
+  );
+  assert.equal(fs.readFileSync(path.join(repo, "f"), "utf8"), fBefore);
+  assert.equal(sh(repo, "git", "status", "--porcelain"), treeBefore);
+
+  const preview = await cli(repo, "salvage", "--apply", "1", "--dry-run", "--expect-file", "b.patch");
+  assert.equal(preview.code, 1);
+  assert.equal(preview.stdout, "", "a drifted preview prints no would-apply line");
+  assert.equal(preview.stderr.trim(), "tumwater: salvage patch 1 is now a.patch — the list changed since you read it; nothing changed");
+  assert.equal(fs.readFileSync(path.join(repo, "f"), "utf8"), fBefore);
+
+  const match = await cli(repo, "salvage", "--apply", "1", "--expect-file", "a.patch");
+  assert.equal(match.code, 0);
+  assert.equal(match.stdout.trim(), "applied salvaged workspace patch 1: a.patch");
+  assert.equal(fs.readFileSync(path.join(repo, "f"), "utf8"), "new\n");
+  assert.equal(fs.readFileSync(patch, "utf8"), patchBytes);
+});
+
+test("salvage --expect-file refusals: missing, empty, repeated, flag-shaped, equals and read-only forms", async () => {
+  const repo = makeRepo();
+  const { older, newer } = seedSalvagePair(repo);
+  const before = bytesOf(older, newer);
+  const cases: { args: string[]; pattern: RegExp }[] = [
+    { args: ["--drop", "1", "--expect-file"], pattern: /--expect-file needs a path/ },
+    { args: ["--drop", "1", "--expect-file", ""], pattern: /--expect-file needs a path/ },
+    { args: ["--drop", "1", "--expect-file", "a", "--expect-file", "b"], pattern: /--expect-file may only be given once/ },
+    { args: ["--drop", "1", "--expect-file", "--json"], pattern: /--expect-file needs a value \(the next token "--json" is a flag, not a value\)/ },
+    { args: ["--drop", "1", "--expect-file=a"], pattern: /--expect-file=a is not accepted — give the value as a separate token/ },
+    { args: ["--apply", "1", "--expect-file", "--dry-run"], pattern: /--expect-file needs a value \(the next token "--dry-run" is a flag, not a value\)/ },
+    { args: ["--expect-file", "a.patch"], pattern: /--expect-file/ },
+    { args: ["--show", "1", "--expect-file", "a.patch"], pattern: /--expect-file/ },
+  ];
+  for (const { args, pattern } of cases) {
+    const r = await cli(repo, "salvage", ...args);
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, pattern, args.join(" "));
+    assert.deepEqual(bytesOf(older, newer), before, `${args.join(" ")} changes nothing`);
+  }
+});

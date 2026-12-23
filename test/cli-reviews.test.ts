@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { initProject } from "../src/init/init.js";
 import { readPostReviews } from "../src/review/post-merge-review.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
-import { postReviewPath } from "../src/paths.js";
+import { eventsLogPath, postReviewPath } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
@@ -878,4 +878,73 @@ test("reviews --accept refuses a fixed (already-merged-repair) entry without wri
   assert.equal(j.stdout, "");
   assert.match(j.stderr, /already merged its fix on main — nothing to accept/);
   assert.equal(fs.readFileSync(postReviewPath(repo), "utf8"), before);
+});
+
+test("reviews --accept --expect-commit refuses a drifted position without writing or warning", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "reviews expect-commit mismatch test");
+  seedAccept(repo);
+  const before = fs.readFileSync(postReviewPath(repo), "utf8");
+
+  const r = await cli(repo, "reviews", "--accept", "1", "--expect-commit", "b".repeat(40));
+  assert.equal(r.code, 1);
+  assert.equal(
+    r.stderr.trim(),
+    `tumwater: post-merge review 1 is now improve ${"a".repeat(8)} — the list changed since you read it; nothing changed`,
+  );
+  assert.equal(fs.readFileSync(postReviewPath(repo), "utf8"), before, "the queue is byte-identical");
+  assert.ok(!fs.existsSync(eventsLogPath(repo)), "a mismatched accept logs no warning");
+});
+
+test("reviews --accept --expect-commit accepts the pinned commit from its short sha or full commit, any case", async () => {
+  const short = makeRepo();
+  await initProject(short, "reviews expect-commit short test");
+  seedAccept(short);
+  const upper = await cli(short, "reviews", "--accept", "2", "--expect-commit", "B".repeat(8));
+  assert.equal(upper.code, 0);
+  assert.match(
+    upper.stdout,
+    new RegExp(`accepted post-merge review entry 2 unreviewed: clean ${"b".repeat(8)} — rework the docs`),
+  );
+  assert.deepEqual(
+    readPostReviews(short).map((e) => e.role),
+    ["improve", "coverage"],
+  );
+
+  const full = makeRepo();
+  await initProject(full, "reviews expect-commit full test");
+  seedAccept(full);
+  const lower = await cli(full, "reviews", "--accept", "1", "--expect-commit", "a".repeat(40));
+  assert.equal(lower.code, 0);
+  assert.match(
+    lower.stdout,
+    new RegExp(`accepted post-merge review entry 1 unreviewed: improve ${"a".repeat(8)} — tidy the parser`),
+  );
+  assert.deepEqual(
+    readPostReviews(full).map((e) => e.role),
+    ["clean", "coverage"],
+  );
+});
+
+test("reviews --accept --expect-commit refusals: missing, empty, repeated, flag-shaped, equals and read-only forms", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "reviews expect-commit refusals test");
+  seedAccept(repo);
+  const before = fs.readFileSync(postReviewPath(repo), "utf8");
+  const cases: { args: string[]; pattern: RegExp }[] = [
+    { args: ["--accept", "1", "--expect-commit"], pattern: /--expect-commit needs a commit/ },
+    { args: ["--accept", "1", "--expect-commit", ""], pattern: /--expect-commit needs a commit/ },
+    { args: ["--accept", "1", "--expect-commit", "a", "--expect-commit", "b"], pattern: /--expect-commit may only be given once/ },
+    { args: ["--accept", "1", "--expect-commit", "--json"], pattern: /--expect-commit needs a value \(the next token "--json" is a flag, not a value\)/ },
+    { args: ["--accept", "1", "--expect-commit=a"], pattern: /--expect-commit=a is not accepted — give the value as a separate token/ },
+    { args: ["--expect-commit", "a"], pattern: /--expect-commit/ },
+    { args: ["--show", "1", "--expect-commit", "a"], pattern: /--expect-commit/ },
+    { args: ["--requeue-dropped", "--since", "2026-12-22", "--expect-commit", "a"], pattern: /--expect-commit/ },
+  ];
+  for (const { args, pattern } of cases) {
+    const r = await cli(repo, "reviews", ...args);
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, pattern, args.join(" "));
+    assert.equal(fs.readFileSync(postReviewPath(repo), "utf8"), before, `${args.join(" ")} changes nothing`);
+  }
 });

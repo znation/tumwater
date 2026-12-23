@@ -426,7 +426,7 @@ test("the Check state row's --accept <n>: removes the entry, logs a warning, ref
   quotedClaim(
     row,
     "accept wording",
-    /`--accept <n>` removes the Nth queued entry \(the position `tumwater reviews` prints\) as deliberately accepted unreviewed, logging a warning, and refuses an entry whose repair already merged \(`fixed`; nothing to accept\) and refuses `--role`\/`--status`\/`--grep`, which scope a read only/,
+    /`--accept <n>` removes the Nth queued entry \(the position `tumwater reviews` prints\) as deliberately accepted unreviewed, logging a warning, and refuses an entry whose repair already merged \(`fixed`; nothing to accept\) and refuses `--role`\/`--status`\/`--grep`, which scope a read only; `--expect-commit <sha>` pins the accept to the commit the row printed \(the 8-character short sha or the full commit, any case\), and a position now holding another commit refuses with `post-merge review <n> is now <roleLabel> <shortSha> — the list changed since you read it; nothing changed`, writing nothing/,
   );
   const repo = await freshRepo();
   seedPostReviews(repo, [
@@ -741,7 +741,7 @@ test("the Check state row's quarantine --release <n>: warning-logging removal an
   quotedClaim(
     row,
     "release wording",
-    /read-only except `--release <n>`, which removes the Nth entry the list prints at the user's request, logging a warning, the terminal twin of the dashboard Failures card's Release button \(a confirming second click releases\); otherwise a test leaves the list when its filed bug leaves BUGS.md `## Open`/,
+    /read-only except `--release <n>`, which removes the Nth entry the list prints at the user's request, logging a warning, the terminal twin of the dashboard Failures card's Release button \(a confirming second click releases\); `--expect-test <test>` pins the release to the test name the row printed, and a position now holding another test refuses with `quarantined test <n> is now "<test>" — the list changed since you read it; nothing changed`, writing nothing; otherwise a test leaves the list when its filed bug leaves BUGS.md `## Open`/,
   );
   const repo = await freshRepo();
   const now = Date.now();

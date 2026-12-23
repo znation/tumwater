@@ -376,7 +376,7 @@ Usage:
                                    naming every holder; --path keeps only the files
                                    at or under that repo-relative file or directory;
                                    --json prints {mainBranch, state, overlaps}
-  tumwater reviews [-f/--follow] [--accept <n>] [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>] [--json]
+  tumwater reviews [-f/--follow] [--accept <n> [--expect-commit <sha>]] [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>] [--json]
                                    List the post-merge review queue (\.tumwater/state
                                    /post-review.json) in FIFO order: one line per merged commit
                                    waiting for its review — position, role, short sha, summary,
@@ -418,6 +418,11 @@ Usage:
                                    it refuses --json; --accept <n>
                                    removes the Nth queued entry (the position \`tumwater reviews\`
                                    prints) as deliberately accepted unreviewed, logging a warning;
+                                   --expect-commit <sha> pins that position to the commit the list
+                                   printed (the row's 8-character short sha or the full commit, any
+                                   case); a position now holding another commit refuses with
+                                   \`post-merge review <n> is now <roleLabel> <shortSha> — the list
+                                   changed since you read it; nothing changed\`, writing nothing;
                                    it refuses an entry whose repair already merged (\`fixed\`);
                                    --accept <n> --json prints {accepted: {role, commit,
                                    summary}} in place of that prose; no ready-repo gate for
@@ -465,7 +470,7 @@ Usage:
                                    -f/--follow repaints the backlog every couple of seconds until
                                    Ctrl+C or the process that started it exits, so a backgrounded
                                    follow does not outlive its parent; it refuses --json
-  tumwater quarantine [-f/--follow] [--show <n>] [--release <n>] [--grep <text>] [--json]
+  tumwater quarantine [-f/--follow] [--show <n>] [--release <n> [--expect-test <test>]] [--grep <text>] [--json]
                                    List the flake quarantine — the tests the review gate recorded
                                    as failing then passing on the same tree
                                    (.tumwater/state/quarantine.json), oldest first, each naming
@@ -482,7 +487,11 @@ Usage:
                                    --json; read-only except --release <n>, which
                                    removes the Nth entry the list prints at the user's
                                    request, logging a warning — for a flake fixed or judged gone
-                                   before its bug closes; otherwise a test leaves the list when
+                                   before its bug closes; --expect-test <test> pins that position
+                                   to the test name the list printed; a position now holding
+                                   another test refuses with \`quarantined test <n> is now
+                                   "<test>" — the list changed since you read it; nothing
+                                   changed\`, writing nothing; otherwise a test leaves the list when
                                    its filed bug leaves BUGS.md ## Open; --show <n> prints the
                                    Nth entry as the list numbers it, in full — the whole test
                                    path, first-seen and last-seen ages, flake count, the whole
@@ -548,7 +557,7 @@ Usage:
                                    process that started it exits, re-reading the ledger each frame
                                    so a scan that lands while it runs shows in the next repaint;
                                    --json refuses -f/--follow
-  tumwater salvage [-f/--follow] [--grep <text>] [--show <n>] [--drop <n>] [--apply <n> [--dry-run]] [--json]
+  tumwater salvage [-f/--follow] [--grep <text>] [--show <n>] [--drop <n> [--expect-file <path>]] [--apply <n> [--dry-run] [--expect-file <path>]] [--json]
                                    List the workspace patches kept for you under
                                    .tumwater/salvage/ — a settled run's discarded edits or a
                                    verification's scratch output — as the doctor's "salvage
@@ -586,6 +595,10 @@ Usage:
                                    patch and pending/<role>/ alone, printing "dropped
                                    salvaged workspace patch <n>: <file>"
                                    (or { dropped: { position, file } } with --json);
+                                   --expect-file <path> pins --drop and --apply to the file the
+                                   list printed; a position now holding another patch refuses
+                                   with "salvage patch <n> is now <file> — the list changed
+                                   since you read it; nothing changed", writing nothing;
                                    --apply <n> applies the Nth patch to the
                                    current checkout as unstaged edits — it needs a git
                                    checkout, refuses when the patch does not apply cleanly

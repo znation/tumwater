@@ -442,3 +442,50 @@ test("quarantine --show refuses --release, -f and a missing, zero or non-integer
   assert.equal(r.code, 1);
   assert.ok(r.stderr.includes("positive integer"));
 });
+
+test("quarantine --release --expect-test refuses a drifted position and releases the pinned test", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "quarantine expect-test guard test");
+  const now = Date.now();
+  writeQuarantine(repo, [
+    { test: "test/old.test.ts", firstSeen: now - 2 * 24 * 3_600_000, lastSeen: now - 24 * 3_600_000, count: 2, bug: "" },
+    { test: "test/new.test.ts", firstSeen: now - 24 * 3_600_000, lastSeen: now, count: 1, bug: "" },
+  ]);
+  const before = fs.readFileSync(quarantinePath(repo), "utf8");
+
+  const mismatch = await cli(repo, "quarantine", "--release", "1", "--expect-test", "test/new.test.ts");
+  assert.equal(mismatch.code, 1);
+  assert.equal(
+    mismatch.stderr.trim(),
+    'tumwater: quarantined test 1 is now "test/old.test.ts" — the list changed since you read it; nothing changed',
+  );
+  assert.equal(fs.readFileSync(quarantinePath(repo), "utf8"), before, "the file is byte-unchanged");
+
+  const match = await cli(repo, "quarantine", "--release", "2", "--expect-test", "test/new.test.ts");
+  assert.equal(match.code, 0);
+  assert.equal(match.stdout.trim(), "released quarantined test 2: test/new.test.ts — the gate no longer excuses it");
+  assert.deepEqual(loadQuarantine(repo).map((entry) => entry.test), ["test/old.test.ts"]);
+});
+
+test("quarantine --release --expect-test refusals: missing, empty, repeated, flag-shaped, equals and read-only forms", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "quarantine expect-test refusals test");
+  const now = Date.now();
+  writeQuarantine(repo, [{ test: "test/a.test.ts", firstSeen: now - 3_600_000, lastSeen: now, count: 1, bug: "" }]);
+  const before = fs.readFileSync(quarantinePath(repo), "utf8");
+  const cases: { args: string[]; pattern: RegExp }[] = [
+    { args: ["--release", "1", "--expect-test"], pattern: /--expect-test needs a test name/ },
+    { args: ["--release", "1", "--expect-test", ""], pattern: /--expect-test needs a test name/ },
+    { args: ["--release", "1", "--expect-test", "a", "--expect-test", "b"], pattern: /--expect-test may only be given once/ },
+    { args: ["--release", "1", "--expect-test", "--json"], pattern: /--expect-test needs a value \(the next token "--json" is a flag, not a value\)/ },
+    { args: ["--release", "1", "--expect-test=a"], pattern: /--expect-test=a is not accepted — give the value as a separate token/ },
+    { args: ["--expect-test", "a"], pattern: /--expect-test/ },
+    { args: ["--show", "1", "--expect-test", "a"], pattern: /--expect-test/ },
+  ];
+  for (const { args, pattern } of cases) {
+    const r = await cli(repo, "quarantine", ...args);
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, pattern, args.join(" "));
+    assert.equal(fs.readFileSync(quarantinePath(repo), "utf8"), before, `${args.join(" ")} changes nothing`);
+  }
+});

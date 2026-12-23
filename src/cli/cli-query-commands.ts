@@ -308,14 +308,40 @@ async function cmdQuarantineShow(root: string, args: string[]): Promise<void> {
   }
 }
 
+/** Peel the optional `--expect-test <test>` guard from a release invocation, leaving the args
+ * for scanPositionArgs. At most once; a missing or empty value names the fix, and a flag-shaped
+ * value names the slipped flag. */
+function scanExpectTest(args: string[]): { expectTest: string | null; rest: string[] } {
+  let expectTest: string | null = null;
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--expect-test") {
+      rejectRepeatFlag(expectTest !== null, "--expect-test");
+      const raw = args[++i];
+      if (raw === undefined || raw === "")
+        fail("--expect-test needs a test name (usage: tumwater quarantine --release 1 --expect-test <test>)");
+      rejectFlagLookingValue("--expect-test", raw);
+      expectTest = raw;
+      continue;
+    }
+    if (arg.startsWith("--expect-test="))
+      fail(`${arg} is not accepted — give the value as a separate token: \`--expect-test <test>\``);
+    rest.push(arg);
+  }
+  return { expectTest, rest };
+}
+
 /** The `tumwater quarantine --release <n>` branch: remove the Nth entry `tumwater quarantine`
  * lists (the same oldest-first 1..N row `quarantineRows` prints) at the operator's request,
  * the manual twin of the auto-release that fires when a filed bug leaves `## Open`. Parsed the
  * way cmdReviewsAccept parses `--accept`: `--release <n>` the one valued flag, `--json` the one
- * boolean (at most once), `--help`/`-h` tolerated, anything else refused. An out-of-range
+ * boolean (at most once), `--help`/`-h` tolerated, anything else refused. An optional
+ * `--expect-test <test>` pins the position to the test name the list printed. An out-of-range
  * position fails naming the current depth; a concurrent removal answers `false`. */
 async function cmdQuarantineRelease(root: string, args: string[]): Promise<void> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, "--release", "--release 2");
+  const { expectTest, rest: withoutExpect } = scanExpectTest(args);
+  const { json, position: scanned, rest } = scanPositionArgs(withoutExpect, "--release", "--release 2");
   rejectUnknownArgs("quarantine", rest, []);
   const position = requirePositionFlag("quarantine", "--release", scanned);
   await requireReadyRepo(root);
@@ -325,6 +351,9 @@ async function cmdQuarantineRelease(root: string, args: string[]): Promise<void>
     fail(`no quarantined test at position ${position} (flake quarantine holds ${plural(rows.length, "test")})${range}`);
   }
   const test = rows[position - 1]!.test;
+  if (expectTest !== null && expectTest !== test) {
+    fail(`quarantined test ${position} is now "${test}" — the list changed since you read it; nothing changed`);
+  }
   if (!releaseQuarantinedTest(root, test)) {
     fail(`quarantined test at position ${position} is already gone`);
   }

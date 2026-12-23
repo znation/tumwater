@@ -16,11 +16,13 @@ import { sameSha } from "../text/text.js";
  * entry's role, commit and summary (what one `warning` event logged); `out-of-range` carries
  * the current readable depth so the caller's failure can name it as the valid range;
  * `settled` names the commit the operator must not accept — a `fixed` entry's repair already
- * merged. */
+ * merged; `identity-mismatch` names the entry now at the position when an optional expected
+ * commit no longer matches it. */
 export type AcceptPostReviewOutcome =
   | { status: "accepted"; role: string; commit: string; summary: string }
   | { status: "out-of-range"; depth: number }
-  | { status: "settled"; commit: string };
+  | { status: "settled"; commit: string }
+  | { status: "identity-mismatch"; role: string; commit: string; summary: string };
 
 /** Remove one readable entry the operator accepts unreviewed: refuse it (writing nothing) when
  * it carries `fixed` — the repair already merged, so accepting it unreviewed is meaningless
@@ -43,13 +45,32 @@ function removeAcceptedEntry(root: string, entry: PostReview): AcceptPostReviewO
  * accepting the commit unreviewed at the operator's request. `position` is resolved against
  * `readPostReviews` (the same readable FIFO list the command renders), so the position matches
  * the line `tumwater reviews` printed. An out-of-range position writes nothing and returns the
- * current readable depth; otherwise it runs the same `removeAcceptedEntry` the sha variant
- * shares, so the two never drift on what accepting means (see `removeAcceptedEntry` for the
- * removal, the fixed-guard, the warning, and the never-throws guarantee). */
-export function acceptPostReview(root: string, position: number): AcceptPostReviewOutcome {
+ * current readable depth. When `expectedCommit` is present, the entry at the position must have
+ * a commit starting with it (case-insensitively, full or 8-character short sha); a mismatch
+ * writes nothing and returns `identity-mismatch` naming the entry now there. Otherwise the
+ * function runs the same `removeAcceptedEntry` the sha variant shares, so the two never drift on
+ * what accepting means (see `removeAcceptedEntry` for the removal, the fixed-guard, the warning,
+ * and the never-throws guarantee). */
+export function acceptPostReview(
+  root: string,
+  position: number,
+  expectedCommit?: string,
+): AcceptPostReviewOutcome {
   const entries = readPostReviews(root);
   if (position < 1 || position > entries.length) return { status: "out-of-range", depth: entries.length };
-  return removeAcceptedEntry(root, entries[position - 1]!);
+  const entry = entries[position - 1]!;
+  if (
+    expectedCommit !== undefined &&
+    !entry.commit.toLowerCase().startsWith(expectedCommit.toLowerCase())
+  ) {
+    return {
+      status: "identity-mismatch",
+      role: entry.role,
+      commit: entry.commit,
+      summary: entry.summary,
+    };
+  }
+  return removeAcceptedEntry(root, entry);
 }
 
 /** What removing a pending post-merge review by its commit did: `accepted`/`out-of-range`/

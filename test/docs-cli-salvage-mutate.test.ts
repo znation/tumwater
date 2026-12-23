@@ -71,7 +71,7 @@ test("docs-cli-salvage-mutate: the row's --drop claim — deletes the Nth patch 
   quotedClaim(
     row,
     "docs-cli-salvage-mutate: the --drop sentence and scope",
-    /`--drop <n>` deletes the Nth patch as the list numbers it, leaving every other kept patch and `pending\/<role>\/` alone, printing `dropped salvaged workspace patch <n>: <file>` \(or `\{ dropped: \{ position, file \} \}` with `--json`\)/,
+    /`--drop <n>` deletes the Nth patch as the list numbers it, leaving every other kept patch and `pending\/<role>\/` alone, printing `dropped salvaged workspace patch <n>: <file>` \(or `\{ dropped: \{ position, file \} \}` with `--json`\); `--expect-file <path>` pins `--drop` and `--apply` to the file the row printed, and a position now holding another patch refuses with `salvage patch <n> is now <file> — the list changed since you read it; nothing changed`, writing nothing \(`--apply` refuses the `--dry-run` preview too\)/,
   );
   // The fixture's own inputs: a.patch (3h old) is position 1 and b.patch (30s old) position
   // 2, so position 2 addresses b.patch — derived from the seed order, not the run's output.
@@ -172,7 +172,7 @@ test("docs-cli-salvage-mutate: the row's --dry-run claim — the git apply --che
   );
   assert.match(
     fileUnder(ROOT, "src/cli/cli-salvage-command.ts"),
-    /scanPositionArgs\(args, "--apply", "--apply 2", \[DRY_RUN_FLAG\.names\[0\]!\]\)/,
+    /scanPositionArgs\(withoutExpect, "--apply", "--apply 2", \[DRY_RUN_FLAG\.names\[0\]!\]\)/,
     "the apply branch carries the --dry-run boolean slot",
   );
   // The fitting preview: the would-apply sentence, exit 0, and nothing written — the tracked

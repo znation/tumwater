@@ -398,3 +398,12 @@ test("docs-cli-salvage: the row's --show --json claim — the patch's object nam
   assert.equal(nullPayload.stat, null, "a non-diff patch carries no stat");
   assert.equal(nullPayload.patch, NEWER_TEXT, "the exact patch text, verbatim");
 });
+
+test("docs-cli-salvage: the row's usage line names the --expect-file guard on --drop and --apply", async () => {
+  const row = rowText();
+  quotedClaim(
+    row,
+    "docs-cli-salvage: the usage line's --expect-file slots",
+    /`tumwater salvage \[-f\/--follow\] \[--grep <text>\] \[--show <n>\] \[--drop <n> \[--expect-file <path>\]\] \[--apply <n> \[--dry-run\] \[--expect-file <path>\]\] \[--json\]`/,
+  );
+});
