@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
 import { GUI_CLIENT_DRAWER_CONFIG_JS } from "../src/ui/gui/gui-client-drawer-config.js";
+import { GUI_CLIENT_OPERATOR_JS } from "../src/ui/gui/gui-client-operator.js";
 import { clientRegion } from "./helpers/gui-client-scope.js";
 import { drawerEnv, drawerScope, flush, type DrawerEnv, type DrawerEnvOpts } from "./helpers/gui-drawer-scope.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
@@ -1020,6 +1021,32 @@ test("the role drawer renders the Configuration section from the role payload", 
   assert.match(role, /<dt>Instructions override<\/dt><dd title='say the version on every reply\nkeep it short'>say the version on every reply keep it short/);
   assert.match(role, /data-act='instructions-edit' data-arg='clean'>Edit<\/button>/);
   assert.match(role, /<dt>Find text<\/dt><dd title='look for redundant code'>look for redundant code<\/dd>/);
+});
+
+// The Billing row's other two arms (gui-client-drawer-config.ts): an api seam reads API, and
+// a subscription that reported a usage window names its tightest one through the spend card's
+// windowLabel — the wording role-view.test.ts pins for the CLI's billing line. This rig's
+// region chain does not load the operator blob where windowLabel lives, so the test injects
+// the served function, as the scope helpers do for promptShares.
+test("the Configuration Billing row reads an API seam and a subscription's tightest window", async () => {
+  const api = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null, inboxCount: 0, billing: "api" } },
+  });
+  api.scope.toggleRole("clean");
+  await flush();
+  assert.match(api.paintedFor("drawerrole"), /<dt>Billing<\/dt><dd title='API'>API<\/dd>/);
+
+  const label = /function windowLabel\(type\) \{[\s\S]*?\n  \}/.exec(GUI_CLIENT_OPERATOR_JS)?.[0];
+  assert.ok(label !== undefined, "the operator blob still carries the windowLabel the drawer routes through");
+  const sub = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null, inboxCount: 0, billing: "subscription", billingWindow: "five_hour" } },
+    overrides: { windowLabel: new Function(`return (${label});`)() },
+  });
+  sub.scope.toggleRole("clean");
+  await flush();
+  assert.match(sub.paintedFor("drawerrole"), /<dt>Billing<\/dt><dd title='subscription \(5h window\)'>subscription \(5h window\)<\/dd>/);
 });
 
 // The Configuration section's clamp (gui-client-drawer-config.ts): squash first — every whitespace
