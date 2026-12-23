@@ -480,6 +480,30 @@ test("scheduledWakes lists every pending timed wake earliest first, headed by sc
   assert.deepEqual(scheduledWake(root, Date.now()), wakes[0]);
 });
 
+test("scheduledWakes carries each wake's marker-file stem as wakeId, the --expect-id identity", () => {
+  const root = tmpdir();
+  requestWake(root, ["feature"], 3_600_000);
+  requestWake(root, ["qa"], 7_200_000);
+  const wakes = scheduledWakes(root, Date.now());
+  assert.equal(wakes.length, 2);
+  // The wakeId is the marker file's stem (basename without .json), the stable identity that
+  // wake --cancel <n> --expect-id <wakeId> compares. Read the stems from the directory so the
+  // test pins the field against the files on disk, not against a constant.
+  const dir = scheduledWakeDir(root);
+  const stems = fs
+    .readdirSync(dir)
+    .filter((n) => n.endsWith(".json"))
+    .map((n) => path.basename(n, ".json"))
+    .sort();
+  assert.equal(stems.length, 2, "two marker files written");
+  const wakeIds = wakes.map((w) => w.wakeId).sort();
+  assert.deepEqual(wakeIds, stems, "each row's wakeId is one of the marker file stems");
+  assert.ok(
+    wakes.every((w) => typeof w.wakeId === "string" && w.wakeId.length > 0),
+    "every row carries a non-empty wakeId",
+  );
+});
+
 test("scheduledWake reads the earliest pending timed wake and nothing else, leaving the markers", () => {
   const root = tmpdir();
   assert.equal(scheduledWake(root, Date.now()), undefined, "no marker");

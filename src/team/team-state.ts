@@ -228,13 +228,15 @@ export function pausedRolesUntil(root: string): number | undefined {
  * otherwise invisible until `consumeWakeRequest` applies it. Undefined when no scheduled wake
  * is pending (expired deadlines are the consumer's to apply within a poll; corrupt markers are
  * skipped). A pure reader over `pendingScheduledWakes`: only the consumer removes a marker. */
-export function scheduledWake(root: string, now: number): { roles: string[]; atMs: number } | undefined {
+export function scheduledWake(root: string, now: number): { wakeId: string; roles: string[]; atMs: number } | undefined {
   return scheduledWakes(root, now)[0];
 }
 
 /** Every pending scheduled wake, earliest first — the list `scheduledWake` takes the head of.
- * The same pure reader over `pendingScheduledWakes`: only the consumer removes a marker. */
-export function scheduledWakes(root: string, now: number): { roles: string[]; atMs: number }[] {
+ * The same pure reader over `pendingScheduledWakes`: only the consumer removes a marker. Each
+ * row carries its `wakeId` (the marker file's stem, the identity `wake --cancel --expect-id`
+ * compares) beside the roles and deadline. */
+export function scheduledWakes(root: string, now: number): { wakeId: string; roles: string[]; atMs: number }[] {
   return pendingScheduledWakes(root, now);
 }
 
