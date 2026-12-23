@@ -35,6 +35,8 @@ import {
 } from "../backlog/backlog-question-answer.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { renderWholeInbox } from "../inbox/prompt-commands.js";
+import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
+import { promptPreview } from "../inbox/inbox.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
 import {
@@ -50,6 +52,7 @@ import type { StatusSnapshot } from "../status/status-types.js";
 import { initProject, type InitResult } from "../init/init.js";
 import { knownRoleIdsCached } from "../config/config.js";
 import { allRoleIds } from "../roles/roles.js";
+import { roleLabel } from "../roles/role-labels.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
@@ -89,6 +92,10 @@ export interface TeamControlDeps {
   /** The CLI's unscoped `prompt --list` prose: the whole team's queue as one rendered list
    * (renderWholeInbox), the empty-inbox line included — the reply `/inbox` gives. */
   listInbox: (root: string) => string;
+  /** The CLI's role-scoped `prompt --cancel <n> --role <id>` without `--expect-id`: answers
+   * the outcome prose — `cancelled: <preview>` or the gone sentence — and throws the CLI's
+   * own out-of-range sentence (cancelRolePrompt, src/inbox/inbox-cancel.ts). */
+  cancelInboxAt: (root: string, role: string, position: number) => string;
   /** initProject (it throws, never exits; the message is the reply on failure). */
   initialize: (root: string, briefText: string, opts: { adopt?: boolean }) => Promise<InitResult>;
   /** The role ids a `--role`-shaped argument accepts (built-ins plus the config's). */
@@ -135,6 +142,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     abortAllRoles: requestAbortAll,
     readStatus: snapshot,
     listInbox: renderWholeInbox,
+    cancelInboxAt,
     initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
     knownRoleIds: (root) => knownRoleIdsCached(root) ?? allRoleIds(),
     mainConfigPath: defaultMainConfigPath,
@@ -198,7 +206,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "wake", inputHint: "<role…> | all [in <duration>]", description: "wake roles now, or at a time" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
-  { name: "inbox", inputHint: "", description: "list the prompts queued for every role" },
+  { name: "inbox", inputHint: "[cancel <role> <n>]", description: "list the prompts queued for every role, or cancel one" },
   { name: "plan", inputHint: "[--list] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue" },
   { name: "bug", inputHint: "[--list] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue" },
   { name: "questions", inputHint: "[--show <n>]", description: "list the open questions, or show one in full" },
@@ -573,10 +581,36 @@ export function resolveAcpPromptRole(root: string, word: string, deps: TeamContr
   return resolveRoleWord(root, word, deps);
 }
 
+/** `/inbox cancel <role> <n>`'s core: the CLI's role-scoped `prompt --cancel <n> --role <id>`
+ * without `--expect-id` — the list strips prompt ids by design, so an ACP agent has no id to
+ * present — mapped to the CLI's own prose: a resolved cancel answers sayPromptOutcome's
+ * labelRole-false line, the dequeue race's gone outcome answers sayPromptGone's sentence. */
+function cancelInboxAt(root: string, role: string, position: number): string {
+  const outcome = cancelRolePrompt(root, role, position);
+  if (outcome.status === "cancelled") return `cancelled: ${promptPreview(outcome.text)}`;
+  if (outcome.status === "gone")
+    return `prompt ${position} is no longer in the inbox — ${roleLabel(role)} already took it`;
+  // Unreachable: `moved` arises only under the CLI's --expect-id guard, which this surface
+  // does not carry. Throw rather than misreport the outcome.
+  throw new Error("the cancel core answered moved without an --expect-id guard");
+}
+
 /** `/inbox`'s reply: the core's prose verbatim — the rendered whole-team queue, the CLI's
  * empty-inbox line included — so the handler adds no wording of its own and the ACP view
- * cannot drift from `tumwater prompt --list`. */
-const inboxHandler: CommandHandler = async (_rest, ctx, deps) => deps.listInbox(ctx.root);
+ * cannot drift from `tumwater prompt --list`. The `cancel <role> <n>` form retracts one
+ * queued prompt over the CLI's own role-scoped cancel core, addressed by the per-role
+ * numbering the listing prints; the role word resolves through the CLI's resolver first (an
+ * unknown id answers its wording and cancels nothing), and any other rest refuses with the
+ * usage sentence before the core runs. */
+const inboxHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length === 0) return deps.listInbox(ctx.root);
+  const [verb = "", word = "", rawPosition = ""] = rest;
+  const position = Number(rawPosition);
+  if (rest.length !== 3 || verb !== "cancel" || !/^\d+$/.test(rawPosition) || position < 1)
+    throw new Error("/inbox cancel takes a role and a prompt number: /inbox cancel <role> <n>");
+  const role = await resolveRoleWord(ctx.root, word, deps);
+  return deps.cancelInboxAt(ctx.root, role, position);
+};
 
 const HANDLERS: Record<string, CommandHandler> = {
   help: async (_rest, ctx, deps) => helpText(ctx, deps),

@@ -25,8 +25,10 @@ import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
-import { scheduledWakeDir, configPath } from "../src/paths.js";
-import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { scheduledWakeDir, configPath, roleInboxDir } from "../src/paths.js";
+import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
+import { cmdPrompt } from "../src/inbox/prompt-commands.js";
+import { expectOkAsync as expectOk } from "./helpers/exit-capture.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { defaultConfig } from "../src/config/config.js";
@@ -64,6 +66,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
     listInbox: (root) => { calls.push(`listInbox:${root}`); return "every inbox is empty"; },
+    cancelInboxAt: (_root, role, position) => { calls.push(`cancelInboxAt:${role}:${position}`); return "cancelled: the queued prompt"; },
     initialize: async (_root, brief, opts) => {
       calls.push(`initialize:${brief}:${opts.adopt === true ? "adopt" : "brief"}`);
       return { adopted: opts.adopt === true } as InitResult;
@@ -490,7 +493,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
-  assert.match(text, /\/inbox — list the prompts queued for every role/);
+  assert.match(text, /\/inbox \[cancel <role> <n>\] — list the prompts queued for every role, or cancel one/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
 
@@ -530,6 +533,83 @@ test("/inbox renders the whole team's queue as the CLI's prompt --list prints it
 test("/inbox answers the CLI's whole-inbox empty line on an empty queue", async () => {
   const reply = await runAcpCommand("/inbox", ctx({ root: queueRoot() }), defaultTeamControlDeps());
   assert.equal(reply, "every inbox is empty");
+});
+
+test("/inbox cancel <role> <n> resolves the role and answers the core's outcome prose", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/inbox cancel feature 2", ctx(), deps);
+  assert.equal(reply, "cancelled: the queued prompt");
+  assert.deepEqual(calls, ["cancelInboxAt:feature:2"], "the cancel commits and wakes nothing");
+});
+
+test("/inbox cancel refuses every rest but `cancel <role> <n>`", async () => {
+  const refusals = [
+    "/inbox cancel",
+    "/inbox cancel feature",
+    "/inbox cancel feature x",
+    "/inbox cancel feature 0",
+    "/inbox cancel feature -1",
+    "/inbox cancel feature 2 extra",
+    "/inbox bogus",
+  ];
+  for (const text of refusals) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /\/inbox cancel takes a role and a prompt number: \/inbox cancel <role> <n>/,
+      text,
+    );
+    assert.deepEqual(calls, [], `${text} records no call`);
+  }
+});
+
+test("/inbox cancel with an unknown role answers the CLI's wording and cancels nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/inbox cancel nope 1", ctx(), deps), /unknown role: nope/);
+  assert.deepEqual(calls, []);
+});
+
+test("/inbox cancel feature 2 retracts the second queued prompt over the CLI's own core", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first for feature");
+  enqueueRolePrompt(root, "feature", "second for feature");
+  const reply = await runAcpCommand("/inbox cancel feature 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "cancelled: second for feature");
+  const files = queuedFiles(root, "feature");
+  assert.equal(files.length, 1);
+  assert.ok(fs.readFileSync(files[0]!, "utf8").endsWith("first for feature"));
+  // The one-core contract: the same queue state through the CLI's scoped
+  // cancel prints the same line.
+  const cliRoot = queueRoot();
+  enqueueRolePrompt(cliRoot, "feature", "first for feature");
+  enqueueRolePrompt(cliRoot, "feature", "second for feature");
+  const r = await expectOk(() => cmdPrompt(cliRoot, ["--cancel", "2", "--role", "feature"]));
+  assert.equal(r.stdout, "cancelled: second for feature\n");
+});
+
+test("/inbox cancel past the role's queue answers the CLI's own miss sentence", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first for feature");
+  enqueueRolePrompt(root, "feature", "second for feature");
+  await assert.rejects(
+    () => runAcpCommand("/inbox cancel feature 3", ctx({ root }), defaultTeamControlDeps()),
+    /no prompt at position 3 for feature \(2 in the inbox\) — valid: 1-2/,
+  );
+  assert.equal(queuedFiles(root, "feature").length, 2, "a miss changes no file");
+});
+
+test("/inbox cancel answers the gone sentence when the role took the prompt first", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  const dir = roleInboxDir(root, "feature");
+  fs.mkdirSync(dir, { recursive: true }); // the gone fixture never queues, so the dir is not yet made
+  const gone = path.join(dir, `${Date.now()}-000001-${process.pid}.md`);
+  fs.symlinkSync(path.join(dir, "vanished-target.md"), gone);
+  const reply = await runAcpCommand("/inbox cancel feature 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "prompt 1 is no longer in the inbox — feature already took it");
+  assert.ok(fs.lstatSync(gone).isSymbolicLink(), "the gone outcome removes nothing");
 });
 
 test("session/set_mode maps stopped to stopNow, running to launch or resume, paused to pause", async () => {
