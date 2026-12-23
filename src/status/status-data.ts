@@ -402,7 +402,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   // Every role whose lessons file grew past the store caps (status-role-notes.ts): the standing
   // twin of the same doctor row's lessons arm, raised as the amber role-lessons-over-cap alert.
   const roleLessonsOverCap = collectRoleLessonsOverCap(root);
-  // One inbox pass per poll (status-inbox.ts) serves all four director fields and the per-role
+  // One inbox pass per poll (status-inbox.ts) serves all six director fields and the per-role
   // counts/entries from the same queuedRolePromptEntries reads.
   const { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts } =
     collectInboxes(root, roles, now);

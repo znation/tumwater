@@ -20,7 +20,7 @@ interface InboxCollectResult {
   >;
 }
 
-/** One inbox pass per poll serves all four director fields (queuedRolePromptEntries lists the
+/** One inbox pass per poll serves all six director fields (queuedRolePromptEntries lists the
  * directory and reads each file once): the count is the deliverable entries' length, so a
  * prompt enqueued or dequeued mid-snapshot can never make the header badge disagree with its
  * numbered previews, and each preview keeps its queue-file address beside it. A second
