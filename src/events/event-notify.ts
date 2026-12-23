@@ -235,6 +235,15 @@ export function notifyTeamDown(root: string, event: HarnessEvent): void {
   spawnNotifyCommand(root, command, event);
 }
 
+/** The production default scheduler for the gap gate's `schedule` seam: an unref'd timer, so a
+ * held page (or a Paseo watch's held line) never keeps the process alive on its own — the same
+ * rule the ACP activity feed's watcher follows. */
+export function defaultSchedule(fn: () => void, delayMs: number): () => void {
+  const timer = setTimeout(fn, delayMs);
+  timer.unref();
+  return () => clearTimeout(timer);
+}
+
 /** Subscribe to this process's event feed and spawn the configured command for allowlisted
  * events. Fire-and-forget: the spawn is never awaited from the poll loop — the command runs
  * detached with stdio ignored, so it outlives whatever the orchestrator does next. A nonzero
@@ -247,13 +256,9 @@ export function newNotifier(
   minGapMs: number = NOTIFY_MIN_GAP_MS,
   /** The throttle's clock — a test seam; production reads the wall clock. */
   now: () => number = Date.now,
-  /** Runs `fn` after `delayMs` and returns a cancel function — a test seam; production uses an
-   * unref'd timer so a held page never keeps the process alive. */
-  schedule: (fn: () => void, delayMs: number) => () => void = (fn, delayMs) => {
-    const timer = setTimeout(fn, delayMs);
-    timer.unref();
-    return () => clearTimeout(timer);
-  },
+  /** Runs `fn` after `delayMs` and returns a cancel function — a test seam; the production
+   * default is `defaultSchedule`, an unref'd timer. */
+  schedule: (fn: () => void, delayMs: number) => () => void = defaultSchedule,
 ): Notifier {
   let command: string | undefined;
   const gate = createNotifyGapGate({

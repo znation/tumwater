@@ -20,7 +20,7 @@
 import fs from "node:fs";
 import { configPath, eventsLogPath } from "../paths.js";
 import { eventTs, parseEventLine } from "../events/event-read.js";
-import { NOTIFY_MIN_GAP_MS, createNotifyGapGate, notifyBurstSuffix } from "../events/event-notify.js";
+import { NOTIFY_MIN_GAP_MS, createNotifyGapGate, defaultSchedule, notifyBurstSuffix } from "../events/event-notify.js";
 import { followFile } from "../files/tail.js";
 import { watchCardsForEvent } from "../acp/acp-feed.js";
 import { paseoNotifyLine, projectOfToplevel, cutAtWord } from "./paseo-notify-line.js";
@@ -69,14 +69,6 @@ export interface PaseoWatchOptions {
   /** The stream whose EOF ends the watch — a test seam; production is process.stdin. The
    * production path is also the only one that arms the signal handlers. */
   stdin?: WatchStdin;
-}
-
-/** The production default scheduler: an unref'd timer, so a held page never keeps the process
- * alive on its own — the same rule the ACP activity feed's watcher follows. */
-function defaultSchedule(fn: () => void, delayMs: number): () => void {
-  const timer = setTimeout(fn, delayMs);
-  timer.unref();
-  return () => clearTimeout(timer);
 }
 
 /** Read the events log's lines once, for the `--since` replay. A missing or unreadable log
