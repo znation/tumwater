@@ -698,6 +698,87 @@ test("the drill-down's revert button previews, then reverts, through /api/revert
   assert.match(card(), /abc is not on main/);
 });
 
+// The revert control's arms the preview-then-revert test above never reaches: the two
+// in-flight states (the step sets them before the post resolves, so an awaited call never
+// sees them), the dirty-checkout refusal (applies but the checkout is not clean), and the
+// abnormal replies histRevertStep folds into its error line. Every expected string is the
+// bundle's own template (gui-client-history-detail.ts's histRevertHtml/histRevertStep),
+// pinned whole per the partial-pin lesson.
+
+test("the revert control shows its in-flight spinners, the dirty refusal, and the bare done line", async () => {
+  const sha = "a".repeat(40);
+  let release: (value: unknown) => void = () => {};
+  let gate: Promise<unknown> = new Promise<unknown>((resolve) => { release = resolve; });
+  const scope = clientScope<{
+    histDetails: Map<string, Record<string, unknown>>;
+    histDetailCardHtml(entry: unknown, key: string): string;
+    previewHistRevert(key: string): Promise<void>;
+    runHistRevert(key: string): Promise<void>;
+  }>(HISTORY_REGIONS, ["histDetails", "histDetailCardHtml", "previewHistRevert", "runHistRevert"], {
+    icon: iconStub,
+    renderHistory: () => {},
+    postJson: () => gate,
+  });
+  const { histDetails, histDetailCardHtml, previewHistRevert, runHistRevert } = scope;
+  histDetails.set("clean#9", { state: "ok", text: "h", revertSha: sha });
+  const card = () => histDetailCardHtml(histDetails.get("clean#9"), "clean#9");
+
+  // The previewing state renders while the post is still out: the button plus the Checking… note.
+  const previewing = previewHistRevert("clean#9");
+  assert.match(card(), /<button type='button' class='btn btn-sm' data-hist-revert='clean#9'>Revert this change…<\/button> <span class='muted'>Checking…<\/span>/);
+  release({ ok: true, preview: { sha, subject: "s", paths: ["src/a.ts"], head: "b".repeat(40), primary: "main", applies: true, dirty: true } });
+  await previewing;
+  // Applies but the checkout is dirty: the refusal sentence names the fix, and no commit button.
+  assert.match(card(), /the checkout has staged or unstaged changes, so tumwater revert would refuse until they are committed or stashed; nothing was written/);
+  assert.doesNotMatch(card(), /data-hist-revert-go/, "a dirty checkout gets no commit button");
+
+  // The reverting state: runHistRevert's word while its post is still out.
+  gate = new Promise<unknown>((resolve) => { release = resolve; });
+  const reverting = runHistRevert("clean#9");
+  assert.match(card(), /<span class='muted'>Reverting…<\/span>/);
+  release({ ok: true });
+  await reverting;
+  // A done answer with no message falls back to the bare reverted line, not the empty div.
+  assert.match(card(), /<div class='muted'>reverted<\/div>/);
+});
+
+test("the revert control folds no-JSON, ok-false, and thrown replies into its error line", async () => {
+  const sha = "a".repeat(40);
+  let reply: { kind: "answer"; value: unknown } | { kind: "throw"; value: unknown } = { kind: "answer", value: null };
+  const scope = clientScope<{
+    histDetails: Map<string, Record<string, unknown>>;
+    histDetailCardHtml(entry: unknown, key: string): string;
+    previewHistRevert(key: string): Promise<void>;
+    runHistRevert(key: string): Promise<void>;
+  }>(HISTORY_REGIONS, ["histDetails", "histDetailCardHtml", "previewHistRevert", "runHistRevert"], {
+    icon: iconStub,
+    renderHistory: () => {},
+    postJson: () => (reply.kind === "throw" ? Promise.reject(reply.value) : Promise.resolve(reply.value)),
+  });
+  const { histDetails, histDetailCardHtml, previewHistRevert, runHistRevert } = scope;
+  histDetails.set("clean#9", { state: "ok", text: "h", revertSha: sha });
+  const card = () => histDetailCardHtml(histDetails.get("clean#9"), "clean#9");
+
+  // No JSON at all (a null reply): the caller's fallback, in the error div.
+  await previewHistRevert("clean#9");
+  assert.match(card(), /<div class='err'>the revert did not answer<\/div>/);
+
+  // An ok:false body with no error word: the same line (the !d.ok guard, not the !d one).
+  reply = { kind: "answer", value: { ok: false } };
+  await runHistRevert("clean#9");
+  assert.match(card(), /<div class='err'>the revert did not answer<\/div>/);
+
+  // A throw carrying a message: the message rides the error line (errMessage's first arm).
+  reply = { kind: "throw", value: new Error("boom") };
+  await previewHistRevert("clean#9");
+  assert.match(card(), /<div class='err'>boom<\/div>/);
+
+  // A throw without a message: the caller's fallback (errMessage's second arm).
+  reply = { kind: "throw", value: "not an error object" };
+  await runHistRevert("clean#9");
+  assert.match(card(), /<div class='err'>the revert failed<\/div>/);
+});
+
 test("historyQuery appends an encoded model after grep and before summary", () => {
   const { historyQuery } = clientScope<{ historyQuery(...a: unknown[]): string }>(HISTORY_REGIONS, ["historyQuery"], { icon: iconStub });
   assert.equal(historyQuery(50, "", "", "", "m-a"), "/api/history?n=50&model=m-a&summary=1");
