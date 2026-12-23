@@ -6,7 +6,7 @@
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
-import { flagValue, parseGrepFlag, parseRoleListScope, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { flagValue, parseGrepFlag, parseRoleListScope, peelExpectFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, grepValueError, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/status-data.js";
@@ -308,39 +308,19 @@ async function cmdQuarantineShow(root: string, args: string[]): Promise<void> {
   }
 }
 
-/** Peel the optional `--expect-test <test>` guard from a release invocation, leaving the args
- * for scanPositionArgs. At most once; a missing or empty value names the fix, and a flag-shaped
- * value names the slipped flag. */
-function scanExpectTest(args: string[]): { expectTest: string | null; rest: string[] } {
-  let expectTest: string | null = null;
-  const rest: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === "--expect-test") {
-      rejectRepeatFlag(expectTest !== null, "--expect-test");
-      const raw = args[++i];
-      if (raw === undefined || raw === "")
-        fail("--expect-test needs a test name (usage: tumwater quarantine --release 1 --expect-test <test>)");
-      rejectFlagLookingValue("--expect-test", raw);
-      expectTest = raw;
-      continue;
-    }
-    if (arg.startsWith("--expect-test="))
-      fail(`${arg} is not accepted — give the value as a separate token: \`--expect-test <test>\``);
-    rest.push(arg);
-  }
-  return { expectTest, rest };
-}
-
 /** The `tumwater quarantine --release <n>` branch: remove the Nth entry `tumwater quarantine`
  * lists (the same oldest-first 1..N row `quarantineRows` prints) at the operator's request,
  * the manual twin of the auto-release that fires when a filed bug leaves `## Open`. Parsed the
  * way cmdReviewsAccept parses `--accept`: `--release <n>` the one valued flag, `--json` the one
  * boolean (at most once), `--help`/`-h` tolerated, anything else refused. An optional
- * `--expect-test <test>` pins the position to the test name the list printed. An out-of-range
+ * `--expect-test <test>` pins the position to the test name the list printed (peeled
+ * by cli-args' shared peelExpectFlag). An out-of-range
  * position fails naming the current depth; a concurrent removal answers `false`. */
 async function cmdQuarantineRelease(root: string, args: string[]): Promise<void> {
-  const { expectTest, rest: withoutExpect } = scanExpectTest(args);
+  const { value: expectTest, rest: withoutExpect } = peelExpectFlag(args, "--expect-test", {
+    missing: "--expect-test needs a test name (usage: tumwater quarantine --release 1 --expect-test <test>)",
+    hint: "<test>",
+  });
   const { json, position: scanned, rest } = scanPositionArgs(withoutExpect, "--release", "--release 2");
   rejectUnknownArgs("quarantine", rest, []);
   const position = requirePositionFlag("quarantine", "--release", scanned);

@@ -9,7 +9,7 @@
  * never writes), and its output shape. */
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
-import { parseGrepFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { parseGrepFlag, peelExpectFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, grepValueError, modeNamed, parseFollowFlag, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
@@ -188,29 +188,6 @@ async function cmdSalvageShow(root: string, args: string[]): Promise<void> {
   }
 }
 
-/** Peel the optional `--expect-file <path>` guard from a drop or apply invocation, leaving the
- * args for scanPositionArgs. At most once; a missing or empty value names the fix, and a
- * flag-shaped value names the slipped flag. */
-function scanExpectFile(args: string[], usage: string): { expectFile: string | null; rest: string[] } {
-  let expectFile: string | null = null;
-  const rest: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === "--expect-file") {
-      rejectRepeatFlag(expectFile !== null, "--expect-file");
-      const raw = args[++i];
-      if (raw === undefined || raw === "") fail(`--expect-file needs a path (usage: ${usage})`);
-      rejectFlagLookingValue("--expect-file", raw);
-      expectFile = raw;
-      continue;
-    }
-    if (arg.startsWith("--expect-file="))
-      fail(`${arg} is not accepted — give the value as a separate token: \`--expect-file <path>\``);
-    rest.push(arg);
-  }
-  return { expectFile, rest };
-}
-
 /** The `tumwater salvage --drop <n>` branch: delete the Nth patch `tumwater salvage` lists —
  * the destructive twin of `--show`, so an operator can clear a reviewed or unwanted patch
  * without `rm` under `.tumwater/salvage/`. Parsed the way cmdSalvageShow parses `--show`,
@@ -219,10 +196,10 @@ function scanExpectFile(args: string[], usage: string): { expectFile: string | n
  * `--expect-file <path>` pins the position to the file the list printed. `--json` serves the
  * dropped position and file. */
 async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
-  const { expectFile, rest: withoutExpect } = scanExpectFile(
-    args,
-    "tumwater salvage --drop 1 --expect-file <path>",
-  );
+  const { value: expectFile, rest: withoutExpect } = peelExpectFlag(args, "--expect-file", {
+    missing: "--expect-file needs a path (usage: tumwater salvage --drop 1 --expect-file <path>)",
+    hint: "<path>",
+  });
   const { json, position: scanned, rest } = scanPositionArgs(withoutExpect, "--drop", "--drop 2");
   rejectUnknownArgs("salvage", rest, []);
   const position = requirePositionFlag("salvage", "--drop", scanned);
@@ -260,10 +237,10 @@ async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
  * out-of-range gates in the same order, so it fails where the apply would fail and previews
  * only where the apply could run. */
 async function cmdSalvageApply(root: string, args: string[]): Promise<void> {
-  const { expectFile, rest: withoutExpect } = scanExpectFile(
-    args,
-    "tumwater salvage --apply 1 --expect-file <path>",
-  );
+  const { value: expectFile, rest: withoutExpect } = peelExpectFlag(args, "--expect-file", {
+    missing: "--expect-file needs a path (usage: tumwater salvage --apply 1 --expect-file <path>)",
+    hint: "<path>",
+  });
   const { json, flags, position: scanned, rest } = scanPositionArgs(withoutExpect, "--apply", "--apply 2", [DRY_RUN_FLAG.names[0]!]);
   const dryRun = flags[DRY_RUN_FLAG.names[0]!] === true;
   rejectUnknownArgs("salvage", rest, [JSON_FLAG]);

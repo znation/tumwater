@@ -303,6 +303,38 @@ export function scanPositionArgs(
   return { json, flags, position, rest };
 }
 
+/** Peel an optional `--expect-*` identity-guard flag (`--expect-commit`, `--expect-test`,
+ * `--expect-file`) out of `args`, leaving the rest for scanPositionArgs: the flag rides at
+ * most once (rejectRepeatFlag), a missing or empty value fails with `wording.missing` — the
+ * caller's sentence naming the fix and its usage example — a flag-shaped value fails with
+ * rejectFlagLookingValue's shared wording, and the `--flag=value` spelling is refused with
+ * the separate-token sentence, `wording.hint` as the value placeholder. One home for the
+ * queue verbs' guards (reviews --accept, quarantine --release, salvage --drop/--apply), so
+ * the at-most-once, empty-value and `=`-form refusals cannot drift among them. */
+export function peelExpectFlag(
+  args: string[],
+  flag: string,
+  wording: { missing: string; hint: string },
+): { value: string | null; rest: string[] } {
+  let value: string | null = null;
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === flag) {
+      rejectRepeatFlag(value !== null, flag);
+      const raw = args[++i];
+      if (raw === undefined || raw === "") fail(wording.missing);
+      rejectFlagLookingValue(flag, raw);
+      value = raw;
+      continue;
+    }
+    if (arg.startsWith(`${flag}=`))
+      fail(`${arg} is not accepted — give the value as a separate token: \`${flag} ${wording.hint}\``);
+    rest.push(arg);
+  }
+  return { value, rest };
+}
+
 /** Require the position a queue-style command's edge flag carries: the number scanPositionArgs
  * (or scanProseFlags) parsed, or a fail with the shared `--<flag> needs a position
  * (usage: tumwater <command> --<flag> <n>)` wording. The 14 command shells that take exactly

@@ -13,7 +13,7 @@ import { FOLLOW_FLAG, JSON_FLAG, parseFollowFlag, ROLE_FLAG, modeNamed, rejectUn
 import { followView, type FollowViewSeams } from "../follow.js";
 import { sayJsonOrRender, say, sayJson, fail } from "../terminal.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
-import { parseGrepFlag, parseRoleListScope, parseStatusFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { parseGrepFlag, parseRoleListScope, parseStatusFlag, peelExpectFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { readPostReviews, type PostReview } from "../review/post-merge-review.js";
 import { acceptPostReview, type AcceptPostReviewOutcome } from "../review/post-merge-review-accept.js";
 import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
@@ -194,39 +194,19 @@ async function cmdReviewsRequeueDropped(root: string, args: string[]): Promise<v
   say(`skipped ${result.skipped.unresolved} with an unresolved short sha`);
 }
 
-/** Peel the optional `--expect-commit <sha>` guard from an accept invocation, leaving the args
- * for scanPositionArgs. At most once; a missing or empty value names the fix, and a flag-shaped
- * value names the slipped flag. */
-function scanExpectCommit(args: string[]): { expectCommit: string | null; rest: string[] } {
-  let expectCommit: string | null = null;
-  const rest: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === "--expect-commit") {
-      rejectRepeatFlag(expectCommit !== null, "--expect-commit");
-      const raw = args[++i];
-      if (raw === undefined || raw === "")
-        fail("--expect-commit needs a commit (usage: tumwater reviews --accept 1 --expect-commit <sha>)");
-      rejectFlagLookingValue("--expect-commit", raw);
-      expectCommit = raw;
-      continue;
-    }
-    if (arg.startsWith("--expect-commit="))
-      fail(`${arg} is not accepted — give the value as a separate token: \`--expect-commit <sha>\``);
-    rest.push(arg);
-  }
-  return { expectCommit, rest };
-}
-
 /** The `tumwater reviews --accept <n>` branch (PLANS.md): remove the Nth pending post-merge
  * review `tumwater reviews` lists, accepting the commit unreviewed at the operator's request.
  * Parsed the way the departed `queue --cancel` was: `--accept <n>` the one valued flag,
  * `--json` the one boolean (at most once), `--help`/`-h` tolerated, anything else refused. An
- * optional `--expect-commit <sha>` pins the position to the commit the list printed. An
+ * optional `--expect-commit <sha>` pins the position to the commit the list printed (peeled
+ * by cli-args' shared peelExpectFlag). An
  * out-of-range position fails naming the current depth; an entry whose repair already merged
  * (`fixed`) is refused. A rejected entry waits on nothing and is accepted like any pending one. */
 async function cmdReviewsAccept(root: string, args: string[]): Promise<void> {
-  const { expectCommit, rest: withoutExpect } = scanExpectCommit(args);
+  const { value: expectCommit, rest: withoutExpect } = peelExpectFlag(args, "--expect-commit", {
+    missing: "--expect-commit needs a commit (usage: tumwater reviews --accept 1 --expect-commit <sha>)",
+    hint: "<sha>",
+  });
   const { json, position: scanned, rest } = scanPositionArgs(withoutExpect, "--accept", "--accept 2");
   // The vocabulary an accept invocation accepts is exactly --accept and --json, both consumed
   // above; --role is refused by name: accept addresses a
