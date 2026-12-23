@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { followFile, forEachTailChunk, readBoundedTailText, readCompleteLines, withTail, type TailState } from "../src/files/tail.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { exitWithOwnerEnv } from "./fixtures/victim-fixture.js";
 import { vanishOnOpen, vanishOnReadFile } from "./helpers/fs-faults.js";
 import { sleep, waitFor } from "./helpers/wait.js";
 
@@ -166,11 +169,17 @@ test("followFile survives a consumer that throws: reported on stderr, the batch 
   const file = path.join(tmpdir(), "throwing-consumer.jsonl");
   fs.writeFileSync(file, "first\n");
   const written: string[] = [];
-  const realErrWrite = process.stderr.write;
-  process.stderr.write = ((chunk: unknown): boolean => {
-    written.push(String(chunk));
-    return true;
-  }) as typeof process.stderr.write;
+  // The report writes fd 2 with fs.writeSync — a synchronous write a guard can catch, unlike
+  // process.stderr.write, which delivers a dead pipe's EPIPE asynchronously as an
+  // uncaughtException — so the capture seam is fs.writeSync. Capture only, never write fd 2:
+  // the runner's stderr stays clean.
+  const realWriteSync = fs.writeSync;
+  const capture = ((fd: number, data: unknown): number => {
+    if (fd !== 2) return (realWriteSync as (fd: number, data: unknown) => number)(fd, data);
+    written.push(String(data));
+    return Buffer.byteLength(String(data));
+  }) as typeof fs.writeSync;
+  (fs as { writeSync: unknown }).writeSync = capture;
   const seen: string[] = [];
   let explode = true;
   let stop = (): void => {};
@@ -202,8 +211,32 @@ test("followFile survives a consumer that throws: reported on stderr, the batch 
     );
   } finally {
     stop();
-    process.stderr.write = realErrWrite;
+    (fs as { writeSync: unknown }).writeSync = realWriteSync;
   }
+});
+
+test("followFile's throw report cannot kill the process when stderr's pipe reader is gone", async () => {
+  const file = path.join(tmpdir(), "dead-stderr.jsonl");
+  fs.writeFileSync(file, "a\n");
+  const tail = fileURLToPath(new URL("../src/files/tail.js", import.meta.url));
+  // The child's stderr is a pipe whose read end the parent destroys right after spawn, so the
+  // child's next stderr write hits a dead pipe. The child waits out the destroy, then follows
+  // a file whose consumer throws on the opening poll, then spins the loop before exiting: a
+  // report written with process.stderr.write delivers the dead pipe's EPIPE asynchronously
+  // as an uncaughtException (no handler in src/) and kills the child, while a guarded
+  // synchronous fs.writeSync report is dropped and the child exits 0.
+  const child = spawn(process.execPath, ["-e", `
+    import(${JSON.stringify(tail)}).then(({ followFile }) => {
+      setTimeout(() => {
+        followFile(${JSON.stringify(file)}, 0, () => { throw new Error("consumer boom"); }, 25);
+        setTimeout(() => process.exit(0), 300);
+      }, 150);
+    }).catch((err) => { process.stdout.write("IMPORT-FAIL: " + err); process.exit(2); });
+  `], { stdio: ["ignore", "pipe", "pipe"], env: exitWithOwnerEnv() });
+  child.stderr?.destroy(); // close the read end now: the child's ~150 ms report write hits it
+  child.stdout?.resume(); // nothing is written unless the import fails; keep the pipe drained
+  const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => resolve(c)));
+  assert.equal(code, 0, `the consumer throw and the dead stderr pipe must not kill the child (exit ${code})`);
 });
 
 test("withTail reseeds when the file is truncated in place (same inode)", () => {

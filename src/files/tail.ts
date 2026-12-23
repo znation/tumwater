@@ -305,8 +305,17 @@ export function followFile(
     try {
       onLines(lines, end);
     } catch (err) {
+      // The report writes fd 2 synchronously inside its own guard: process.stderr.write
+      // delivers a dead pipe's EPIPE asynchronously as an uncaughtException (no handler in
+      // src/), which would kill the process this guard exists to protect; fs.writeSync
+      // throws it here, catchable, so a report to a gone stderr is dropped and the follow
+      // lives. A non-Error throw still reports: String(err) covers it.
       const message = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`followFile: consumer threw on ${file}: ${message} — batch skipped\n`);
+      try {
+        fs.writeSync(2, `followFile: consumer threw on ${file}: ${message} — batch skipped\n`);
+      } catch {
+        // stderr is gone (closed pipe or fd); nowhere left to report to — keep following.
+      }
     }
   };
   const poll = (): void => {

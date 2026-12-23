@@ -5,6 +5,22 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### followFile's consumer-throw report can still kill the process: a dead stderr pipe's EPIPE lands as an uncaughtException, not a catchable throw (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom.** decc2735's `deliver` wrapper reports a consumer throw with `process.stderr.write` inside its catch. A write to a pipe whose read end is gone fails — and the failure arrives asynchronously as a stream `error` event (an uncaughtException with no handler), not as a synchronous throw the catch can see; src/ installs no uncaughtException handler, so the process dies anyway. The guard added to protect the process from a consumer throw is killed by its own report when stderr is a dead pipe — the same failure class (uncaughtException from the poll) the fix existed to close.
+
+**Repro.** test/tail.test.ts's "followFile's throw report cannot kill the process when stderr's pipe reader is gone": a spawned child (stderr piped, its read end destroyed by the parent right after spawn) follows a file whose consumer throws on the opening poll, then spins the loop before exiting. Before the fix the child exited 1 — the assertion reads `the consumer throw and the dead stderr pipe must not kill the child (exit 1)`; after the fix it exits 0. The mechanism was first confirmed with a scratch spawn: `process.stderr.write` after the read end is destroyed logs no synchronous throw (`write-ok`) and then delivers `uncaught: EPIPE` under an uncaughtException handler.
+
+**Expected.** A report of a consumer throw must never be able to kill the process: when stderr is gone, the report is dropped and the follow lives — the guard's own contract ("A consumer that throws does not stop the follow").
+
+**Actual.** The report went through the stream API (`process.stderr.write`), whose dead-pipe error is an asynchronous event the catch block cannot intercept; with no handler in src/ the uncaughtException terminated the process.
+
+**Suspected cause.** decc2735 guarded the consumer call but reported through a stream whose failure mode is asynchronous; node delivers process.stderr's EPIPE as a stream `error` event with no listener (→ uncaughtException), so the guard's own error path re-opened the hole it closed.
+
+**Fix:** deliver's report now writes fd 2 with `fs.writeSync(2, …)` inside its own try/catch: a dead pipe or closed fd throws EPIPE/EBADF synchronously, the catch drops the report, and the follow keeps following. Pinned by the new test above; the existing consumer-throw test's capture seam moved from `process.stderr.write` to `fs.writeSync` (fd 2 only, capture-only) to match the new seam.
+
+**Validation gap:** no-fake — confirming it needed a spawned child whose stderr pipe read end could be destroyed at a known moment, a shape test/helpers/child-process.ts did not cover (it drains stderr or ignores it); the spawn was written in the test itself.
+
 ### The `--expect-title` answer guard swallows a flag-shaped value on both surfaces, refusing with the misleading moved sentence instead of a usage error (found by the bugfix role 2026-12-22) — fixed 2026-12-22 by the bugfix role
 
 **Symptom.** The `--expect-title` seen-title guard (fe70b2ac2) accepts any token as its value on both answer surfaces. `tumwater questions answer 1 "ship it" --expect-title --json` takes `--json` as the title: the `--json` flag is silently consumed (JSON mode off), and the guard then compares `--json` against the real heading and refuses with `question 1 is now "Cap the spend?" — the list changed while you edited; nothing changed` — a sentence claiming a list change that never happened. The control surface does the same: `paseo control --action answer --question 1 --decision ship it --expect-title --json` accepts `--json` as the title (`allowLeadingDash: true`) and answers `ok: false` with the moved/missing sentence at exit 0 — a data document a plugin caller can ignore.
