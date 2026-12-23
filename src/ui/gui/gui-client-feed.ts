@@ -107,9 +107,10 @@ export const GUI_CLIENT_FEED_JS = String.raw`
     feedRole = syncRolePicker("feedrole", (d.roles || []).map((l) => l.role), feedRole, "feed-role");
   }
   // An empty feed state: a li.empty with a bold head, a body, and the shared Clear-filter
-  // button that ends all three search/error/filter-empty rows — one home for the button's
-  // markup so the three cannot drift. The last empty state (nothing notable / no events yet)
-  // carries no Clear-filter action, so it stays literal.
+  // button the five empty rows carry — three filter mismatches (window, slice, recent), the
+  // window's no-events row and the search-error row — one home for the button's markup so
+  // the five cannot drift. The last empty state (nothing notable / no events yet) carries
+  // no Clear-filter action, so it stays literal.
   const emptyFeedRow = (head, body) => "<li class='empty'><strong>" + head + "</strong>" + body +
     "<button type='button' class='linkish' data-action='feedclear'>Clear filter</button></li>";
   // A per-type tally for the Activity feed, mirroring the CLI's logs --count display rule
