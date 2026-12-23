@@ -213,7 +213,9 @@ function budgetTone(
   if (window !== undefined) return window;
   if (budget.free || !(budget.capUsd > 0)) return undefined;
   const share = budget.spentUsd / budget.capUsd;
-  return share >= 1 ? "red" : share >= 0.85 ? "yellow" : undefined;
+  if (share >= 1) return "red";
+  if (share >= 0.85) return "yellow";
+  return undefined;
 }
 
 /** The role facts one status render computed, for callers that build more on them (the
@@ -253,11 +255,9 @@ function statusCell(text: string, tone?: StatusSpan["tone"]): StatusSpan[] {
 /** The model suffix for one role's name cell (tier + model, the pi-default marker on a plain
  * model, or the empty string when neither resolved). */
 function roleModelLabel(s: SnapshotRole): string {
-  return s.modelTier
-    ? `${s.modelTier}${s.model ? ` · ${s.model}` : ""}`
-    : s.model
-      ? `${s.model}${s.modelFromPi ? ", pi default" : ""}`
-      : "";
+  if (s.modelTier) return `${s.modelTier}${s.model ? ` · ${s.model}` : ""}`;
+  if (s.model) return `${s.model}${s.modelFromPi ? ", pi default" : ""}`;
+  return "";
 }
 
 /** Per-role prompts 2/2 — a role with queued prompts carries a small `p:N` marker on its

@@ -41,19 +41,21 @@ import { formatGB, shortCiId, shortSha, usd, usdCap } from "../text/format.js";
 export function buildBadge(build: StatusSnapshot["build"], now = Date.now()): string {
   if (!build) return "";
   const waiting = build.waitingForCheck;
-  const stale = build.stale
-    ? ` — update available (${commitsBehindPhrase(build.aheadCommits)})`
-    : waiting
-      ? ` — update waiting: main is ${plural(waiting.aheadCommits, "commit")} ahead at ` +
-        `${shortSha(waiting.head)}, and no newer commit has passed main's check yet`
-      : "";
-  const restart = build.restartBlocked
-    ? build.restartBlocked.startsWith("cooldown until ")
+  let stale = "";
+  if (build.stale) {
+    stale = ` — update available (${commitsBehindPhrase(build.aheadCommits)})`;
+  } else if (waiting) {
+    stale = ` — update waiting: main is ${plural(waiting.aheadCommits, "commit")} ahead at ` +
+      `${shortSha(waiting.head)}, and no newer commit has passed main's check yet`;
+  }
+  let restart = "";
+  if (build.restartBlocked) {
+    restart = build.restartBlocked.startsWith("cooldown until ")
       ? ` — restarts after cooldown; work continues (${build.restartBlocked})`
-      : `; restart blocked: ${build.restartBlocked}`
-    : build.restartPending
-      ? ` — ${restartHoldText(build, now) ?? "restart pending"}`
-      : "";
+      : `; restart blocked: ${build.restartBlocked}`;
+  } else if (build.restartPending) {
+    restart = ` — ${restartHoldText(build, now) ?? "restart pending"}`;
+  }
   return `, ${buildStampPhrase(build)}${stale}${restart}`;
 }
 
@@ -145,12 +147,11 @@ export function mainCheckBadge(mainCheck: StatusSnapshot["mainCheck"], now = Dat
   const verdict = mainCheckVerdict(mainCheck.status).word;
   const sha = mainCheck.sha ? ` at ${shortSha(mainCheck.sha)}` : "";
   const when = typeof mainCheck.checkedAt === "number" ? `, ${humanAgo(mainCheck.checkedAt, now)}` : "";
-  const next =
-    typeof mainCheck.nextDueAt === "number"
-      ? mainCheck.nextDueAt <= now
-        ? " · due now"
-        : ` · next in ${humanUntil(mainCheck.nextDueAt, now)}`
-      : "";
+  let next = "";
+  if (typeof mainCheck.nextDueAt === "number") {
+    next =
+      mainCheck.nextDueAt <= now ? " · due now" : ` · next in ${humanUntil(mainCheck.nextDueAt, now)}`;
+  }
   // The staleness the entry named, last: a green whose covered head main has since moved past
   // (the poll sets tipAdvanced only for a passed verdict — see MainCheckStatus). The verdict
   // word and tone are unchanged; this suffix is what stops a stale green reading as a current
@@ -300,12 +301,13 @@ export function budgetBadge(
   const tierEntries = fallbackTierEntries(budget.tiers);
   // The label when the engaged pair names neither half: pi's own default.
   const backendDefault = "pi default";
-  const fallback =
-    teamBudgetGate(budget) === "fallback"
-      ? tierEntries.length >= 2
+  let fallback = "";
+  if (teamBudgetGate(budget) === "fallback") {
+    fallback =
+      tierEntries.length >= 2
         ? ` · over-cap model: ${tierEntries.join(", ")} (cost n/a)`
-        : ` · over-cap model: ${fallbackDisplayPair(budget.fallback, backendDefault)} (cost n/a)`
-      : "";
+        : ` · over-cap model: ${fallbackDisplayPair(budget.fallback, backendDefault)} (cost n/a)`;
+  }
   const forecast =
     budget.capHitAt !== null
       ? ` · ~cap at ${clockHm(budget.capHitAt)}`
@@ -519,11 +521,9 @@ export function quietBadge(quietHours: string | undefined, inQuietHours: boolean
 export function diskBadge(disk: StatusSnapshot["disk"]): string {
   if (!disk) return "";
   const free = `${formatGB(disk.freeGB)} free`;
-  return disk.held
-    ? ` · disk ${free} — holding new work`
-    : disk.reclaimGB > 0 && disk.freeGB < disk.reclaimGB
-      ? ` · disk ${free}`
-      : "";
+  if (disk.held) return ` · disk ${free} — holding new work`;
+  if (disk.reclaimGB > 0 && disk.freeGB < disk.reclaimGB) return ` · disk ${free}`;
+  return "";
 }
 
 /** The permit pool's header fragment (plans/provider-concurrency.md §8): `slots 5/8` — the

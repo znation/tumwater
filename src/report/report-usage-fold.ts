@@ -255,12 +255,9 @@ function foldRunBackendShare(target: UsageFold, ev: HarnessEvent): void {
   // a legacy window event (no agent, subscription billing) attributed its spend, so the old
   // default stays the report's only backend. A run with no backend and no subscription
   // billing is unattributed and adds no key, so the render keeps its generic line for it.
-  const notionalBackend =
-    isNonEmptyString(ev.agent)
-      ? ev.agent
-      : ev.billing === "subscription"
-        ? "claude"
-        : undefined;
+  let notionalBackend: string | undefined;
+  if (isNonEmptyString(ev.agent)) notionalBackend = ev.agent;
+  else if (ev.billing === "subscription") notionalBackend = "claude";
   if (notionalBackend !== undefined && notionalCostUsd !== 0)
     addTo(target.notionalByBackend, notionalBackend, notionalCostUsd);
 }
@@ -370,11 +367,10 @@ const ISSUE_OUTCOME_TYPES: ReadonlySet<HarnessEvent["type"]> = new Set([
  * which the loss filter excludes), so the four buckets count disjoint issues and the outcome
  * line never double-counts one. */
 function foldGithubIssues(target: UsageFold, ev: HarnessEvent): void {
-  const outcome =
-    ev.type === "github_issue_queued" ? "queued"
-      : ev.type === "github_issue_declined" ? "declined"
-        : ev.type === "github_issue_upstream_closed" ? "lost"
-          : "closed";
+  let outcome = "closed";
+  if (ev.type === "github_issue_queued") outcome = "queued";
+  else if (ev.type === "github_issue_declined") outcome = "declined";
+  else if (ev.type === "github_issue_upstream_closed") outcome = "lost";
   addTo(target.githubIssuesByOutcome, outcome, 1);
 }
 

@@ -547,14 +547,15 @@ function staleBuildRestartPhrase(running: BuildStatus | null, info: BuildInfo): 
   const held = hold
     ? ` — ${restartHoldPhrase(hold.stage, running?.checkedHead, hold.runs, humanSince(hold.since, Date.now()))}`
     : "";
-  return running?.restartBlocked
-    ? `; auto-restart is BLOCKED (${running.restartBlocked}) and will not retry until main moves or the block clears`
-    : running?.restartPending
-      ? `; auto-restart is under way${held}`
-      : running?.waitingForCheck
-        ? `; auto-restart waits for a commit that passes main's check — none newer than ` +
-          `${shortSha(running.checkedHead ?? info.sha)} has yet (the main's check row says why)`
-        : "; run `npm run build` and restart `tumwater start` (auto-restart does this for a running team)";
+  if (running?.restartBlocked) {
+    return `; auto-restart is BLOCKED (${running.restartBlocked}) and will not retry until main moves or the block clears`;
+  }
+  if (running?.restartPending) return `; auto-restart is under way${held}`;
+  if (running?.waitingForCheck) {
+    return `; auto-restart waits for a commit that passes main's check — none newer than ` +
+      `${shortSha(running.checkedHead ?? info.sha)} has yet (the main's check row says why)`;
+  }
+  return "; run `npm run build` and restart `tumwater start` (auto-restart does this for a running team)";
 }
 /** The primary checkout's HEAD sha, or null when it cannot be resolved (no repo) —
  * git/git.ts's refSha, the one home of the rev-parse probe. */
