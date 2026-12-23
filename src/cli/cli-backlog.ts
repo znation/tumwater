@@ -156,7 +156,7 @@ export async function fileAndAnnounce(
  * the position through the shared plain-decimal rule (requirePositionFlag, cli-args.ts), and run
  * the ready-repo gate every backlog write runs. That order — scan, unknown-argument gate,
  * position, repo gate — is the order all five shells run in. All five verbs take the optional
- * `--expect-title <title>`: the scan peels it beside the position flag (peelExpectTitleFlag)
+ * `--expect-title <title>`: the scan peels it beside the position flag (peelValuedFlag)
  * and returns it for the callback, so a write whose position now holds another entry refuses
  * with the family's shared sentence instead of landing on the shifted list. Returns the `--json`
  * flag, the parsed position and the expected title (null when absent). */
@@ -166,7 +166,12 @@ async function parsePositionAndGate(
   args: string[],
   flag: string,
 ): Promise<{ json: boolean; position: number; expectTitle: string | null }> {
-  const { rest: withoutExpectTitle, expectTitle } = peelExpectTitleFlag(command, flag, args);
+  const { value: expectTitle, rest: withoutExpectTitle } = peelValuedFlag(
+    args,
+    "--expect-title",
+    `${command} ${flag} --expect-title`,
+    "title",
+  );
   const { json, position: scanned, rest } = scanPositionArgs(withoutExpectTitle, flag, `${flag} 2`);
   rejectUnknownArgs(command, rest, []);
   const position = requirePositionFlag(command, flag, scanned);
@@ -174,38 +179,41 @@ async function parsePositionAndGate(
   return { json, position, expectTitle };
 }
 
-/** Peel an optional `--expect-title <title>` valued flag out of `args`, mirroring
- * peelReasonFlag's valued-flag shape: a repeat is refused (rejectRepeatFlag, the "each flag
- * at most once" rule), and a valueless, empty, or flag-looking value fails with the command
- * and position flag's own wording — `bug --top --expect-title needs a title` names the verb
- * in play — so a malformed title is refused before any write or ready-repo gate can mask it.
- * The value slot is consumed along with the flag so the rest carries only tokens
- * scanPositionArgs/rejectUnknownArgs should see. */
-function peelExpectTitleFlag(
-  command: string,
-  flag: string,
+/** The one home of the valued-flag peel the backlog write shells run before their position
+ * scan (`--expect-title`, `--reason`): the first token equal to `flag` takes the next token
+ * as its value, a repeat is refused (rejectRepeatFlag, the "each flag at most once" rule),
+ * and a valueless, empty, or flag-looking value fails with the command's own naming —
+ * `${label} needs a ${noun}` for the missing value, the shared rejectFlagLookingValue wording
+ * for a rival flag — so a malformed value is refused before any write or ready-repo gate can
+ * mask it. `label` names the command and position flag in play (`bug --top --expect-title`),
+ * the wording both peelers carried. The value slot is consumed along with the flag so the
+ * rest carries only tokens scanPositionArgs/rejectUnknownArgs should see. */
+function peelValuedFlag(
   args: string[],
-): { expectTitle: string | null; rest: string[] } {
-  let expectTitle: string | null = null;
+  flag: string,
+  label: string,
+  noun: string,
+): { value: string | null; rest: string[] } {
+  let value: string | null = null;
   let seen = false;
   const rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
-    if (arg === "--expect-title") {
-      rejectRepeatFlag(seen, "--expect-title");
+    if (arg === flag) {
+      rejectRepeatFlag(seen, flag);
       seen = true;
       const val = args[i + 1];
-      if (val === undefined || val.trim() === "") fail(`${command} ${flag} --expect-title needs a title`);
-      // A flag-shaped token in the title slot is a rival flag, not a title — refuse it with
+      if (val === undefined || val.trim() === "") fail(`${label} needs a ${noun}`);
+      // A flag-shaped token in the value slot is a rival flag, not the value — refuse it with
       // the shared wording instead of comparing against the literal text.
-      rejectFlagLookingValue(`${command} ${flag} --expect-title`, val);
+      rejectFlagLookingValue(label, val);
       i++; // the value peels along with the flag
-      expectTitle = val;
+      value = val;
       continue;
     }
     rest.push(arg);
   }
-  return { expectTitle, rest };
+  return { value, rest };
 }
 
 /** The one home of an operator backlog write's commit, shared by every `*AndAnnounce` shell in
@@ -272,37 +280,6 @@ export async function cancelAndAnnounce(
   }
 }
 
-/** Peel an optional `--reason <text>` valued flag out of `args`, returning its value (null when
- * absent) and the remaining tokens. A repeat of `--reason` is refused (rejectRepeatFlag, the
- * "each flag at most once" rule every flag fold applies) and a valueless, empty, or
- * flag-looking `--reason` fails with the command's own missing-value wording —
- * `bug --retire --reason needs a reason` or `plan --retire --reason needs a reason` names the
- * kind in play, so a malformed reason is refused before any write or ready-repo gate can mask
- * it. The value slot is consumed along
- * with the flag so the rest carries only tokens scanPositionArgs/rejectUnknownArgs should see. */
-function peelReasonFlag(command: string, args: string[]): { reason: string | null; rest: string[] } {
-  let reason: string | null = null;
-  let seen = false;
-  const rest: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? "";
-    if (arg === "--reason") {
-      rejectRepeatFlag(seen, "--reason");
-      seen = true;
-      const val = args[i + 1];
-      if (val === undefined || val.trim() === "") fail(`${command} --retire --reason needs a reason`);
-      // A flag-shaped token in the reason slot is a rival flag, not a reason — refuse it with
-      // the shared wording, as pause --reason does, instead of writing the literal text.
-      rejectFlagLookingValue(`${command} --retire --reason`, val);
-      i++; // the value peels along with the flag
-      reason = val;
-      continue;
-    }
-    rest.push(arg);
-  }
-  return { reason, rest };
-}
-
 /** The shell of the `tumwater bug --retire <n>` and `tumwater plan --retire <n>` CLI cases,
  * parsed like cancelAndAnnounce parses `--cancel`: `--retire <n>` is the one valued position
  * flag, `--reason <text>` one optional valued flag, an optional `--expect-title <title>` (the
@@ -319,7 +296,12 @@ export async function retireAndAnnounce(
   command: "bug" | "plan",
   retire: (n: number, reason?: string | null, expectTitle?: string) => { file: string; title: string; retiredOn: string },
 ): Promise<void> {
-  const { reason, rest: withoutReason } = peelReasonFlag(command, args);
+  const { value: reason, rest: withoutReason } = peelValuedFlag(
+    args,
+    "--reason",
+    `${command} --retire --reason`,
+    "reason",
+  );
   const { json, position, expectTitle } = await parsePositionAndGate(root, command, withoutReason, "--retire");
   const retired = retire(position, reason ?? undefined, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Retire", retired);
@@ -427,7 +409,12 @@ export async function editAndAnnounce(
   edit: (n: number, positionals: string[], expectTitle?: string) => { file: string; title: string; unchanged?: true },
   editText: (n: number, text: string, expectTitle?: string) => { file: string; title: string; unchanged?: true },
 ): Promise<void> {
-  const { expectTitle, rest: withoutExpectTitle } = peelExpectTitleFlag(command, "--edit", args);
+  const { value: expectTitle, rest: withoutExpectTitle } = peelValuedFlag(
+    args,
+    "--expect-title",
+    `${command} --edit --expect-title`,
+    "title",
+  );
   const { path, json, positionals, position } = parseEditArgs(withoutExpectTitle, command);
   await requireReadyRepo(root);
   let text: string | null = null;
