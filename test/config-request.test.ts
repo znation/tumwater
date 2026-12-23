@@ -12,7 +12,7 @@ import { applyConfigRequest } from "../src/config/config-request.js";
 import type { BuildCheckOutcome } from "../src/build/build-check.js";
 import type { BuildCheck } from "../src/build/build-check-detect.js";
 import { customRoleNames, defaultConfig, loadConfig, saveConfig } from "../src/config/config.js";
-import { configRequestPath } from "../src/paths.js";
+import { configLockPath, configRequestPath } from "../src/paths.js";
 
 // Harness-mediated config writes (plans/portability.md §3/7): the director leaves a request
 // file in its worktree; applyConfigRequest validates, applies only customRoles and
@@ -456,4 +456,53 @@ test("a symlinked config request is never followed — its target's text rides i
   assert.ok(!fs.existsSync(configRequestPath(wt)), "the squatting symlink is removed");
   assert.equal(fs.readFileSync(path.join(root, "tumwater.json"), "utf8"), before, "no config write happened");
   assert.equal(fs.readFileSync(outside, "utf8"), "PRIVATE HOST CONTENTS\n", "the target is untouched");
+});
+
+// The config-request write sits outside withConfigLockResult's fail-shell on purpose: its
+// lock failures propagate to the caller by design (config-write-core.ts's doc), and
+// applyConfigRequest's catch turns the throw into the request's error field. So a lock
+// that cannot be acquired must surface as that error with nothing written and the request
+// file still deleted — never a swallowed no-op (the file cannot survive into git add -A,
+// and a silently unapplied request would leave the role's claim unfulfilled). Induction:
+// a read-only .tumwater/state makes the lock publish mkdir EACCES, which the lock's
+// throw rule fails fast on — the sentence names the errno, not a spent wait budget.
+// Skipped under root, where chmod cannot stop the write.
+test("applyConfigRequest surfaces an unacquirable config lock as its error, writes nothing, and still deletes the request", async (t) => {
+  if (skipIfRoot(t)) return;
+  const root = tmpdir();
+  const wt = tmpdir();
+  saveConfig(root, defaultConfig());
+  const stateDir = path.dirname(configLockPath(root));
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.chmodSync(stateDir, 0o555);
+  const before = fs.readFileSync(path.join(root, "tumwater.json"), "utf8");
+  writeRequest(wt, { customRoles: [{ name: "docs", task: "Keep the examples current." }] });
+  try {
+    const result = await applyConfigRequest(root, wt);
+    assert.ok(result, "a present request file is never read as null");
+    const error = result.error ?? "";
+    assert.ok(error.startsWith("cannot acquire lock "), `the naming sentence: ${error}`);
+    assert.ok(
+      error.includes(configLockPath(root)),
+      `names the config lock path: ${error}`,
+    );
+    assert.match(error, /EACCES/, `names the errno, not a spent wait: ${error}`);
+    assert.deepEqual(result.applied, [], "no role is reported applied");
+    assert.equal(
+      result.unchanged,
+      undefined,
+      "a lock failure is not the changed-nothing no-op",
+    );
+    assert.equal(
+      fs.readFileSync(path.join(root, "tumwater.json"), "utf8"),
+      before,
+      "the config is byte-identical",
+    );
+    assert.ok(
+      !fs.existsSync(configRequestPath(wt)),
+      "the request is deleted on this failure path too",
+    );
+  } finally {
+    fs.chmodSync(stateDir, 0o755);
+  }
 });
