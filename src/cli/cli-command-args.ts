@@ -362,7 +362,7 @@ function assertPromptModesDisjoint(scan: PromptScan): void {
     "--show": scan.showFlag,
   };
   for (const [a, b] of PROMPT_MODE_EXCLUSIONS) {
-    // All four keys are always present in the object; ?? -1 just satisfies the strict
+    // All six keys are always present in the object; ?? -1 just satisfies the strict
     // indexed-access typing without changing the (never-undefined) compare.
     if ((index[a] ?? -1) >= 0 && (index[b] ?? -1) >= 0) fail(`${a} and ${b} are mutually exclusive`);
   }

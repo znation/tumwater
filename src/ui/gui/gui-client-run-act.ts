@@ -74,9 +74,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     return raw;
   }
   function runAct(act, arg) {
-    // Six drawer edits end identically: clear the edit's in-progress flag, reload the role
+    // Seven drawer edits end identically: clear the edit's in-progress flag, reload the role
     // row, and toast the server's message (or a fallback when it sends none). Only the flag to
-    // clear and the fallback wording differ, so all six saves read one helper here; the cap
+    // clear and the fallback wording differ, so all seven read one helper here; the cap
     // save returns value-shaped text and stays inline at its call site.
     const settingDone = (resetEditing, fallback) => (d) => {
       resetEditing();
