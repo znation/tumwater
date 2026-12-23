@@ -345,6 +345,14 @@ function parseInitWords(root: string, rest: string[]): Promise<{ brief: string |
   });
 }
 
+/** Reads a rest word as a 1-based position: digits only and at least 1, else null. The
+ * caller owns the shape checks around it (rest length, verb word) and the refusal sentence. */
+function positionFromWord(raw: string | undefined): number | null {
+  if (raw === undefined || !/^\d+$/.test(raw)) return null;
+  const number = Number(raw);
+  return Number.isInteger(number) && number >= 1 ? number : null;
+}
+
 /** The trailing sentences a successful `/init` adds: the team start (or the elsewhere
  * refusal, which becomes the reply) after the checkout flips to initialized. */
 async function initTail(ctx: CommandContext, deps: TeamControlDeps): Promise<string> {
@@ -497,8 +505,8 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
       return deps.listBacklog(ctx.root, kind);
     }
     if (rest[0] === "--show") {
-      const number = Number(rest[1]);
-      if (rest.length !== 2 || !/^\d+$/.test(rest[1] ?? "") || !Number.isInteger(number) || number < 1)
+      const number = positionFromWord(rest[1]);
+      if (number === null || rest.length !== 2)
         throw new Error(`${kind} --show takes a position: /${kind} --show <n>`);
       return deps.showBacklog(ctx.root, kind, number);
     }
@@ -517,8 +525,8 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
  * any other rest refuses with the usage sentence, reading and recording nothing. */
 const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length > 0) {
-    const number = Number(rest[1]);
-    if (rest.length !== 2 || rest[0] !== "--show" || !/^\d+$/.test(rest[1] ?? "") || !Number.isInteger(number) || number < 1)
+    const number = positionFromWord(rest[1]);
+    if (rest.length !== 2 || rest[0] !== "--show" || number === null)
       throw new Error("questions --show takes a question number: /questions --show <n>");
     const listed = deps.readOpenQuestions(ctx.root).questions[number - 1];
     if (listed === undefined) return `No open question ${number} — /questions lists the numbers.`;
@@ -537,8 +545,8 @@ const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
  * asker — a rolled-back commit answers the rolled-back sentence and wakes no one. A fenced
  * `## Open`, a missing or moved question refuse with their sentences. */
 const answerHandler: CommandHandler = async (rest, ctx, deps) => {
-  const number = Number(rest[0]);
-  if (rest.length < 2 || !/^\d+$/.test(rest[0] ?? "") || !Number.isInteger(number) || number < 1)
+  const number = positionFromWord(rest[0]);
+  if (number === null || rest.length < 2)
     throw new Error("answer takes a question number and a decision: /answer <n> <decision>");
   const decision = rest.slice(1).join(" ");
   const listed = deps.readOpenQuestions(ctx.root).questions[number - 1];
@@ -627,8 +635,8 @@ function cancelInboxAt(root: string, role: string, position: number): string {
 const inboxHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0) return deps.listInbox(ctx.root);
   const [verb = "", word = "", rawPosition = ""] = rest;
-  const position = Number(rawPosition);
-  if (rest.length !== 3 || verb !== "cancel" || !/^\d+$/.test(rawPosition) || position < 1)
+  const position = positionFromWord(rawPosition);
+  if (rest.length !== 3 || verb !== "cancel" || position === null)
     throw new Error("/inbox cancel takes a role and a prompt number: /inbox cancel <role> <n>");
   const role = await resolveRoleWord(ctx.root, word, deps);
   return deps.cancelInboxAt(ctx.root, role, position);
