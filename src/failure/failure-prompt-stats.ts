@@ -24,10 +24,7 @@ export function promptStatsFor(runs: HarnessEvent[]): PromptStatRow[] {
   return sortByRoleAscending(
     [...foldPromptRuns(runs, (ev) => eventRole(ev)).entries()].map(([role, acc]) => ({
       role,
-      runs: acc.prompts.length,
-      medianPromptTokens: median(acc.prompts),
-      preEditShare: acc.preEditSum / acc.promptSum,
-      ...(acc.cacheReadSum > 0 ? { cacheReadShare: acc.cacheReadSum / acc.promptSum } : {}),
+      ...statCore(acc),
     })),
   );
 }
@@ -39,13 +36,7 @@ export function promptModelStatsFor(runs: HarnessEvent[], allEvents: HarnessEven
   const models = runStartModelMap(allEvents);
   const folded = foldPromptRuns(runs, (ev) => runStartModel(ev, models));
   return [...folded.entries()]
-    .map(([model, acc]) => ({
-      model,
-      runs: acc.prompts.length,
-      medianPromptTokens: median(acc.prompts),
-      preEditShare: acc.preEditSum / acc.promptSum,
-      ...(acc.cacheReadSum > 0 ? { cacheReadShare: acc.cacheReadSum / acc.promptSum } : {}),
-    }))
+    .map(([model, acc]) => ({ model, ...statCore(acc) }))
     .sort((a, b) => b.medianPromptTokens - a.medianPromptTokens || a.model.localeCompare(b.model));
 }
 
@@ -54,6 +45,23 @@ interface PromptAcc {
   promptSum: number;
   preEditSum: number;
   cacheReadSum: number;
+}
+
+/** The four computed stat fields both stat rows share, from one folded accumulator: the run
+ * count, the median prompt tokens, the pre-edit share, and the cache-read share (absent when no
+ * run in the group reported a cache read). */
+function statCore(acc: PromptAcc): {
+  runs: number;
+  medianPromptTokens: number;
+  preEditShare: number;
+  cacheReadShare?: number;
+} {
+  return {
+    runs: acc.prompts.length,
+    medianPromptTokens: median(acc.prompts),
+    preEditShare: acc.preEditSum / acc.promptSum,
+    ...(acc.cacheReadSum > 0 ? { cacheReadShare: acc.cacheReadSum / acc.promptSum } : {}),
+  };
 }
 
 /** The shared prompt fold behind both prompt builders: `keyOf` maps a run_end to its grouping
