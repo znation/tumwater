@@ -35,6 +35,11 @@ type FileTopOutcome = TopOutcome | { status: "already_first" };
  * FileTopOutcome's `already_first`. */
 type FileBottomOutcome = BottomOutcome | { status: "already_last" };
 
+/** The outcome of either file-addressed reorder — the union a caller answering both from names
+ * instead of mirroring the two shapes (reader: src/gui/gui-prompt-commands.ts's respondPromptMove,
+ * the shared reply builder behind /api/prompt-top and /api/prompt-bottom). */
+export type FileMoveOutcome = FileTopOutcome | FileBottomOutcome;
+
 /** The rename-and-event pairing behind every reorder, given a resolved queue file and the stem
  * it moves to: the file's text (and its `tumwater:not-before` marker, which rides in the text)
  * byte-for-byte to the new stem, its image attachments moving to that new stem too

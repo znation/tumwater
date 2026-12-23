@@ -12,7 +12,7 @@ import { promptImagesProblem, type PromptImageInput } from "../inbox/inbox-attac
 import { promptPreview } from "../inbox/inbox.js";
 import { cancelQueuedFile } from "../inbox/inbox-cancel.js";
 import { editQueuedFile, type PromptDeferralEdit } from "../inbox/inbox-edit.js";
-import { bottomQueuedFile, topQueuedFile } from "../inbox/inbox-top.js";
+import { bottomQueuedFile, topQueuedFile, type FileMoveOutcome } from "../inbox/inbox-top.js";
 import { durationLabel, durationSlipClause, parseDurationMs } from "../text/duration.js";
 import { PAUSE_FOR_MAX_MS, submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -253,6 +253,34 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
   );
 }
 
+/** The shared body of /api/prompt-top and /api/prompt-bottom, which differ only in the mover
+ * they run: the same role+file prologue (promptFileTarget), the same 400 for a mover that
+ * throws (outcomeOrBadRequest), and one reply shape — the mover's `topped`/`bottomed` status
+ * with its preview, the no-op `already_first`/`already_last`, or OK_GONE for a file the role
+ * already dequeued — so the two endpoints cannot drift on the guards or the reply. */
+async function respondPromptMove(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  root: string,
+  move: (root: string, role: string, file: string) => FileMoveOutcome,
+): Promise<void> {
+  const body = await readPostBody(req, res, '{"role": "qa", "file": "<stamp>.md"}');
+  if (!body) return;
+  const target = promptFileTarget(body, res, root);
+  if (target === null) return;
+  const outcome = outcomeOrBadRequest(res, () => move(root, target.role, target.file));
+  if (outcome === null) return;
+  sendJson(
+    res,
+    200,
+    "preview" in outcome
+      ? { ok: true, status: outcome.status, preview: outcome.preview }
+      : outcome.status === "gone"
+        ? OK_GONE
+        : { ok: true, status: outcome.status },
+  );
+}
+
 /** Handle POST /api/prompt-top: move one queued prompt to the head of its role's queue,
  * addressed by its queue file — the dashboard's per-row Move to top affordance, the
  * file-addressed twin of the CLI's position-addressed `prompt --top`. The role is optional
@@ -263,21 +291,7 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
  * server faults, so a stale poll can never reorder the wrong prompt. Same body discipline
  * as /api/prompt (readJsonObject → 400 malformed/non-object, 413 oversized). */
 export async function handlePromptTop(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"role": "qa", "file": "<stamp>.md"}');
-  if (!body) return;
-  const target = promptFileTarget(body, res, root);
-  if (target === null) return;
-  const outcome = outcomeOrBadRequest(res, () => topQueuedFile(root, target.role, target.file));
-  if (outcome === null) return;
-  sendJson(
-    res,
-    200,
-    outcome.status === "topped"
-      ? { ok: true, status: "topped", preview: outcome.preview }
-      : outcome.status === "already_first"
-        ? { ok: true, status: "already_first" }
-        : OK_GONE,
-  );
+  return respondPromptMove(req, res, root, topQueuedFile);
 }
 
 /** Handle POST /api/prompt-bottom: move one queued prompt to the back of its role's queue,
@@ -287,19 +301,5 @@ export async function handlePromptTop(req: http.IncomingMessage, res: http.Serve
  * { status: "gone" } and the queue's last prompt answers 200 { status: "already_last" }, both
  * data for the flash line rather than server faults. */
 export async function handlePromptBottom(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readPostBody(req, res, '{"role": "qa", "file": "<stamp>.md"}');
-  if (!body) return;
-  const target = promptFileTarget(body, res, root);
-  if (target === null) return;
-  const outcome = outcomeOrBadRequest(res, () => bottomQueuedFile(root, target.role, target.file));
-  if (outcome === null) return;
-  sendJson(
-    res,
-    200,
-    outcome.status === "bottomed"
-      ? { ok: true, status: "bottomed", preview: outcome.preview }
-      : outcome.status === "already_last"
-        ? { ok: true, status: "already_last" }
-        : OK_GONE,
-  );
+  return respondPromptMove(req, res, root, bottomQueuedFile);
 }

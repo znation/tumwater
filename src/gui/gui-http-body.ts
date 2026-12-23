@@ -51,8 +51,9 @@ export function okGone(res: http.ServerResponse): void {
   sendJson(res, 200, OK_GONE);
 }
 
-/** The {"ok":true,"status":"gone"} body okGone sends, also exposed for the couple of handlers
- * that wrap it as one branch of a larger 200 reply (prompt-cancel/prompt-edit). */
+/** The {"ok":true,"status":"gone"} body okGone sends, also exposed for the handlers
+ * that wrap it as one branch of a larger 200 reply (prompt-cancel/prompt-edit, and the
+ * shared prompt-move responder respondPromptMove). */
 export const OK_GONE = { ok: true, status: "gone" } as const;
 
 /** Max request body for the /api POST endpoints, in wire bytes. Sized for the prompt
