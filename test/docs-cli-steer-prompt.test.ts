@@ -140,6 +140,18 @@ test("the row's dashboard move-buttons claim: per-row buttons address the queue 
     /the dashboard's Inbox tab offers the same moves per row — its Move to top and Move to back buttons address the queue file, `tumwater prompt --top` and `--bottom` the position/);
 });
 
+test("the row's --expect-id claim: the four verbs' guard, the promptId row field, the refusal sentence, and the named refusals", () => {
+  const segment = promptSegment();
+  quotedClaim(segment, "docs cli.md Steer row: the four position verbs take the optional --expect-id",
+    /the four position verbs — `--cancel`, `--top`, `--bottom` and `--edit`'s three forms — each take an optional `--expect-id <id>` carrying the prompt's stable id/);
+  quotedClaim(segment, "docs cli.md Steer row: --list --json shows the id as promptId, the prose row unchanged",
+    /which `prompt --list --json` now shows on every row as `promptId` \(the prose row is unchanged — the id stays plumbing\)/);
+  quotedClaim(segment, "docs cli.md Steer row: a moved position refuses with the shared sentence, writing nothing",
+    /a position now holding another prompt refuses with `prompt <n> is now <id> — the list changed since you read it; nothing changed`, writing nothing/);
+  quotedClaim(segment, "docs cli.md Steer row: the flag on the non-position modes refuses by name",
+    /the flag on `--list`, `--show` or a submit form refuses by name/);
+});
+
 test("the row enumerates the acknowledgement object's fields, statuses, the gone preview rule, and the prose-only failures", () => {
   const segment = promptSegment();
   const fields = quotedClaim(segment, "docs cli.md Steer row: the acknowledgement object's fields",
@@ -712,4 +724,48 @@ test("--edit appends its --attach images after the ones the entry already carrie
   assert.equal(refs.length, 2, `the entry carries both image references:\n${row.text}`);
   assert.match(refs[0]!, /\.png\]$/, "the carried image's reference comes first");
   assert.match(refs[1]!, /-2\.png\]$/, "the appended image's reference follows it");
+});
+
+test("the row's --expect-id guard holds at the CLI: promptId rides --list --json, a moved position refuses with the sentence, the non-position modes refuse by name", async () => {
+  const repo = await promptRepo("docs cli steer prompt expect-id");
+  const first: { promptId?: string } = {};
+  submitPrompt(repo, "one", undefined, undefined, first);
+  const second: { promptId?: string } = {};
+  submitPrompt(repo, "two", undefined, undefined, second);
+  const firstId = first.promptId as string;
+  const secondId = second.promptId as string;
+
+  // The doc's promptId claim: every row carries the id the submit reported, beside the text
+  // the prose list shows.
+  const list = await cli(repo, "prompt", "--list", "--json");
+  assert.equal(list.code, 0, list.stderr);
+  const doc = JSON.parse(list.stdout) as { prompts: { text: string; promptId: string }[] };
+  assert.deepEqual(doc.prompts.map((p) => p.promptId), [firstId, secondId]);
+  assert.deepEqual(doc.prompts.map((p) => p.text), ["one", "two"]);
+
+  // The doc's refusal claim: the typed edit, the cancel and the top all refuse a moved
+  // position with the shared sentence, writing nothing.
+  const refusal = `— the list changed since you read it; nothing changed`;
+  const edit = await cli(repo, "prompt", "--edit", "2", "--expect-id", firstId, "wrong body");
+  assert.equal(edit.code, 1);
+  assert.ok(edit.stderr.includes(`prompt 2 is now ${secondId} ${refusal}`), edit.stderr);
+  const cancel = await cli(repo, "prompt", "--cancel", "2", "--expect-id", firstId);
+  assert.equal(cancel.code, 1);
+  assert.ok(cancel.stderr.includes(`prompt 2 is now ${secondId} ${refusal}`), cancel.stderr);
+  const top = await cli(repo, "prompt", "--top", "2", "--expect-id", firstId);
+  assert.equal(top.code, 1);
+  assert.ok(top.stderr.includes(`prompt 2 is now ${secondId} ${refusal}`), top.stderr);
+  assert.deepEqual(queuedRolePrompts(repo, "director"), ["one", "two"], "nothing was written or retracted");
+
+  // The doc's match side: the position's own id edits as the flagless call does.
+  const ok = await cli(repo, "prompt", "--edit", "2", "--expect-id", secondId, "two fixed");
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /edited \(director\): two fixed/);
+
+  // The doc's named-refusal claim: the flag on the non-position modes refuses by name.
+  for (const args of [["--list", "--expect-id", "x"], ["--show", "1", "--expect-id", "x"], ["--expect-id", "x", "some prompt"]]) {
+    const r = await cli(repo, "prompt", ...args);
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, /--expect-id only applies to --cancel, --edit, --top and --bottom/);
+  }
 });

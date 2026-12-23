@@ -440,3 +440,48 @@ test("bottomQueuedFile moves a named queue file to the back, and answers already
   assert.throws(() => bottomQueuedFile(root, "feature", "../escape.md"), /plain queue-file basename/);
   assert.throws(() => bottomQueuedFile(root, "feature", "not-a-prompt.txt"), /\.md/);
 });
+
+test("movePromptToTop's expectId guard refuses a moved position, renaming nothing", () => {
+  const root = tmpdir();
+  const first = enqueueRolePrompt(root, "feature", "first");
+  const second = enqueueRolePrompt(root, "feature", "second");
+  enqueueRolePrompt(root, "feature", "third");
+  const firstId = path.basename(first, ".md");
+  const secondId = path.basename(second, ".md");
+
+  // Position 2 holds second, but the caller expected first's id: moved, carrying the id now
+  // at the position — no rename, no reorder, no event.
+  assert.deepEqual(movePromptToTop(root, "feature", 2, firstId), { status: "moved", promptId: secondId });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["first", "second", "third"]);
+  assert.deepEqual(eventsOfType(root, "prompt_topped"), [], "no event for a refused move");
+
+  // The position's own id tops exactly as the flagless call does.
+  assert.deepEqual(movePromptToTop(root, "feature", 2, secondId), { status: "topped", preview: "second" });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["second", "first", "third"]);
+
+  // Absent: byte-as-today.
+  assert.deepEqual(movePromptToTop(root, "feature", 3), { status: "topped", preview: "third" });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["third", "second", "first"]);
+});
+
+test("movePromptToBottom's expectId guard refuses a moved position, renaming nothing", () => {
+  const root = tmpdir();
+  enqueueRolePrompt(root, "feature", "first");
+  const second = enqueueRolePrompt(root, "feature", "second");
+  const third = enqueueRolePrompt(root, "feature", "third");
+  const secondId = path.basename(second, ".md");
+  const thirdId = path.basename(third, ".md");
+
+  // Position 2 holds second, but the caller expected third's id: moved — nothing renamed.
+  assert.deepEqual(movePromptToBottom(root, "feature", 2, thirdId), { status: "moved", promptId: secondId });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["first", "second", "third"]);
+  assert.deepEqual(eventsOfType(root, "prompt_bottomed"), [], "no event for a refused move");
+
+  // The position's own id bottoms exactly as the flagless call does.
+  assert.deepEqual(movePromptToBottom(root, "feature", 2, secondId), { status: "bottomed", preview: "second" });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["first", "third", "second"]);
+
+  // Absent: byte-as-today.
+  assert.deepEqual(movePromptToBottom(root, "feature", 1), { status: "bottomed", preview: "first" });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["third", "second", "first"]);
+});

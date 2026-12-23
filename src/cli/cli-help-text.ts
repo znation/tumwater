@@ -1039,51 +1039,78 @@ Usage:
                                    --json prints the message as data, with its role,
                                    position, queue file, queued time and not-before
                                    deferral
-  tumwater prompt --cancel <n> [--role <id>] [--json]     Remove the Nth inbox message as --list shows them; when
+  tumwater prompt --cancel <n> [--expect-id <id>] [--role <id>] [--json]     Remove the Nth inbox message as --list shows them; when
                                    several roles show that N, name one with --role <id>;
+                                   --expect-id <id> pins the cancel to the prompt id
+                                   --list --json shows for it; a position now holding
+                                   another prompt refuses with \`prompt <n> is now <id> —
+                                   the list changed since you read it; nothing changed\`,
+                                   writing nothing;
                                    --json prints one { position, role, status, preview }
                                    acknowledgement object instead of the prose reply (status
                                    \`cancelled\` or \`gone\` — a concurrent dequeue; preview is
                                    what the text reply shows, absent for \`gone\`; a list-wide
                                    ambiguity or miss still fails without JSON, as the prose
                                    line)
-  tumwater prompt --top <n> [--role <id>] [--json]        Move the Nth inbox message as --list shows them to the
+  tumwater prompt --top <n> [--expect-id <id>] [--role <id>] [--json]        Move the Nth inbox message as --list shows them to the
                                    head of its role's inbox, so it dequeues next; a pending
                                    --at deferral still holds until its time; --role <id>
-                                   disambiguates like --cancel; --json prints one { position,
+                                   disambiguates like --cancel; --expect-id <id> pins the move
+                                   to the prompt id --list --json shows for it; a position now
+                                   holding another prompt refuses with \`prompt <n> is now <id> —
+                                   the list changed since you read it; nothing changed\`,
+                                   writing nothing; --json prints one { position,
                                    role, status, preview } acknowledgement object (status
                                    \`topped\` or \`gone\`; preview is what the text reply shows)
-  tumwater prompt --bottom <n> [--role <id>] [--json]     Move the Nth inbox message as --list shows them to the
+  tumwater prompt --bottom <n> [--expect-id <id>] [--role <id>] [--json]     Move the Nth inbox message as --list shows them to the
                                    back of its role's inbox, so it dequeues after every other
                                    queued message; a pending --at deferral still holds until its
-                                   time; --role <id> disambiguates like --cancel; --json prints one
+                                   time; --role <id> disambiguates like --cancel; --expect-id
+                                   <id> pins the move to the prompt id --list --json shows for
+                                   it; a position now holding another prompt refuses with
+                                   \`prompt <n> is now <id> — the list changed since you read
+                                   it; nothing changed\`, writing nothing; --json prints one
                                    { position, role, status, preview } acknowledgement object
                                    (status \`bottomed\` or \`gone\`; preview is what the text reply
                                    shows)
-  tumwater prompt --edit <n> <text...> [--attach <path>] [--at <duration>] [--role <id>] [--json]
+  tumwater prompt --edit <n> <text...> [--expect-id <id>] [--attach <path>] [--at <duration>] [--role <id>] [--json]
                                    Replace the Nth inbox message's text in place (position,
                                    age in the inbox, and a pending --at deferral are kept, as
                                    shown by --list); --at <duration> replaces that deferral
                                    (capped at 90d) and --at now clears it so the prompt
                                    delivers at once; --attach (repeat up to 4) appends images
                                    after any the prompt already carries; when several roles
-                                   show that N, name one with --role <id>; --json prints one
+                                   show that N, name one with --role <id>; --expect-id <id>
+                                   pins the edit to the prompt id --list --json shows for it;
+                                   a position now holding another prompt refuses with
+                                   \`prompt <n> is now <id> — the list changed since you read
+                                   it; nothing changed\`, writing nothing; --json prints one
                                    { position, role, status, preview } acknowledgement object
                                    (status \`edited\` or \`gone\`; preview is what the text reply
                                    shows), with notBefore when --at was given
-  tumwater prompt --edit <n> --file <path> [--attach <path>] [--at <duration>] [--role <id>] [--json]
+  tumwater prompt --edit <n> --file <path> [--expect-id <id>] [--attach <path>] [--at <duration>] [--role <id>] [--json]
                                    Replace the Nth inbox message's text with the file's
                                    contents ("-" reads stdin), kept line for line; position,
                                    age, and a pending --at deferral are kept, --at <duration>
                                    replaces that deferral (--at now clears it, capped at 90d),
-                                   and --role <id> disambiguates like --edit; --json prints one
+                                   and --role <id> disambiguates like --edit; --expect-id <id>
+                                   pins the edit to the prompt id --list --json shows for it;
+                                   a position now holding another prompt refuses with
+                                   \`prompt <n> is now <id> — the list changed since you read
+                                   it; nothing changed\`, writing nothing; --json prints one
                                    { position, role, status, preview } acknowledgement object
                                    (status \`edited\` or \`gone\`)
-  tumwater prompt --edit <n> [--attach <path>] [--at <duration>] [--role <id>] [--json]
+  tumwater prompt --edit <n> [--expect-id <id>] [--attach <path>] [--at <duration>] [--role <id>] [--json]
                                    Open the Nth inbox message in $VISUAL/$EDITOR and save it
                                    as the text form would; an unchanged buffer writes
                                    nothing (unless --at is given: then the deferral is set or
-                                   cleared by --at now); --role <id> disambiguates like --edit; --json
+                                   cleared by --at now); --role <id> disambiguates like --edit;
+                                   --expect-id <id> pins the edit to the prompt id --list
+                                   --json shows for it; the editor opens first and a position
+                                   now holding another prompt refuses the write with
+                                   \`prompt <n> is now <id> — the list changed since you read
+                                   it; nothing changed\`, the buffer discarded, nothing
+                                   written; --json
                                    prints one { position, role, status } acknowledgement
                                    object (status \`edited\` (with the saved preview),
                                    \`noChange\` — the unchanged-buffer no-op — or \`gone\`)

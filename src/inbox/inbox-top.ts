@@ -17,13 +17,16 @@ import { movePromptImages, movePromptImagesBack, stripVanishedImageReferences } 
  * inbox.ts, and this verb's rename-and-event pairing lives beside the only code that does it. */
 
 /** Outcome of movePromptToTop: `topped` carries the moved prompt's one-line preview (via
- * promptPreview, like the enqueue/cancel/edit siblings), or `gone` when the role dequeued it
- * between listing and rename (a concurrent pop is a normal race, not an error). */
-type TopOutcome = { status: "topped"; preview: string } | { status: "gone" };
+ * promptPreview, like the enqueue/cancel/edit siblings), `gone` when the role dequeued it
+ * between listing and rename (a concurrent pop is a normal race, not an error), or `moved`
+ * when an `--expect-id` guard found a different prompt's id at the position — refuse-as-data:
+ * the shell fails with the shared moved sentence and nothing is renamed. */
+type TopOutcome = { status: "topped"; preview: string } | { status: "gone" } | { status: "moved"; promptId: string };
 
 /** Outcome of movePromptToBottom: `bottomed` carries the moved prompt's preview, or `gone` when
- * the role dequeued it between listing and rename, the same race policy as TopOutcome. */
-type BottomOutcome = { status: "bottomed"; preview: string } | { status: "gone" };
+ * the role dequeued it between listing and rename, the same race policy as TopOutcome — and the
+ * same `moved` guard refusal. */
+type BottomOutcome = { status: "bottomed"; preview: string } | { status: "gone" } | { status: "moved"; promptId: string };
 
 /** Outcome of topQueuedFile: TopOutcome's `topped`/`gone`, or `already_first` when the named
  * file is already the queue head — a no-op, never a write, so the first row's absent button
@@ -47,7 +50,10 @@ export type FileMoveOutcome = FileTopOutcome | FileBottomOutcome;
  * and one event of `type` is logged under the role. Returns { status: "gone" } when the file
  * disappears between the caller's listing and the read here (a concurrent pop is a normal race,
  * never an error), sharing the store's takeQueuedFile convention; otherwise `status` names the
- * outcome the caller reports. A failed write of the new queue file, or a failed removal of the
+ * outcome the caller reports. An optional `expectId` is the seen-identity guard: the comparison
+ * rides this read — the same one that computes the event's promptId — and a mismatch answers
+ * { status: "moved", promptId } carrying the position's current id before any attachment moves
+ * or any file is written. A failed write of the new queue file, or a failed removal of the
  * old one, takes the new copy back out, moves the attachments back, and rethrows, so the prompt
  * stays queued once, at its old position, with its images. */
 function moveFileToStem<T extends "topped" | "bottomed">(
@@ -57,13 +63,17 @@ function moveFileToStem<T extends "topped" | "bottomed">(
   newFile: string,
   type: "prompt_topped" | "prompt_bottomed",
   status: T,
-): { status: T; preview: string } | { status: "gone" } {
+  expectId?: string,
+): { status: T; preview: string } | { status: "gone" } | { status: "moved"; promptId: string } {
   const text = readRegularTextIfExists(file);
   if (text === null) return { status: "gone" }; // Dequeued or cancelled mid-listing.
   // The prompt's stable id (its marker — which rides byte-for-byte to the new stem — or the
   // old file's stem) is read from the pre-move text and names the event, so the reorder keeps
   // the observer's thread across the rename.
   const promptId = promptIdFor(text, file);
+  // The guard, on the same read: a position now holding a different id refuses before the
+  // attachments move or a byte is written, naming the prompt that is there now.
+  if (expectId !== undefined && promptId !== expectId) return { status: "moved", promptId };
   // The attachments travel with the prompt to the new stem, so the fulfil/cancel sweep finds
   // them; a move that could not carry one attachment is warned but never fails the reorder.
   const moved = movePromptImages(file, newFile, text);
@@ -92,19 +102,19 @@ function moveFileToStem<T extends "topped" | "bottomed">(
 /** The head-move rename: one stamp below the queue's minimum makes the file the oldest (first)
  * entry; a queue with no parseable stamps falls back to now (it is before every hand-placed
  * name). Shared by movePromptToTop and topQueuedFile through moveFileToStem. */
-function moveFileToTop(root: string, role: string, file: string): TopOutcome {
+function moveFileToTop(root: string, role: string, file: string, expectId?: string): TopOutcome {
   // A concurrent writer may have just taken a name we computed — lowestStampName steps one lower
   // rather than overwrite it; the pid in queueFileName keeps two concurrent tops' names apart too.
   const newFile = lowestStampName(queueFileStamps(queuedFiles(root, role)), path.dirname(file), ".md");
-  return moveFileToStem(root, role, file, newFile, "prompt_topped", "topped");
+  return moveFileToStem(root, role, file, newFile, "prompt_topped", "topped", expectId);
 }
 
 /** The back-move rename: one stamp above the queue's maximum (never below now, so a message
  * enqueued in a later millisecond still sorts after it) makes the file the newest (last) entry.
  * The mirror of moveFileToTop. */
-function moveFileToBottom(root: string, role: string, file: string): BottomOutcome {
+function moveFileToBottom(root: string, role: string, file: string, expectId?: string): BottomOutcome {
   const newFile = highestStampName(queueFileStamps(queuedFiles(root, role)), path.dirname(file), ".md");
-  return moveFileToStem(root, role, file, newFile, "prompt_bottomed", "bottomed");
+  return moveFileToStem(root, role, file, newFile, "prompt_bottomed", "bottomed", expectId);
 }
 
 /** Move the Nth prompt queued for one role — 1-based, as shown by `tumwater prompt --list` —
@@ -119,11 +129,14 @@ function moveFileToBottom(root: string, role: string, file: string): BottomOutco
  * effects — the moveEntryToTop precedent. Returns { status: "gone" } when the file disappears
  * between listing and rename instead of throwing. The race policy and event live here,
  * sharing the store's takeQueuedFile convention: a vanished file is a normal race, never an
- * error. */
-export function movePromptToTop(root: string, role: string, position: number): TopOutcome {
+ * error. An optional `expectId` is the prompt's stable id the caller read: a position now
+ * holding a different id answers { status: "moved" } and renames nothing — the comparison
+ * rides the read moveFileToStem already performs. The "already first" refusal stays ahead of
+ * the guard: position 1 moves nothing either way, so it answers as it always has. */
+export function movePromptToTop(root: string, role: string, position: number, expectId?: string): TopOutcome {
   const file = queuedFileAtPosition(root, role, position);
   if (position === 1) throw new Error(`prompt ${position} for ${roleLabel(role)} is already first`);
-  return moveFileToTop(root, role, file);
+  return moveFileToTop(root, role, file, expectId);
 }
 
 /** Move the Nth prompt queued for one role — 1-based, as shown by `tumwater prompt --list` — to
@@ -133,11 +146,13 @@ export function movePromptToTop(root: string, role: string, position: number): T
  *
  * Throws for out-of-range positions (the shared queuedFileAtPosition error) and for the last
  * position ("already last"), both with no side effects. Returns { status: "gone" } when the file
- * disappears between listing and rename instead of throwing. */
-export function movePromptToBottom(root: string, role: string, position: number): BottomOutcome {
+ * disappears between listing and rename instead of throwing. An optional `expectId` guards the
+ * position like movePromptToTop's: a position now holding a different id answers
+ * { status: "moved" } and renames nothing. */
+export function movePromptToBottom(root: string, role: string, position: number, expectId?: string): BottomOutcome {
   const file = queuedFileAtPosition(root, role, position);
   if (position === queuedFiles(root, role).length) throw new Error(`prompt ${position} for ${roleLabel(role)} is already last`);
-  return moveFileToBottom(root, role, file);
+  return moveFileToBottom(root, role, file, expectId);
 }
 
 /** Move one queued prompt addressed by its queue-file basename to the head of its role's

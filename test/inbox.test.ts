@@ -10,6 +10,8 @@ import path from "node:path";import {
   queuedRowsMatching,
   queuedRolePromptEntries,
   deferredRolePrompts,
+  queuedListRows,
+  renderQueuedList,
   takeQueuedFile
 } from "../src/inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
@@ -552,4 +554,24 @@ test("a deferred prompt's chars excludes the not-before marker plumbing", () => 
   const entries = queuedRolePromptEntries(dir, "qa");
   assert.equal(entries.length, 1);
   assert.equal(entries[0]?.chars, "deferred body".length, "marker plumbing is not content");
+});
+
+test("queuedListRows carries each row's promptId — the marker's id for a re-queued prompt, the stem for an older build's file", () => {
+  const dir = tmpdir();
+  // A re-queue carries the id its first file gave it: the marker's id, not the new stem.
+  const requeued = enqueueRolePrompt(dir, "qa", "requeued body", undefined, undefined, "carried-id");
+  // An older build's file carries no marker: its id is its own stem (promptIdFor's fallback).
+  fs.writeFileSync(path.join(roleInboxDir(dir, "qa"), "hand-placed.md"), "by hand");
+
+  const rows = queuedListRows(dir, "qa", ["qa"]);
+  const requeuedRow = rows.find((r) => r.file === path.basename(requeued));
+  const handRow = rows.find((r) => r.file === "hand-placed.md");
+  assert.equal(requeuedRow?.promptId, "carried-id", "the marker's id rides the row");
+  assert.equal(handRow?.promptId, "hand-placed", "an unmarked file falls back to its stem");
+  // The id is plumbing: the row's text stays the marker-free content shape…
+  assert.equal(requeuedRow?.text, "requeued body");
+  assert.equal(handRow?.text, "by hand");
+  // …and the prose row never shows it — the plumbing stays stripped.
+  const prose = renderQueuedList(rows, Date.now(), 4096);
+  assert.ok(!prose.includes("carried-id"), "the prose row carries no id");
 });

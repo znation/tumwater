@@ -1037,3 +1037,117 @@ test("prompt --json with a vision-reroute advisory rides stderr, not stdout", as
     restoreAgentDir();
   }
 });
+
+// ── the four position verbs' --expect-id seen-identity guard ──────────────────
+// The writers' moved outcomes are pinned in inbox-cancel/top/edit.test.ts; these pin the
+// shells' thread-through and the refusal sayPromptOutcome/sayReorderOutcome turn a moved
+// outcome into — exit 1 with the shared sentence, nothing written, in prose and --json
+// alike (a refusal is a refusal).
+
+test("prompt --edit --expect-id refuses a moved position with the shared sentence, writing nothing", async () => {
+  const root = makeRoot();
+  const first = enqueueRolePrompt(root, DIRECTOR_ROLE, "one");
+  const second = enqueueRolePrompt(root, DIRECTOR_ROLE, "two");
+  const firstId = path.basename(first, ".md");
+  const secondId = path.basename(second, ".md");
+
+  // List-wide: position 2 holds two, but the caller expected one's id — the refusal names
+  // the prompt now at the position, and no byte is written.
+  const o = await expectFailAsync(() => cmdPrompt(root, ["--edit", "2", "--expect-id", firstId, "wrong"]));
+  assert.ok(o.includes(`prompt 2 is now ${secondId} — the list changed since you read it; nothing changed`), o);
+  assert.deepEqual(queuedRolePrompts(root, DIRECTOR_ROLE), ["one", "two"]);
+
+  // --json: a refusal is a refusal — the same sentence, no acknowledgement object.
+  const j = await expectFailAsync(() => cmdPrompt(root, ["--edit", "2", "--expect-id", firstId, "--json", "wrong"]));
+  assert.ok(j.includes(`prompt 2 is now ${secondId} — the list changed since you read it; nothing changed`), j);
+  assert.ok(!j.includes("\"status\""), `no acknowledgement object on a refusal:\n${j}`);
+
+  // --role-scoped: the same refusal in the named role's queue.
+  const c1 = enqueueRolePrompt(root, "clean", "c1");
+  const c2 = enqueueRolePrompt(root, "clean", "c2");
+  const c1Id = path.basename(c1, ".md");
+  const c2Id = path.basename(c2, ".md");
+  const scoped = await expectFailAsync(() => cmdPrompt(root, ["--edit", "2", "--expect-id", c1Id, "--role", "clean", "wrong"]));
+  assert.ok(scoped.includes(`prompt 2 is now ${c2Id} — the list changed since you read it; nothing changed`), scoped);
+
+  // The position's own id edits exactly as the flagless call does — role-scoped here, since
+  // the director and clean queues both reach position 2 by now.
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--edit", "2", "--expect-id", c2Id, "--role", "clean", "two fixed"]));
+  assert.equal(stdout, "edited: two fixed\n");
+  assert.deepEqual(queuedRolePrompts(root, "clean"), ["c1", "two fixed"]);
+  assert.deepEqual(queuedRolePrompts(root, DIRECTOR_ROLE), ["one", "two"], "the director queue was untouched");
+});
+
+test("prompt bare --edit --expect-id opens the editor and refuses at the write, buffer discarded", async () => {
+  const root = makeRoot();
+  const first = enqueueRolePrompt(root, "bugfix", "held");
+  const second = enqueueRolePrompt(root, "bugfix", "second");
+  const firstId = path.basename(first, ".md");
+  const secondId = path.basename(second, ".md");
+
+  // The editor rewrites the buffer, but the guard still refuses at the write: the shared
+  // sentence, the buffer discarded, the queue byte-identical.
+  const stderr = (await withEditor(root, `fs.writeFileSync(file, "edited body")`, () =>
+    expectFailAsync(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "2", "--expect-id", firstId])))).result;
+  assert.ok(stderr.includes(`prompt 2 is now ${secondId} — the list changed since you read it; nothing changed`), stderr);
+  assert.deepEqual(queuedRolePrompts(root, "bugfix"), ["held", "second"], "the buffer was discarded");
+});
+
+test("prompt --cancel --expect-id refuses a moved position and retracts nothing", async () => {
+  const root = makeRoot();
+  const first = enqueueRolePrompt(root, DIRECTOR_ROLE, "one");
+  const second = enqueueRolePrompt(root, DIRECTOR_ROLE, "two");
+  const firstId = path.basename(first, ".md");
+  const secondId = path.basename(second, ".md");
+
+  const o = await expectFailAsync(() => cmdPrompt(root, ["--cancel", "2", "--expect-id", firstId]));
+  assert.ok(o.includes(`prompt 2 is now ${secondId} — the list changed since you read it; nothing changed`), o);
+  assert.deepEqual(queuedRolePrompts(root, DIRECTOR_ROLE), ["one", "two"]);
+
+  // The position's own id cancels as today.
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--cancel", "2", "--expect-id", secondId]));
+  assert.equal(stdout, "cancelled (director): two\n");
+  assert.deepEqual(queuedRolePrompts(root, DIRECTOR_ROLE), ["one"]);
+});
+
+test("prompt --top and --bottom --expect-id refuse a moved position, moving nothing", async () => {
+  const root = makeRoot();
+  const first = enqueueRolePrompt(root, "clean", "first");
+  const second = enqueueRolePrompt(root, "clean", "second");
+  const third = enqueueRolePrompt(root, "clean", "third");
+  enqueueRolePrompt(root, "clean", "fourth");
+  const firstId = path.basename(first, ".md");
+  const secondId = path.basename(second, ".md");
+  const thirdId = path.basename(third, ".md");
+
+  // Position 2 holds second and position 3 holds third — neither move's edge case, so the
+  // guard is what answers: the shared sentence, nothing renamed or reordered.
+  const topO = await expectFailAsync(() => cmdPrompt(root, ["--top", "2", "--expect-id", firstId]));
+  assert.ok(topO.includes(`prompt 2 is now ${secondId} — the list changed since you read it; nothing changed`), topO);
+  const bottomO = await expectFailAsync(() => cmdPrompt(root, ["--bottom", "3", "--expect-id", firstId]));
+  assert.ok(bottomO.includes(`prompt 3 is now ${thirdId} — the list changed since you read it; nothing changed`), bottomO);
+  assert.deepEqual(queuedRolePrompts(root, "clean"), ["first", "second", "third", "fourth"]);
+
+  // The position's own id moves as today.
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--top", "2", "--expect-id", secondId]));
+  assert.equal(stdout, "topped (clean): second\n");
+  assert.deepEqual(queuedRolePrompts(root, "clean"), ["second", "first", "third", "fourth"]);
+});
+
+test("prompt --expect-id refuses an empty value, a repeat, a flag-shaped value, and every non-position mode", async () => {
+  const root = makeRoot();
+  const missing = await expectFailAsync(() => cmdPrompt(root, ["--cancel", "1", "--expect-id"]));
+  assert.match(missing, /--expect-id needs a prompt id \(usage: tumwater prompt --cancel 1 --expect-id <id>\)/);
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "one");
+  const repeat = await expectFailAsync(() => cmdPrompt(root, ["--cancel", "1", "--expect-id", "a", "--expect-id", "b"]));
+  assert.match(repeat, /--expect-id may only be given once/);
+  const flagShaped = await expectFailAsync(() => cmdPrompt(root, ["--cancel", "1", "--expect-id", "--json"]));
+  assert.match(flagShaped, /--expect-id needs a value \(the next token "--json" is a flag, not a value\)/);
+
+  // The flag on a non-position mode refuses by name — nothing is written or enqueued.
+  const refusal = /--expect-id only applies to --cancel, --edit, --top and --bottom/;
+  assert.match(await expectFailAsync(() => cmdPrompt(root, ["--list", "--expect-id", "x"])), refusal);
+  assert.match(await expectFailAsync(() => cmdPrompt(root, ["--show", "1", "--expect-id", "x"])), refusal);
+  assert.match(await expectFailAsync(() => cmdPrompt(root, ["--expect-id", "x", "some prompt"])), refusal);
+  assert.equal(inboxSize(root, DIRECTOR_ROLE), 1, "nothing enqueued by the refused shapes");
+});

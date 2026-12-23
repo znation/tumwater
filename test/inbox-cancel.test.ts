@@ -13,6 +13,7 @@ import {
   resolveListedQueue,
 } from "../src/inbox/inbox-cancel.js";
 import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
+import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 
 /** src/inbox/inbox-cancel.ts's own tests: the cancel half of the prompt queues, which the
@@ -160,7 +161,60 @@ test("cancelListedPrompt resolves list-wide and cancels in the one role that hol
   assert.equal(queuedFiles(root, "feature-1").length, 2);
 });
 
+test("cancelRolePrompt's expectId guard refuses a moved position and removes nothing", () => {
+  const root = tmpdir();
+  const first = enqueueRolePrompt(root, "feature-1", "f1");
+  const second = enqueueRolePrompt(root, "feature-1", "f2");
+  // A fresh queue file's stable id is its stem (the marker the enqueue wrote carries it).
+  const firstId = stemOf(first);
+  const secondId = stemOf(second);
+
+  // Position 2 holds f2, but the caller expected f1's id: moved, carrying the id now at the
+  // position — nothing removed, no event logged.
+  assert.deepEqual(cancelRolePrompt(root, "feature-1", 2, firstId), { status: "moved", promptId: secondId });
+  assert.deepEqual(queueNames(root, "feature-1"), [basenameOf(first), basenameOf(second)]);
+  assert.deepEqual(eventsOfType(root, "prompt_cancelled"), [], "no event for a refused cancel");
+
+  // The position's own id cancels exactly as the flagless call does.
+  assert.deepEqual(cancelRolePrompt(root, "feature-1", 2, secondId), { status: "cancelled", text: "f2" });
+  assert.deepEqual(queueNames(root, "feature-1"), [basenameOf(first)]);
+
+  // Absent: byte-as-today.
+  assert.deepEqual(cancelRolePrompt(root, "feature-1", 1), { status: "cancelled", text: "f1" });
+  assert.deepEqual(queueNames(root, "feature-1"), []);
+});
+
+test("cancelListedPrompt's expectId guard refuses a moved position in the resolved role", () => {
+  const root = tmpdir();
+  const dir1 = enqueueRolePrompt(root, "director", "dir1");
+  const dir2 = enqueueRolePrompt(root, "director", "dir2");
+  enqueueRolePrompt(root, "feature-1", "f1");
+  const scope = ["director", "feature-1"];
+
+  // Position 2 resolves to the director's queue; the caller expected dir1's id, but dir2 is
+  // there: the moved outcome rides the found branch, and the queue keeps both entries.
+  assert.deepEqual(cancelListedPrompt(root, scope, 2, stemOf(dir1)), {
+    status: "cancelled",
+    role: "director",
+    outcome: { status: "moved", promptId: stemOf(dir2) },
+  });
+  assert.equal(queuedFiles(root, "director").length + queuedFiles(root, "feature-1").length, 3);
+
+  // The position's own id cancels in the resolved role, as the flagless call does.
+  assert.deepEqual(cancelListedPrompt(root, scope, 2, stemOf(dir2)), {
+    status: "cancelled",
+    role: "director",
+    outcome: { status: "cancelled", text: "dir2" },
+  });
+  assert.equal(queuedFiles(root, "director").length, 1);
+});
+
 /** The basename of a queue file path, without slicing a path separator spelling. */
 function basenameOf(file: string): string {
   return file.split("/").pop() as string;
+}
+
+/** A fresh queue file's stable prompt id: its stem (enqueueRolePrompt's marker carries it). */
+function stemOf(file: string): string {
+  return basenameOf(file).replace(/\.md$/, "");
 }

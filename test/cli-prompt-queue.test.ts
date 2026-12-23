@@ -546,10 +546,10 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   const payload = JSON.parse(r.stdout);
   assert.deepEqual(payload, {
     prompts: [
-      { role: "director", position: 1, file: dirFiles[0], text: "director task", chars: 13, queuedAtMs: dirStamp, notBeforeMs: null },
-      { role: "readme", position: 1, file: readmeFiles[0], text: "docs task", chars: 9, queuedAtMs: readmeFiles.map(queueFileStamp)[0], notBeforeMs: null },
-      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", chars: 11, queuedAtMs: qaStamps[0], notBeforeMs: null },
-      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", chars: 11, queuedAtMs: qaStamps[1], notBeforeMs: null },
+      { role: "director", position: 1, file: dirFiles[0], text: "director task", chars: 13, promptId: stemOf(dirFiles[0] as string), queuedAtMs: dirStamp, notBeforeMs: null },
+      { role: "readme", position: 1, file: readmeFiles[0], text: "docs task", chars: 9, promptId: stemOf(readmeFiles[0] as string), queuedAtMs: readmeFiles.map(queueFileStamp)[0], notBeforeMs: null },
+      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", chars: 11, promptId: stemOf(qaFiles[0] as string), queuedAtMs: qaStamps[0], notBeforeMs: null },
+      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", chars: 11, promptId: stemOf(qaFiles[1] as string), queuedAtMs: qaStamps[1], notBeforeMs: null },
     ],
   });
 
@@ -567,8 +567,8 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), {
     prompts: [
-      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", chars: 11, queuedAtMs: qaStamps[0], notBeforeMs: null },
-      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", chars: 11, queuedAtMs: qaStamps[1], notBeforeMs: null },
+      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", chars: 11, promptId: stemOf(qaFiles[0] as string), queuedAtMs: qaStamps[0], notBeforeMs: null },
+      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", chars: 11, promptId: stemOf(qaFiles[1] as string), queuedAtMs: qaStamps[1], notBeforeMs: null },
     ],
   });
 
@@ -842,8 +842,8 @@ test("prompt --list shows each prompt's age; a hand-placed file shows none", asy
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), {
     prompts: [
-      { role: "director", position: 1, file: files[0], text: "patient task", chars: 12, queuedAtMs: stamped, notBeforeMs: null },
-      { role: "director", position: 2, file: "hand-placed.md", text: "by hand", chars: 7, queuedAtMs: null, notBeforeMs: null },
+      { role: "director", position: 1, file: files[0], text: "patient task", chars: 12, promptId: stemOf(files[0] as string), queuedAtMs: stamped, notBeforeMs: null },
+      { role: "director", position: 2, file: "hand-placed.md", text: "by hand", chars: 7, promptId: "hand-placed", queuedAtMs: null, notBeforeMs: null },
     ],
   });
 
@@ -981,4 +981,141 @@ test("prompt --list --role and --json keep a base role's instances; --cancel sta
   assert.equal(r.code, 0);
   assert.deepEqual(queuedRolePrompts(repo, "feature"), []);
   assert.deepEqual(queuedRolePrompts(repo, "feature-2"), ["feature two task"]);
+});
+
+// --- the position verbs' --expect-id seen-identity guard (the CLI child-process side) ---
+
+/** A fresh queue file's stable prompt id: its stem (the marker enqueueRolePrompt writes
+ * carries it), so a payload's expected id derives from the file name, not the row. */
+function stemOf(name: string): string {
+  return name.replace(/\.md$/, "");
+}
+
+test("prompt --edit --expect-id refuses a moved position, writing nothing; the own id edits as today", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt expect-id edit");
+
+  const first: { promptId?: string } = {};
+  submitPrompt(repo, "one", undefined, undefined, first);
+  const second: { promptId?: string } = {};
+  submitPrompt(repo, "two", undefined, undefined, second);
+
+  // Position 2 holds "two", but the caller expected one's id: exit 1 with the shared sentence,
+  // every queue file byte-identical, no edit event logged.
+  const dir = roleInboxDir(repo, DIRECTOR_ROLE);
+  const snapshot = () => fs.readdirSync(dir).sort().map((f) => fs.readFileSync(path.join(dir, f), "utf8"));
+  const before = snapshot();
+  const r = await cli(repo, "prompt", "--edit", "2", "--expect-id", first.promptId!, "wrong body");
+  assert.equal(r.code, 1);
+  assert.ok(
+    r.stderr.includes(`prompt 2 is now ${second.promptId} — the list changed since you read it; nothing changed`),
+    r.stderr,
+  );
+  assert.deepEqual(snapshot(), before, "every queue file is byte-identical");
+  const logs = await cli(repo, "logs", "-n", "10");
+  assert.equal(logs.code, 0);
+  assert.ok(!logs.stdout.includes("inbox message edited"), `no edit event logged:\n${logs.stdout}`);
+
+  // The position's own id edits exactly as the flagless call does.
+  const ok = await cli(repo, "prompt", "--edit", "2", "--expect-id", second.promptId!, "two fixed");
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /edited \(director\): two fixed/);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["one", "two fixed"]);
+});
+
+test("prompt --cancel --expect-id refuses a moved position; a gone file keeps today's wording", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt expect-id cancel");
+
+  const first: { promptId?: string } = {};
+  submitPrompt(repo, "alpha", undefined, undefined, first);
+  const second: { promptId?: string } = {};
+  submitPrompt(repo, "beta", undefined, undefined, second);
+
+  const r = await cli(repo, "prompt", "--cancel", "2", "--expect-id", first.promptId!);
+  assert.equal(r.code, 1);
+  assert.ok(
+    r.stderr.includes(`prompt 2 is now ${second.promptId} — the list changed since you read it; nothing changed`),
+    r.stderr,
+  );
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["alpha", "beta"], "nothing retracted");
+  const logs = await cli(repo, "logs", "-n", "10");
+  assert.equal(logs.code, 0);
+  assert.ok(!logs.stdout.includes("message removed from the inbox"), `no cancel event logged:\n${logs.stdout}`);
+
+  // A file gone by write time keeps today's gone wording with the flag: a dangling symlink
+  // holds position 3 but its read hits ENOENT (the race test's deterministic stand-in).
+  const raced = path.join(roleInboxDir(repo, DIRECTOR_ROLE), `9999999999999-000001-${process.pid}.md`);
+  fs.symlinkSync(path.join(repo, "no-such-prompt.md"), raced);
+  const gone = await cli(repo, "prompt", "--cancel", "3", "--expect-id", "any-id");
+  assert.equal(gone.code, 0, `expected clean exit for a gone prompt:\n${gone.stderr}`);
+  assert.match(gone.stdout, /prompt 3 is no longer in the inbox/);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["alpha", "beta"]);
+
+  // The position's own id cancels as today.
+  const ok = await cli(repo, "prompt", "--cancel", "2", "--expect-id", second.promptId!);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /cancelled \(director\): beta/);
+});
+
+test("prompt --top and --bottom --expect-id refuse a moved position, moving nothing", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt expect-id reorder");
+
+  const first: { promptId?: string } = {};
+  submitRolePrompt(repo, "qa", "first", undefined, undefined, first);
+  const second: { promptId?: string } = {};
+  submitRolePrompt(repo, "qa", "second", undefined, undefined, second);
+  const third: { promptId?: string } = {};
+  submitRolePrompt(repo, "qa", "third", undefined, undefined, third);
+  submitRolePrompt(repo, "qa", "fourth");
+  const firstId = first.promptId!;
+
+  // Position 2 holds "second" and position 3 holds "third" — neither move's edge case, so
+  // the guard answers: the shared sentence, nothing renamed or reordered.
+  const top = await cli(repo, "prompt", "--top", "2", "--expect-id", firstId);
+  assert.equal(top.code, 1);
+  assert.ok(
+    top.stderr.includes(`prompt 2 is now ${second.promptId} — the list changed since you read it; nothing changed`),
+    top.stderr,
+  );
+  const bottom = await cli(repo, "prompt", "--bottom", "3", "--expect-id", firstId);
+  assert.equal(bottom.code, 1);
+  assert.ok(
+    bottom.stderr.includes(`prompt 3 is now ${third.promptId} — the list changed since you read it; nothing changed`),
+    bottom.stderr,
+  );
+  assert.deepEqual(queuedRolePrompts(repo, "qa"), ["first", "second", "third", "fourth"]);
+  const logs = await cli(repo, "logs", "-n", "10");
+  assert.equal(logs.code, 0);
+  assert.ok(!logs.stdout.includes("inbox message moved"), `no reorder event logged:\n${logs.stdout}`);
+
+  // The positions' own ids move as today.
+  const ok = await cli(repo, "prompt", "--top", "2", "--expect-id", second.promptId!);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /topped \(qa\): second/);
+  assert.deepEqual(queuedRolePrompts(repo, "qa"), ["second", "first", "third", "fourth"]);
+});
+
+test("prompt --expect-id refuses the non-position modes, an empty value, and a repeat at the CLI", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt expect-id flags");
+
+  // The flag on a non-position mode refuses by name; nothing is enqueued by the refusal.
+  for (const args of [["--list", "--expect-id", "x"], ["--show", "1", "--expect-id", "x"], ["--expect-id", "x", "some prompt"]]) {
+    const r = await cli(repo, "prompt", ...args);
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, /--expect-id only applies to --cancel, --edit, --top and --bottom/);
+  }
+  assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "nothing enqueued by the refused shapes");
+
+  // A missing value names the fix; a repeat is refused by the shared once-check.
+  const missing = await cli(repo, "prompt", "--cancel", "1", "--expect-id");
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, /--expect-id needs a prompt id \(usage: tumwater prompt --cancel 1 --expect-id <id>\)/);
+  submitPrompt(repo, "one");
+  const repeat = await cli(repo, "prompt", "--cancel", "1", "--expect-id", "a", "--expect-id", "b");
+  assert.equal(repeat.code, 1);
+  assert.match(repeat.stderr, /--expect-id may only be given once/);
+  assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["one"], "the refused shapes touched nothing");
 });

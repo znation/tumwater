@@ -199,10 +199,10 @@ export function parseInitArgs(args: string[]): InitArgs {
 type PromptArgs =
   | { mode: "enqueue"; role: string | null; text: string; atDelayMs: number | null; attachPaths: string[]; json: boolean }
   | { mode: "list"; role: string | null; json: boolean; grep: string | null; follow: boolean }
-  | { mode: "cancel"; role: string | null; position: number; json: boolean }
-  | { mode: "edit"; role: string | null; position: number; text: string | null; attachPaths: string[]; atDelayMs: number | null; json: boolean }
-  | { mode: "top"; role: string | null; position: number; json: boolean }
-  | { mode: "bottom"; role: string | null; position: number; json: boolean }
+  | { mode: "cancel"; role: string | null; position: number; json: boolean; expectId: string | null }
+  | { mode: "edit"; role: string | null; position: number; text: string | null; attachPaths: string[]; atDelayMs: number | null; json: boolean; expectId: string | null }
+  | { mode: "top"; role: string | null; position: number; json: boolean; expectId: string | null }
+  | { mode: "bottom"; role: string | null; position: number; json: boolean; expectId: string | null }
   | { mode: "show"; role: string | null; position: number; json: boolean };
 
 /** prompt's flag vocabulary, one definition shared by the unknown-flag loop and the
@@ -217,6 +217,9 @@ const PROMPT_FLAG_SPECS: readonly FlagSpec[] = [
   { names: ["--top"], value: true, valueName: "<n>" },
   { names: ["--bottom"], value: true, valueName: "<n>" },
   { names: ["--show"], value: true, valueName: "<n>" },
+  // The seen-identity guard's flag: the prompt id `prompt --list --json` shows, which the four
+  // position-keyed verbs refuse a write against when the position now holds another prompt.
+  { names: ["--expect-id"], value: true, valueName: "<id>" },
   FILE_FLAG,
   { names: ["--at"], value: true, valueName: "<duration>" },
   { names: ["--attach"], value: true, valueName: "<path>" },
@@ -244,6 +247,12 @@ interface PromptFlags {
   attachClaims: number[];
   atDelayMs: number | null;
   atClaim: number[];
+  /** The `--expect-id` value: the prompt id the four position verbs' guard takes, null when
+   * the flag is absent. */
+  expectId: string | null;
+  /** The flag and its value token's positions — claimed like --role's so the pair is never
+   * stray-claimed or baked into replacement text. Empty when the flag is absent. */
+  expectIdClaim: number[];
 }
 
 /** The raw index bundle the prompt checks read, gathered once by scanPromptFlags so each
@@ -261,6 +270,7 @@ interface PromptScan {
   attachFlags: number[];
   roleFlag: number;
   followFlags: number[];
+  expectIdFlag: number;
 }
 
 /** The fifteen `--list`/`--cancel`/`--edit`/`--top`/`--bottom`/`--show` mode pairs that may not
@@ -314,6 +324,7 @@ function scanPromptFlags(args: string[], consumed: ReadonlySet<number>): PromptS
   const showFlag = args.findIndex(match("--show"));
   const fileFlag = args.findIndex(match("--file"));
   const atFlag = args.findIndex(match("--at"));
+  const expectIdFlag = args.findIndex(match("--expect-id"));
   // -f/--follow's positions, like --json's: the list branch claims them in its stray-argument
   // accounting, and the enqueue branch refuses the --follow spelling by name before it can be
   // baked into the queued text (the -f spelling stays free-form content in that mode). A token
@@ -335,7 +346,7 @@ function scanPromptFlags(args: string[], consumed: ReadonlySet<number>): PromptS
   // peels one pair, so a second --grep token survives into the scan and is refused by name
   // like any other repeated flag.
   if (args.some(match("--grep"))) rejectRepeatFlag(true, "--grep");
-  return { jsonFlags, listFlag, cancelFlag, editFlag, topFlag, bottomFlag, showFlag, fileFlag, atFlag, attachFlags, roleFlag, followFlags };
+  return { jsonFlags, listFlag, cancelFlag, editFlag, topFlag, bottomFlag, showFlag, fileFlag, atFlag, attachFlags, roleFlag, followFlags, expectIdFlag };
 }
 
 /** The fifteen mode mutual exclusions: the mutually-exclusive `--list`/`--cancel`/`--edit`/
@@ -394,7 +405,7 @@ function parsePromptGrep(grepRaw: string | null, listFlag: number, grepFlag: num
  * `-f`/`--follow` token still claims itself. */
 function parsePromptFollow(args: string[], scan: PromptScan): { followClaim: number[] } {
   const valueSlots = new Set<number>();
-  for (const flagIndex of [scan.roleFlag, scan.fileFlag, scan.atFlag, scan.cancelFlag, scan.editFlag, scan.topFlag, scan.bottomFlag, scan.showFlag, ...scan.attachFlags]) {
+  for (const flagIndex of [scan.roleFlag, scan.fileFlag, scan.atFlag, scan.cancelFlag, scan.editFlag, scan.topFlag, scan.bottomFlag, scan.showFlag, scan.expectIdFlag, ...scan.attachFlags]) {
     if (flagIndex >= 0) valueSlots.add(flagIndex + 1);
   }
   const followClaim = scan.followFlags.filter((i) => !valueSlots.has(i));
@@ -469,7 +480,8 @@ function parsePromptDeferral(args: string[], atFlag: number): { atDelayMs: numbe
  * index collection, the once-check, the ten mutual exclusions, the --role pair,
  * --grep list-only refusals, the queue-only-flag refusals,
  * the --attach pairs and the
- * --at parse and cap. Each job lives in one helper — scanPromptFlags, assertPromptModesDisjoint,
+ * --at parse and cap, plus the --expect-id pair's value parse. Each job lives in one helper —
+ * scanPromptFlags, assertPromptModesDisjoint,
  * parsePromptRole, parsePromptGrep, assertPromptQueueOnlyFlags,
  * parsePromptAttachments and parsePromptDeferral — so a check is found by name. Returns a
  * struct the mode branches read. */
@@ -491,6 +503,20 @@ function parsePromptFlags(args: string[]): PromptFlags {
   assertPromptQueueOnlyFlags(scan);
   const { attachPaths, attachClaims } = parsePromptAttachments(args, scan.attachFlags);
   const { atDelayMs, atClaim } = parsePromptDeferral(args, scan.atFlag);
+  // The --expect-id pair: the prompt id the four position verbs' seen-identity guard takes.
+  // A missing or empty value names the fix; a flag-shaped value is the caller's own flag
+  // slipped into the value slot (rejectFlagLookingValue's shared wording); the pair is claimed
+  // like --role's, so the mode branches never stray-claim it or bake it into replacement text.
+  // The at-most-once rule rides scanPromptFlags' once-check — the spec list knows the flag.
+  let expectId: string | null = null;
+  let expectIdClaim: number[] = [];
+  if (scan.expectIdFlag >= 0) {
+    const raw = args[scan.expectIdFlag + 1];
+    if (raw === undefined || raw === "") fail("--expect-id needs a prompt id (usage: tumwater prompt --cancel 1 --expect-id <id>)");
+    rejectFlagLookingValue("--expect-id", raw);
+    expectId = raw;
+    expectIdClaim = pairClaim(scan.expectIdFlag);
+  }
 
   return {
     role,
@@ -510,6 +536,8 @@ function parsePromptFlags(args: string[]): PromptFlags {
     attachClaims,
     atDelayMs,
     atClaim,
+    expectId,
+    expectIdClaim,
   };
 }
 
@@ -523,7 +551,9 @@ function listPromptArgs(args: string[], f: PromptFlags): PromptArgs {
 /** The shared `--cancel <n>` / `--top <n>` / `--bottom <n>` / `--show <n>` modes: each takes
  * exactly one 1-based position and refuses any other token — these modes have no prompt text.
  * Shared so the three
- * cannot drift; `mode` drives both the refusal wording and the returned mode. */
+ * cannot drift; `mode` drives both the refusal wording and the returned mode. The three
+ * position verbs also carry the `--expect-id` pair (claimed here, never stray); `--show` is
+ * read-only and parsePromptArgs refuses the flag on it before this branch runs. */
 function positionOnlyPromptArgs<M extends "cancel" | "top" | "bottom" | "show">(
   args: string[],
   f: PromptFlags,
@@ -532,10 +562,16 @@ function positionOnlyPromptArgs<M extends "cancel" | "top" | "bottom" | "show">(
   flagIndex: number,
 ): PromptArgs {
   const n = parsePositionFlag(flag, args[flagIndex + 1], `${flag} 2`);
-  // The position, the --role pair and any --json tokens are the only tokens this mode may
-  // carry; anything else alongside them would be prompt text, and this mode has none.
-  failStrayArg(args, `with ${flag} there is no prompt text`, flagIndex, flagIndex + 1, ...f.roleClaim, ...f.jsonFlags);
-  return { mode, role: f.role, position: n, json: f.jsonFlags.length > 0 };
+  // The position, the --role pair, any --json tokens and (on the three guarded verbs) the
+  // --expect-id pair are the only tokens this mode may carry; anything else alongside them
+  // would be prompt text, and this mode has none.
+  const guardClaim = mode === "show" ? [] : f.expectIdClaim;
+  failStrayArg(args, `with ${flag} there is no prompt text`, flagIndex, flagIndex + 1, ...f.roleClaim, ...f.jsonFlags, ...guardClaim);
+  const base = { role: f.role, position: n, json: f.jsonFlags.length > 0 };
+  // The show arm answers without the guard field: --show never carries --expect-id (the
+  // non-position-mode refusal above fires first), so its row shape stays as it was.
+  if (mode === "show") return { mode, ...base };
+  return { mode, ...base, expectId: f.expectId };
 }
 
 /** `--cancel <n>`: remove one entry by its 1-based queue position. */
@@ -547,16 +583,19 @@ function cancelPromptArgs(args: string[], f: PromptFlags): PromptArgs {
  * the tokens after the position, or (with neither) an editor open in the caller. */
 function editPromptArgs(args: string[], f: PromptFlags): PromptArgs {
   const n = parsePositionFlag("--edit", args[f.editFlag + 1], '--edit 2 "new text"');
-  // The --edit pair, the --role pair, any --attach pairs and any --json tokens are the only
-  // flags this mode claims. Tokens preceding --edit (other than a claimed flag) would be
+  // The --edit pair, the --role pair, any --attach pairs, the --expect-id pair and any --json
+  // tokens are the only flags this mode claims. Tokens preceding --edit (other than a claimed
+  // flag) would be
   // silently dropped — a mistyped command would edit prompt N with only the trailing fragment
   // — so they are refused here by the same stray-argument wording the sibling modes use;
   // tokens after the position are the replacement text, minus any claimed flag pair (none:
   // edit in $EDITOR). --json and the --at pair are claimed flags there too, never replacement
-  // text; --at sets the entry's deferral (`now` clears it), and absent it the deferral is kept.
+  // text; --at sets the entry's deferral (`now` clears it), and absent it the deferral is kept;
+  // --expect-id is the seen-identity guard's pair, claimed like --at's so its value is never
+  // replacement text.
   const fileClaim = pairClaim(f.fileFlag);
   for (let i = 0; i < f.editFlag; i++) {
-    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || f.atClaim.includes(i) || fileClaim.includes(i)) continue;
+    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || f.atClaim.includes(i) || fileClaim.includes(i) || f.expectIdClaim.includes(i)) continue;
     fail(`unexpected argument ${JSON.stringify(args[i])} — with --edit the replacement text comes after the position`);
   }
   const json = f.jsonFlags.length > 0;
@@ -564,17 +603,17 @@ function editPromptArgs(args: string[], f: PromptFlags): PromptArgs {
     // The replacement comes from the file (`-` reads stdin), kept line for line; editPromptAtFile
     // trims it. Typed text beside it would be ambiguous, so it is refused.
     const file = promptFileValue(args[f.fileFlag + 1]);
-    failStrayArg(args, "with --file the replacement text comes from the file", f.editFlag, f.editFlag + 1, ...fileClaim, ...f.roleClaim, ...f.attachClaims, ...f.atClaim, ...f.jsonFlags);
-    return { mode: "edit", role: f.role, position: n, text: readPromptFileArg(file), attachPaths: f.attachPaths, atDelayMs: f.atDelayMs, json };
+    failStrayArg(args, "with --file the replacement text comes from the file", f.editFlag, f.editFlag + 1, ...fileClaim, ...f.roleClaim, ...f.attachClaims, ...f.atClaim, ...f.expectIdClaim, ...f.jsonFlags);
+    return { mode: "edit", role: f.role, position: n, text: readPromptFileArg(file), attachPaths: f.attachPaths, atDelayMs: f.atDelayMs, json, expectId: f.expectId };
   }
   const textTokens: string[] = [];
   for (let i = f.editFlag + 2; i < args.length; i++) {
-    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || f.atClaim.includes(i)) continue;
+    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || f.atClaim.includes(i) || f.expectIdClaim.includes(i)) continue;
     textTokens.push(args[i] as string);
   }
   const text = textTokens.join(" ").trim();
   // No text and no --file: the caller opens the prompt's current body in the editor.
-  return { mode: "edit", role: f.role, position: n, text: text === "" ? null : text, attachPaths: f.attachPaths, atDelayMs: f.atDelayMs, json };
+  return { mode: "edit", role: f.role, position: n, text: text === "" ? null : text, attachPaths: f.attachPaths, atDelayMs: f.atDelayMs, json, expectId: f.expectId };
 }
 
 /** `--top <n>`: move one entry to the head of its role's queue. */
@@ -637,6 +676,11 @@ function enqueuePromptArgs(args: string[], f: PromptFlags): PromptArgs {
  * rather than silently ignore it. */
 export function parsePromptArgs(args: string[]): PromptArgs {
   const f = parsePromptFlags(args);
+  // --expect-id guards the four position-keyed verbs; every other mode (--list, --show, the
+  // enqueue forms) refuses it by name rather than ignoring it or baking it into prompt text.
+  if (f.expectId !== null && f.cancelFlag < 0 && f.editFlag < 0 && f.topFlag < 0 && f.bottomFlag < 0) {
+    fail("--expect-id only applies to --cancel, --edit, --top and --bottom");
+  }
   if (f.listFlag >= 0) return listPromptArgs(args, f);
   if (f.cancelFlag >= 0) return cancelPromptArgs(args, f);
   if (f.editFlag >= 0) return editPromptArgs(args, f);

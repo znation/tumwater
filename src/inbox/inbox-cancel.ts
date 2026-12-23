@@ -14,9 +14,11 @@ import { stripPromptIdMarker } from "./prompt-not-before.js";
  * takeQueuedFile race policy — so the store module carries no cancel vocabulary and the
  * cancel paths' event/preview pairing lives beside the only code that pairs them. */
 
-/** Outcome of cancelPrompt: the cancelled prompt's text, or "gone" when the director dequeued
- * it between listing and removal (a concurrent pop is a normal race, not an error). */
-export type CancelOutcome = { status: "cancelled"; text: string } | { status: "gone" };
+/** Outcome of cancelPrompt: the cancelled prompt's text, "gone" when the director dequeued
+ * it between listing and removal (a concurrent pop is a normal race, not an error), or "moved"
+ * when an `--expect-id` guard found a different prompt's id at the position — refuse-as-data:
+ * the shell fails with the shared moved sentence and the queue file is untouched. */
+export type CancelOutcome = { status: "cancelled"; text: string } | { status: "gone" } | { status: "moved"; promptId: string };
 
 /** Read one addressed queue file and turn it into a cancel outcome — the one home of the
  * race-policy-and-event pairing both cancel paths go through: { status: "gone" } when the
@@ -27,8 +29,23 @@ export type CancelOutcome = { status: "cancelled"; text: string } | { status: "g
  * not report the cancel as failed;
  * { status: "cancelled", text }. Shared by cancelRolePrompt (position-addressed) and
  * cancelQueuedFile (file-addressed), so the two cannot drift on the event, its preview
- * width, or what counts as gone. */
-function takeCancelledPrompt(root: string, role: string, file: string): CancelOutcome {
+ * width, or what counts as gone.
+ *
+ * An optional `expectId` runs the seen-identity guard on the same file the take reads: the
+ * file is read once and its id (promptIdFor — the marker, else the stem) compared before the
+ * take runs, so a mismatch answers { status: "moved", promptId } with the take's read-then-
+ * remove never running and the file byte-identical, and a file already gone answers the same
+ * { status: "gone" } the take would. The guard's read is the position's own file — a queue
+ * file's id never changes under its path (an edit rewrites the text and carries the marker
+ * over; a new enqueue or a reorder takes a fresh name), so checking before the take cannot
+ * pass a different prompt's id to the removal. */
+function takeCancelledPrompt(root: string, role: string, file: string, expectId?: string): CancelOutcome {
+  if (expectId !== undefined) {
+    const raw = readRegularTextIfExists(file);
+    if (raw === null) return { status: "gone" };
+    const currentId = promptIdFor(raw, file);
+    if (currentId !== expectId) return { status: "moved", promptId: currentId };
+  }
   const text = takeQueuedFile(file);
   if (text === null) return { status: "gone" };
   // A cancelled prompt's image attachments go with it; a dequeue leaves them for the run to
@@ -47,9 +64,11 @@ function takeCancelledPrompt(root: string, role: string, file: string): CancelOu
  * and log one prompt_cancelled event under that role (preview via promptPreview, exactly like
  * its prompt_enqueued sibling). Throws for out-of-range positions with no side effects; returns
  * { status: "gone" } when the file disappears between listing and removal instead of throwing.
- * The race policy and event live in takeCancelledPrompt. */
-export function cancelRolePrompt(root: string, role: string, position: number): CancelOutcome {
-  return takeCancelledPrompt(root, role, queuedFileAtPosition(root, role, position));
+ * The race policy and event live in takeCancelledPrompt. An optional `expectId` is the prompt's
+ * stable id the caller read: a position now holding a different id answers { status: "moved" }
+ * and removes nothing. */
+export function cancelRolePrompt(root: string, role: string, position: number, expectId?: string): CancelOutcome {
+  return takeCancelledPrompt(root, role, queuedFileAtPosition(root, role, position), expectId);
 }
 
 /** The miss half of a list-wide position outcome — an ambiguity (several roles hold the
@@ -113,13 +132,15 @@ export function resolveListedQueue(root: string, scope: string[], position: numb
 
 /** Cancel by the position numbering `tumwater prompt --list` prints with no --role: the
  * position resolves through the shared resolveListedQueue (above), then one role's queue
- * takes the cancel (cancelRolePrompt's race policy and event). */
-export function cancelListedPrompt(root: string, scope: string[], position: number): ListedCancelOutcome {
+ * takes the cancel (cancelRolePrompt's race policy and event). An optional `expectId` rides
+ * through to cancelRolePrompt's guard, so a list-wide cancel refuses a moved position the
+ * same way a scoped one does. */
+export function cancelListedPrompt(root: string, scope: string[], position: number, expectId?: string): ListedCancelOutcome {
   const resolved = resolveListedQueue(root, scope, position);
   return listedQueueOutcome(resolved, (role) => ({
     status: "cancelled",
     role,
-    outcome: cancelRolePrompt(root, role, position),
+    outcome: cancelRolePrompt(root, role, position, expectId),
   }));
 }
 

@@ -279,11 +279,16 @@ export function listWideScope(root: string): string[] {
  * line (null when absent or malformed), which the prose turns into a `delivers in <duration>`
  * countdown instead of the age — and `--json` carries both as-is. `chars` is `text.length`
  * (UTF-16 code units, the unit `promptLengthProblem` caps — not UTF-8 bytes), surfaced so
- * `--list` can name each prompt's size against the 4096-character prefill cap. */
+ * `--list` can name each prompt's size against the 4096-character prefill cap. `promptId` is
+ * the prompt's stable id (promptIdFor: the marker line's id, else the queue file's stem for an
+ * older build's file) — the identity the `--expect-id` guards take, which `--list --json`
+ * carries additively; `renderQueuedList` ignores it, so the prose row never shows the plumbing. */
 export interface QueuedListRow {
   role: string;
   position: number;
   chars: number;
+  /** The prompt's stable id — see the interface doc above. */
+  promptId: string;
   /** The queue-file basename that addresses this entry, so a list-shaped surface can read and
    * rewrite the exact file the row names instead of
    * a position a concurrent dequeue could invalidate — the same file-addressed policy the
@@ -305,7 +310,9 @@ export function queuedListRows(root: string, role: string | null, validIds: stri
     // prose and --json are the operator's view of what a role will run, and the marker is
     // plumbing, not content. Full verbatim prompt text minus plumbing, still not a preview.
     const text = stripNotBeforeMarker(e.text);
-    prompts.push({ role: r, position, file: e.file, text, chars: text.length, queuedAtMs: e.queuedAtMs, notBeforeMs: e.notBeforeMs });
+    // The id rides the raw record (marker included) and the basename — promptIdFor takes the
+    // marker's id, else the stem, the one identity the writers' events and --expect-id share.
+    prompts.push({ role: r, position, file: e.file, text, chars: text.length, promptId: promptIdFor(e.text, e.file), queuedAtMs: e.queuedAtMs, notBeforeMs: e.notBeforeMs });
   };
   if (role !== null) {
     queuedRolePromptRecords(root, role).forEach((e, i) => record(role, i + 1, e));

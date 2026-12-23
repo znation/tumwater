@@ -403,3 +403,55 @@ test("readQueuedPromptBody strips the not-before marker and the image reference 
   assert.equal(readQueuedPromptBody(root, "qa", "missing.md"), null, "a vanished file reads as gone");
   assert.throws(() => readQueuedPromptBody(root, "qa", "../x.md"), /file/);
 });
+
+test("editRolePrompt's expectId guard refuses a moved position, writing nothing", () => {
+  const root = tmpdir();
+  const first = enqueueRolePrompt(root, "bugfix", "typo text");
+  const second = enqueueRolePrompt(root, "bugfix", "second");
+  const firstId = path.basename(first, ".md");
+  const secondId = path.basename(second, ".md");
+  const secondBefore = fs.readFileSync(second, "utf8");
+
+  // Position 2 holds second, but the caller expected first's id: moved, carrying the id now
+  // at the position — the file byte-identical and no event logged.
+  assert.deepEqual(editRolePrompt(root, "bugfix", 2, "wrong body", undefined, undefined, firstId), { status: "moved", promptId: secondId });
+  assert.equal(fs.readFileSync(second, "utf8"), secondBefore, "the queue file is byte-identical");
+  assert.deepEqual(eventsOfType(root, "prompt_edited"), [], "no event for a refused edit");
+
+  // The position's own id edits exactly as the flagless call does.
+  assert.deepEqual(editRolePrompt(root, "bugfix", 2, "fixed body", undefined, undefined, secondId), { status: "edited", oldText: "second", newText: "fixed body" });
+
+  // Absent: byte-as-today.
+  assert.deepEqual(editRolePrompt(root, "bugfix", 1, "one fixed"), { status: "edited", oldText: "typo text", newText: "one fixed" });
+});
+
+test("editQueuedFile answers gone for a vanished file even under the guard, writing nothing", () => {
+  const root = tmpdir();
+  // The gone check precedes the guard's compare: a file gone by write time keeps today's
+  // gone outcome with or without --expect-id.
+  assert.deepEqual(editQueuedFile(root, "bugfix", "no-such.md", "x", undefined, undefined, "some-id"), { status: "gone" });
+});
+
+test("editListedPrompt's expectId guard refuses a moved position in the resolved role", () => {
+  const root = tmpdir();
+  const dir1 = enqueueRolePrompt(root, "director", "dir1");
+  const dir2 = enqueueRolePrompt(root, "director", "dir2");
+  enqueueRolePrompt(root, "feature-1", "f1");
+  const scope = ["director", "feature-1"];
+
+  // Position 2 resolves to the director's queue; the caller expected dir1's id, but dir2 is
+  // there: the moved outcome rides the found branch, and every queue keeps its entries.
+  assert.deepEqual(editListedPrompt(root, scope, 2, "wrong", undefined, undefined, path.basename(dir1, ".md")), {
+    status: "edited",
+    role: "director",
+    outcome: { status: "moved", promptId: path.basename(dir2, ".md") },
+  });
+  assert.equal(queuedFiles(root, "director").length + queuedFiles(root, "feature-1").length, 3);
+
+  // The position's own id edits in the resolved role, as the flagless call does.
+  assert.deepEqual(editListedPrompt(root, scope, 2, "fixed", undefined, undefined, path.basename(dir2, ".md")), {
+    status: "edited",
+    role: "director",
+    outcome: { status: "edited", oldText: "dir2", newText: "fixed" },
+  });
+});

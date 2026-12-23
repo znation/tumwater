@@ -35,7 +35,7 @@ import { failFollowJsonRival, parseRoleListFlag } from "../cli/cli-args.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { knownRoleIds, knownRoleIdsCached, loadConfig } from "../config/config.js";
 import { errorMessage } from "../text/text.js";
-import { plural, validPositionRange } from "../text/phrases.js";
+import { listChangedSentence, plural, validPositionRange } from "../text/phrases.js";
 import { readPromptImageFiles, type PromptImageInput } from "./inbox-attachments.js";
 import { DIRECTOR_ROLE, unknownRoleMessage } from "../roles/roles.js";
 import { submitRolePromptAndWake } from "../operator/operator-intent.js";
@@ -112,12 +112,18 @@ function runRolePromptCommand<O extends CancelOutcome | EditOutcome>(
  * the same preview the prose line shows (absent for `gone`/`noChange`), so a script can steer
  * a list-wide position without parsing prose. `reply` (an edit given `--at`) adds the delivery
  * time: the prose line ends ` — delivers in <delay>` or ` — delivers now`, and `--json` adds
- * `notBefore`. One helper so the cancel and edit wordings cannot drift. */
+ * `notBefore`. A `moved` outcome — the seen-identity guard found a different prompt's id at
+ * the position — is not a reply but a refusal: fail with the shared moved sentence, exit 1,
+ * in prose and `--json` alike (a refusal is a refusal), the writer having left the queue
+ * untouched. One helper so the cancel and edit wordings cannot drift. */
 function sayPromptOutcome(position: number, role: string, outcome: CancelOutcome | EditOutcome, labelRole: boolean, json: boolean, reply?: DeferralReply): void {
   if (outcome.status === "gone") {
     if (json) sayJson({ position, role, status: "gone" });
     else sayPromptGone(position, role);
     return;
+  }
+  if (outcome.status === "moved") {
+    fail(listChangedSentence("prompt", position, outcome.promptId));
   }
   // A resolved cancel carries the removed text; a resolved edit carries what it wrote.
   const text = outcome.status === "cancelled" ? outcome.text : outcome.newText;
@@ -166,9 +172,10 @@ function sayPromptGone(position: number, role: string): void {
 }
 
 /** The resolved result of a reorder: the one shape TopOutcome and BottomOutcome share — a
- * `status` naming the done action, with the moved prompt's one-line preview, or `gone` when the
- * role dequeued it between listing and move. */
-type ReorderOutcome = { status: "topped" | "bottomed"; preview: string } | { status: "gone" };
+ * `status` naming the done action, with the moved prompt's one-line preview, `gone` when the
+ * role dequeued it between listing and move, or `moved` when the seen-identity guard found a
+ * different prompt's id at the position. */
+type ReorderOutcome = { status: "topped" | "bottomed"; preview: string } | { status: "gone" } | { status: "moved"; promptId: string };
 
 /** The user-facing reply for one resolved top or bottom: a concurrent dequeue is a normal race,
  * not an error, so it is reported and exited clean; a resolved one previews the moved prompt.
@@ -177,12 +184,17 @@ type ReorderOutcome = { status: "topped" | "bottomed"; preview: string } | { sta
  * it in the user's own command. `verb` is the prose past tense ("topped" or "moved to the back")
  * and is also the --json acknowledgement's `status`; `json` prints the same acknowledgement
  * object sayPromptOutcome prints (the outcome's own preview, which is exactly what the prose
- * line shows). One helper so the two reorder verbs' contract cannot drift. */
+ * line shows). A `moved` outcome is the guard's refusal, not a reply: fail with the shared
+ * moved sentence, exit 1, in prose and `--json` alike, nothing renamed. One helper so the two
+ * reorder verbs' contract cannot drift. */
 function sayReorderOutcome(position: number, role: string, outcome: ReorderOutcome, verb: string, labelRole: boolean, json: boolean): void {
   if (outcome.status === "gone") {
     if (json) sayJson({ position, role, status: "gone" });
     else sayPromptGone(position, role);
     return;
+  }
+  if (outcome.status === "moved") {
+    fail(listChangedSentence("prompt", position, outcome.promptId));
   }
   if (json) {
     sayJson({ position, role, status: outcome.status, preview: outcome.preview });
@@ -256,19 +268,27 @@ function runPromptList(root: string, args: string[], json: boolean, grep: string
 }
 
 /** `--cancel <n>` mode — remove a queued prompt by position, list-wide or `--role`-scoped. One
- * helper so `--cancel`'s rules are found by name. */
-function runPromptCancel(root: string, position: number, role: string | null, json: boolean): void {
+ * helper so `--cancel`'s rules are found by name. An optional `expectId` is the
+ * seen-identity guard's flag: a position now holding a different prompt refuses with the
+ * shared moved sentence and retracts nothing. */
+function runPromptCancel(root: string, position: number, role: string | null, json: boolean, expectId: string | null): void {
   if (role === null) {
     // No --role: the position addresses what --list shows — its per-role sections, each
     // numbered from 1 (the director first, then the roles in catalog order). Resolve across
     // that scope: one role holding the position cancels there, several are ambiguous (the
     // list itself shows two "N." lines), none is a miss. The output names the role, since
     // the caller scoped nothing.
-    sayListedOutcome(cancelListedPrompt(root, listWideScope(root), position), position, json);
+    sayListedOutcome(cancelListedPrompt(root, listWideScope(root), position, expectId ?? undefined), position, json);
     return;
   }
   const target = role ?? DIRECTOR_ROLE;
-  sayPromptOutcome(position, target, runRolePromptCommand(root, target, position, cancelRolePrompt), false, json);
+  sayPromptOutcome(
+    position,
+    target,
+    runRolePromptCommand(root, target, position, (r, scopedRole, p) => cancelRolePrompt(r, scopedRole, p, expectId ?? undefined)),
+    false,
+    json,
+  );
 }
 
 /** Run the CLI's image-input gate for one `prompt` surface. Shared by the submit and
@@ -313,8 +333,11 @@ function readEditAttachments(root: string, position: number, attachPaths: string
 /** The bare `--edit <n>` arm: resolve the role, read the queued body by file name (so a
  * concurrent dequeue reports gone), open it in the editor and write the result back —
  * unchanged, emptied or edited — with the carried `images` and the parsed `--at` deferral. An
- * untouched buffer is a no-op only when `--at` is absent too: `--at` alone still writes. */
-function editBareQueuedPrompt(root: string, position: number, role: string | null, images: PromptImageInput[] | undefined, atDelayMs: number | null, json: boolean): void {
+ * untouched buffer is a no-op only when `--at` is absent too: `--at` alone still writes. An
+ * optional `expectId` is the seen-identity guard's flag: the editor opens first and the write
+ * refuses at the guard when the queue moved during the session — the buffer discarded, the
+ * shared moved sentence naming the prompt now at the position, nothing written. */
+function editBareQueuedPrompt(root: string, position: number, role: string | null, images: PromptImageInput[] | undefined, atDelayMs: number | null, json: boolean, expectId: string | null): void {
   // Bare `--edit <n>`: open the prompt's body in the editor. The role is resolved first
   // and the write goes by file name, so a dequeue while the editor is open reports gone
   // instead of editing the neighbour that shifted into the position.
@@ -342,7 +365,7 @@ function editBareQueuedPrompt(root: string, position: number, role: string | nul
   }
   const { deferral, reply } = editDeferralFor(atDelayMs);
   try {
-    sayPromptOutcome(position, targetRole, editQueuedFile(root, targetRole, name, after, images, deferral), role === null, json, reply);
+    sayPromptOutcome(position, targetRole, editQueuedFile(root, targetRole, name, after, images, deferral, expectId ?? undefined), role === null, json, reply);
   } catch (err) {
     fail(errorMessage(err));
   }
@@ -350,18 +373,19 @@ function editBareQueuedPrompt(root: string, position: number, role: string | nul
 
 /** The typed `--edit <n> <text>` / `--file` arm: the list-wide `editListedPrompt` path when
  * no `--role`, else the role-scoped `editRolePrompt` command, with the carried `images` and the
- * parsed `--at` deferral. */
-function editTypedQueuedPrompt(root: string, position: number, text: string, role: string | null, images: PromptImageInput[] | undefined, atDelayMs: number | null, json: boolean): void {
+ * parsed `--at` deferral. An optional `expectId` is the seen-identity guard's flag, riding
+ * through to the writer's compare. */
+function editTypedQueuedPrompt(root: string, position: number, text: string, role: string | null, images: PromptImageInput[] | undefined, atDelayMs: number | null, json: boolean, expectId: string | null): void {
   const { deferral, reply } = editDeferralFor(atDelayMs);
   if (role === null) {
-    sayListedOutcome(editListedPrompt(root, listWideScope(root), position, text, images, deferral), position, json, reply);
+    sayListedOutcome(editListedPrompt(root, listWideScope(root), position, text, images, deferral, expectId ?? undefined), position, json, reply);
     return;
   }
   const target = role ?? DIRECTOR_ROLE;
   sayPromptOutcome(
     position,
     target,
-    runRolePromptCommand(root, target, position, (r, role, position) => editRolePrompt(r, role, position, text, images, deferral)),
+    runRolePromptCommand(root, target, position, (r, scopedRole, p) => editRolePrompt(r, scopedRole, p, text, images, deferral, expectId ?? undefined)),
     false,
     json,
     reply,
@@ -373,14 +397,15 @@ function editTypedQueuedPrompt(root: string, position: number, text: string, rol
  * list-wide or `--role`-scoped. The three phases live in `readEditAttachments`,
  * `editBareQueuedPrompt` and `editTypedQueuedPrompt`, so each `--edit` job is found by name.
  * `atDelayMs` is the parsed `--at`: a delay re-defers the prompt, `0` (`now`) delivers it at
- * once. */
-function runPromptEdit(root: string, position: number, text: string | null, attachPaths: string[], role: string | null, atDelayMs: number | null, json: boolean): void {
+ * once. An optional `expectId` is the seen-identity guard's flag, riding through to all three
+ * forms' write. */
+function runPromptEdit(root: string, position: number, text: string | null, attachPaths: string[], role: string | null, atDelayMs: number | null, json: boolean, expectId: string | null): void {
   const images = readEditAttachments(root, position, attachPaths, role, json);
   if (text === null) {
-    editBareQueuedPrompt(root, position, role, images, atDelayMs, json);
+    editBareQueuedPrompt(root, position, role, images, atDelayMs, json, expectId);
     return;
   }
-  editTypedQueuedPrompt(root, position, text, role, images, atDelayMs, json);
+  editTypedQueuedPrompt(root, position, text, role, images, atDelayMs, json, expectId);
 }
 
 /** `--show <n>` mode — print the Nth queued prompt in full, read-only, list-wide or
@@ -424,21 +449,23 @@ function runPromptShow(root: string, position: number, role: string | null, json
  * the resolved role's queue; with `--role` it is the role-scoped call. A concurrent dequeue
  * reports gone and exits clean. `move` is movePromptToTop or movePromptToBottom and `verb` the
  * prose (and json `status`) the resolved move answers with; a throw (out-of-range position, or
- * "already first"/"already last") exits through fail. One helper so the two reorder verbs share
- * one resolution, race policy and wording shape. */
+ * "already first"/"already last") exits through fail. An optional `expectId` is the
+ * seen-identity guard's flag, riding through to the move. One helper so the two reorder verbs
+ * share one resolution, race policy and wording shape. */
 function runPromptReorder(
   root: string,
   position: number,
   role: string | null,
   json: boolean,
-  move: (root: string, targetRole: string, position: number) => ReorderOutcome,
+  move: (root: string, targetRole: string, position: number, expectId?: string) => ReorderOutcome,
   verb: string,
+  expectId: string | null,
 ): void {
   const labelRole = role === null;
   const target = labelRole ? resolveListedRole(root, position) : role;
   let outcome: ReorderOutcome;
   try {
-    outcome = move(root, target, position);
+    outcome = move(root, target, position, expectId ?? undefined);
   } catch (err) {
     return fail(errorMessage(err));
   }
@@ -447,15 +474,16 @@ function runPromptReorder(
 
 /** `--top <n>` mode — move a queued prompt to the head of its queue by position, list-wide or
  * `--role`-scoped. One helper so `--top`'s rules are found by name; position 1 of the resolved
- * role is "already first". */
-function runPromptTop(root: string, position: number, role: string | null, json: boolean): void {
-  runPromptReorder(root, position, role, json, movePromptToTop, "topped");
+ * role is "already first". An optional `expectId` is the seen-identity guard's flag. */
+function runPromptTop(root: string, position: number, role: string | null, json: boolean, expectId: string | null): void {
+  runPromptReorder(root, position, role, json, movePromptToTop, "topped", expectId);
 }
 
 /** `--bottom <n>` mode — move a queued prompt to the back of its queue by position, list-wide or
- * `--role`-scoped: the mirror of runPromptTop, with the same resolution and gone policy. */
-function runPromptBottom(root: string, position: number, role: string | null, json: boolean): void {
-  runPromptReorder(root, position, role, json, movePromptToBottom, "moved to the back");
+ * `--role`-scoped: the mirror of runPromptTop, with the same resolution and gone policy. An
+ * optional `expectId` is the seen-identity guard's flag. */
+function runPromptBottom(root: string, position: number, role: string | null, json: boolean, expectId: string | null): void {
+  runPromptReorder(root, position, role, json, movePromptToBottom, "moved to the back", expectId);
 }
 
 /** The default (enqueue) mode — the steering-prompt submit form: the `--at` due time, the
@@ -544,19 +572,19 @@ export async function cmdPrompt(root: string, args: string[], seams: FollowViewS
     fail(unknownRoleMessage(role, validIds));
   }
   if (parsed.mode === "cancel") {
-    runPromptCancel(root, parsed.position, role, parsed.json);
+    runPromptCancel(root, parsed.position, role, parsed.json, parsed.expectId);
     return;
   }
   if (parsed.mode === "edit") {
-    runPromptEdit(root, parsed.position, parsed.text, parsed.attachPaths, role, parsed.atDelayMs, parsed.json);
+    runPromptEdit(root, parsed.position, parsed.text, parsed.attachPaths, role, parsed.atDelayMs, parsed.json, parsed.expectId);
     return;
   }
   if (parsed.mode === "top") {
-    runPromptTop(root, parsed.position, role, parsed.json);
+    runPromptTop(root, parsed.position, role, parsed.json, parsed.expectId);
     return;
   }
   if (parsed.mode === "bottom") {
-    runPromptBottom(root, parsed.position, role, parsed.json);
+    runPromptBottom(root, parsed.position, role, parsed.json, parsed.expectId);
     return;
   }
   if (parsed.mode === "show") {
