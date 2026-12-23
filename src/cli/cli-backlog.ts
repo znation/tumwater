@@ -165,11 +165,8 @@ async function parsePositionAndGate(
   command: string,
   args: string[],
   flag: string,
-  acceptsExpectTitle = false,
 ): Promise<{ json: boolean; position: number; expectTitle: string | null }> {
-  const { rest: withoutExpectTitle, expectTitle } = acceptsExpectTitle
-    ? peelExpectTitleFlag(command, flag, args)
-    : { rest: args, expectTitle: null };
+  const { rest: withoutExpectTitle, expectTitle } = peelExpectTitleFlag(command, flag, args);
   const { json, position: scanned, rest } = scanPositionArgs(withoutExpectTitle, flag, `${flag} 2`);
   rejectUnknownArgs(command, rest, []);
   const position = requirePositionFlag(command, flag, scanned);
@@ -257,7 +254,7 @@ export async function cancelAndAnnounce(
   command: string,
   cancel: (n: number, expectTitle?: string) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--cancel", true);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--cancel");
   // Snapshot the claims first: the orchestrator may release the claim once the heading leaves.
   const claims = allLiveClaims(root);
   const removed = cancel(position, expectTitle ?? undefined);
@@ -320,7 +317,7 @@ export async function retireAndAnnounce(
   retire: (n: number, reason?: string | null, expectTitle?: string) => { file: string; title: string; retiredOn: string },
 ): Promise<void> {
   const { reason, rest: withoutReason } = peelReasonFlag(command, args);
-  const { json, position, expectTitle } = await parsePositionAndGate(root, command, withoutReason, "--retire", true);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, withoutReason, "--retire");
   const retired = retire(position, reason ?? undefined, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Retire", retired);
   if (json)
@@ -345,7 +342,7 @@ export async function releaseAndAnnounce(
   release: (n: number, expectTitle?: string) => { file: string; title: string; lifted: LiftableHold },
   role: string,
 ): Promise<void> {
-  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--release", true);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--release");
   const released = release(position, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Release", released);
   const hold = holdAt(root, command, position);
@@ -371,7 +368,7 @@ export async function topAndAnnounce(
   command: "bug" | "plan",
   top: (n: number, expectTitle?: string) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--top", true);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--top");
   const moved = top(position, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Prioritize", moved);
   const hold = holdAt(root, command, 1);
@@ -393,7 +390,7 @@ export async function bottomAndAnnounce(
   command: "bug" | "plan",
   bottom: (n: number, expectTitle?: string) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--bottom", true);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--bottom");
   const moved = bottom(position, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Defer", moved);
   if (json) sayJson({ file: moved.file, title: moved.title });
