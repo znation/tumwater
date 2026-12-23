@@ -313,10 +313,16 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
     // The operator notify hook (src/events/event-notify.ts): absent or empty string means off,
     // otherwise the value is the shell command the orchestrator runs on notable events — so it
     // must be a string when present, and an empty string stays valid (it is how `config set
-    // notify ""` clears the hook).
+    // notify ""` clears the hook). A whitespace-only value joins the blank-command class
+    // the check section's own rule names: sh runs a blank command line to exit 0, so
+    // the hook would post nothing while reporting success — the team-down page lost.
     if ("notify" in r && typeof r.notify !== "string") {
       problems.push(
         `notify must be a string (the shell command to run on notable events, empty string disables; got ${show(r.notify)})`,
+      );
+    } else if ("notify" in r && typeof r.notify === "string" && r.notify !== "" && r.notify.trim() === "") {
+      problems.push(
+        `notify must not be whitespace-only — a blank command exits 0 without posting anything (use "" to disable, got ${show(r.notify)})`,
       );
     }
   };

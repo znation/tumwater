@@ -415,6 +415,31 @@ test("validateConfig rejects a non-string notify, accepts empty and command stri
   assert.equal(loadConfig(root).notify, "");
 });
 
+test("validateConfig rejects a whitespace-only notify with its own sentence and keeps empty as off", () => {
+  assert.match(
+    (() => {
+      try {
+        validateConfig({ notify: "   " });
+        return "validateConfig did not throw";
+      } catch (err) {
+        return errorMessage(err);
+      }
+    })(),
+    /notify must not be whitespace-only/,
+  );
+  assert.doesNotThrow(() => validateConfig({ notify: "" }));
+
+  // The operator's own write path refuses through the same gate (writeConfigMutation validates
+  // the merged candidate before writing): `config set notify "   "` fails naming the problem and
+  // leaves the file untouched.
+  const root = tmpdir();
+  writeConfig(root, defaultConfig());
+  const result = setConfigKey(root, "notify", "   ");
+  assert.equal(result.ok, false, "a whitespace-only notify must be refused");
+  if (!result.ok) assert.match(result.error, /whitespace-only/);
+  assert.equal(loadConfig(root).notify, undefined);
+});
+
 test("a notify command whose spawn fails logs one warning and does not throw out of the listener", async () => {
   const root = tmpdir();
   const warnings: string[] = [];
