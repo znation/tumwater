@@ -605,7 +605,7 @@ test("wake --list shows pending scheduled wakes read-only", async () => {
   r = await cli(repo, "wake", "--list", "--json");
   const parsed = JSON.parse(r.stdout);
   assert.equal(parsed.length, 2);
-  assert.deepEqual(Object.keys(parsed[0]).sort(), ["atMs", "position", "roles"]);
+  assert.deepEqual(Object.keys(parsed[0]).sort(), ["atMs", "position", "roles", "wakeId"]);
   assert.equal(parsed[0].position, 1);
   assert.equal(parsed[1].position, 2);
   r = await cli(repo, "wake", "--list", "--json", "--role", "qa");
