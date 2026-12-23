@@ -11,11 +11,15 @@
 // summary } }) and cmdReviewsRequeueDropped's RequeueDroppedResult
 // ({ since, queued, skipped: { alreadyQueued, notOnMain, unresolved } }, shaped in
 // src/review/post-merge-review-requeue.ts), and src/cli/cli-query-commands.ts's
-// cmdQuarantineRelease sayJson({ released: { position, test } }). The CLI tests that pin the
+// cmdQuarantineRelease sayJson({ released: { position, test } }), and
+// src/cli/cli-salvage-command.ts's cmdSalvageDrop sayJson({ dropped: { position, file } }),
+// cmdSalvageApply's sayJson({ applied: { position, file } }) and its dry-run
+// { dryRun: true, position, file, applies }. The CLI tests that pin the
 // printed payloads (backlog-write.test.ts, backlog-write-cancel.test.ts,
 // backlog-write-edit.test.ts, backlog-write-retire.test.ts, operator-retire.test.ts,
-// cli-reviews.test.ts, cli-reviews-requeue.test.ts) pin the code side; this file pins the
-// doc side to that same contract. The prompt forms' ack fields live in the section's table,
+// cli-reviews.test.ts, cli-reviews-requeue.test.ts and cli-salvage.test.ts) pin the code side;
+// this file pins the doc side to that same contract. The prompt forms' ack fields live in the
+// section's table,
 // not in these bullets, and stay out of the pin. Tests only; no source change.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -85,6 +89,16 @@ const BULLETS: AckBulletPin[] = [
     form: "tumwater quarantine --release <n> --json",
     literals: ["{ released: { position, test } }"],
     fields: [],
+  },
+  {
+    form: "tumwater salvage --drop <n> --json",
+    literals: ["{ dropped: { position, file } }"],
+    fields: [],
+  },
+  {
+    form: "tumwater salvage --apply <n> --json",
+    literals: ["{ applied: { position, file } }", "{ dryRun: true, position, file, applies }"],
+    fields: ["applies"],
   },
 ];
 
