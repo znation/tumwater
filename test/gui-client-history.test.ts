@@ -1083,6 +1083,49 @@ test("the open transcript's search box narrows it through &grep, drops a stale a
   assert.match(card(), /<div class='err'>boom<\/div>/);
 });
 
+// The drill-down's own fallback wordings for a failure whose rejection carries no message:
+// the prompts toggle's and the search box's errMessage defaults, which the message-carrying
+// pins above ("boom") cannot reach.
+test("a message-less prompts or search failure renders the drill-down's own fallback wording", async () => {
+  let fail = false;
+  const scope = clientScope<{
+    histDetails: Map<string, Record<string, unknown>>;
+    histDetailCardHtml(entry: unknown, key: string): string;
+    toggleHistTranscript(key: string): Promise<void>;
+    toggleHistTranscriptPrompts(key: string): Promise<void>;
+    searchHistTranscript(key: string, value: string): Promise<void>;
+  }>(
+    HISTORY_REGIONS,
+    ["histDetails", "histDetailCardHtml", "toggleHistTranscript", "toggleHistTranscriptPrompts", "searchHistTranscript"],
+    {
+      icon: iconStub,
+      renderHistory: () => {},
+      getJson: (url: string) => {
+        if (!fail) return Promise.resolve({ transcript: "plain" });
+        return url.includes("&grep=") ? Promise.reject(null) : Promise.reject({});
+      },
+    },
+  );
+  const { histDetails, histDetailCardHtml, toggleHistTranscript, toggleHistTranscriptPrompts, searchHistTranscript } = scope;
+  const card = () => histDetailCardHtml(histDetails.get("clean#9"), "clean#9");
+
+  histDetails.set("clean#9", { state: "ok", text: "h" });
+  await toggleHistTranscript("clean#9");
+  fail = true;
+  await toggleHistTranscriptPrompts("clean#9");
+  assert.match(
+    card(),
+    /<div class='err'>the prompts failed to load<\/div>/,
+    "the prompts toggle falls back to its own wording when the rejection carries no message",
+  );
+  await searchHistTranscript("clean#9", "z");
+  assert.match(
+    card(),
+    /<div class='err'>the search failed<\/div>/,
+    "the search box falls back to its own wording when the rejection carries no message",
+  );
+});
+
 test("historyQuery steps a window back by its own length with untilMs", () => {
   const { historyQuery } = clientScope<{ historyQuery(...a: unknown[]): string }>(HISTORY_REGIONS, ["historyQuery"], { icon: iconStub });
   assert.equal(historyQuery(50, "", "1d", "", "", 1), "/api/history?sinceMs=172800000&untilMs=86400000&summary=1");
