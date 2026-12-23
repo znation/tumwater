@@ -31,7 +31,7 @@ const T_PLAIN = "Pick a backend?";
 const DECISION = "use sqlite";
 // The branch's inline committed tail off the served committed false — the branch does not
 // call uncommittedTail, so no boot-region extraction is needed for this act.
-const UNCOMMITTED_TAIL = ", but NOT committed to main (QUESTIONS.md is uncommitted in the checkout)";
+const UNCOMMITTED_TAIL = ", but the write was rolled back — the commit failed and QUESTIONS.md is back at its committed state; the answer is gone, redo it";
 const GONE_FLASH = "That question was already answered or moved — refreshed";
 
 interface QuestionAnswerRig {

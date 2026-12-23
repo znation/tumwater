@@ -51,7 +51,7 @@ test("off the base branch the entry is rolled back, and the helper returns false
   // The write could not be committed (off the base branch), so it is rolled back rather than
   // left dirty to block every merge touching BUGS.md (the bugfix for the stuck primary).
   // tumwater.json stays the one dirty path: writeConfig's own uncommitted edit, not the write.
-  assert.match(filed.stderr, /warning: BUGS\.md was written but not committed to main/);
+  assert.match(filed.stderr, /warning: the BUGS\.md write was rolled back — the commit failed and the file is back at its committed state; the write is gone, redo it/);
   assert.equal(sh(repo, "git", "rev-parse", "HEAD"), head);
   assert.ok(!sh(repo, "git", "status", "--porcelain").includes("BUGS.md"));
   assert.equal(sh(repo, "git", "show", "HEAD:BUGS.md"), clean);

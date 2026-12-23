@@ -81,13 +81,13 @@ export function stderrLine(text: string): void {
   else process.stderr.write(line);
 }
 
-/** Tell the operator, on stderr, that an operator backlog write landed in the working tree but
- * was not committed to main (commitOperatorBacklogEdit returned false: the primary is off the
- * base branch, or git failed). The write itself succeeded, so this warns instead of failing;
- * a no-op when the commit landed. */
+/** Tell the operator, on stderr, that their backlog write was rolled back
+ * (commitOperatorBacklogEdit returned false: the commit failed — the primary is off the base
+ * branch, or git failed — and the file is restored to its committed state). The write is
+ * discarded, so this warning is the operator's only signal; a no-op when the commit landed. */
 export function warnIfUncommitted(committed: boolean, file: string): void {
   if (committed) return;
-  const line = `warning: ${file} was written but not committed to main — commit it before the next fast-forward\n`;
+  const line = `warning: the ${file} write was rolled back — the commit failed and the file is back at its committed state; the write is gone, redo it\n`;
   const io = activeIo();
   if (io !== undefined) io.err(line);
   else process.stderr.write(line);

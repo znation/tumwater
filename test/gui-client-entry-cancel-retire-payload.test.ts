@@ -189,7 +189,7 @@ test("the drawer's cancel and retire recorded asks drive the very handlers, and 
   answerBack(rig, cancelDoc.data, "entry-cancel", "plans:0");
   assert.equal(
     rig.flashes.at(-1),
-    `Deleted “${P1}” from PLANS.md (no record kept), but NOT committed to main (uncommitted in the checkout)`,
+    `Deleted “${P1}” from PLANS.md (no record kept), but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it`,
   );
 
   // The cancel shifted the list: the rig's rows follow the poll, so plans:1 is now B's row.
@@ -234,7 +234,7 @@ test("the drawer's cancel and retire recorded asks drive the very handlers, and 
   assert.equal(
     rig.flashes.at(-1),
     `Closed “${PLAN_B}” without building it — kept in PLANS.md under Done as retired,` +
-      ` but NOT committed to main (uncommitted in the checkout)`,
+      ` but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it`,
   );
 
   for (const role of ["feature", "bugfix", "director"]) {
@@ -274,7 +274,7 @@ test("a bugs:1 cancel and a bugs:0 retire serve the BUGS.md wording off the same
   answerBack(rig, cancelDoc.data, "entry-cancel", "bugs:1");
   assert.equal(
     rig.flashes.at(-1),
-    `Deleted “two” from BUGS.md (no record kept), but NOT committed to main (uncommitted in the checkout)`,
+    `Deleted “two” from BUGS.md (no record kept), but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it`,
   );
 
   // The retire at bugs:0 moves the bug to ## Fixed under the same retired-record shape and
@@ -308,7 +308,7 @@ test("a bugs:1 cancel and a bugs:0 retire serve the BUGS.md wording off the same
   assert.equal(
     rig.flashes.at(-1),
     `Closed “${BUG_B1}” without fixing it — kept in BUGS.md under Fixed as retired,` +
-      ` but NOT committed to main (uncommitted in the checkout)`,
+      ` but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it`,
   );
 
   for (const role of ["feature", "bugfix", "director"]) {
@@ -343,8 +343,8 @@ test("a claimed entry's cancel serves the workingNote and paints it; an unclaime
   answerBack(rig, claimed.data, "entry-cancel", "plans:0");
   assert.equal(
     rig.flashes.at(-1),
-    `Deleted “p1” from PLANS.md (no record kept), but NOT committed to main` +
-      ` (uncommitted in the checkout) — ${claimedDoc.workingNote}`,
+    `Deleted “p1” from PLANS.md (no record kept), but the write was rolled back — the commit failed` +
+      ` and the file is back at its committed state; it is gone, redo it — ${claimedDoc.workingNote}`,
   );
 
   // The unclaimed sibling: the cancel shifted the list, so the rig's rows follow the poll and
@@ -395,8 +395,8 @@ test("a series-part cancel serves the releasedNote naming the planned part that 
   answerBack(rig, doc.data, "entry-cancel", "plans:0");
   assert.equal(
     rig.flashes.at(-1),
-    `Deleted “${first}” from PLANS.md (no record kept), but NOT committed to main` +
-      ` (uncommitted in the checkout) — ${served.releasedNote}`,
+    `Deleted “${first}” from PLANS.md (no record kept), but the write was rolled back — the commit failed` +
+      ` and the file is back at its committed state; it is gone, redo it — ${served.releasedNote}`,
   );
 });
 

@@ -54,7 +54,7 @@ function realUncommittedTail(): (d: { committed?: unknown }) => string {
 
 /** The tail the real uncommittedTail draws for the served `committed: false` — the contract
  * string the moved/released flash arms deep-equal against. */
-const TAIL = ", but NOT committed to main (uncommitted in the checkout)";
+const TAIL = ", but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it";
 /** The region's gone/moved fallback toast, spelled as the served documents' own gone arm
  * paints it (the branch reaches for its in-region ENTRY_GONE_TOAST constant). */
 const GONE_TOAST = "That entry was removed or moved — refreshed";

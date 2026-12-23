@@ -294,14 +294,14 @@ test("entry-retire toasts a retired plan and the gone refusal, closing the drawe
           out = cb(d);
         },
         splitTitle: (t: string) => ({ title: t }),
-        uncommittedTail: (r: object) => (r as { committed: boolean }).committed ? "" : ", but NOT committed to main (uncommitted in the checkout)",
+        uncommittedTail: (r: object) => (r as { committed: boolean }).committed ? "" : ", but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it",
       },
     );
     scope.runAct("entry-retire", "plans:0");
     return out;
   };
   assert.ok(toast({ status: "retired", committed: true }).includes("Closed “A” without building it — kept in PLANS.md under Done as retired"));
-  assert.ok(toast({ status: "retired", committed: false }).includes("but NOT committed to main (uncommitted in the checkout)"));
+  assert.ok(toast({ status: "retired", committed: false }).includes("but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it"));
   assert.ok(toast({ status: "gone" }).includes("That entry was removed or moved — refreshed"));
 });
 

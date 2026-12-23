@@ -7,12 +7,11 @@
  * /api/status poll that renders every view and reloads the page when the serving build
  * moves. Spliced into gui-client.ts's script as its last section, reaching the shared state
  * and the render helpers of every other section through that concatenation. */
-export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written to the file but the worktree was left dirty" toasts: the
-  // cancel/edit/file backlog actions share the same committed===false copy, kept in one place
-  // so the operator-facing wording about an uncommitted edit cannot drift between them. The
-  // question-answer toast names QUESTIONS.md explicitly, so it stays inline.
+export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the rolled-back-write toasts: the cancel/edit/file backlog actions share the
+  // same committed===false copy, kept in one place so the rollback wording cannot drift between
+  // them. The question-answer toast names QUESTIONS.md explicitly, so it stays inline.
   function uncommittedTail(d) {
-    return d.committed === false ? ", but NOT committed to main (uncommitted in the checkout)" : "";
+    return d.committed === false ? ", but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it" : "";
   }
   // ---- views ----
   // view-routing:start

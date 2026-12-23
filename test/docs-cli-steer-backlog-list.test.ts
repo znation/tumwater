@@ -214,7 +214,7 @@ test("plan --file - reads the entry from stdin", async () => {
   assert.equal(sh(repo, "git", "log", "-1", "--format=%s"), "tumwater(operator): File plan: From stdin");
 });
 
-test("off the base branch the filing is written but not committed to main", async () => {
+test("off the base branch the filing is rolled back to its committed state", async () => {
   const repo = await initializedRepo();
   const head = sh(repo, "git", "rev-parse", "HEAD");
   sh(repo, "git", "checkout", "-q", "-b", "side");
@@ -225,7 +225,7 @@ test("off the base branch the filing is written but not committed to main", asyn
   writeConfig(repo, cfg);
   const r = await cli(repo, "bug", "q");
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stderr, /warning: BUGS\.md was written but not committed to main/);
+  assert.match(r.stderr, /warning: the BUGS\.md write was rolled back — the commit failed and the file is back at its committed state; the write is gone, redo it/);
   assert.equal(sh(repo, "git", "rev-parse", "HEAD"), head, "no commit landed on the checkout's branch");
   assert.ok(!sh(repo, "git", "status", "--porcelain").includes("BUGS.md"), "the write rolled back");
 });

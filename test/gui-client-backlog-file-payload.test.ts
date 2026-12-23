@@ -244,7 +244,7 @@ test("the New form's plan ask is the recorded body the handler files, and the se
   await refire(rig, "plan");
   assert.equal(
     rig.flashes.at(-1),
-    "Filed: add z, but NOT committed to main (uncommitted in the checkout)",
+    "Filed: add z, but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it",
   );
   // The same document spread with committed true: the flash drops the tail.
   rig.served["/api/backlog-file"] = { ...doc, committed: true };
@@ -291,6 +291,6 @@ test("the New form's bug ask files the bug under BUGS.md ## Open and wakes bugfi
   await refire(rig, "bug");
   assert.equal(
     rig.flashes.at(-1),
-    "Filed: crash on start, but NOT committed to main (uncommitted in the checkout)",
+    "Filed: crash on start, but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it",
   );
 });

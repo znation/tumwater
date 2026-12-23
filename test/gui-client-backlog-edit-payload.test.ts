@@ -197,7 +197,7 @@ test("the Save act's ask is the recorded body handleBacklogEdit rewrites in plac
   rig.scope.runAct("entry-edit-save", "plans:0");
   assert.equal(
     rig.flashes.at(-1),
-    "Edited \u201cp2\u201d in PLANS.md, but NOT committed to main (uncommitted in the checkout)",
+    "Edited \u201cp2\u201d in PLANS.md, but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it",
   );
 });
 
@@ -226,7 +226,7 @@ test("the held arm's Save serves a heldNote the flash carries, and the unchanged
   held.scope.runAct("entry-edit-save", "plans:0");
   assert.equal(
     held.flashes.at(-1),
-    `Edited \u201cp2\u201d in PLANS.md — ${heldDoc.heldNote}, but NOT committed to main (uncommitted in the checkout)`,
+    `Edited \u201cp2\u201d in PLANS.md — ${heldDoc.heldNote}, but the write was rolled back — the commit failed and the file is back at its committed state; it is gone, redo it`,
     "the served heldNote rides the flash after an em dash",
   );
 
