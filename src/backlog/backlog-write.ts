@@ -290,9 +290,10 @@ function removeEntry(
   fileName: string,
   sectionTitle: string,
   n: number,
+  expectedTitle?: string,
 ): { file: string; title: string } {
   return withPrimaryWorktreeLock(root, () =>
-    removeEntryLocked(root, fileName, sectionTitle, n),
+    removeEntryLocked(root, fileName, sectionTitle, n, expectedTitle),
   );
 }
 
@@ -303,14 +304,18 @@ function removeEntry(
  * for the boundary. An out-of-range position (an empty section, or one holding only the
  * `_None yet._` placeholder, has no entries) fails, writing nothing. The range carries the blank
  * line that separated the entry from the next heading, so the join leaves exactly one blank line
- * between the preceding content and whatever followed. */
+ * between the preceding content and whatever followed. `expectedTitle`, when given, is the heading
+ * the caller read: a different heading at the position fails with entryMovedSentence inside the
+ * lock, removing nothing. */
 function removeEntryLocked(
   root: string,
   fileName: string,
   sectionTitle: string,
   n: number,
+  expectedTitle?: string,
 ): { file: string; title: string } {
   const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
   spliceOutEntry(file, lines, entry);
   return { file: fileName, title: entry.title };
 }
@@ -613,21 +618,29 @@ export function filePlan(root: string, rawTitle: string, rawBody: string, usage:
  * perform: resolve the kind's open section (backlogTarget) and remove its nth entry through
  * removeEntry. cancelBug/cancelPlan are the kind-named delegations, the same shape as the
  * kind-taking tryCancelEntry above, so the file/section routing cannot drift between them. */
-function cancelEntry(root: string, kind: "bug" | "plan", n: number): { file: string; title: string } {
+function cancelEntry(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  expectedTitle?: string,
+): { file: string; title: string } {
   const { fileName, sectionTitle } = backlogTarget(kind);
-  return removeEntry(root, fileName, sectionTitle, n);
+  return removeEntry(root, fileName, sectionTitle, n, expectedTitle);
 }
 
 /** `tumwater bug --cancel <n>`: remove the nth entry from BUGS.md's `## Open`, as
- * `tumwater backlog` lists it. The returned title is the removed `### ` heading's text. */
-export function cancelBug(root: string, n: number): { file: string; title: string } {
-  return cancelEntry(root, "bug", n);
+ * `tumwater backlog` lists it. The returned title is the removed `### ` heading's text.
+ * `expectedTitle`, when given, is the heading the caller read — a different heading at the
+ * position fails with entryMovedSentence, removing nothing. */
+export function cancelBug(root: string, n: number, expectedTitle?: string): { file: string; title: string } {
+  return cancelEntry(root, "bug", n, expectedTitle);
 }
 
 /** `tumwater plan --cancel <n>`: remove the nth entry from PLANS.md's `## Planned`, as
- * `tumwater backlog` lists it. The returned title is the removed `### ` heading's text. */
-export function cancelPlan(root: string, n: number): { file: string; title: string } {
-  return cancelEntry(root, "plan", n);
+ * `tumwater backlog` lists it. The returned title is the removed `### ` heading's text. The
+ * optional `expectedTitle` guard is cancelBug's. */
+export function cancelPlan(root: string, n: number, expectedTitle?: string): { file: string; title: string } {
+  return cancelEntry(root, "plan", n, expectedTitle);
 }
 
 /** The nth entry as the markdown file `--edit <n> --file` reads back: the stamp-stripped title

@@ -293,13 +293,13 @@ test("help topics name the --edit forms", async () => {
   const repo = makeRepo();
   let r = await cli(repo, "help", "bug");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /tumwater bug --edit <n> "<symptom>" \[--json\]/);
+  assert.match(r.stdout, /tumwater bug --edit <n> "<symptom>" \[--expect-title <title>\] \[--json\]/);
   r = await cli(repo, "help", "plan");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /tumwater plan --edit <n> "<title>" \[body\.\.\.\] \[--json\]/);
-  assert.match(r.stdout, /tumwater plan --edit <n> --file <path> \[--json\]/);
+  assert.match(r.stdout, /tumwater plan --edit <n> "<title>" \[body\.\.\.\] \[--expect-title <title>\] \[--json\]/);
+  assert.match(r.stdout, /tumwater plan --edit <n> --file <path> \[--expect-title <title>\] \[--json\]/);
   r = await cli(repo, "help", "bug");
-  assert.match(r.stdout, /tumwater bug --edit <n> --file <path> \[--json\]/);
+  assert.match(r.stdout, /tumwater bug --edit <n> --file <path> \[--expect-title <title>\] \[--json\]/);
 });
 
 const planSeed = [

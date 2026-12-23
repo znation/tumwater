@@ -155,12 +155,11 @@ export async function fileAndAnnounce(
  * the position flag and `--json` are the whole vocabulary and the scan consumes both — require
  * the position through the shared plain-decimal rule (requirePositionFlag, cli-args.ts), and run
  * the ready-repo gate every backlog write runs. That order — scan, unknown-argument gate,
- * position, repo gate — is the order all five shells run in. The steering verbs (--top, --bottom,
- * --release) set `acceptsExpectTitle`, and the scan then peels an optional `--expect-title
- * <title>` beside the position flag (peelExpectTitleFlag) and returns it for the callback;
- * until part 2/2 merges the flag stays refused on --cancel and --retire, reaching
- * rejectUnknownArgs as every unknown token does. Returns the `--json` flag, the parsed
- * position and the expected title (null when absent or not accepted). */
+ * position, repo gate — is the order all five shells run in. All five verbs take the optional
+ * `--expect-title <title>`: the scan peels it beside the position flag (peelExpectTitleFlag)
+ * and returns it for the callback, so a write whose position now holds another entry refuses
+ * with the family's shared sentence instead of landing on the shifted list. Returns the `--json`
+ * flag, the parsed position and the expected title (null when absent). */
 async function parsePositionAndGate(
   root: string,
   command: string,
@@ -244,7 +243,9 @@ async function announceFiled(
 }
 
 /** The shared shell of the `bug --cancel` and `plan --cancel` CLI cases, mirroring
- * fileAndAnnounce's flag handling: `--cancel <n>` is the one valued flag, `--json` the one
+ * fileAndAnnounce's flag handling: `--cancel <n>` is the one valued flag, an optional
+ * `--expect-title <title>` (the title the `--list` row showed, refused when the position now
+ * holds another entry) the one optional valued flag, `--json` the one
  * boolean (at most once), `--help`/`-h` tolerated; any positional or other flag is refused
  * through rejectUnknownArgs. The position parses through the plain-decimal rule every position
  * flag shares (parsePositionFlag, cli-args.ts), not Number(). After requireReadyRepo it prints
@@ -254,12 +255,12 @@ export async function cancelAndAnnounce(
   root: string,
   args: string[],
   command: string,
-  cancel: (n: number) => { file: string; title: string },
+  cancel: (n: number, expectTitle?: string) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position } = await parsePositionAndGate(root, command, args, "--cancel");
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--cancel", true);
   // Snapshot the claims first: the orchestrator may release the claim once the heading leaves.
   const claims = allLiveClaims(root);
-  const removed = cancel(position);
+  const removed = cancel(position, expectTitle ?? undefined);
   const workingOn = claims.get(entryKey(removed.title)) ?? null;
   await commitBacklogEditOnMain(root, command, "Cancel", removed);
   const released = command === "plan" ? plansReleasedBy(plannedPlanEntries(root), removed.title) : [];
@@ -304,8 +305,10 @@ function peelReasonFlag(command: string, args: string[]): { reason: string | nul
 
 /** The shell of the `tumwater bug --retire <n>` and `tumwater plan --retire <n>` CLI cases,
  * parsed like cancelAndAnnounce parses `--cancel`: `--retire <n>` is the one valued position
- * flag, `--reason <text>` one optional valued flag, `--json` the one boolean; any positional or
- * other flag is refused. After requireReadyRepo it moves the entry to the kind's finished
+ * flag, `--reason <text>` one optional valued flag, an optional `--expect-title <title>` (the
+ * title the `--list` row showed, refused when the position now holds another entry), `--json`
+ * the one boolean; any positional or other flag is refused. After requireReadyRepo it moves the
+ * entry to the kind's finished
  * section (`## Fixed` for bug, `## Done` for plan) as retired — closed without being built or
  * fixed — commits the file on main, and prints `retired <command> in <file>: <title>` or the
  * `--json` payload {file, title, retiredOn, reason?}. No wake: retiring closes an entry without
@@ -314,11 +317,11 @@ export async function retireAndAnnounce(
   root: string,
   args: string[],
   command: "bug" | "plan",
-  retire: (n: number, reason?: string | null) => { file: string; title: string; retiredOn: string },
+  retire: (n: number, reason?: string | null, expectTitle?: string) => { file: string; title: string; retiredOn: string },
 ): Promise<void> {
   const { reason, rest: withoutReason } = peelReasonFlag(command, args);
-  const { json, position } = await parsePositionAndGate(root, command, withoutReason, "--retire");
-  const retired = retire(position, reason ?? undefined);
+  const { json, position, expectTitle } = await parsePositionAndGate(root, command, withoutReason, "--retire", true);
+  const retired = retire(position, reason ?? undefined, expectTitle ?? undefined);
   await commitBacklogEditOnMain(root, command, "Retire", retired);
   if (json)
     sayJson({ file: retired.file, title: retired.title, retiredOn: retired.retiredOn, ...(reason === null ? {} : { reason }) });
@@ -399,7 +402,10 @@ export async function bottomAndAnnounce(
 
 /** The shared shell of the `bug --edit` and `plan --edit` CLI cases, mirroring
  * fileAndAnnounce's prose classification and cancelAndAnnounce's flag handling: `--edit <n>` is
- * the one valued flag, `--json` the one boolean (at most once), `--help`/`-h` ride into the new
+ * the one valued flag, an optional `--expect-title <title>` (the title the `--list` row showed,
+ * refused when the position now holds another entry — on the `$EDITOR` form the refusal lands at
+ * the write, after the editor closes: the buffer is discarded and the file stands untouched),
+ * `--json` the one boolean (at most once), `--help`/`-h` ride into the new
  * text, and any other flag-shaped token is refused through rejectUnknownArgs. Unlike cancel,
  * what remains after the flags is the new text the callback folds to one line (so a `## `/`### `
  * line quoted in it can never grow a phantom section). After requireReadyRepo it prints
@@ -418,10 +424,11 @@ export async function editAndAnnounce(
   root: string,
   args: string[],
   command: "bug" | "plan",
-  edit: (n: number, positionals: string[]) => { file: string; title: string; unchanged?: true },
-  editText: (n: number, text: string) => { file: string; title: string; unchanged?: true },
+  edit: (n: number, positionals: string[], expectTitle?: string) => { file: string; title: string; unchanged?: true },
+  editText: (n: number, text: string, expectTitle?: string) => { file: string; title: string; unchanged?: true },
 ): Promise<void> {
-  const { path, json, positionals, position } = parseEditArgs(args, command);
+  const { expectTitle, rest: withoutExpectTitle } = peelExpectTitleFlag(command, "--edit", args);
+  const { path, json, positionals, position } = parseEditArgs(withoutExpectTitle, command);
   await requireReadyRepo(root);
   let text: string | null = null;
   if (path === null && positionals.length === 0) {
@@ -432,7 +439,10 @@ export async function editAndAnnounce(
     }
     text = opened.text;
   } else if (path !== null) text = readPromptFileArg(path);
-  const edited = text === null ? edit(position, positionals) : editText(position, text);
+  const edited =
+    text === null
+      ? edit(position, positionals, expectTitle ?? undefined)
+      : editText(position, text, expectTitle ?? undefined);
   if (edited.unchanged) {
     sayUnchangedEdit(command, position, json, edited.file, edited.title);
     return;

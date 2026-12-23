@@ -11,7 +11,7 @@ import { trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 import { fail } from "../terminal.js";
 import { sectionEntryLines, sectionSpan, stripEntryStamp } from "./backlog-md.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
-import { backlogTarget, readEntryLines, withLocatedEntry } from "./backlog-write.js";
+import { backlogTarget, entryMovedSentence, readEntryLines, withLocatedEntry } from "./backlog-write.js";
 
 /** `tumwater plan --retire <n> [--reason <text>]`: move the nth `## Planned` entry to
  * `## Done` as a retired record — closed without being built — keeping its body and adding a
@@ -19,20 +19,37 @@ import { backlogTarget, readEntryLines, withLocatedEntry } from "./backlog-write
  * user**` (with `: <reason>` when one is given) body line, so a duplicate or obsolete plan
  * leaves an audit trail instead of vanishing. The returned `title` is the stamp-stripped
  * heading and `retiredOn` today's date. An out-of-range position fails with locateEntry's
- * existing wording and writes nothing. */
-export function retirePlan(root: string, n: number, reason?: string | null): { file: string; title: string; retiredOn: string } {
+ * existing wording and writes nothing. `expectedTitle`, when given, is the heading the caller
+ * read: a different heading at the position fails with entryMovedSentence, stamping and moving
+ * nothing. */
+export function retirePlan(
+  root: string,
+  n: number,
+  reason?: string | null,
+  expectedTitle?: string,
+): { file: string; title: string; retiredOn: string } {
   const { fileName, sectionTitle } = backlogTarget("plan");
-  return withPrimaryWorktreeLock(root, () => retireEntryLocked(root, fileName, sectionTitle, "Done", n, reason));
+  return withPrimaryWorktreeLock(root, () =>
+    retireEntryLocked(root, fileName, sectionTitle, "Done", n, reason, expectedTitle),
+  );
 }
 
 /** `tumwater bug --retire <n> [--reason <text>]`: the bug twin of retirePlan — move the nth
  * `## Open` entry to BUGS.md's `## Fixed` as a retired record, closed without being fixed,
  * keeping its body and adding the retired heading stamp and audit body line, so a duplicate or
  * obsolete bug leaves the same record a finished bug leaves. Same contract and out-of-range
- * wording as retirePlan ("no open bug at position …"), transposed to BUGS.md's sections. */
-export function retireBug(root: string, n: number, reason?: string | null): { file: string; title: string; retiredOn: string } {
+ * wording as retirePlan ("no open bug at position …"), transposed to BUGS.md's sections, and the
+ * same optional `expectedTitle` guard. */
+export function retireBug(
+  root: string,
+  n: number,
+  reason?: string | null,
+  expectedTitle?: string,
+): { file: string; title: string; retiredOn: string } {
   const { fileName, sectionTitle } = backlogTarget("bug");
-  return withPrimaryWorktreeLock(root, () => retireEntryLocked(root, fileName, sectionTitle, "Fixed", n, reason));
+  return withPrimaryWorktreeLock(root, () =>
+    retireEntryLocked(root, fileName, sectionTitle, "Fixed", n, reason, expectedTitle),
+  );
 }
 
 /** What a title-checked dashboard retire did, the CancelEntryOutcome shape: `retired` wrote
@@ -93,7 +110,9 @@ export function tryRetireBug(root: string, n: number, expectedTitle: string): Re
  * the heading carries no stamp — a plan heading carries `(planned …)`, a bug `(found …)` or
  * `(reported …)`, and either shape reads the same), matching the plan role's own retired shape
  * so a reader counts it finished-but-not-built, and the finished-bug reader counts a retired
- * bug fixed-but-not-built. */
+ * bug fixed-but-not-built. `expectedTitle`, when given, is the heading the caller read: a
+ * different heading at the position fails with entryMovedSentence inside the lock, before the
+ * removal and the retired copy's append — neither section is touched. */
 function retireEntryLocked(
   root: string,
   fileName: string,
@@ -101,8 +120,10 @@ function retireEntryLocked(
   toSection: string,
   n: number,
   reason?: string | null,
+  expectedTitle?: string,
 ): { file: string; title: string; retiredOn: string } {
   const { file, lines, entry } = readEntryLines(root, fileName, fromSection, n);
+  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
   return retireEntryAt(file, fileName, toSection, lines, entry, reason);
 }
 

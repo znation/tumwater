@@ -270,12 +270,15 @@ interface BacklogCommandSpec {
   usage: string;
   file: string;
   section: string;
-  edit: (n: number, positionals: string[]) => { file: string; title: string; unchanged?: true };
-  editText: (n: number, text: string) => { file: string; title: string; unchanged?: true };
-  cancel: (n: number) => { file: string; title: string };
+  edit: (n: number, positionals: string[], expectTitle?: string) => { file: string; title: string; unchanged?: true };
+  editText: (n: number, text: string, expectTitle?: string) => { file: string; title: string; unchanged?: true };
+  /** The `--cancel` sink both kinds carry: remove the Nth entry, the optional `expectTitle`
+   * refusing a position that now holds another heading. */
+  cancel: (n: number, expectTitle?: string) => { file: string; title: string };
   /** The `--retire` sink both kinds carry: move the Nth entry to the kind's finished section
-   * (bug's `## Fixed`, plan's `## Done`) as a retired record. */
-  retire: (n: number, reason?: string | null) => { file: string; title: string; retiredOn: string };
+   * (bug's `## Fixed`, plan's `## Done`) as a retired record, the optional `expectTitle`
+   * refusing a position that now holds another heading. */
+  retire: (n: number, reason?: string | null, expectTitle?: string) => { file: string; title: string; retiredOn: string };
   top: (n: number, expectTitle?: string) => { file: string; title: string };
   /** The `--bottom` sink: the `--top` mirror, moving the Nth entry to the end of its section. */
   bottom: (n: number, expectTitle?: string) => { file: string; title: string };
@@ -350,10 +353,10 @@ async function cmdBugCase(root: string, args: string[]): Promise<void> {
     usage,
     file: "BUGS.md",
     section: "Open",
-    edit: (n, positionals) => editBug(root, n, positionals.join(" "), usage),
-    editText: (n, text) => editBugFromText(root, n, text, usage),
-    cancel: (n) => cancelBug(root, n),
-    retire: (n, reason) => retireBug(root, n, reason),
+    edit: (n, positionals, expectTitle) => editBug(root, n, positionals.join(" "), usage, expectTitle),
+    editText: (n, text, expectTitle) => editBugFromText(root, n, text, usage, expectTitle),
+    cancel: (n, expectTitle) => cancelBug(root, n, expectTitle),
+    retire: (n, reason, expectTitle) => retireBug(root, n, reason, expectTitle),
     top: (n, expectTitle) => moveEntryToTop(root, "bug", n, expectTitle),
     bottom: (n, expectTitle) => moveEntryToBottom(root, "bug", n, expectTitle),
     release: (n, expectTitle) => releaseEntry(root, "bug", n, expectTitle),
@@ -378,10 +381,10 @@ async function cmdPlanCase(root: string, args: string[]): Promise<void> {
     usage,
     file: "PLANS.md",
     section: "Planned",
-    edit: (n, positionals) => editPlan(root, n, positionals[0] ?? "", positionals.slice(1).join(" "), usage),
-    editText: (n, text) => editPlanFromText(root, n, text, usage),
-    cancel: (n) => cancelPlan(root, n),
-    retire: (n, reason) => retirePlan(root, n, reason),
+    edit: (n, positionals, expectTitle) => editPlan(root, n, positionals[0] ?? "", positionals.slice(1).join(" "), usage, expectTitle),
+    editText: (n, text, expectTitle) => editPlanFromText(root, n, text, usage, expectTitle),
+    cancel: (n, expectTitle) => cancelPlan(root, n, expectTitle),
+    retire: (n, reason, expectTitle) => retirePlan(root, n, reason, expectTitle),
     top: (n, expectTitle) => moveEntryToTop(root, "plan", n, expectTitle),
     bottom: (n, expectTitle) => moveEntryToBottom(root, "plan", n, expectTitle),
     release: (n, expectTitle) => releaseEntry(root, "plan", n, expectTitle),

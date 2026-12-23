@@ -1,6 +1,6 @@
 // Pins docs/cli.md's "Steer the project" table row's CLI mutation-verb segment — the
 // --release/--top/--bottom/--cancel/--retire/--edit contracts with their commit-on-main,
-// wake/no-wake and still-held rules, and the three steering verbs' optional --expect-title
+// wake/no-wake and still-held rules, and the six position verbs' optional --expect-title
 // seen-title refusal — to the code that emits them, so a changed stamp, wake rule, refusal or
 // commit behavior breaks a named case instead of silently stale-ing the doc. Emitters measured:
 // releaseAndAnnounce, topAndAnnounce, cancelAndAnnounce, retireAndAnnounce and editAndAnnounce
@@ -117,10 +117,10 @@ test("the row's --top claim: head of its section, a held entry staying held ther
     /`--top <n>` moves one to the head of its section, so feature or bugfix takes it next \(a held entry stays held there, and the command says so; the team works through each section in file order\), and commits it on main/);
 });
 
-test("the row's --bottom mirror and --expect-title claims: the deferral twin and the three steering verbs' seen-title refusal", () => {
+test("the row's --bottom mirror and --expect-title claims: the deferral twin and the six position verbs' seen-title refusal", () => {
   const segment = mutateSegment();
   quotedClaim(segment, "docs cli.md Steer row: the bottom mirror and the expect-title refusal",
-    /`--bottom <n>` is the mirror, deferring one to the end of its section, and `--release`, `--top` and `--bottom` each take an optional `--expect-title <title>` — the title the `--list` row showed — refusing with `entry #<n> is now "<title>" — the list changed since you read it; nothing changed`, writing nothing and committing nothing, when the position now holds another entry/);
+    /`--bottom <n>` is the mirror, deferring one to the end of its section, and `--release`, `--top`, `--bottom`, `--cancel`, `--retire` and `--edit` each take an optional `--expect-title <title>` — the title the `--list` row showed — refusing with `entry #<n> is now "<title>" — the list changed since you read it; nothing changed`, writing nothing and committing nothing, when the position now holds another entry/);
 });
 
 test("the row's --cancel claim: retracts one, names the working role with the abort, and the required parts no longer wait", () => {

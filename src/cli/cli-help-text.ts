@@ -656,29 +656,40 @@ Usage:
                                    it on main; no wake; --expect-title <title> refuses the write
                                    — nothing changes — when the entry at <n> is no longer titled
                                    <title>; --json prints {file, title}
-  tumwater bug --cancel <n> [--json]
+  tumwater bug --cancel <n> [--expect-title <title>] [--json]
                                    Remove the Nth entry in BUGS.md ## Open (as \`tumwater
-                                   bug --list\` lists it); no wake; --json prints {file, title}
-  tumwater bug --retire <n> [--reason <text>] [--json]
+                                   bug --list\` lists it); no wake; --expect-title <title>
+                                   refuses the write — nothing changes — when the entry at
+                                   <n> is no longer titled <title>; --json prints {file, title}
+  tumwater bug --retire <n> [--reason <text>] [--expect-title <title>] [--json]
                                    Move the Nth entry in BUGS.md ## Open (as \`tumwater
                                    bug --list\` lists it) to ## Fixed as retired — closed
                                    without being fixed — keeping its body and adding a
                                    retired-YYYY-MM-DD-by-the-user stamp and a **Retired
                                    YYYY-MM-DD by the user[: <reason>]** first body line; no
-                                   wake; --json prints {file, title, retiredOn, reason?}
-  tumwater bug --edit <n> "<symptom>" [--json]
+                                   wake; --expect-title <title> refuses the write — nothing
+                                   changes — when the entry at <n> is no longer titled
+                                   <title>; --json prints {file, title, retiredOn, reason?}
+  tumwater bug --edit <n> "<symptom>" [--expect-title <title>] [--json]
                                    Replace the Nth entry's text in BUGS.md ## Open in place,
                                    keeping its position and original filing stamp; no wake;
-                                   --json prints {file, title}
-  tumwater bug --edit <n> --file <path> [--json]
+                                   --expect-title <title> refuses the write — nothing
+                                   changes — when the entry at <n> is no longer titled
+                                   <title>; --json prints {file, title}
+  tumwater bug --edit <n> --file <path> [--expect-title <title>] [--json]
                                    Replace the Nth entry from a markdown file ("-" reads
                                    stdin): the first non-blank line is the title (symptom), the rest
                                    the body kept line for line; position and original stamp
-                                   kept; no wake; --json prints {file, title}
-  tumwater bug --edit <n> [--json]
+                                   kept; no wake; --expect-title <title> refuses the write —
+                                   nothing changes — when the entry at <n> is no longer
+                                   titled <title>; --json prints {file, title}
+  tumwater bug --edit <n> [--expect-title <title>] [--json]
                                    With neither text nor --file, open the Nth entry as --show
                                    prints it in $VISUAL or $EDITOR and write it back on save;
-                                   an unchanged buffer writes nothing
+                                   an unchanged buffer writes nothing; an --expect-title
+                                   mismatch refuses at the write after the editor closes —
+                                   the buffer is discarded, the file untouched, nothing
+                                   changed
   tumwater bug --list [-f/--follow] [--ready] [--held] [--grep <text>] [--json]
                                    List the entries in BUGS.md ## Open, numbered (the read
                                    half of --edit/--cancel), each with its eligibility mark;
@@ -739,29 +750,40 @@ Usage:
                                    commit it on main; no wake; --expect-title <title> refuses the
                                    write — nothing changes — when the entry at <n> is no longer
                                    titled <title>; --json prints {file, title}
-  tumwater plan --cancel <n> [--json]
+  tumwater plan --cancel <n> [--expect-title <title>] [--json]
                                    Remove the Nth entry in PLANS.md ## Planned (as \`tumwater
-                                   plan --list\` lists it); no wake; --json prints {file, title}
-  tumwater plan --retire <n> [--reason <text>] [--json]
+                                   plan --list\` lists it); no wake; --expect-title <title>
+                                   refuses the write — nothing changes — when the entry at
+                                   <n> is no longer titled <title>; --json prints {file, title}
+  tumwater plan --retire <n> [--reason <text>] [--expect-title <title>] [--json]
                                    Move the Nth entry in PLANS.md ## Planned (as \`tumwater
                                    plan --list\` lists it) to ## Done as retired — closed
                                    without being built — keeping its body and adding a
                                    retired-YYYY-MM-DD-by-the-user stamp and a **Retired YYYY-MM-DD
-                                   by the user[: <reason>]** first body line; no wake; --json
-                                   prints {file, title, retiredOn, reason?}
-  tumwater plan --edit <n> "<title>" [body...] [--json]
+                                   by the user[: <reason>]** first body line; no wake; --expect-title
+                                   <title> refuses the write — nothing changes — when the
+                                   entry at <n> is no longer titled <title>; --json prints
+                                   {file, title, retiredOn, reason?}
+  tumwater plan --edit <n> "<title>" [body...] [--expect-title <title>] [--json]
                                    Replace the Nth entry's heading and body in PLANS.md ##
                                    Planned in place, keeping its position and original stamp;
-                                   no wake; --json prints {file, title}
-  tumwater plan --edit <n> --file <path> [--json]
+                                   no wake; --expect-title <title> refuses the write —
+                                   nothing changes — when the entry at <n> is no longer
+                                   titled <title>; --json prints {file, title}
+  tumwater plan --edit <n> --file <path> [--expect-title <title>] [--json]
                                    Replace the Nth entry from a markdown file ("-" reads
                                    stdin): the first non-blank line is the title, the rest
                                    the body kept line for line; position and original stamp
-                                   kept; no wake; --json prints {file, title}
-  tumwater plan --edit <n> [--json]
+                                   kept; no wake; --expect-title <title> refuses the write —
+                                   nothing changes — when the entry at <n> is no longer
+                                   titled <title>; --json prints {file, title}
+  tumwater plan --edit <n> [--expect-title <title>] [--json]
                                    With neither text nor --file, open the Nth entry as --show
                                    prints it in $VISUAL or $EDITOR and write it back on save;
-                                   an unchanged buffer writes nothing
+                                   an unchanged buffer writes nothing; an --expect-title
+                                   mismatch refuses at the write after the editor closes —
+                                   the buffer is discarded, the file untouched, nothing
+                                   changed
   tumwater plan --list [-f/--follow] [--ready] [--held] [--grep <text>] [--json]
                                    List the entries in PLANS.md ## Planned, numbered (the
                                    read half of --edit/--cancel), each with its eligibility

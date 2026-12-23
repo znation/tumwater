@@ -13,6 +13,7 @@ import { headingMetadata, stripEntryStamp } from "./backlog-md.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
 import {
   backlogTarget,
+  entryMovedSentence,
   readEntryLines,
   requireBodyStructurallySound,
   requireEntryTitle,
@@ -31,9 +32,10 @@ function editEntry(
   n: number,
   title: string,
   body: string,
+  expectedTitle?: string,
 ): { file: string; title: string; unchanged?: true } {
   return withPrimaryWorktreeLock(root, () =>
-    editEntryLocked(root, fileName, sectionTitle, n, title, body),
+    editEntryLocked(root, fileName, sectionTitle, n, title, body, expectedTitle),
   );
 }
 
@@ -46,8 +48,10 @@ function editEntry(
  * trailing suffix of the JOINED heading metadata (headingMetadata folds a wrapped heading onto
  * one line), sliced off the stamp-stripped text (stripEntryStamp) — empty when the heading
  * carries no `(planned …)`/`(reported …)` parenthetical. An out-of-range position fails,
- * writing nothing. The rebuilt entry keeps the append/remove blank-line shape: one blank line
- * before whatever followed, and none at EOF. */
+ * writing nothing. `expectedTitle`, when given, is the heading the caller read: a different
+ * heading at the position fails with entryMovedSentence inside the lock, before the splice —
+ * the file stands byte-identical. The rebuilt entry keeps the append/remove blank-line shape: one
+ * blank line before whatever followed, and none at EOF. */
 function editEntryLocked(
   root: string,
   fileName: string,
@@ -55,8 +59,10 @@ function editEntryLocked(
   n: number,
   title: string,
   body: string,
+  expectedTitle?: string,
 ): { file: string; title: string; unchanged?: true } {
   const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+  if (expectedTitle !== undefined && entry.title !== expectedTitle) fail(entryMovedSentence(n, entry.title));
   const result = spliceInEditedEntry(file, lines, entry, title, body);
   if ("refused" in result) fail(result.refused);
   return result.wrote ? { file: fileName, title } : { file: fileName, title, unchanged: true };
@@ -134,55 +140,86 @@ export function tryEditEntry(
  * heading's own stamp, and require a title and structurally-sound body before splicing into the
  * kind's section (editEntry). editPlanFromText and editBugFromText are the public plan/bug twins
  * routing through it, so the two cannot drift. */
-function editFromText(root: string, kind: "bug" | "plan", n: number, text: string, usage: string): { file: string; title: string; unchanged?: true } {
+function editFromText(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  text: string,
+  usage: string,
+  expectedTitle?: string,
+): { file: string; title: string; unchanged?: true } {
   const { title: rawTitle, body } = splitEntryFile(text);
   // A first line pasted back as the full heading carries the entry's stamp; the splice re-adds it.
   const title = stripEntryStamp(rawTitle);
   requireEntryTitle(kind, title, usage);
   requireBodyStructurallySound(body, "written");
   const target = backlogTarget(kind);
-  return editEntry(root, target.fileName, target.sectionTitle, n, title, body);
+  return editEntry(root, target.fileName, target.sectionTitle, n, title, body, expectedTitle);
 }
 
 /** `tumwater plan --edit <n> --file`: rewrite the nth `## Planned` entry from a markdown file,
  * title and body kept line for line (splitEntryFile), position and original stamp kept. A body
- * that would grow a phantom section writes nothing. */
-export function editPlanFromText(root: string, n: number, text: string, usage: string): { file: string; title: string; unchanged?: true } {
-  return editFromText(root, "plan", n, text, usage);
+ * that would grow a phantom section writes nothing. The optional `expectedTitle` guard is
+ * editPlan's. */
+export function editPlanFromText(
+  root: string,
+  n: number,
+  text: string,
+  usage: string,
+  expectedTitle?: string,
+): { file: string; title: string; unchanged?: true } {
+  return editFromText(root, "plan", n, text, usage, expectedTitle);
 }
 
 /** `tumwater bug --edit <n> --file`: the bug twin of editPlanFromText over `## Open`. The body is
- * written as the file gives it, so a bug filed with `--file` can be revised with its body. */
-export function editBugFromText(root: string, n: number, text: string, usage: string): { file: string; title: string; unchanged?: true } {
-  return editFromText(root, "bug", n, text, usage);
+ * written as the file gives it, so a bug filed with `--file` can be revised with its body. The
+ * optional `expectedTitle` guard is editPlan's. */
+export function editBugFromText(
+  root: string,
+  n: number,
+  text: string,
+  usage: string,
+  expectedTitle?: string,
+): { file: string; title: string; unchanged?: true } {
+  return editFromText(root, "bug", n, text, usage, expectedTitle);
 }
 
 /** `tumwater bug --edit <n> "<symptom>"`: replace the nth BUGS.md `## Open` entry's heading
  * text with the new symptom, keeping its position and its original `(reported by …)` stamp.
  * The symptom folds to one line (collapseWhitespace, the fileBug rule), so it can never grow
  * a phantom section; an empty one fails with the usage line and writes nothing. A bug has no
- * body, so the rebuilt entry is its heading alone. */
-export function editBug(root: string, n: number, rawText: string, usage: string): { file: string; title: string; unchanged?: true } {
+ * body, so the rebuilt entry is its heading alone. `expectedTitle`, when given, is the heading
+ * the caller read: a different heading at the position fails with entryMovedSentence, splicing
+ * nothing. */
+export function editBug(
+  root: string,
+  n: number,
+  rawText: string,
+  usage: string,
+  expectedTitle?: string,
+): { file: string; title: string; unchanged?: true } {
   const symptom = collapseWhitespace(rawText);
   requireEntryTitle("bug", symptom, usage);
   const { fileName, sectionTitle } = backlogTarget("bug");
-  return editEntry(root, fileName, sectionTitle, n, symptom, "");
+  return editEntry(root, fileName, sectionTitle, n, symptom, "", expectedTitle);
 }
 
 /** `tumwater plan --edit <n> "<title>" [body...]`: replace the nth PLANS.md `## Planned`
  * entry's heading and body, keeping its position and its original `(planned …)`/`(reported …)`
  * stamp. Both title and body fold to one line (collapseWhitespace), so neither can grow a
- * phantom section; an empty title fails with the usage line and writes nothing. */
+ * phantom section; an empty title fails with the usage line and writes nothing. The optional
+ * `expectedTitle` guard is editBug's. */
 export function editPlan(
   root: string,
   n: number,
   rawTitle: string,
   rawBody: string,
   usage: string,
+  expectedTitle?: string,
 ): { file: string; title: string; unchanged?: true } {
   const title = collapseWhitespace(rawTitle);
   requireEntryTitle("plan", title, usage);
   const body = collapseWhitespace(rawBody);
   const { fileName, sectionTitle } = backlogTarget("plan");
-  return editEntry(root, fileName, sectionTitle, n, title, body);
+  return editEntry(root, fileName, sectionTitle, n, title, body, expectedTitle);
 }
