@@ -13,7 +13,7 @@ import path from "node:path";
 import { git } from "../git/git-run.js";
 import { writeBytesAtomic } from "../files/files.js";
 import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cli-args.js";
-import { renderActiveListText } from "../cli/cli-backlog-view.js";
+import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
 import {
   PAUSE_FOR_MAX_MS,
   requestAbort,
@@ -111,6 +111,11 @@ export interface TeamControlDeps {
    * `tumwater plan --list` print (src/cli/cli-backlog-view.ts renderActiveListText); the
    * `/plan --list` and `/bug --list` replies answer it verbatim. */
   listBacklog: (root: string, kind: "bug" | "plan") => string;
+  /** The CLI's `--show` prose for one kind's nth active entry — the text `tumwater plan --show
+   * <n>` prints (src/cli/cli-backlog-view.ts renderShownBacklogText, over the CLI's own show
+   * read and renderer); the `/plan --show <n>` and `/bug --show <n>` replies answer it, the
+   * not-found sentence for a past-the-end position included. */
+  showBacklog: (root: string, kind: "bug" | "plan", n: number) => string;
   /** The open-questions list `/questions` renders and `/answer` checks its number against
    * (questionListPayload). */
   readOpenQuestions: (root: string) => ReturnType<typeof questionListPayload>;
@@ -156,6 +161,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     },
     fileBacklogEntry,
     listBacklog: renderActiveListText,
+    showBacklog: renderShownBacklogText,
     readOpenQuestions: questionListPayload,
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
     wakeAsker: wakeQuestionAsker,
@@ -207,8 +213,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n>]", description: "list the prompts queued for every role, or cancel one" },
-  { name: "plan", inputHint: "[--list] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue" },
-  { name: "bug", inputHint: "[--list] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue" },
+  { name: "plan", inputHint: "[--list | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
+  { name: "bug", inputHint: "[--list | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
   { name: "questions", inputHint: "[--show <n>]", description: "list the open questions, or show one in full" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
 ];
@@ -477,13 +483,21 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
  * lines as typed; the reply names the filed heading and its stamp, or answers the core's
  * problem sentence (an empty title, an over-long wake, an unsound body). `/plan --list` and
  * `/bug --list` answer the CLI's active-list prose for the queue instead — read-only, no
- * filing — and any word after `--list` refuses with the usage sentence. */
+ * filing — and any word after `--list` refuses with the usage sentence. `/plan --show <n>` and
+ * `/bug --show <n>` answer the CLI's show prose for the nth active entry instead — read-only
+ * like `--list` — and any rest that is not exactly `--show <n>` refuses with the usage sentence. */
 const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
     if (rest[0] === "--list") {
       if (rest.length > 1)
         throw new Error(`${kind} --list takes no arguments — file with /${kind} <title> + body lines`);
       return deps.listBacklog(ctx.root, kind);
+    }
+    if (rest[0] === "--show") {
+      const number = Number(rest[1]);
+      if (rest.length !== 2 || !/^\d+$/.test(rest[1] ?? "") || !Number.isInteger(number) || number < 1)
+        throw new Error(`${kind} --show takes a position: /${kind} --show <n>`);
+      return deps.showBacklog(ctx.root, kind, number);
     }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;

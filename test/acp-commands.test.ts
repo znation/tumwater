@@ -79,6 +79,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       return { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
     },
     listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
+    showBacklog: (_root, kind, n) => { calls.push(`showBacklog:${kind}:${n}`); return "shown entry"; },
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
     recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
       calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);

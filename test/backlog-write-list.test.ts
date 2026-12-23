@@ -5,7 +5,7 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { entryKey } from "../src/backlog/backlog-parts.js";
 import { openBugs, plannedPlans, entryAgeSuffix } from "../src/backlog/backlog.js";
-import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
+import { renderActiveListText, renderShownBacklogText } from "../src/cli/cli-backlog-view.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -745,9 +745,10 @@ test("bug --list names the recurrence wait's days left, and --json carries waitC
   assert.equal("waitClosesInDays" in parsed.entries[3]!, false);
 });
 
-// The ACP `/plan --list` and `/bug --list` seam: renderActiveListText is the one export the
-// ACP handler answers through, so its text must equal what `tumwater plan/bug --list` prints
-// for the same fixture — the one-renderer contract — marks, tails and all.
+// The ACP `/plan --list`/`/bug --list` and `/plan --show <n>`/`/bug --show <n>` seams:
+// renderActiveListText and renderShownBacklogText are the exports the ACP handler answers
+// through, so their text must equal what `tumwater plan/bug --list`/`--show` print for the
+// same fixture — the one-renderer contract — marks, tails and stamps and all.
 
 test("renderActiveListText prints the plan queue with hold and claim marks, as the CLI does", async () => {
   const repo = makeRepo();
@@ -797,6 +798,76 @@ test("renderActiveListText answers the CLI's empty lines for a missing or empty 
     ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", "_None yet._", ""].join("\n"),
   );
   assert.equal(renderActiveListText(repo, "plan"), "no planned features");
+});
+
+// The `--show` seam: renderShownBacklogText answers the CLI's own show lines for the same
+// fixture — heading, blank line, body — the heading alone when the body is empty, the
+// not-found sentence past the active list, empty or missing section included; and its position
+// is the number the list prose and the CLI's `--show` consume.
+
+test("renderShownBacklogText prints the nth entry as the CLI's --show does — heading, blank line, body", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), seededPlansForList());
+  // The second entry's heading ends in a `requires …` clause, not a stamp verb, so the CLI's
+  // strip keeps the whole heading; the first entry's trailing stamp strips to its bare title.
+  const second = "Export series, part 2/2: add import (planned 2026-10-02) (requires Export series 1/2 landed)\n\nbody two";
+  assert.equal(renderShownBacklogText(repo, "plan", 2), second);
+  assert.equal((await cli(repo, "plan", "--show", "2")).stdout, `${second}\n`);
+  const first = "Export series, part 1/2: add export\n\nbody one";
+  assert.equal(renderShownBacklogText(repo, "plan", 1), first);
+  assert.equal((await cli(repo, "plan", "--show", "1")).stdout, `${first}\n`);
+});
+
+test("renderShownBacklogText prints the bug queue's entries the same way", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "BUGS.md"), seededBugsForList());
+  const held = "held bug\n\n**Refused 2026-10-01 by bugfix: not reproducible.**";
+  assert.equal(renderShownBacklogText(repo, "bug", 1), held);
+  assert.equal((await cli(repo, "bug", "--show", "1")).stdout, `${held}\n`);
+  const second = "open bug\n\nbody two";
+  assert.equal(renderShownBacklogText(repo, "bug", 2), second);
+  assert.equal((await cli(repo, "bug", "--show", "2")).stdout, `${second}\n`);
+});
+
+test("renderShownBacklogText shows the heading alone when the body is empty", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    ["# Plans", "", "## Planned", "", "### no body entry (planned 2026-10-01)", "", "## Done", "", "_None yet._", ""].join("\n"),
+  );
+  assert.equal(renderShownBacklogText(repo, "plan", 1), "no body entry");
+  assert.equal((await cli(repo, "plan", "--show", "1")).stdout, "no body entry\n");
+});
+
+test("renderShownBacklogText answers the not-found sentence past the active list, empty or missing section included", () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), seededPlansForList());
+  assert.equal(
+    renderShownBacklogText(repo, "plan", 3),
+    "No planned feature at position 3 — /plan --list lists the numbers.",
+  );
+  // No BUGS.md at all: the missing file is an empty section, never a seed.
+  assert.equal(
+    renderShownBacklogText(repo, "bug", 1),
+    "No open bug at position 1 — /bug --list lists the numbers.",
+  );
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", "_None yet._", ""].join("\n"),
+  );
+  assert.equal(
+    renderShownBacklogText(repo, "plan", 1),
+    "No planned feature at position 1 — /plan --list lists the numbers.",
+  );
+});
+
+test("renderShownBacklogText's position is the number renderActiveListText's prose carries by title", () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), seededPlansForList());
+  const listed = renderActiveListText(repo, "plan").split("\n");
+  const shownTitle = renderShownBacklogText(repo, "plan", 2).split("\n")[0]!;
+  assert.ok(listed[2]!.startsWith("2. "));
+  assert.ok(listed[2]!.includes(shownTitle));
 });
 
 // The help topics' --json field lists and the payloads the CLI actually prints: the four list

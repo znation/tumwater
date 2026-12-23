@@ -22,6 +22,7 @@ import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
 function fakeDeps(over?: {
   file?: FileEntryOutcome;
   list?: string;
+  show?: string;
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   answer?: AnswerOutcome;
   wake?: string | null;
@@ -54,6 +55,10 @@ function fakeDeps(over?: {
     listBacklog: (root, kind) => {
       calls.push(`listBacklog:${root}:${kind}`);
       return over?.list ?? "no open bugs";
+    },
+    showBacklog: (root, kind, n) => {
+      calls.push(`showBacklog:${root}:${kind}:${n}`);
+      return over?.show ?? "shown entry";
     },
     readOpenQuestions: () => {
       calls.push("readOpenQuestions");
@@ -288,6 +293,52 @@ test("/bug --list with a word after it refuses without listing or filing", async
   const { deps, calls } = fakeDeps();
   await assert.rejects(() => runAcpCommand("/bug --list extra", ctx(), deps), /bug --list takes no arguments/);
   assert.deepEqual(calls, []);
+});
+
+// The `--show <n>` viewing mode: the reply is the CLI's show prose for the same nth active
+// entry the list numbers (the fake supplies its text, the not-found sentence included), the
+// call record carries showBacklog and nothing else — no filing, no commit, no wake — and a
+// rest that is not exactly `--show <n>` refuses with the usage sentence without reading.
+
+test("/plan --show 2 answers the nth entry in full, the call carrying root, kind and n", async () => {
+  const shown = "Export series, part 2/2: add import\n\nbody two";
+  const { deps, calls } = fakeDeps({ show: shown });
+  assert.equal(await runAcpCommand("/plan --show 2", ctx(), deps), shown);
+  assert.deepEqual(calls, ["showBacklog:/repo:plan:2"]);
+});
+
+test("/bug --show 1 answers the bug queue's first entry the same way", async () => {
+  const shown = "held bug\n\n**Refused 2026-10-01 by bugfix: not reproducible.**";
+  const { deps, calls } = fakeDeps({ show: shown });
+  assert.equal(await runAcpCommand("/bug --show 1", ctx(), deps), shown);
+  assert.deepEqual(calls, ["showBacklog:/repo:bug:1"]);
+});
+
+test("/plan --show past the list answers the not-found sentence without recording anything", async () => {
+  const miss = "No planned feature at position 3 — /plan --list lists the numbers.";
+  const { deps, calls } = fakeDeps({ show: miss });
+  assert.equal(await runAcpCommand("/plan --show 3", ctx(), deps), miss);
+  assert.deepEqual(calls, ["showBacklog:/repo:plan:3"]);
+});
+
+test("/plan --show and /bug --show with a rest that is not exactly --show <n> refuse without reading", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    const { deps, calls } = fakeDeps();
+    for (const text of [
+      `/${kind} --show`,
+      `/${kind} --show x`,
+      `/${kind} --show 0`,
+      `/${kind} --show -1`,
+      `/${kind} --show 1 extra`,
+      `/${kind} --show 1 --show 1`,
+    ]) {
+      await assert.rejects(
+        () => runAcpCommand(text, ctx(), deps),
+        new RegExp(`${kind} --show takes a position: /${kind} --show <n>`),
+      );
+    }
+    assert.deepEqual(calls, []);
+  }
 });
 
 test("/plan --anything-else still files an entry titled --anything-else", async () => {

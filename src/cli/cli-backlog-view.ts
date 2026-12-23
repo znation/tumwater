@@ -3,6 +3,7 @@
  * shells (file, cancel, release, top, edit). Neither shell gates on a ready repo, commits, or
  * wakes a role. cli.ts reaches them through listAndAnnounce and showAndAnnounce. */
 
+import path from "node:path";
 import { fail, say, sayJson } from "../terminal.js";
 import { agree, validPositionRange } from "../text/phrases.js";
 import { failFollowJsonRival, parseCountFlag, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
@@ -25,7 +26,8 @@ import {
 import { backlogHolds, backlogInProgress, holdMark, inProgressMark, recurrenceWaitDaysLeft, type EntryHold } from "../backlog/backlog-eligibility.js";
 import { groupBlockedSeries, partsLabel } from "../backlog/backlog-index-data.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
-import { sectionNoun, showEntry } from "../backlog/backlog-write.js";
+import { findEntry, sectionNoun, showEntry } from "../backlog/backlog-write.js";
+import { readTextIfExists } from "../files/files.js";
 
 /** `bug --list --done -n` / `plan --list --done -n` / `backlog --done -n` ceiling: bounds how
  * many finished entries one list — or one section of the unified view — shows, so a typo'd
@@ -542,4 +544,19 @@ export function showAndAnnounce(root: string, args: string[], command: "bug" | "
  * body is empty). */
 export function renderShownEntry(shown: { title: string; body: string }): string {
   return shown.body === "" ? shown.title : `${shown.title}\n\n${shown.body}`;
+}
+
+/** The ACP `/plan --show <n>` and `/bug --show <n>` seam: the CLI's own `--show` lines for the
+ * nth active entry of the command's queue — the stamp-stripped heading, a blank line, the whole
+ * body — or the not-found sentence for a position past the active list. Pre-checks the position
+ * with the non-exiting findEntry: showEntry's locateEntry answers an out-of-range position
+ * through terminal.ts's fail(), which ends the process, and a session process must never reach
+ * it. One renderer, so the ACP reply cannot drift from the CLI's on numbering or stamps. */
+export function renderShownBacklogText(root: string, command: "bug" | "plan", n: number): string {
+  const fileName = command === "bug" ? "BUGS.md" : "PLANS.md";
+  const sectionTitle = command === "bug" ? "Open" : "Planned";
+  const md = readTextIfExists(path.join(root, fileName)) ?? "";
+  if (findEntry(md, sectionTitle, n) === undefined)
+    return `No ${sectionNoun(sectionTitle)} at position ${n} — /${command} --list lists the numbers.`;
+  return renderShownEntry(showEntry(root, command, n));
 }
