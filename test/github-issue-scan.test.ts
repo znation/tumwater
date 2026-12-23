@@ -302,6 +302,29 @@ test("two consecutive outages log one github_issues_unavailable event", async ()
   }
 });
 
+test("an outage pages on the first scan and again once gh recovers", async () => {
+  // The page fires when gh turns from ok (or unknown) to unusable: the condition reads
+  // `previous === null || previous.gh === "ok"`. The consecutive-outage test above pins the
+  // no-repeat half; this pins the two edges it cannot reach — the first scan's outage with no
+  // ledger yet, and a fresh outage after a healthy scan restored gh.
+  const { dir, config, cleanup } = githubRepo({});
+  try {
+    await scanGithubIssues(dir, config, fakeGh({ version: false }).probe, 1_000);
+    const pages = () => readEvents(dir).filter((e) => e.type === "github_issues_unavailable");
+    assert.equal(pages().length, 1, "the first scan's outage pages with no prior ledger");
+    assert.equal(pages()[0]?.gh, "missing");
+    assert.equal(pages()[0]?.reason, "gh is not installed or cannot run");
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(1)]] }).probe, 2_000);
+    assert.equal(pages().length, 1, "the recovery scan is not an outage");
+    await scanGithubIssues(dir, config, fakeGh({ auth: false }).probe, 3_000);
+    assert.equal(pages().length, 2, "an outage after recovery pages again — one per outage");
+    assert.equal(pages()[1]?.gh, "unauthenticated");
+    assert.equal(pages()[1]?.reason, "gh is not logged in to github.com");
+  } finally {
+    cleanup();
+  }
+});
+
 test("a disabled feature makes no gh call and writes no ledger", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
