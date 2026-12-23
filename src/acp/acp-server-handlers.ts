@@ -330,19 +330,25 @@ function handleInitialize(ctx: AcpServerCtx): unknown {
   };
 }
 
-/** `session/new`: opens the session — attach, start or refuse on an initialized checkout
- * (part 4a), or the `/init` offer with no modes on an uninitialized one (D10) — then writes
- * the response first and the updates after it. */
-async function handleSessionNew(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
-  const cwd = args.cwd;
-  if (typeof cwd !== "string" || cwd === "")
-    throw new RpcError(INVALID_PARAMS_CODE, "session/new needs a cwd directory");
-  const toplevel = await ctx.resolveToplevel(cwd);
+/** The AcpSession record both session openers — `session/new` and `session/resume` — start
+ * from: the project name (the resolved toplevel's basename, falling back to `cwd` when the
+ * toplevel carries no name of its own) and the branch (null when no toplevel resolves),
+ * derived from the cwd's resolved toplevel; the cards request read from the opener's `_meta`;
+ * and the director as the default send-to. One home so the two openers cannot drift on the
+ * derived names or the record shape; `session/new` reads the derived pair back off the record
+ * for the team-open call. */
+async function openSessionRecord(
+  ctx: AcpServerCtx,
+  args: Record<string, unknown>,
+  sessionId: string,
+  cwd: string,
+  toplevel: string | null,
+  initialized: boolean,
+): Promise<AcpSession> {
   const project = path.basename(toplevel ?? cwd) || cwd;
-  const initialized = toplevel !== null && ctx.hasConfig(toplevel);
   const branch = toplevel === null ? null : await ctx.readBranch(toplevel);
-  const session: AcpSession = {
-    sessionId: ctx.newSessionId(),
+  return {
+    sessionId,
     cwd,
     toplevel,
     initialized,
@@ -351,6 +357,18 @@ async function handleSessionNew(ctx: AcpServerCtx, args: Record<string, unknown>
     cards: cardsRequested(args._meta),
     sendTo: DIRECTOR_ROLE,
   };
+}
+
+/** `session/new`: opens the session — attach, start or refuse on an initialized checkout
+ * (part 4a), or the `/init` offer with no modes on an uninitialized one (D10) — then writes
+ * the response first and the updates after it. */
+async function handleSessionNew(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
+  const cwd = args.cwd;
+  if (typeof cwd !== "string" || cwd === "")
+    throw new RpcError(INVALID_PARAMS_CODE, "session/new needs a cwd directory");
+  const toplevel = await ctx.resolveToplevel(cwd);
+  const initialized = toplevel !== null && ctx.hasConfig(toplevel);
+  const session = await openSessionRecord(ctx, args, ctx.newSessionId(), cwd, toplevel, initialized);
   if (!initialized) {
     ctx.sessions.set(session.sessionId, session);
     const message = notInitializedMessage(session);
@@ -365,8 +383,8 @@ async function handleSessionNew(ctx: AcpServerCtx, args: Record<string, unknown>
   // leaves no session behind, and a failed launch still opens one.
   const opened = await openTeamSession(ctx.sessionOpen, {
     toplevel,
-    project,
-    branch,
+    project: session.project,
+    branch: session.branch,
   });
   ctx.sessions.set(session.sessionId, session);
   // Part 9: the reattach state file opens here — old sessions' state pruned, the new
@@ -410,9 +428,7 @@ async function handleSessionResume(ctx: AcpServerCtx, args: Record<string, unkno
   const liveness = ctx.sessionOpen.readLiveness(root);
   if (liveness.state === "elsewhere") throw elsewhereError(liveness);
   const paused = ctx.sessionOpen.readPaused(root);
-  const project = path.basename(toplevel ?? cwd) || cwd;
-  const branch = toplevel === null ? null : await ctx.readBranch(toplevel);
-  const session: AcpSession = { sessionId, cwd, toplevel, initialized: true, project, branch, cards: cardsRequested(args._meta), sendTo: DIRECTOR_ROLE };
+  const session = await openSessionRecord(ctx, args, sessionId, cwd, toplevel, true);
   ctx.sessions.set(sessionId, session);
   pruneSessionStates(root, Date.now());
   // The catch-up reports the saved pending prompts once: this process follows no turn for
