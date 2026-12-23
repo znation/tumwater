@@ -1109,10 +1109,14 @@ test("prompt --expect-id refuses the non-position modes, an empty value, and a r
   }
   assert.equal(inboxSize(repo, DIRECTOR_ROLE), 0, "nothing enqueued by the refused shapes");
 
-  // A missing value names the fix; a repeat is refused by the shared once-check.
+  // A missing value names the fix; an empty value takes the same refusal; a repeat is
+  // refused by the shared once-check.
   const missing = await cli(repo, "prompt", "--cancel", "1", "--expect-id");
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /--expect-id needs a prompt id \(usage: tumwater prompt --cancel 1 --expect-id <id>\)/);
+  const empty = await cli(repo, "prompt", "--cancel", "1", "--expect-id", "");
+  assert.equal(empty.code, 1);
+  assert.match(empty.stderr, /--expect-id needs a prompt id \(usage: tumwater prompt --cancel 1 --expect-id <id>\)/);
   submitPrompt(repo, "one");
   const repeat = await cli(repo, "prompt", "--cancel", "1", "--expect-id", "a", "--expect-id", "b");
   assert.equal(repeat.code, 1);

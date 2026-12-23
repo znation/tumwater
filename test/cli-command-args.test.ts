@@ -334,6 +334,41 @@ test("parsePromptArgs --cancel: position validation and exclusivity", () => {
   assert.match(both.stderr, /--list and --cancel are mutually exclusive/);
 });
 
+test("parsePromptArgs --expect-id: the guard pair rides the four position verbs and is refused elsewhere", () => {
+  // The success shapes: each guarded verb's result carries the id, and the pair is claimed —
+  // never stray, and in --edit never replacement text (the value sits between the position
+  // and the body, so an unclaimed pair would bake the id into the edited prompt).
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--cancel", "2", "--expect-id", "p1"])), {
+    mode: "cancel", role: null, position: 2, json: false, expectId: "p1",
+  });
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--top", "2", "--expect-id", "p1"])), {
+    mode: "top", role: null, position: 2, json: false, expectId: "p1",
+  });
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--bottom", "2", "--expect-id", "p1"])), {
+    mode: "bottom", role: null, position: 2, json: false, expectId: "p1",
+  });
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "2", "--expect-id", "p1", "new body"])), {
+    mode: "edit", role: null, position: 2, text: "new body", attachPaths: [], atDelayMs: null, json: false, expectId: "p1",
+  });
+
+  // An empty value takes the missing-value wording, naming the fix.
+  const empty = expectFail(() => parsePromptArgs(["--cancel", "2", "--expect-id", ""]));
+  assert.match(empty.stderr, /--expect-id needs a prompt id \(usage: tumwater prompt --cancel 1 --expect-id <id>\)/);
+  // A flag-shaped value is the caller's own flag slipped into the value slot (the shared
+  // rejectFlagLookingValue wording), not an id.
+  const flagged = expectFail(() => parsePromptArgs(["--cancel", "2", "--expect-id", "--json"]));
+  assert.match(flagged.stderr, /--expect-id needs a value \(the next token "--json" is a flag, not a value\)/);
+
+  // Every non-position mode refuses the flag by name rather than ignoring it.
+  for (const args of [
+    ["--list", "--expect-id", "p1"],
+    ["--show", "1", "--expect-id", "p1"],
+    ["--expect-id", "p1", "some prompt"],
+  ]) {
+    assert.match(expectFail(() => parsePromptArgs(args)).stderr, /--expect-id only applies to --cancel, --edit, --top and --bottom/);
+  }
+});
+
 test("parsePromptArgs --role: accepted in every mode, never prompt content", () => {
   // The raw value rides out unvalidated — cli.ts checks it against the live config, since
   // this parser has no config to read.
