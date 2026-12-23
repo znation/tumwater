@@ -1023,6 +1023,24 @@ test("the role drawer renders the Configuration section from the role payload", 
   assert.match(role, /<dt>Find text<\/dt><dd title='look for redundant code'>look for redundant code<\/dd>/);
 });
 
+// The Budget fallback row's other arm (gui-client-drawer-config.ts): a fallback the
+// freeness read did not confirm renders "(priced)" — the wording the CLI's over-cap
+// model line pins in role-view.test.ts.
+test("the Configuration Budget fallback row reads priced when the fallback is not free", async () => {
+  const t = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: {
+      "/api/role?role=clean": {
+        notes: null, nextPrompt: null, inboxCount: 0,
+        fallback: { provider: "omlx", model: "Qwen3.8" }, fallbackFree: false,
+      },
+    },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  assert.match(t.paintedFor("drawerrole"), /<dt>Budget fallback<\/dt><dd[^>]*>omlx\/Qwen3\.8 \(priced\)<\/dd>/);
+});
+
 // The Billing row's other two arms (gui-client-drawer-config.ts): an api seam reads API, and
 // a subscription that reported a usage window names its tightest one through the spend card's
 // windowLabel — the wording role-view.test.ts pins for the CLI's billing line. This rig's
