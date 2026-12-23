@@ -26,6 +26,7 @@ function fakeDeps(over?: {
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   answer?: AnswerOutcome;
   wake?: string | null;
+  committed?: boolean;
 }): { deps: TeamControlDeps; calls: string[] } {
   const calls: string[] = [];
   const deps: TeamControlDeps = {
@@ -50,7 +51,7 @@ function fakeDeps(over?: {
     copyMainConfig: async () => { calls.push("copyMainConfig"); },
     fileBacklogEntry: async (root, kind, title, body) => {
       calls.push(`fileBacklogEntry:${root}:${kind}:${title}:${body}`);
-      return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
+      return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: true };
     },
     listBacklog: (root, kind) => {
       calls.push(`listBacklog:${root}:${kind}`);
@@ -75,7 +76,7 @@ function fakeDeps(over?: {
     },
     commitOperatorEdit: async (_root, file, subject) => {
       calls.push(`commitOperatorEdit:${file}:${subject}`);
-      return true;
+      return over?.committed ?? true;
     },
   };
   return { deps, calls };
@@ -222,6 +223,35 @@ test("/answer records the decision against the listed title, commits QUESTIONS.m
     "wakeAsker:Which runner owns retries?",
   ]);
   assert.equal(reply, "Answered: Which runner owns retries? — woken the asker");
+});
+
+test("/plan answers the rolled-back sentence when the commit did not land, not the Filed reply", async () => {
+  const { deps, calls } = fakeDeps({
+    file: { status: "filed", file: "PLANS.md", title: "add retry backoff", stamp: "reported by the user 2026-12-07", committed: false },
+  });
+  const reply = await runAcpCommand("/plan add retry backoff", ctx(), deps);
+  assert.equal(
+    reply,
+    "Filing rolled back — the commit failed, so PLANS.md is back at HEAD and the entry is discarded; re-file it with /plan <title> + body lines.",
+  );
+  assert.deepEqual(calls, ["fileBacklogEntry:/repo:plan:add retry backoff:"]);
+});
+
+test("/answer reports the rolled-back write and wakes no asker", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Which runner owns retries?", body: "body", askedBy: "qa" }],
+    committed: false,
+  });
+  const reply = await runAcpCommand("/answer 1 keep the current runner", ctx(), deps);
+  assert.equal(
+    reply,
+    "Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question 1 is still open, redo it with /questions and /answer <n> <decision>.",
+  );
+  assert.deepEqual(calls, [
+    "readOpenQuestions",
+    "recordQuestionAnswer:1:keep the current runner:Which runner owns retries?",
+    "commitOperatorEdit:QUESTIONS.md:tumwater(operator): Answer question: Which runner owns retries?",
+  ]);
 });
 
 test("/answer refuses a number past the listed questions without recording anything", async () => {

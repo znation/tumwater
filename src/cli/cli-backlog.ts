@@ -210,21 +210,24 @@ function peelExpectTitleFlag(
 
 /** The one home of an operator backlog write's commit, shared by every `*AndAnnounce` shell in
  * this module (announceFiled's File, cancel's Cancel, retire's Retire, release's Release, top's
- * Prioritize, bottom's Defer and edit's Edit): warn on an uncommitted worktree
- * (warnIfUncommitted), then commit the touched file on main under the `<Verb> <command>:
- * <title>` subject, so the subject wording and the warning cannot drift between commands. */
+ * Prioritize, bottom's Defer and edit's Edit): commit the touched file on main under the
+ * `<Verb> <command>: <title>` subject and warn when the commit failed and the write rolled
+ * back (warnIfUncommitted), so the subject wording and the warning cannot drift between
+ * commands. Returns whether the commit landed. */
 async function commitBacklogEditOnMain(
   root: string,
   command: string,
   verb: string,
   touched: { file: string; title: string },
-): Promise<void> {
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, touched.file, stampedSubject("operator", `${verb} ${command}: ${touched.title}`)), touched.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+): Promise<boolean> {
+  const committed = await commitOperatorBacklogEdit(root, touched.file, stampedSubject("operator", `${verb} ${command}: ${touched.title}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  warnIfUncommitted(committed, touched.file);
+  return committed;
 }
 
 /** The tail both fileAndAnnounce forms share: commit the entry on main, wake the `role`
- * role with the filed entry's title, then print the confirmation (the wake line rides the
- * prose output only). */
+ * role with the filed entry's title when the commit landed — a rolled-back filing wakes no
+ * role — then print the confirmation (the wake line rides the prose output only). */
 async function announceFiled(
   root: string,
   command: string,
@@ -233,10 +236,10 @@ async function announceFiled(
   wakeText: (title: string) => string,
   json: boolean,
 ): Promise<void> {
-  await commitBacklogEditOnMain(root, command, "File", filed);
-  const wake = submitRolePromptAndWake(root, role, wakeText(filed.title));
+  const committed = await commitBacklogEditOnMain(root, command, "File", filed);
+  const wake = committed ? submitRolePromptAndWake(root, role, wakeText(filed.title)) : null;
   sayFiled(command, filed, json);
-  if (!json) say(wake);
+  if (!json && wake !== null) say(wake);
 }
 
 /** The shared shell of the `bug --cancel` and `plan --cancel` CLI cases, mirroring

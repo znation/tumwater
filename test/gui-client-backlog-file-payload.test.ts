@@ -25,7 +25,6 @@ import { clientRegion, ESC_LINE, iconStub, noopStore } from "./helpers/gui-clien
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { queuedTexts } from "./helpers/queued-prompts.js";
-import { bugWakeText, planWakeText } from "../src/backlog/backlog-write.js";
 
 /** The real uncommittedTail — the boot region's own function text, extracted from
  * GUI_CLIENT_BOOT_JS's source the way gui-client-scope.ts extracts SERVER_MESSAGE_LINE, so the
@@ -214,7 +213,7 @@ async function refire(rig: Rig, kind: "plan" | "bug") {
   await rig.clickSave(kind);
 }
 
-test("the New form's plan ask is the recorded body the handler files, and the served document paints the Filed flash", async () => {
+test("the New form's plan ask is the recorded body the handler files, and the served document paints the rolled-back flash", async () => {
   assert.match(UNCOMMITTED_TAIL, /function uncommittedTail\(d\) \{/);
   const root = seededRoot();
   const rig = newFormRig("plans");
@@ -226,7 +225,8 @@ test("the New form's plan ask is the recorded body the handler files, and the se
     body: { kind: "plan", title: "add z", body: PLAN_BODY_RAW },
   }]);
   // The very recorded body through the handler: the served 200 document, the filing on disk
-  // under its normalized body, and the feature role's wake.
+  // under its normalized body (a temp dir is not a repo, so the write cannot roll back and
+  // stays), and no wake — a rolled-back filing wakes no role.
   const [ask] = rig.posts;
   assert.ok(ask, "the Save fired recorded exactly one ask");
   const served = await serveFiling(root, ask.body);
@@ -237,7 +237,7 @@ test("the New form's plan ask is the recorded body the handler files, and the se
   const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
   assert.match(plans, new RegExp(`### add z \\(reported by the user ${today}`));
   assert.match(plans, /### add z \(reported by the user[^\n]*\n\nGoal\.\n\n- a\n/);
-  assert.deepEqual(queuedTexts(root, "feature"), [planWakeText("add z")]);
+  assert.deepEqual(queuedTexts(root, "feature"), [], "a rolled-back filing wakes no role");
   // The served document answered back into the rig's postAction: the flash reads the served
   // title and carries the boot region's uncommitted tail off the served committed false.
   rig.served["/api/backlog-file"] = doc;
@@ -263,7 +263,7 @@ test("the New form's plan ask is the recorded body the handler files, and the se
   assert.equal(rig.flashes.length, flashesBefore);
 });
 
-test("the New form's bug ask files the bug under BUGS.md ## Open and wakes bugfix, and the served document paints the Filed flash", async () => {
+test("the New form's bug ask files the bug under BUGS.md ## Open, wakes no role on the rollback, and the served document paints the rolled-back flash", async () => {
   const root = seededRoot();
   const rig = newFormRig("bugs");
   await drive(rig, "bug", BUG_TITLE_RAW, BUG_BODY_RAW);
@@ -284,9 +284,9 @@ test("the New form's bug ask files the bug under BUGS.md ## Open and wakes bugfi
   const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
   assert.match(bugs, new RegExp(`### crash on start \\(reported by the user ${today}`));
   assert.match(bugs, /### crash on start \(reported by the user[^\n]*\n\nSteps\.\n1\. go\n/);
-  assert.deepEqual(queuedTexts(root, "bugfix"), [bugWakeText("crash on start")]);
+  assert.deepEqual(queuedTexts(root, "bugfix"), [], "a rolled-back filing wakes no role");
   // The served document answered back: the flash reads the served (folded) title and the
-  // uncommitted tail off the served committed false.
+  // rolled-back tail off the served committed false.
   rig.served["/api/backlog-file"] = doc;
   await refire(rig, "bug");
   assert.equal(

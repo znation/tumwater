@@ -38,6 +38,24 @@ test("tumwater_file_plan files the plan under PLANS.md ## Planned", async () => 
   assert.ok(fs.existsSync(inbox), "feature should have been woken");
 });
 
+test("tumwater_file_bug on a failing commit answers isError with the rolled-back sentence, files nothing and wakes no role", async () => {
+  const root = await initializedRepo();
+  const clean = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  // A planted git-commit failure (a pre-commit hook that exits nonzero): the failed commit
+  // rolls the file back, so the tool must not answer the filed sentence and bugfix must not wake.
+  fs.mkdirSync(path.join(root, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(path.join(root, ".git", "hooks", "pre-commit"), 0o755);
+  const result = await runPaseoTool("tumwater_file_bug", root, { symptom: "the GUI drops the pause button" });
+  assert.equal(result.isError, true);
+  assert.equal(
+    result.text,
+    "Filing rolled back — the commit failed, so BUGS.md is back at HEAD and the entry is discarded; re-file it.",
+  );
+  assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), clean, "the file rolled back to HEAD");
+  assert.ok(!fs.existsSync(roleInboxDir(root, "bugfix")), "bugfix wakes for no discarded entry");
+});
+
 test("bad input answers isError with a sentence and files nothing", async () => {
   const root = await initializedRepo();
   const before = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");

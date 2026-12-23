@@ -411,12 +411,14 @@ export async function cmdQuestions(root: string, args: string[], seams: FollowVi
   await runQuestionsAnswer(root, inv);
 }
 
-/** Commit the answered question, report it in the requested output mode, and wake the
- * asking role in prose mode — the tail every `questions answer` branch ends with. */
+/** Commit the answered question, report it in the requested output mode, and — when the
+ * commit landed — wake the asking role in prose mode: the tail every `questions answer`
+ * branch ends with. A rolled-back answer wakes no role. */
 async function commitAndReportAnswer(root: string, n: number, jsonFlag: boolean, title: string, decision: string): Promise<void> {
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${title}`)), "QUESTIONS.md"); // vocabulary-ok: commit prefix stays
+  const committed = await commitOperatorBacklogEdit(root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${title}`)); // vocabulary-ok: commit prefix stays
+  warnIfUncommitted(committed, "QUESTIONS.md");
   sayAnswered(n, title, jsonFlag, decision);
-  if (!jsonFlag) sayAskerWake(root, title);
+  if (!jsonFlag && committed) sayAskerWake(root, title);
 }
 
 /** Prose-mode follow-up to `questions answer`: wake the asking role and print the confirmation. */

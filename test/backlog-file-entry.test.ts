@@ -1,8 +1,9 @@
 /** Part 7's backlog-file core (src/backlog/backlog-file-entry.ts) on real temp checkouts: the
  * sequence the dashboard's POST /api/backlog-file ran inline, filed exactly as it filed — the
- * entry under the kind's section with the operator stamp, the file committed (or not — a temp
- * dir is not a repo, so `committed` reads false) and the owning role woken with the shared text
- * — and every check the dashboard answered 400 with returned as its problem sentence, verbatim
+ * entry under the kind's section with the operator stamp, the file committed on the fixture
+ * repo's base branch and the owning role woken with the shared text — the wake riding the
+ * landed commit only, a rolled-back filing waking no role and leaving the file at HEAD — and
+ * every check the dashboard answered 400 with returned as its problem sentence, verbatim
  * and before anything is written. */
 
 import test from "node:test";
@@ -12,32 +13,25 @@ import path from "node:path";
 import { fileBacklogEntry } from "../src/backlog/backlog-file-entry.js";
 import { bugWakeText, planWakeText } from "../src/backlog/backlog-write.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
-import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
+import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { queuedTexts } from "./helpers/queued-prompts.js";
 
-function freshRoot(): string {
-  const root = tmpdir();
-  writeBacklogFile(root, "BUGS.md", [{ heading: "## Open" }, { heading: "## Fixed" }]);
-  writeBacklogFile(root, "PLANS.md", [{ heading: "## Planned" }, { heading: "## Done" }]);
-  return root;
-}
-
 test("the core files a bug under BUGS.md ## Open, commits and wakes bugfix as the dashboard did", async () => {
-  const root = freshRoot();
+  const root = await initializedRepo();
   const outcome = await fileBacklogEntry(root, "bug", "  x  y ", undefined);
   assert.equal(outcome.status, "filed");
   if (outcome.status !== "filed") return;
   assert.equal(outcome.file, "BUGS.md");
   assert.equal(outcome.title, "x y");
   assert.match(outcome.stamp, /^reported by the user \d{4}-\d{2}-\d{2}$/);
-  assert.equal(outcome.committed, false, "a temp dir is not on the base branch: the commit cannot land");
+  assert.equal(outcome.committed, true, "the fixture repo's checkout is on its base branch, so the commit lands");
   assert.match(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"),
     new RegExp(`### x y \\(reported by the user \\d{4}-\\d{2}-\\d{2}\\)`));
   assert.deepEqual(queuedTexts(root, "bugfix"), [bugWakeText("x y")]);
 });
 
 test("the core files a plan with the body normalized, commits and wakes feature", async () => {
-  const root = freshRoot();
+  const root = await initializedRepo();
   const outcome = await fileBacklogEntry(root, "plan", "add z", "Goal.\r\n\r\n- a  \n- b\n\n");
   assert.equal(outcome.status, "filed");
   if (outcome.status !== "filed") return;
@@ -46,6 +40,22 @@ test("the core files a plan with the body normalized, commits and wakes feature"
   assert.match(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"),
     /### add z \(reported by the user \d{4}-\d{2}-\d{2}\)\n\nGoal\.\n\n- a\n- b\n/);
   assert.deepEqual(queuedTexts(root, "feature"), [planWakeText("add z")]);
+});
+
+test("a rolled-back filing wakes no role and leaves the file at HEAD", async () => {
+  const root = await initializedRepo();
+  const clean = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  // A planted git-commit failure (a pre-commit hook that exits nonzero) after the write: the
+  // failed commit rolls the file back, and the wake must not ride a discarded entry.
+  fs.mkdirSync(path.join(root, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(path.join(root, ".git", "hooks", "pre-commit"), 0o755);
+  const outcome = await fileBacklogEntry(root, "bug", "rolled back", undefined);
+  assert.equal(outcome.status, "filed");
+  if (outcome.status !== "filed") return;
+  assert.equal(outcome.committed, false);
+  assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), clean, "the file rolled back to HEAD");
+  assert.deepEqual(queuedTexts(root, "bugfix"), []);
 });
 
 test("the core answers the write door's same-title refusal with the finding sentence, file untouched", async () => {
@@ -65,7 +75,9 @@ test("the core answers the write door's same-title refusal with the finding sent
 });
 
 test("each dashboard problem sentence comes back verbatim, in the handler's order, untouched on disk", async () => {
-  const root = freshRoot();
+  const root = tmpdir();
+  writeBacklogFile(root, "BUGS.md", [{ heading: "## Open" }, { heading: "## Fixed" }]);
+  writeBacklogFile(root, "PLANS.md", [{ heading: "## Planned" }, { heading: "## Done" }]);
   const before = {
     bugs: fs.readFileSync(path.join(root, "BUGS.md"), "utf8"),
     plans: fs.readFileSync(path.join(root, "PLANS.md"), "utf8"),

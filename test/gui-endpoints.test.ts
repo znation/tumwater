@@ -44,7 +44,6 @@ import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { readJson } from "./helpers/json-read.js";
 import { rolePayload } from "../src/roles/role-view.js";
 import { readRunRowsSince, summarizeRunRows, summarizeRunRowsByModel } from "../src/history/history-data.js";
-import { bugWakeText, planWakeText } from "../src/backlog/backlog-write.js";
 import { formatDate } from "../src/text/datetime.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { addRoleLesson, ROLE_NOTES_MAX_BYTES, saveRoleNote } from "../src/roles/role-notes-write.js";
@@ -2484,12 +2483,29 @@ test("handlePromptTop moves the named file to its role's queue head, with alread
 });
 
 test("handleQuestionAnswer wakes the role named in the asked-by clause", async () => {
-  const root = tmpdir();
+  // A real repo whose commit lands: the wake rides the landed commit, so the served document
+  // carries the asked-by role's wake sentence alongside committed true.
+  const root = await initializedRepo();
   const T = "Ship X? (asked by plan 2026-10-12)";
   fs.writeFileSync(path.join(root, "QUESTIONS.md"), `# Questions\n\n## Open\n\n### ${T}\n\nbody\n\n## Answered\n`);
   const r = await captureJson((res) => handleQuestionAnswer(fakeReq(JSON.stringify({ position: 1, title: T, decision: "yes" })), res, root));
   assert.equal(r.captured.status, 200);
+  assert.equal((r.data as { committed?: unknown }).committed, true);
   assert.equal(typeof (r.data as { wake?: unknown }).wake, "string");
+});
+
+test("handleQuestionAnswer serves committed false and no wake on a rolled-back answer", async () => {
+  const root = await initializedRepo();
+  const T = "Ship X? (asked by plan 2026-10-12)";
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), `# Questions\n\n## Open\n\n### ${T}\n\nbody\n\n## Answered\n`);
+  // A planted git-commit failure (a pre-commit hook that exits nonzero): the failed commit
+  // rolls QUESTIONS.md back, so the answer serves committed false and wakes no asker.
+  fs.mkdirSync(path.join(root, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(path.join(root, ".git", "hooks", "pre-commit"), 0o755);
+  const r = await captureJson((res) => handleQuestionAnswer(fakeReq(JSON.stringify({ position: 1, title: T, decision: "yes" })), res, root));
+  assert.equal(r.captured.status, 200);
+  assert.deepEqual(r.data, { ok: true, status: "answered", question: T, decision: "yes", committed: false });
 });
 
 test("handleQuestionAnswer answers, goes gone on stale input, and guards bad bodies and fences", async () => {
@@ -2538,7 +2554,7 @@ function serveBacklogFile(root: string, body: unknown) {
   return captureJson((res) => handleBacklogFile(fakeReq(JSON.stringify(body)), res, root));
 }
 
-test("handleBacklogFile files a bug or plan and wakes its role, and 400s bad input untouched", async () => {
+test("handleBacklogFile files a bug or plan, wakes no role on the rollback, and 400s bad input untouched", async () => {
   const root = tmpdir();
   writeBacklogFile(root, "BUGS.md", [{ heading: "## Open" }, { heading: "## Fixed" }]);
   writeBacklogFile(root, "PLANS.md", [{ heading: "## Planned" }, { heading: "## Done" }]);
@@ -2548,13 +2564,13 @@ test("handleBacklogFile files a bug or plan and wakes its role, and 400s bad inp
   assert.equal(bug.captured.status, 200);
   assert.deepEqual(bug.data, { ok: true, file: "BUGS.md", title: "x y", committed: false });
   assert.match(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), new RegExp(`### x y \\(reported by the user ${today}`));
-  assert.deepEqual(queuedTexts(root, "bugfix"), [bugWakeText("x y")]);
+  assert.deepEqual(queuedTexts(root, "bugfix"), [], "a rolled-back filing wakes no role");
 
   const plan = await serveBacklogFile(root, { kind: "plan", title: "add z" });
   assert.equal(plan.captured.status, 200);
   assert.deepEqual(plan.data, { ok: true, file: "PLANS.md", title: "add z", committed: false });
   assert.match(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), /### add z \(reported by the user/);
-  assert.deepEqual(queuedTexts(root, "feature"), [planWakeText("add z")]);
+  assert.deepEqual(queuedTexts(root, "feature"), [], "a rolled-back filing wakes no role");
 
   const bugsBefore = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
   const plansBefore = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
@@ -2569,8 +2585,8 @@ test("handleBacklogFile files a bug or plan and wakes its role, and 400s bad inp
   }
   assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), bugsBefore);
   assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), plansBefore);
-  assert.equal(queuedTexts(root, "bugfix").length, 1);
-  assert.equal(queuedTexts(root, "feature").length, 1);
+  assert.equal(queuedTexts(root, "bugfix").length, 0);
+  assert.equal(queuedTexts(root, "feature").length, 0);
 });
 
 test("handleBacklogFile files an optional normalized body and 400s a bad one untouched", async () => {
@@ -2580,7 +2596,7 @@ test("handleBacklogFile files an optional normalized body and 400s a bad one unt
   const plan = await serveBacklogFile(root, { kind: "plan", title: "add z", body: "Goal.\r\n\r\n- a  \n- b\n\n" });
   assert.equal(plan.captured.status, 200);
   assert.match(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), /### add z \(reported by the user[^\n]*\n\nGoal\.\n\n- a\n- b\n/);
-  assert.deepEqual(queuedTexts(root, "feature"), [planWakeText("add z")]);
+  assert.deepEqual(queuedTexts(root, "feature"), [], "a rolled-back filing wakes no role");
   const bug = await serveBacklogFile(root, { kind: "bug", title: "sym", body: "Steps.\n1. go" });
   assert.equal(bug.captured.status, 200);
   assert.match(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), /### sym \(reported by the user[^\n]*\n\nSteps\.\n1\. go\n/);
@@ -2596,8 +2612,8 @@ test("handleBacklogFile files an optional normalized body and 400s a bad one unt
   }
   assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), bugsBefore);
   assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), plansBefore);
-  assert.equal(queuedTexts(root, "bugfix").length, 1);
-  assert.equal(queuedTexts(root, "feature").length, 1);
+  assert.equal(queuedTexts(root, "bugfix").length, 0);
+  assert.equal(queuedTexts(root, "feature").length, 0);
 });
 
 // ---- POST /api/backlog-cancel: the entry drawer's cancel ----

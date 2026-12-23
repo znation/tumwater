@@ -9,9 +9,10 @@
 // rig that never invokes the handler) — so renaming "/api/question-answer" in the branch's
 // postAction call or the route table, renaming position/title/decision in either half, or
 // rewording the branch's flash degrades the act with every suite green. This file reddens
-// instead: four arms — answered-with-asker, answered-no-asker, gone-on-stale-title and the
-// blank-decision guard — each deep-equal the recorded ask, the served document and the flash
-// off the served document, with the disk oracle of the moved question. It edits no src file.
+// instead: four arms — the rolled-back answered arm with an asked-by clause, the same without
+// one, gone-on-stale-title and the blank-decision guard — each deep-equal the recorded ask,
+// the served document and the flash off the served document, with the disk oracle of the moved
+// question. It edits no src file.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -29,9 +30,12 @@ const T_FIRST = "First: which renderer?";
 const T_ASKED = "Ship the renderer? (asked by plan 2026-12-16)";
 const T_PLAIN = "Pick a backend?";
 const DECISION = "use sqlite";
-// The branch's inline committed tail off the served committed false — the branch does not
-// call uncommittedTail, so no boot-region extraction is needed for this act.
-const UNCOMMITTED_TAIL = ", but the write was rolled back — the commit failed and QUESTIONS.md is back at its committed state; the answer is gone, redo it";
+// The branch's rolled-back flash off the served committed false — the server wakes no asker
+// for a rolled-back answer and the branch no longer claims the moved block, so the flash is
+// the rollback sentence, not the answered copy plus a tail. The branch does not call
+// uncommittedTail, so no boot-region extraction is needed for this act.
+const rolledBackFlash = (t: string): string =>
+  `The answer to “${t}” was rolled back — the commit failed and the answer is gone, redo it; the question is still open`;
 const GONE_FLASH = "That question was already answered or moved — refreshed";
 
 interface QuestionAnswerRig {
@@ -74,14 +78,10 @@ function seedQuestions(root: string, openBody: string): void {
 
 const readQuestions = (root: string): string => fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
 
-/** The answered flash the branch's done callback paints off a served committed-false
- * document for question title t. */
-const answeredFlash = (t: string): string => `Answered “${t}” — moved to ## Answered${UNCOMMITTED_TAIL}`;
-
 /** Today's stamp date appendAnsweredEntry writes on the answered record. */
 const today = formatDate(new Date());
 
-test("the answered arm: the recorded ask moves the question to ## Answered, wakes the asker, and paints the uncommitted tail", async () => {
+test("the rolled-back answered arm: the recorded ask moves the question on disk, serves no wake, and paints the rolled-back flash", async () => {
   const root = tmpdir();
   seedQuestions(root, `### ${T_FIRST}\n\nbody one\n\n### ${T_ASKED}\n\nbody two`);
   const rig = questionAnswerScope([T_FIRST, T_ASKED], "  use sqlite \n");
@@ -94,19 +94,17 @@ test("the answered arm: the recorded ask moves the question to ## Answered, wake
   ]);
 
   // Pass 2 (serve): the ask's body through the very handler the route table names, over the
-  // tmpdir root (not a repo, so committed false; no config, so knownRoleIdsCached falls back
-  // to allRoleIds and the asked-by clause's plan is known — wakeQuestionAsker fires).
+  // tmpdir root (not a repo, so committed false — the server wakes no asker for a rolled-back
+  // answer, asked-by clause or not).
   const served = await servePosted(handleQuestionAnswer, root, rig.asks[0]!.body);
   assert.equal(served.captured.status, 200);
-  const { wake, ...rest } = served.data as Record<string, unknown>;
-  assert.deepEqual(rest, {
+  assert.deepEqual(served.data, {
     ok: true,
     status: "answered",
     question: T_ASKED,
     decision: DECISION,
     committed: false,
   });
-  assert.equal(typeof wake, "string", "the asked-by clause wakes plan");
 
   // The disk oracle: the question's block moved verbatim under ## Answered with the dated
   // stamp on the single-line decision, and the other question stays open.
@@ -118,15 +116,15 @@ test("the answered arm: the recorded ask moves the question to ## Answered, wake
   assert.ok(md.includes("body two"), "the moved block's body travels with it");
   assert.ok(md.includes(`### ${T_FIRST}`), "the other question stays open");
 
-  // Pass 3 (answer-back): the served document itself paints the branch's flash — the inline
-  // committed tail off the served committed false — and the branch closes the drawer first.
+  // Pass 3 (answer-back): the served document itself paints the branch's flash — the
+  // rolled-back sentence off the served committed false — and the branch closes the drawer first.
   rig.state.doc = served.data;
   rig.run("answer-record", "1");
-  assert.equal(rig.flashes.at(-1), answeredFlash(T_ASKED));
+  assert.equal(rig.flashes.at(-1), rolledBackFlash(T_ASKED));
   assert.ok(rig.closed() >= 1, "the done callback closes the drawer");
 });
 
-test("the no-asker answered arm: the served document carries no wake key and the flash names the moved question", async () => {
+test("the no-asker answered arm: the served document carries no wake key and the flash names the rolled-back answer", async () => {
   const root = tmpdir();
   seedQuestions(root, `### ${T_PLAIN}\n\nbody`);
   const rig = questionAnswerScope([T_PLAIN], "  use sqlite \n");
@@ -137,8 +135,8 @@ test("the no-asker answered arm: the served document carries no wake key and the
 
   const served = await servePosted(handleQuestionAnswer, root, rig.asks[0]!.body);
   assert.equal(served.captured.status, 200);
-  // The whole-document deep-equal: a title with no asked-by clause answers no asker, so the
-  // served document carries no wake key at all.
+  // The whole-document deep-equal: a rolled-back answer wakes no asker, asked-by clause or
+  // not, so the served document carries no wake key at all.
   assert.deepEqual(served.data, {
     ok: true,
     status: "answered",
@@ -152,7 +150,7 @@ test("the no-asker answered arm: the served document carries no wake key and the
 
   rig.state.doc = served.data;
   rig.run("answer-record", "0");
-  assert.equal(rig.flashes.at(-1), answeredFlash(T_PLAIN));
+  assert.equal(rig.flashes.at(-1), rolledBackFlash(T_PLAIN));
 });
 
 test("the gone arm: a stale title serves gone, leaves QUESTIONS.md byte-identical, and paints the refreshed toast", async () => {

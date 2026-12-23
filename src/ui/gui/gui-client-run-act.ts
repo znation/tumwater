@@ -138,7 +138,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       postAction("/api/question-answer", { position: Number(arg) + 1, title: q, decision }, (d) => {
         closeDrawer();
         return d && d.status === "answered"
-          ? "Answered “" + splitTitle(q).title + "” — moved to ## Answered" + (d.committed === false ? ", but the write was rolled back — the commit failed and QUESTIONS.md is back at its committed state; the answer is gone, redo it" : "")
+          ? (d.committed === false
+              ? "The answer to “" + splitTitle(q).title + "” was rolled back — the commit failed and the answer is gone, redo it; the question is still open"
+              : "Answered “" + splitTitle(q).title + "” — moved to ## Answered")
           : "That question was already answered or moved — refreshed";
       });
       return;

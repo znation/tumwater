@@ -6,25 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### An operator backlog write whose commit fails is rolled back — the answer or entry is discarded — yet the ACP and Paseo surfaces drop the `committed: false` result and reply with plain success (and wake the owning role for the reverted write), while the CLI's `warnIfUncommitted` and the GUI's `uncommittedTail` still carry the pre-rollback "written but not committed" wording the 2026-10-24 rollback made inaccurate (found by the robustness role 2026-12-23)
-
-**Symptom.** `commitOperatorBacklogEdit` (src/backlog/backlog-commit.ts) restores the file to HEAD whenever its best-effort commit fails — the primary off the base branch, or git fails — so the operator's write is DISCARDED, not left uncommitted (the 2026-10-24 stuck-primary fix; see BUGS-FIXED.md "a backlog write whose commit fails is rolled back"). Its `false` return is the only signal that happened, and the surfaces that call it disagree. The 2026-10-13 surfacing fix (BUGS-FIXED.md "the CLI file/cancel/release/edit/answer writes warn …") covered the CLI, the GUI and the TUI of that day; the ACP and Paseo surfaces were added later and were never covered, and the two surviving texts predate the rollback:
-
-- ACP `/answer` awaits `deps.commitOperatorEdit` and drops the boolean, replying `Answered: <title>` and waking the asker (src/acp/acp-commands.ts:497-499).
-- ACP `/plan`/`/bug` drop `outcome.committed` from `fileBacklogEntry`, replying `Filed <kind>: …` (src/acp/acp-commands.ts:467-470).
-- Paseo `answer` drops the result, replying `answered question <n> …` and waking the asker (src/paseo/paseo-control.ts:143-155).
-- Paseo `tumwater_file_bug`/`tumwater_file_plan` drop `outcome.committed`, replying `Filed a <kind> entry …; the owning role has been woken.` (src/paseo/paseo-tools.ts:80-88).
-- The CLI captures it but words it for the old semantics: `warnIfUncommitted` prints "warning: <file> was written but not committed to main — commit it before the next fast-forward" (src/terminal.ts:88-92), and the GUI client's `uncommittedTail` appends ", but NOT committed to main (uncommitted in the checkout)" (src/ui/gui/gui-client-boot.ts:14-16). After the rollback the file is reverted to HEAD and clean, so neither "written but not committed" nor "uncommitted in the checkout" is true, and "commit it" names a step with nothing to commit — the work is gone and must be redone.
-
-The wake rides inside the shared cores, so it fires for a reverted write on every surface: `fileBacklogEntry` calls `submitRolePromptAndWake` before returning `committed` (src/backlog/backlog-file-entry.ts:61-63), and the answer handlers call `wakeQuestionAsker`/`wakeAsker` unconditionally.
-
-**Outcome.** An operator who answers a question or files a plan/bug through ACP or Paseo while the commit fails is told "Answered"/"Filed" and a role is woken — but QUESTIONS.md/PLANS.md/BUGS.md was reverted to HEAD, so the answer or entry is gone and the question/bug is still open. A failed, rolled-back write is reported as success. The CLI and GUI at least signal, but their wording sends the operator to commit a file that is clean.
-
-**Repro.** Offline, on the off-base-branch arm test/backlog-commit.test.ts:40 already uses: in an initialized repo with `baseBranch: "main"`, `git checkout -b side`, then answer an open question through ACP's `/answer` (or `paseo control --action answer`, or the `tumwater_file_plan` tool). `tryAnswerQuestion` writes QUESTIONS.md (`writeTextAtomic`, src/backlog/backlog-question-answer.ts:409); `commitOperatorBacklogEdit` returns false and rolls it back; the surface replies `Answered: <title>` / `answered question <n>` / `Filed a plan entry …` and wakes, while `git show HEAD:QUESTIONS.md` still lists the question open and `git status --porcelain` is clean. The rollback itself is already pinned by test/backlog-commit.test.ts; the missing piece is a surface asserting its reply on `committed: false`.
-
-**Suspected cause.** The 2026-10-24 rollback changed the failure semantics — a failed commit now DISCARDS the write instead of leaving it uncommitted — but the surfacing written for the old semantics (the CLI's `warnIfUncommitted` text and the GUI's `uncommittedTail`, fixed 2026-10-13 for the then-current "left dirty" behavior) was never updated, and the ACP/Paseo surfaces were added later with no surfacing of the boolean at all.
-
-**Fix direction.** Decide the accurate sentence for a rolled-back write (the write was reverted, not "uncommitted in the checkout"; the operator must redo it, not commit it) and apply it consistently. The smallest correct step is the ACP/Paseo silence: `/answer`, `/plan`, `/bug`, `paseo control answer` and the two file tools must not reply plain success on `committed: false`. Whether to suppress the wake for a reverted answer/entry (the cores wake unconditionally) is the larger question — it touches `fileBacklogEntry` and the answer handlers shared with the GUI. The CLI's `warnIfUncommitted` text is pinned by test/backlog-commit.test.ts:58 and the GUI tail by the boot pins, so a wording change touches those. The wording is the operator-facing contract — sharpen it in PLANS.md if it spans all six surfaces.
+_None yet._
 
 ## Fixed
 

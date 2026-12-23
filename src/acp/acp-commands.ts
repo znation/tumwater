@@ -126,7 +126,8 @@ export interface TeamControlDeps {
   /** Wakes the role that asked a question once its answer is recorded (wakeQuestionAsker),
    * or null when the asker is unknown or not a role here. */
   wakeAsker: (root: string, title: string) => string | null;
-  /** Commits one operator backlog write on main (commitOperatorBacklogEdit; never throws). */
+  /** Commits one operator backlog write on main (commitOperatorBacklogEdit; never throws);
+   * false when the commit failed and the file rolled back to HEAD. */
   commitOperatorEdit: (root: string, file: string, subject: string) => Promise<boolean>;
 }
 
@@ -480,8 +481,10 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
 /** `/plan <title>` + body lines and `/bug <title>` + body lines (part 7): the shared
  * backlog-file core files, commits and wakes as the dashboard does — never the CLI's
  * fail()-based filePlan/fileBug. The title is the rest of the first line, the body the later
- * lines as typed; the reply names the filed heading and its stamp, or answers the core's
- * problem sentence (an empty title, an over-long wake, an unsound body). `/plan --list` and
+ * lines as typed; the reply names the filed heading and its stamp, answers the core's
+ * problem sentence (an empty title, an over-long wake, an unsound body), or — when the
+ * commit failed and the core rolled the file back — answers the rolled-back sentence instead
+ * of the Filed reply. `/plan --list` and
  * `/bug --list` answer the CLI's active-list prose for the queue instead — read-only, no
  * filing — and any word after `--list` refuses with the usage sentence. `/plan --show <n>` and
  * `/bug --show <n>` answer the CLI's show prose for the nth active entry instead — read-only
@@ -501,6 +504,8 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
     }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;
+    if (!outcome.committed)
+      return `Filing rolled back — the commit failed, so ${outcome.file} is back at HEAD and the entry is discarded; re-file it with /${kind} <title> + body lines.`;
     const section = kind === "plan" ? "PLANS.md ## Planned" : "BUGS.md ## Open";
     return `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
   };
@@ -529,7 +534,8 @@ const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
 /** `/answer <n> <decision>`: records the answer to the nth open question the last list showed
  * (the listed title is the expected title, so a list that moved since `/questions` refuses
  * rather than answering a different question), commits QUESTIONS.md on main and wakes the
- * asker. A fenced `## Open`, a missing or moved question refuse with their sentences. */
+ * asker — a rolled-back commit answers the rolled-back sentence and wakes no one. A fenced
+ * `## Open`, a missing or moved question refuse with their sentences. */
 const answerHandler: CommandHandler = async (rest, ctx, deps) => {
   const number = Number(rest[0]);
   if (rest.length < 2 || !/^\d+$/.test(rest[0] ?? "") || !Number.isInteger(number) || number < 1)
@@ -539,7 +545,9 @@ const answerHandler: CommandHandler = async (rest, ctx, deps) => {
   if (listed === undefined) return `No open question ${number} — /questions lists the numbers.`;
   const outcome = deps.recordQuestionAnswer(ctx.root, number, decision, listed.title);
   if (outcome.status === "answered") {
-    await deps.commitOperatorEdit(ctx.root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
+    const committed = await deps.commitOperatorEdit(ctx.root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
+    if (!committed)
+      return `Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question ${number} is still open, redo it with /questions and /answer <n> <decision>.`;
     const wake = deps.wakeAsker(ctx.root, outcome.title);
     return `Answered: ${outcome.title}${wake === null ? "" : ` — ${wake}`}`;
   }

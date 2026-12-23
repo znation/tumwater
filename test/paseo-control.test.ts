@@ -14,7 +14,7 @@ import { NO_HARNESS_ERROR } from "../src/operator/operator-intent.js";
 import { runPaseoControlAction } from "../src/paseo/paseo-control.js";
 import { pausedPath } from "../src/paths.js";
 import { isTeamPaused } from "../src/team/team-state.js";
-import { makeRepo } from "./fixtures/repo-fixtures.js";
+import { makeRepo, sh } from "./fixtures/repo-fixtures.js";
 
 /** An initialized repo, ready for one control action. */
 async function repo(): Promise<string> {
@@ -109,4 +109,29 @@ test("answer records the decision, moves the block and wakes the asker", async (
   assert.ok(md.includes("## Answered"));
   assert.ok(md.includes("Ship X?"));
   assert.ok(!md.split("## Answered")[0]?.includes("Ship X?"));
+});
+
+test("answer on a failing commit rolls QUESTIONS.md back and answers ok: false, waking no role", async () => {
+  const root = await repo();
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
+  );
+  const clean = sh(root, "git", "show", "HEAD:QUESTIONS.md");
+  // A planted git-commit failure (a pre-commit hook that exits nonzero): the failed commit
+  // rolls the file back, so the answer must not ride as success and the asker must not wake.
+  fs.mkdirSync(path.join(root, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(path.join(root, ".git", "hooks", "pre-commit"), 0o755);
+  const res = await runPaseoControlAction(root, "answer", 1, "yes");
+  assert.equal(res.ok, false);
+  assert.equal(
+    res.message,
+    "Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question 1 is still open, redo it.",
+  );
+  assert.equal(
+    fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8").trimEnd(),
+    clean.trimEnd(),
+    "the file rolled back to HEAD: the question stays open",
+  );
 });

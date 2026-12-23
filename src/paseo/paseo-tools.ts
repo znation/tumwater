@@ -75,13 +75,15 @@ function questionsText(root: string): string {
   return entries.map((entry, index) => `${index + 1}. ${entry.title}`).join("\n");
 }
 
-/** The `fileBacklogEntry` outcome as a tool answer: the filed sentence, or the problem with
- * `isError`. */
+/** The `fileBacklogEntry` outcome as a tool answer: the filed sentence, or the problem — and
+ * a filing whose commit failed and rolled the file back — with `isError`. */
 function filedText(
   outcome: Awaited<ReturnType<typeof fileBacklogEntry>>,
   kind: "bug" | "plan",
 ): PaseoToolResult {
   if (outcome.status === "problem") return { text: outcome.problem, isError: true };
+  if (!outcome.committed)
+    return { text: `Filing rolled back — the commit failed, so ${outcome.file} is back at HEAD and the entry is discarded; re-file it.`, isError: true };
   return {
     text: `Filed a ${kind} entry "${outcome.title}" in ${outcome.file}; the owning role has been woken.`,
     isError: false,

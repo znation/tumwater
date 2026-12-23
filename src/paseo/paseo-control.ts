@@ -130,7 +130,9 @@ function stopResult(root: string): PaseoControlResult {
  * `tumwater questions answer` and ACP's `/answer` do, and wake the asking role — the CLI's
  * confirmation plus the wake sentence. A missing, fenced or moved question — with an
  * `expectedTitle`, a position whose title is not the one the caller saw — answers
- * `ok: false` with the shared answerRefusalMessage sentence as data, never a throw. */
+ * `ok: false` with the shared answerRefusalMessage sentence as data, never a throw. A
+ * commit that failed rolls QUESTIONS.md back to HEAD and answers `ok: false` with the
+ * rolled-back sentence, waking no role. */
 async function answerResult(
   root: string,
   n: number,
@@ -140,11 +142,13 @@ async function answerResult(
   const outcome = tryAnswerQuestion(root, n, rawDecision, expectedTitle);
   if (outcome.status !== "answered")
     return { ok: false, message: answerRefusalMessage(n, outcome) };
-  await commitOperatorBacklogEdit(
+  const committed = await commitOperatorBacklogEdit(
     root,
     "QUESTIONS.md",
     stampedSubject("operator", `Answer question: ${outcome.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
   );
+  if (!committed)
+    return { ok: false, message: `Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question ${n} is still open, redo it.` };
   const wake = wakeQuestionAsker(root, outcome.title);
   return {
     ok: true,
