@@ -426,6 +426,19 @@ test("tumwater backlog --done refuses -n without it and --ready/--held beside it
   assert.match(heldDone.stderr, /--held needs the active list \(finished entries carry no holds\)/);
 });
 
+test("tumwater backlog --done refuses an over-range -n with the sibling's between-1-and-cap rebuke", async () => {
+  const root = makeRepo();
+  // The sibling list shells bound `-n` at BACKLOG_MAX_LISTED (parseCountArg's max); the
+  // unified view's finished sections share that ceiling, so one over it rebukes with the
+  // shared wording and the ceiling itself still lists (empty archives → the two no-lines).
+  const over = await cli(root, "backlog", "--done", "-n", "100001");
+  assert.equal(over.code, 1);
+  assert.match(over.stderr, /-n must be between 1 and 100000 \(got "100001"\)/);
+  const atCap = await cli(root, "backlog", "--done", "-n", "100000");
+  assert.equal(atCap.code, 0, atCap.stderr);
+  assert.equal(atCap.stdout, "no done plans\n\nno fixed bugs\n");
+});
+
 test("renderBacklogMarkdown puts the working-on-it mark after the hold mark", () => {
   const root = tmpdir();
   fs.writeFileSync(path.join(root, "PLANS.md"), PLANS_MD);

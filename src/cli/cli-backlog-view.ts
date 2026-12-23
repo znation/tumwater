@@ -27,12 +27,13 @@ import { groupBlockedSeries, partsLabel } from "../backlog/backlog-index-data.js
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
 import { sectionNoun, showEntry } from "../backlog/backlog-write.js";
 
-/** `bug --list --done -n` / `plan --list --done -n` ceiling: bounds how many finished
- * entries one list shows, so a typo'd huge count fails fast with the shared `must be between
- * 1 and <max>` wording (the logs/history/report pattern) instead of silently meaning
- * "everything". The finished lists are small (PLANS.md/BUGS.md), so the cap never meaningfully
- * binds — it exists for the uniform count-flag contract and the clear over-range rebuke. */
-const BACKLOG_MAX_LISTED = 100_000;
+/** `bug --list --done -n` / `plan --list --done -n` / `backlog --done -n` ceiling: bounds how
+ * many finished entries one list — or one section of the unified view — shows, so a typo'd
+ * huge count fails fast with the shared `must be between 1 and <max>` wording (the
+ * logs/history/report pattern) instead of silently meaning "everything". The finished lists
+ * are small (PLANS.md/BUGS.md), so the cap never meaningfully binds — it exists for the
+ * uniform count-flag contract and the clear over-range rebuke. */
+export const BACKLOG_MAX_LISTED = 100_000;
 
 /** Ascending positions as runs: consecutive ones join with an en dash (`13–17`), runs separate
  * with commas (`13–15, 18`). */

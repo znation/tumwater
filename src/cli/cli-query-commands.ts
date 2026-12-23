@@ -9,6 +9,7 @@ import { followView, type FollowViewSeams } from "../follow.js";
 import { flagValue, parseCountFlag, parseGrepFlag, parseRoleListScope, peelExpectFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { type FlagSpec, CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, N_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, grepValueError, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
+import { BACKLOG_MAX_LISTED } from "./cli-backlog-view.js";
 import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/status-data.js";
 import { statusPayload } from "../ui/status-payload.js";
 import { renderStatus } from "../ui/status-render.js";
@@ -232,7 +233,7 @@ async function runBacklogDone(
   follow: boolean,
   seams: FollowViewSeams,
 ): Promise<void> {
-  const count = nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw);
+  const count = nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw, BACKLOG_MAX_LISTED);
   const build = (): string | object => {
     const donePlans = finishedSection(donePlanEntries(root), "PLANS-DONE.md", "done plans", DONE_DATE_RE, grep, count, json);
     const fixedBugs = finishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
