@@ -478,7 +478,7 @@ function parsePromptDeferral(args: string[], atFlag: number): { atDelayMs: numbe
 
 /** `tumwater prompt`'s flag scan and the checks it owns — everything shared by two or more
  * modes, so a new mode or queue-only flag is added here: the unknown-double-dash gate, the
- * index collection, the once-check, the ten mutual exclusions, the --role pair,
+ * index collection, the once-check, the fifteen mutual exclusions, the --role pair,
  * --grep list-only refusals, the queue-only-flag refusals,
  * the --attach pairs and the
  * --at parse and cap, plus the --expect-id pair's value parse. Each job lives in one helper —
