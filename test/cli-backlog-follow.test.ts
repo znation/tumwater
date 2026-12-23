@@ -48,6 +48,24 @@ async function runFollow(
   return runFollowedView(t, (seams) => cmdBacklog(repo, args, seams), seams, count, waitForFrames, flipParent);
 }
 
+/** A repo whose PLANS.md `## Done` holds one done plan and BUGS.md `## Fixed` one fixed bug —
+ * the `backlog --done -f` repaint fixture (the finished readers take the live sections' leftovers
+ * beside the archives, so no open work is needed here). */
+async function seedDoneBacklogRepo(name: string): Promise<string> {
+  const repo = makeRepo();
+  await initProject(repo, name);
+  writeBacklogFile(repo, "PLANS.md", [
+    { heading: "## Planned" },
+    { heading: "## Done", body: "### Done plan (done 2026-01-01)\n\nBody." },
+  ]);
+  writeBacklogFile(repo, "BUGS.md", [
+    { heading: "## Open" },
+    { heading: "## Fixed", body: "### Fixed bug (fixed 2026-01-02)\n\nBody." },
+  ]);
+  await sleep(50);
+  return repo;
+}
+
 const ALPHA = "### Alpha (planned 2026-01-01 by operator)\n\nBody.";
 
 test("backlog -f repaints until its parent exits, then prints nothing", async (t) => {
@@ -101,6 +119,36 @@ test("backlog -f --json is refused", async () => {
     const err = await expectFailAsync(() => cmdBacklog(repo, ["-f", "--json"], { ppid: () => 4242, intervalMs: 5 }));
     assert.match(err, /backlog --json prints one document/);
     assert.ok(!cap.out().includes("# tumwater backlog"), "no backlog heading printed");
+    assert.ok(!cap.out().includes(CLEAR), "no clear-screen printed");
+  } finally {
+    cap.restore();
+  }
+});
+
+test("backlog --done -f repaints both finished sections until its parent exits", async (t) => {
+  const repo = await seedDoneBacklogRepo("backlog follow done");
+  const parent = { value: 4242 };
+  const out = await runFollow(
+    t,
+    repo,
+    ["--done", "-f"],
+    followSeams(() => parent.value),
+    2,
+    (o) => (o.match(/done plans in PLANS-DONE\.md, newest first:/g) ?? []).length,
+    () => (parent.value = 1),
+  );
+  assert.match(out, /done plans in PLANS-DONE\.md, newest first:\n1\. Done plan \(done 2026-01-01\)/);
+  assert.match(out, /fixed bugs in BUGS-FIXED\.md, newest first:\n1\. Fixed bug \(fixed 2026-01-02\)/);
+  assert.ok(!out.includes(CLEAR), "non-TTY shape has no clear-screen");
+});
+
+test("backlog --done -f --json is refused by the existing follow gate", async () => {
+  const repo = await seedDoneBacklogRepo("backlog follow done json");
+  const cap = captureStdout();
+  try {
+    const err = await expectFailAsync(() => cmdBacklog(repo, ["--done", "-f", "--json"], { ppid: () => 4242, intervalMs: 5 }));
+    assert.match(err, /backlog --json prints one document/);
+    assert.ok(!cap.out().includes("done plans in"), "no finished frame printed");
     assert.ok(!cap.out().includes(CLEAR), "no clear-screen printed");
   } finally {
     cap.restore();

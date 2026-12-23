@@ -6,15 +6,24 @@
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
-import { flagValue, parseGrepFlag, parseRoleListScope, peelExpectFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, grepValueError, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
+import { flagValue, parseCountFlag, parseGrepFlag, parseRoleListScope, peelExpectFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { type FlagSpec, CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, N_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, grepValueError, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/status-data.js";
 import { statusPayload } from "../ui/status-payload.js";
 import { renderStatus } from "../ui/status-render.js";
 import { gotSuffix } from "../text/text.js";
 import { agree, listChangedSentence, plural, validPositionRange } from "../text/phrases.js";
-import { backlogPayload } from "../backlog/backlog.js";
+import {
+  type BacklogEntry,
+  backlogPayload,
+  completionDate,
+  donePlanEntries,
+  fixedBugEntries,
+  entryMatches,
+  DONE_DATE_RE,
+  FIXED_DATE_RE,
+} from "../backlog/backlog.js";
 import { backlogHolds, backlogInProgress } from "../backlog/backlog-eligibility.js";
 import { readyBacklog, heldBacklog, grepBacklog, positionBacklog, renderBacklogMarkdown, type BacklogView, type PositionedEntry } from "../backlog/backlog-render.js";
 import { loadQuarantine, releaseQuarantinedTest } from "../review/known-flakes.js";
@@ -159,7 +168,93 @@ function diffPathArg(args: string[]): string | undefined {
   return norm;
 }
 
-/** `tumwater backlog`: the planned/open entries as Markdown or as the GUI's JSON payload. */
+/** The `--done` flag spec of `tumwater backlog` — the finished view's switch, value-less like
+ * JSON_FLAG — in the gate's accepted vocabulary beside the shared N_FLAG; the rival rules
+ * (`-n` needs `--done`, `--ready`/`--held` refuse beside it) are cmdBacklog's gates. */
+const DONE_FLAG: FlagSpec = { names: ["--done"] };
+
+/** One finished section of `tumwater backlog --done` — the newest done plans or fixed bugs
+ * (donePlanEntries/fixedBugEntries: newest first, live `## Done`/`## Fixed` leftovers
+ * included), numbered 1-based before filtering so `--grep`'s matches keep their unfiltered
+ * numbers, capped at `count ?? 10` with the matches left out as the sibling's older tail.
+ * The per-kind `--list --done` contract (renderFinishedList in cli-backlog-view.ts) mirrored
+ * across both kinds in one view: the sibling's header, row, older and empty lines and its
+ * `{ entries: [{position, title, body, completedOn}], older }` payload shape, with `what`
+ * naming the section, `fileName` the archive the header names and `dateRe` the heading date
+ * `completedOn` reads with. */
+function finishedSection(
+  entries: BacklogEntry[],
+  fileName: string,
+  what: string,
+  dateRe: RegExp,
+  grep: string | null,
+  count: number | null,
+  json: boolean,
+): string | object {
+  const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
+  const matches = grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
+  const shown = matches.slice(0, count ?? 10);
+  const older = matches.length - shown.length;
+  if (json) {
+    return {
+      entries: shown.map(({ entry: e, position }) => ({
+        position,
+        title: e.title,
+        body: e.body,
+        completedOn: completionDate(e.title, dateRe),
+      })),
+      older,
+    };
+  }
+  if (shown.length === 0) return grep === null ? `no ${what}` : `no ${what} match "${grep}"`;
+  const lines = shown.map((m) => `${m.position}. ${m.entry.title}`);
+  if (older > 0) lines.push(`(${older} older; -n ${matches.length} shows more)`);
+  const header =
+    grep === null
+      ? `${what} in ${fileName}, newest first:`
+      : `${what} in ${fileName} matching "${grep}", newest first:`;
+  return `${header}\n${lines.join("\n")}`;
+}
+
+/** The `tumwater backlog --done` branch: both finished sections in one frame — done plans
+ * then fixed bugs (the active view's plans-then-bugs order), each filtered by `--grep` under
+ * unfiltered numbers and capped at `-n <count>` (default 10) — prose as the two labeled
+ * sections joined by a blank line, or `--json` as `{ donePlans, fixedBugs }`, each
+ * `{ entries, older }`. `-f/--follow` repaints both sections per frame, re-reading the
+ * archives per frame as the finished lists' contract allows; the follow gate above already
+ * refuses `--json` beside `-f`, so every frame is prose (the stringify keeps the union the
+ * one-shot branch shares honest). */
+async function runBacklogDone(
+  root: string,
+  grep: string | null,
+  nRaw: string | null | undefined,
+  json: boolean,
+  follow: boolean,
+  seams: FollowViewSeams,
+): Promise<void> {
+  const count = nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw);
+  const build = (): string | object => {
+    const donePlans = finishedSection(donePlanEntries(root), "PLANS-DONE.md", "done plans", DONE_DATE_RE, grep, count, json);
+    const fixedBugs = finishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
+    return json ? { donePlans, fixedBugs } : `${donePlans}\n\n${fixedBugs}`;
+  };
+  if (follow) {
+    await followView(() => {
+      const frame = build();
+      return typeof frame === "string" ? frame : JSON.stringify(frame, null, 2);
+    }, seams);
+    return;
+  }
+  const frame = build();
+  // Prose goes through say's terminal sanitization; the JSON document keeps its raw bytes
+  // through sayJson, the data-surface rule every --json command follows.
+  if (typeof frame === "string") say(frame);
+  else sayJson(frame);
+}
+
+/** `tumwater backlog`: the planned/open entries as Markdown or as the GUI's JSON payload, or
+ * `--done` the finished twin — the newest done plans and fixed bugs from the two archives in
+ * two labeled sections, the cross-kind twin of `plan|bug --list --done`. */
 export async function cmdBacklog(root: string, args: string[], seams: FollowViewSeams = {}): Promise<void> {
   // No requireReadyRepo gate: the entry readers degrade to [] on a missing file, so the
   // command prints three empty sections in any directory (report's rationale, not config's);
@@ -171,14 +266,28 @@ export async function cmdBacklog(root: string, args: string[], seams: FollowView
   // and this parser's shared string. -f/--follow repaints the same view every couple of
   // seconds until Ctrl+C or the parent process exits, composing with --ready/--held and
   // --grep; it refuses --json (a live view is one repainted document, not one snapshot).
+  // --done switches to the finished view (runBacklogDone): the two archives' newest entries,
+  // the siblings' `-n`/`--grep`/`-f`/`--json` contract mirrored across both kinds; the
+  // rival gates below run in the sibling list shells' order and with their sentences.
   const BACKLOG_GREP_VALUE_ERROR = grepValueError("backlog");
-  rejectUnknownArgs("backlog", args, [JSON_FLAG, READY_FLAG, HELD_FLAG, grepFlagSpec(BACKLOG_GREP_VALUE_ERROR), FOLLOW_FLAG]);
+  rejectUnknownArgs("backlog", args, [JSON_FLAG, READY_FLAG, HELD_FLAG, grepFlagSpec(BACKLOG_GREP_VALUE_ERROR), FOLLOW_FLAG, N_FLAG, DONE_FLAG]);
   refuseTeamWorkspace(root);
   const { rest, pattern } = parseGrepFlag(args, BACKLOG_GREP_VALUE_ERROR);
   const ready = rest.includes("--ready");
   const held = rest.includes("--held");
+  const done = rest.includes("--done");
+  const nRaw = flagValue(rest, "-n");
+  // The --done rivals: -n only limits the finished entries listed, and --ready/--held are
+  // active-list filters (the finished entries carry no holds).
+  if (nRaw !== null && !done) fail("-n needs --done (it limits the finished entries listed)");
+  if (ready && done) fail("--ready needs the active list (finished entries carry no holds)");
+  if (held && done) fail("--held needs the active list (finished entries carry no holds)");
   if (ready && held) fail("--ready and --held are mutually exclusive: each keeps the entries the other hides");
   const follow = parseFollowFlag(rest, "backlog --json");
+  if (done) {
+    await runBacklogDone(root, pattern, nRaw, rest.includes("--json"), follow, seams);
+    return;
+  }
   // Machine-readable backlog — the three entry arrays the Markdown view renders and the
   // GUI's /api/backlog serves (status --json's "print the endpoint's payload" pattern),
   // plus `holds.plans`/`holds.bugs` parallel to the entry arrays so a skipped entry's

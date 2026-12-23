@@ -8,7 +8,7 @@ import { helpTopic } from "../src/cli/cli-help.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
-import { runCli } from "./helpers/cli-harness.js";
+import { cli, runCli } from "./helpers/cli-harness.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
@@ -105,11 +105,11 @@ test("tumwater backlog prints the backlog and rejects flags; works outside a rea
   assert.match(ok.out, /### Logs rotate too often \(reported 2026-09-25\)/);
   assert.match(ok.out, /## Planned features\n\n_\(none\)_/);
 
-  // --json, --ready, --held, and --grep are the command's only flags: an unknown one still
-  // fails fast like every other command, whether alone or beside a valid one.
+  // --json, --ready, --held, --grep, --done, -n and --follow are the command's flags: an
+  // unknown one still fails fast like every other command, whether alone or beside a valid one.
   const bad = await runCli(root, "backlog", "--nope");
   assert.notEqual(bad.code, 0);
-  assert.match(bad.out, /unknown argument: --nope \(valid flags for tumwater backlog: --json, --ready, --held, --grep <text>, -f\/--follow\)/);
+  assert.match(bad.out, /unknown argument: --nope \(valid flags for tumwater backlog: --json, --ready, --held, --grep <text>, -f\/--follow, -n <count>, --done\)/);
   const badPair = await runCli(root, "backlog", "--json", "--nope");
   assert.notEqual(badPair.code, 0);
   assert.match(badPair.out, /unknown argument: --nope/);
@@ -257,7 +257,173 @@ test("tumwater backlog marks holds in Markdown and shapes holds arrays in --json
 
 test("tumwater help lists the backlog command", async () => {
   const help = await runCli(makeRepo(), "help");
-  assert.match(help.out, /^  tumwater backlog \[--ready\] \[--held\] \[--grep <text>\] \[-f\/--follow\] \[--json\]\n {35}Show planned features, open bugs/m);
+  assert.match(help.out, /^  tumwater backlog \[--ready\] \[--held\] \[--grep <text>\] \[--done\] \[-f\/--follow\] \[--json\]\n {35}Show planned features, open bugs/m);
+});
+
+/** The `backlog --done` fixture: a PLANS.md whose `## Done` holds four finished plans (newest
+ * first in file order, two bodies matching "widget") and a BUGS.md whose `## Fixed` holds two. */
+const DONE_BACKLOG_PLANS = `# Plans
+
+## Planned
+
+_None yet._
+
+## Done
+
+### Alpha plan (done 2026-10-05)
+
+widget work
+
+### Beta plan (done 2026-10-04)
+
+### Gamma plan (done 2026-10-03)
+
+the WIDGET again
+
+### Delta plan (done 2026-10-02)
+`;
+
+const DONE_BACKLOG_BUGS = `# Bugs
+
+## Open
+
+_None yet._
+
+## Fixed
+
+### Deref crash (fixed 2026-10-06)
+
+repro
+
+### Log noise (fixed 2026-10-05)
+`;
+
+test("tumwater backlog --done lists the newest done plans and fixed bugs in two labeled sections", async () => {
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), DONE_BACKLOG_PLANS);
+  fs.writeFileSync(path.join(root, "BUGS.md"), DONE_BACKLOG_BUGS);
+  const out = await cli(root, "backlog", "--done");
+  assert.equal(out.code, 0, out.stderr);
+  // The two sections, plans first (the active view's order), each numbered within itself and
+  // the empty sections' sibling lines the bare-directory case prints.
+  assert.equal(
+    out.stdout,
+    [
+      "done plans in PLANS-DONE.md, newest first:",
+      "1. Alpha plan (done 2026-10-05)",
+      "2. Beta plan (done 2026-10-04)",
+      "3. Gamma plan (done 2026-10-03)",
+      "4. Delta plan (done 2026-10-02)",
+      "",
+      "fixed bugs in BUGS-FIXED.md, newest first:",
+      "1. Deref crash (fixed 2026-10-06)",
+      "2. Log noise (fixed 2026-10-05)",
+      "",
+    ].join("\n"),
+  );
+  const bare = await cli(tmpdir(), "backlog", "--done");
+  assert.equal(bare.code, 0, bare.stderr);
+  assert.equal(bare.stdout, "no done plans\n\nno fixed bugs\n");
+});
+
+test("tumwater backlog --done --grep keeps matches under their unfiltered numbers in both sections", async () => {
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), DONE_BACKLOG_PLANS);
+  fs.writeFileSync(path.join(root, "BUGS.md"), DONE_BACKLOG_BUGS);
+  const grepped = await cli(root, "backlog", "--done", "--grep", "widget");
+  assert.equal(grepped.code, 0, grepped.stderr);
+  // Case-insensitive heading-or-body matches ("widget work" and "the WIDGET again"), each
+  // under its unfiltered position; the bugs section has no match and prints its own line.
+  assert.equal(
+    grepped.stdout,
+    [
+      'done plans in PLANS-DONE.md matching "widget", newest first:',
+      "1. Alpha plan (done 2026-10-05)",
+      "3. Gamma plan (done 2026-10-03)",
+      "",
+      'no fixed bugs match "widget"',
+      "",
+    ].join("\n"),
+  );
+  const bare = await cli(tmpdir(), "backlog", "--done", "--grep", "widget");
+  assert.equal(bare.code, 0, bare.stderr);
+  assert.equal(bare.stdout, 'no done plans match "widget"\n\nno fixed bugs match "widget"\n');
+});
+
+test("tumwater backlog --done -n caps each section and the default ten names the older", async () => {
+  const root = makeRepo();
+  // Twelve done plans, newest first in file order: the default cap shows ten and names two.
+  const done = Array.from({ length: 12 }, (_, i) => `### Done plan ${i + 1} (done 2026-11-${String(12 - i).padStart(2, "0")})`);
+  fs.writeFileSync(path.join(root, "PLANS.md"), ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", ...done, ""].join("\n"));
+  const capped = await cli(root, "backlog", "--done", "-n", "2");
+  assert.equal(capped.code, 0, capped.stderr);
+  assert.equal(
+    capped.stdout,
+    [
+      "done plans in PLANS-DONE.md, newest first:",
+      "1. Done plan 1 (done 2026-11-12)",
+      "2. Done plan 2 (done 2026-11-11)",
+      "(10 older; -n 12 shows more)",
+      "",
+      "no fixed bugs",
+      "",
+    ].join("\n"),
+  );
+  const defaulted = await cli(root, "backlog", "--done");
+  const rows = Array.from({ length: 10 }, (_, i) => `${i + 1}. Done plan ${i + 1} (done 2026-11-${String(12 - i).padStart(2, "0")})`);
+  assert.equal(
+    defaulted.stdout,
+    ["done plans in PLANS-DONE.md, newest first:", ...rows, "(2 older; -n 12 shows more)", "", "no fixed bugs", ""].join("\n"),
+  );
+});
+
+test("tumwater backlog --done --json prints the two-key document with the sibling's row shape", async () => {
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), DONE_BACKLOG_PLANS);
+  fs.writeFileSync(path.join(root, "BUGS.md"), DONE_BACKLOG_BUGS);
+  interface DoneDoc {
+    donePlans: { entries: { position: number; title: string; body: string; completedOn: string | null }[]; older: number };
+    fixedBugs: { entries: { position: number; title: string; body: string; completedOn: string | null }[]; older: number };
+  }
+  const doc = JSON.parse((await cli(root, "backlog", "--done", "--json")).stdout) as DoneDoc;
+  assert.deepEqual(Object.keys(doc), ["donePlans", "fixedBugs"]);
+  assert.deepEqual(doc.donePlans.entries, [
+    { position: 1, title: "Alpha plan (done 2026-10-05)", body: "widget work", completedOn: "2026-10-05" },
+    { position: 2, title: "Beta plan (done 2026-10-04)", body: "", completedOn: "2026-10-04" },
+    { position: 3, title: "Gamma plan (done 2026-10-03)", body: "the WIDGET again", completedOn: "2026-10-03" },
+    { position: 4, title: "Delta plan (done 2026-10-02)", body: "", completedOn: "2026-10-02" },
+  ]);
+  assert.equal(doc.donePlans.older, 0);
+  assert.deepEqual(
+    doc.fixedBugs.entries.map((e) => ({ position: e.position, completedOn: e.completedOn })),
+    [
+      { position: 1, completedOn: "2026-10-06" },
+      { position: 2, completedOn: "2026-10-05" },
+    ],
+  );
+  // --grep keeps the matches under their unfiltered positions; -n caps and counts the older.
+  const grepped = JSON.parse((await cli(root, "backlog", "--done", "--grep", "widget", "--json")).stdout) as DoneDoc;
+  assert.deepEqual(grepped.donePlans.entries.map((e) => e.position), [1, 3]);
+  assert.deepEqual(grepped.fixedBugs.entries, []);
+  assert.equal(grepped.fixedBugs.older, 0);
+  const capped = JSON.parse((await cli(root, "backlog", "--done", "-n", "1", "--json")).stdout) as DoneDoc;
+  assert.deepEqual(capped.donePlans.entries.map((e) => e.position), [1]);
+  assert.equal(capped.donePlans.older, 3);
+  assert.equal(capped.fixedBugs.older, 1);
+});
+
+test("tumwater backlog --done refuses -n without it and --ready/--held beside it, in the siblings' sentences", async () => {
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), DONE_BACKLOG_PLANS);
+  const noDone = await cli(root, "backlog", "-n", "5");
+  assert.equal(noDone.code, 1);
+  assert.match(noDone.stderr, /-n needs --done \(it limits the finished entries listed\)/);
+  const readyDone = await cli(root, "backlog", "--ready", "--done");
+  assert.equal(readyDone.code, 1);
+  assert.match(readyDone.stderr, /--ready needs the active list \(finished entries carry no holds\)/);
+  const heldDone = await cli(root, "backlog", "--done", "--held");
+  assert.equal(heldDone.code, 1);
+  assert.match(heldDone.stderr, /--held needs the active list \(finished entries carry no holds\)/);
 });
 
 test("renderBacklogMarkdown puts the working-on-it mark after the hold mark", () => {
@@ -496,8 +662,8 @@ test("tumwater backlog --grep keeps only matching entries and composes with --re
   assert.equal(repeat.code, 1);
   assert.match(repeat.out, /--grep may only be given once/);
   assert.match((await runCli(root, "backlog", "--bogus")).out, /--grep/);
-  // `tumwater help backlog` names --ready, --held, --grep and --follow.
-  assert.match((await runCli(root, "help", "backlog")).out, /backlog \[--ready\] \[--held\] \[--grep <text>\] \[-f\/--follow\] \[--json\]/);
+  // `tumwater help backlog` names --ready, --held, --grep, --done and --follow.
+  assert.match((await runCli(root, "help", "backlog")).out, /backlog \[--ready\] \[--held\] \[--grep <text>\] \[--done\] \[-f\/--follow\] \[--json\]/);
 });
 
 test("renderBacklogMarkdown prints a blocked series as one heading", () => {

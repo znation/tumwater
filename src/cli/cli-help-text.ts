@@ -444,7 +444,7 @@ Usage:
                                    dropped on or after that local day, for commits on main the
                                    queue does not already hold; --json prints the counts. Refused
                                    with --role, --status, --grep, --show and --accept.
-  tumwater backlog [--ready] [--held] [--grep <text>] [-f/--follow] [--json]
+  tumwater backlog [--ready] [--held] [--grep <text>] [--done] [-f/--follow] [--json]
                                    Show planned features, open bugs, and open questions (the
                                    dashboards' backlog view); --json prints machine-readable
                                    backlog data — the plans, bugs, questions, holds, inProgress
@@ -467,6 +467,16 @@ Usage:
                                    entries whose heading or body contains the text, case-insensitively;
                                    the --json filters keep each kept row's unfiltered position and
                                    its since/ageDays;
+                                   --done lists the newest done plans and fixed bugs instead
+                                   (PLANS-DONE.md and BUGS-FIXED.md, plus any still under the
+                                   live files' ## Done / ## Fixed), in two labeled sections,
+                                   newest first, numbered within each section (10 per section by
+                                   default; -n <count> caps each; --grep keeps matches under
+                                   their unfiltered numbers); --json prints the { donePlans,
+                                   fixedBugs } document, each { entries, older } with its rows
+                                   carrying position, title, body, completedOn; --done composes
+                                   with -n, --grep, -f/--follow and --json, and refuses --ready
+                                   and --held;
                                    -f/--follow repaints the backlog every couple of seconds until
                                    Ctrl+C or the process that started it exits, so a backgrounded
                                    follow does not outlive its parent; it refuses --json

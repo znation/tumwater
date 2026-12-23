@@ -619,3 +619,47 @@ test("the Check state row's backlog -f refuses --json", async () => {
   const err = await expectFailAsync(() => cmdBacklog(repo, ["-f", "--json"], { ppid: () => 4242, intervalMs: 5 }));
   assert.match(err, /backlog --json prints one document; -f\/--follow repaints a live view — drop one of them/);
 });
+
+test("the Check state row's backlog --done clause: the two sections, the caps, the json document and the rivals", async () => {
+  const row = rowText();
+  quotedClaim(row, "done twin", /`tumwater backlog --done` \(lists the newest done plans and fixed bugs instead/);
+  quotedClaim(row, "done sources", /read from PLANS-DONE\.md and BUGS-FIXED\.md, plus any still under the live files' `## Done` \/ `## Fixed`/);
+  quotedClaim(
+    row,
+    "done sections",
+    /in two labeled sections, newest first, numbered within each section; ten rows per section by default, `-n <count>` capping each, and `--grep <text>` keeping matches under their unfiltered numbers/,
+  );
+  quotedClaim(
+    row,
+    "done json",
+    /`--json` prints the `\{ donePlans, fixedBugs \}` document, each `\{ entries, older \}` with its rows carrying `position`, `title`, `body`, `completedOn`/,
+  );
+  quotedClaim(row, "done rivals", /composes with `-n`, `--grep`, `-f\/--follow` and `--json`, and refuses `--ready` and `--held`/);
+  // The row's claims measured through the command itself: the two labeled sections newest
+  // first, and the two-key json document with the sibling's row shape.
+  const repo = await freshRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", "### Alpha plan (done 2026-10-05)", "", "widget work", ""].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "BUGS.md"),
+    ["# Bugs", "", "## Open", "", "_None yet._", "", "## Fixed", "", "### Deref crash (fixed 2026-10-06)", "", "repro", ""].join("\n"),
+  );
+  const md = await backlogOut(repo, ["--done"]);
+  assert.equal(
+    md,
+    "done plans in PLANS-DONE.md, newest first:\n1. Alpha plan (done 2026-10-05)\n\nfixed bugs in BUGS-FIXED.md, newest first:\n1. Deref crash (fixed 2026-10-06)\n",
+  );
+  const doc = JSON.parse(await backlogOut(repo, ["--done", "--json"])) as {
+    donePlans: { entries: Array<{ position: number; title: string; body: string; completedOn: string | null }>; older: number };
+    fixedBugs: { entries: Array<{ position: number; title: string; body: string; completedOn: string | null }>; older: number };
+  };
+  assert.deepEqual(doc.donePlans.entries, [{ position: 1, title: "Alpha plan (done 2026-10-05)", body: "widget work", completedOn: "2026-10-05" }]);
+  assert.deepEqual(doc.fixedBugs.entries, [{ position: 1, title: "Deref crash (fixed 2026-10-06)", body: "repro", completedOn: "2026-10-06" }]);
+  assert.equal(doc.donePlans.older, 0);
+  assert.equal(doc.fixedBugs.older, 0);
+  // The rivals the row names: --ready and --held refuse beside --done with the siblings' sentences.
+  const readyErr = await expectFailAsync(() => cmdBacklog(repo, ["--ready", "--done"]));
+  assert.match(readyErr, /--ready needs the active list \(finished entries carry no holds\)/);
+});
