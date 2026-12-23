@@ -5,6 +5,68 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Page the operator on the two silent stops: a post-merge review dropped at its failure limit, and the GitHub-issues mirror going dark (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of the prompt-verbs `--expect-id` entry now under ## Planned, which takes src/inbox/*, src/cli/cli-help-text.ts, docs/cli.md and the inbox/prompt tests — none of which is src/events/event-notify.ts or docs/config.md; anchors verified at c81ca50e9 and unchanged at 336397ba9 — NOTIFY_EVENT_TYPES in src/events/event-notify.ts (the fourteen-member list; review_dropped and github_issues_unavailable absent, and the header comment enumerating the logging sites), the review_dropped formatter ("review dropped for <sha> after repeated failures: <reason> (commit stays on main unreviewed)") in src/events/event-format-review.ts, the drop path src/review/post-merge-review-settle.ts settlePostReviewOutcome/fileDroppedReview over POST_REVIEW_FAILURE_LIMIT (src/review/post-merge-review.ts), the mirror-outage path src/github/issue-scan.ts polled by src/orchestrator/orchestrator-poll.ts, the literal pin and the per-type spawn cases in test/event-notify.test.ts, docs/config.md's Notify events table and its data-driven in-order pin in test/config-doc.test.ts, and the merged budget_fallback paging precedent whose shape this entry copies) — done 2026-12-23 by the feature role
+
+**Goal.** The `notify` hook pages the operator on the states that hold the team or need a human —
+but two silent stops are log-only. `review_dropped` fires when a post-merge review gives up at
+POST_REVIEW_FAILURE_LIMIT and its commit stays on main unreviewed: the review safety net is gone
+on a change that already merged, and the operator hears of it only if they run `tumwater logs` or
+`tumwater report` (which counts dropped reviews per role). `github_issues_unavailable` fires once
+per outage when the issues scan finds gh missing, logged out or unable to list after it was usable:
+the mirror the README headlines ("reads the repo's open issues hourly and closes the ones a
+finished entry fixed") has stopped, and fixing it is a human act (a `gh` login) that nothing pages
+for. Both events are logged by the orchestrator's own process, both are already deduplicated at
+their log sites (one per drop, one per outage), and both fit the allowlist's stated character —
+a hold, a failure, or a state only a human can clear.
+
+**Approach.** Copy the merged budget_fallback paging precedent — "Page the operator when the
+budget cap is reached and the team switches to its cost-free fallback" in PLANS-DONE.md — no new
+plumbing:
+
+1. Add `"review_dropped"` to NOTIFY_EVENT_TYPES in src/events/event-notify.ts directly after
+   `"merge_failed"` (the same merge/review family) and `"github_issues_unavailable"` directly
+   after `"entry_refused"`, before `"supervisor_exit"` (which stays last — it is paged from the
+   supervisor process, not the orchestrator), each with a per-line comment naming the state.
+2. Extend the header comment's logging-site enumeration with the two new loggers: src/review/
+   post-merge-review-settle.ts (reached from the runner's settlePostReviewOutcome and the merge
+   drain's fileDroppedReview) and src/github/issue-scan.ts (polled by src/orchestrator/
+   orchestrator-poll.ts). Both are inside subscribeEvents' scope, so the notifier, the Paseo
+   watcher's line set (isPaseoNotifyWorthy) and the shared per-type gap gate pick the types up
+   with no further edit.
+3. Update test/event-notify.test.ts's literal deepEqual pin to the new list in order, and add one
+   spawn case in the file's existing per-type pattern (the recording command that appends
+   `TYPE|ROLE|MESSAGE`) proving a review_dropped event spawns the hook once with
+   TUMWATER_EVENT_TYPE=review_dropped and TUMWATER_EVENT_MESSAGE the formatter's line.
+4. docs/config.md's Notify events table gains a `review_dropped` row after the `merge_failed` row
+   and a `github_issues_unavailable` row after the `entry_refused` row — the array's order is the
+   table's order (test/config-doc.test.ts is data-driven over both and needs no edit).
+
+No change to docs/invariants.md (INV-A13 binds the file's symbols, never the member list — as
+the budget_fallback precedent stated), to docs/how-it-works.md (its notify claims name the budget
+types, which stay on the list), to `tumwater notify --test` (still sends `merge_failed`), or to
+the report fold (review_dropped counts there independently; github_issues_unavailable is
+deliberately absent from the report fold, per report-usage-fold.ts's own comment).
+
+**Files touched.** src/events/event-notify.ts docs/config.md test/event-notify.test.ts
+
+**Acceptance criteria.**
+
+1. NOTIFY_EVENT_TYPES contains `review_dropped` directly after `merge_failed` and
+   `github_issues_unavailable` directly after `entry_refused`, before `supervisor_exit`; the
+   literal pin in test/event-notify.test.ts deep-equals the new fourteen-plus-two list in that
+   order and passes.
+2. docs/config.md's Notify events table lists every NOTIFY_EVENT_TYPES entry in order — the
+   data-driven pin in test/config-doc.test.ts passes without editing it — and each new row is two
+   cells with both cells non-empty.
+3. A `review_dropped` event appended to the event log spawns the configured notify command once
+   with TUMWATER_EVENT_TYPE=review_dropped and TUMWATER_EVENT_MESSAGE the formatter's rendered
+   line ("review dropped for <sha> after repeated failures: …"), subject to the shared once-a-
+   minute per-type gap — pinned by the new spawn case in test/event-notify.test.ts.
+4. `tumwater paseo watch` pages both new types (its line set is the allowlist plus
+   `paseo_notify_test`) — the dynamic pins in test/paseo-watch.test.ts pass without editing.
+5. The change touches exactly the three files named above (git diff), `tumwater notify --test`
+   still sends `merge_failed`, and docs/invariants.md and docs/how-it-works.md are unedited.
+
 ### Give the guide's Orient-first backlog clause the `--done` finished-entries view the help text and docs/cli.md already document — so the operator's agent, whose first exposure to `tumwater backlog` is the guide, reaches for the finished view the way it reaches for `--ready` and `--held`: the backlog --done entry merged 2026-12-23 (c651d27b8) and `tumwater help`'s backlog line and docs/cli.md's Check state row both carry `--done` ("lists the newest done plans and fixed bugs instead — read from PLANS-DONE.md and BUGS-FIXED.md"), but the guide — the surface the README tells every operator to run first and docs/steering.md's orient step points at — still describes the command with only its two active-list filters ("`--ready` keeps only what a role could claim and `--held` the parked ones"), so an agent that orients from the guide alone never learns the command answers "what has the team finished"; the fix extends the guide's backlog clause (GUIDE_BODY in src/operator/operator-guide.ts) to name `--done` beside `--ready`/`--held`, keeping the body's 100-column wrap, and pins it in test/operator-guide.test.ts's "the Orient first section names the combined backlog command" test beside its existing `--ready`/`--held` matches — and nothing else: no help-text or docs/cli.md edit (both already carry the flag), no guide section other than Orient first changes, and the clause stays in the guide's plain-terms register (planned 2026-12-23 by the plan role; standalone — no sibling series; independent of every waiting entry — it takes src/operator/operator-guide.ts and test/operator-guide.test.ts only, files no other entry takes, and no src/merge or backlog file changes) — done 2026-12-23 by the feature role
 
 **Goal.** `tumwater guide`'s Orient-first backlog clause names the command's three viewing modes — `--ready`, `--held` and `--done` — so an operator's agent that orients from the guide reaches for the finished-entries view the way `tumwater help` and docs/cli.md already direct it to.

@@ -193,9 +193,11 @@ const NOTIFY_FAMILIES: Record<string, string> = {
   main_red_hold: "main is red",
   remote_ci_failed: "remote CI fails",
   merge_failed: "a merge fails",
+  review_dropped: "a review is dropped",
   restart_blocked: "an update is blocked",
   question_posted: "posts a question",
   entry_refused: "a refusal merges",
+  github_issues_unavailable: "the issues mirror goes dark",
   supervisor_exit: "goes down",
   [PASEO_NOTIFY_TEST_EVENT_TYPE]: "a notify test",
 };

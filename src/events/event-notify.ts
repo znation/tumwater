@@ -14,7 +14,9 @@ import { childEnv } from "../process/process.js";
  * only sees events THIS process logs. Every allowlisted type but `supervisor_exit` is logged by
  * the orchestrator's own process (budget-gates.ts, gate-polls.ts → streak-gates.ts,
  * role-cap-gates.ts and disk-gates.ts, src/baseline/main-red.ts, src/team/team-polls.ts,
- * merge-slot.ts, merge-questions.ts,
+ * merge-slot.ts, merge-questions.ts, src/review/post-merge-review-settle.ts (the runner's
+ * settlePostReviewOutcome and the merge drain's fileDroppedReview), src/github/issue-scan.ts
+ * (polled by src/orchestrator/orchestrator-poll.ts),
  * src/redeploy/redeployer.ts). `supervisor_exit` is logged by the supervisor after the
  * orchestrator is gone, so src/cli/cli-start-supervisor.ts pages it directly with notifyTeamDown;
  * events appended by
@@ -35,9 +37,11 @@ export const NOTIFY_EVENT_TYPES = [
   "main_red_hold", // main's own check is red — roles keep authoring, and the ci healer is handed the failing tests
   "remote_ci_failed", // GitHub Actions failed on a pushed main the ci role cannot see itself — one page per sha turning failed
   "merge_failed", // the merge slot finished without merging a change
+  "review_dropped", // a post-merge review gave up at the failure limit — its commit stays on main unreviewed, the safety net gone
   "restart_blocked", // the self-redeploy for main is blocked and latched — the team is stuck behind it
   "question_posted", // a merge posted a new QUESTIONS.md ## Open entry — only a human can answer it
   "entry_refused", // a refusal note merged — the entry is held until a human or the director releases it
+  "github_issues_unavailable", // the issues mirror went dark — gh missing, logged out or unable to list after it was usable; a human act to fix
   "supervisor_exit", // the supervisor gave up — the team is down; paged from the supervisor process by notifyTeamDown, since no orchestrator is left to hear it
 ] as const satisfies readonly HarnessEvent["type"][];
 

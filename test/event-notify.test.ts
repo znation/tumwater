@@ -53,9 +53,11 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
       "main_red_hold",
       "remote_ci_failed",
       "merge_failed",
+      "review_dropped",
       "restart_blocked",
       "question_posted",
       "entry_refused",
+      "github_issues_unavailable",
       "supervisor_exit",
     ],
   );
@@ -130,6 +132,37 @@ test("a budget_fallback event spawns the notify command with the over-cap model 
     // free model the event names.
     assert.ok(line.message.includes("over-cap model"), `unexpected message: ${line.message}`);
     assert.ok(line.message.includes("roles continue on omlx/free-model"), `unexpected message: ${line.message}`);
+  } finally {
+    notifier.dispose();
+  }
+});
+
+test("a review_dropped event spawns the notify command once with the dropped-review line", async () => {
+  const root = tmpdir();
+  const out = path.join(root, "notify-out.txt");
+  const notifier = newNotifier(root);
+  notifier.update({ notify: recorderCommand(out) });
+  try {
+    const event = logEvent(root, {
+      source: "reviewer",
+      type: "review_dropped",
+      commit: "abcdef1234567890abcdef1234567890abcdef12",
+      summary: "tighten the merge gate",
+      reason: "the review run failed three times",
+    });
+    await waitFor(() => recordedLines(out).length === 1, "one recorded line");
+    const line = parseLine(recordedLines(out)[0] ?? "");
+    assert.equal(line.type, "review_dropped");
+    assert.equal(line.source, "reviewer");
+    assert.equal(line.message, formatEvent(event));
+    // The fact that distinguishes this page: the review safety net is gone on a change that
+    // already merged, and only a human can put it back.
+    assert.ok(line.message.includes("review dropped for abcdef12"), `unexpected message: ${line.message}`);
+    assert.ok(line.message.includes("after repeated failures"), `unexpected message: ${line.message}`);
+    assert.ok(
+      line.message.includes("(commit stays on main unreviewed)"),
+      `unexpected message: ${line.message}`,
+    );
   } finally {
     notifier.dispose();
   }
