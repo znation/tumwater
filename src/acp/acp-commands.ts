@@ -73,8 +73,9 @@ export interface TeamControlDeps {
   resumeEveryone: (root: string) => boolean;
   /** resumeRole. */
   resumeOneRole: (root: string, role: string) => boolean;
-  /** requestWake over a resolved role list; returns the confirmation. */
-  wakeRoles: (root: string, roles: string[]) => string;
+  /** requestWake over a resolved role list; returns the confirmation. With `inMs` the wake
+   * is scheduled (requestWakeOutcome's scheduled message), without it immediate. */
+  wakeRoles: (root: string, roles: string[], inMs?: number) => string;
   /** requestAbort over one resolved role. */
   abortRole: (root: string, role: string) => RequestResult;
   /** The status snapshot `/status` renders (src/status/status-data.ts). */
@@ -116,7 +117,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     pauseOneRole: pauseRole,
     resumeEveryone: resumeTeam,
     resumeOneRole: resumeRole,
-    wakeRoles: (root, roles) => requestWake(root, roles),
+    wakeRoles: (root, roles, inMs) => requestWake(root, roles, inMs),
     abortRole: requestAbort,
     readStatus: snapshot,
     initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
@@ -178,7 +179,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
   { name: "pause", inputHint: "[<role>] [for <duration>]", description: "pause the team or one role" },
   { name: "resume", inputHint: "[<role>]", description: "resume the team or one role" },
-  { name: "wake", inputHint: "<role…> | all", description: "wake roles now" },
+  { name: "wake", inputHint: "<role…> | all [in <duration>]", description: "wake roles now, or at a time" },
   { name: "abort", inputHint: "<role>", description: "abort that role's current run" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "plan", inputHint: "<title> + body lines", description: "file a plan under PLANS.md ## Planned" },
@@ -389,12 +390,25 @@ const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
   return deps.resumeEveryone(ctx.root) ? "The team runs again." : "The team was not paused.";
 };
 
-/** `/wake <role…>|all`: the resolved roles now, over requestWake's confirmation. */
+/** `/wake <role…>|all [in <duration>]`: the resolved roles now, or scheduled when the argument
+ * list ends in `in <duration>` — a trailing `in` token plus one duration token; a role id is
+ * never `in` and `all` is the whole-team keyword, so the suffix is unambiguous. The duration
+ * parses and caps through the CLI's wording exactly as `/stop`'s arm does; the scheduled
+ * answer is requestWakeOutcome's scheduled confirmation, verbatim. */
 const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
-  if (rest.length === 0) throw new Error("wake needs role ids or `all`");
+  const timed = rest.length >= 2 && rest[rest.length - 2] === "in";
+  const words = timed ? rest.slice(0, -2) : rest;
+  if (words.length === 0) throw new Error("wake needs role ids or `all`");
+  const inMs = timed
+    ? await withCliWording(ctx.root, () => {
+        const parsed = parseDurationFlag("wake in", rest[rest.length - 1]);
+        failOverDurationCap("wake in", parsed, PAUSE_FOR_MAX_MS);
+        return parsed;
+      })
+    : undefined;
   const ids = deps.knownRoleIds(ctx.root);
-  const roles = rest[0] === "all" ? ids : await Promise.all(rest.map((w) => resolveRoleWord(ctx.root, w, deps)));
-  return deps.wakeRoles(ctx.root, roles);
+  const roles = words[0] === "all" ? ids : await Promise.all(words.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  return deps.wakeRoles(ctx.root, roles, inMs);
 };
 
 /** `/abort <role>`: one role's marker; a refused result's error is the reply. */

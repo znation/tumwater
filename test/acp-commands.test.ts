@@ -24,6 +24,7 @@ import {
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
+import { scheduledWakeDir } from "../src/paths.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
 import { acpClientOver, fixedRunningSessionOpen } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
@@ -50,7 +51,10 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     },
     resumeEveryone: () => { calls.push("resumeEveryone"); return true; },
     resumeOneRole: (_root, role) => { calls.push(`resumeOneRole:${role}`); return true; },
-    wakeRoles: (_root, roles) => { calls.push(`wakeRoles:${roles.join(",")}`); return "woken"; },
+    wakeRoles: (_root, roles, inMs) => {
+      calls.push(inMs === undefined ? `wakeRoles:${roles.join(",")}` : `wakeRoles:${roles.join(",")}:${inMs}`);
+      return "woken";
+    },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
     initialize: async (_root, brief, opts) => {
@@ -203,6 +207,55 @@ test("/wake resolves role words or `all` through the known ids", async () => {
   await runAcpCommand("/wake all", ctx(), all.deps);
   assert.deepEqual(all.calls, ["wakeRoles:director,feature,review"]);
   await assert.rejects(() => runAcpCommand("/wake", ctx(), deps), /wake needs role ids or `all`/);
+});
+
+test("/wake carries the trailing `in <duration>` suffix to the wake core as the parsed inMs", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/wake feature in 45m", ctx(), deps), "woken");
+  assert.deepEqual(calls, [`wakeRoles:feature:${45 * 60_000}`], "the parsed duration rides, not a deadline");
+  const all = fakeDeps();
+  await runAcpCommand("/wake all in 1h", ctx(), all.deps);
+  assert.deepEqual(all.calls, ["wakeRoles:director,feature,review:3600000"]);
+  const bare = fakeDeps();
+  await runAcpCommand("/wake director in 90s", ctx(), bare.deps);
+  assert.deepEqual(bare.calls, ["wakeRoles:director:90000"]);
+});
+
+test("/wake with a roleless `in <duration>` needs role ids like the bare form", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/wake in 45m", ctx(), deps), /wake needs role ids or `all`/);
+  assert.deepEqual(calls, []);
+});
+
+test("/wake with a bad `in` duration answers the CLI's wording and wakes nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/wake feature in 0", ctx(), deps), /needs a duration like 45s/);
+  await assert.rejects(() => runAcpCommand("/wake feature in -5", ctx(), deps), /needs a duration like 45s/);
+  await assert.rejects(() => runAcpCommand("/wake feature in abc", ctx(), deps), /needs a duration like 45s/);
+  await assert.rejects(() => runAcpCommand("/wake feature in 100d", ctx(), deps), /is capped at 90d/);
+  assert.deepEqual(calls, []);
+});
+
+test("/wake feature in 45m over the default core writes the scheduled marker 45 minutes out", async () => {
+  const repo = tmpdir("acp-wake-in-");
+  const before = Date.now();
+  const reply = await runAcpCommand("/wake feature in 45m", ctx({ root: repo }), defaultTeamControlDeps());
+  assert.equal(
+    reply,
+    "wake scheduled for feature — wakes in 45m — " +
+      "tumwater is not running — the next `tumwater start` applies it after the deadline",
+  );
+  const files = fs.readdirSync(scheduledWakeDir(repo));
+  assert.equal(files.length, 1, "one scheduled-wake file");
+  const marker = JSON.parse(fs.readFileSync(path.join(scheduledWakeDir(repo), files[0]!), "utf8")) as {
+    roles: string[];
+    notBeforeMs: number;
+  };
+  assert.deepEqual(marker.roles, ["feature"]);
+  assert.ok(
+    marker.notBeforeMs >= before + 45 * 60_000 && marker.notBeforeMs <= Date.now() + 45 * 60_000 + 1_000,
+    "deadline ~now+45m",
+  );
 });
 
 test("/abort aborts one role; a refused core's error is the reply", async () => {
