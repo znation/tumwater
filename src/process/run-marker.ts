@@ -61,8 +61,9 @@ export function runMarkerEnv(base: NodeJS.ProcessEnv, marker: string): NodeJS.Pr
 
 /** The environment every agent backend starts from: `base` with the macOS LaunchServices
  * check-in preload removed (`withoutLaunchServicesCheckIn`) and this run's marker appended
- * (`runMarkerEnv`). All three adapters (pi, claude, opencode) layer their own settings on
- * top, so the composition lives here rather than being re-derived in each. `binDir`, when
+ * (`runMarkerEnv`). All four adapters (pi, claude, codex, opencode) build from it through
+ * `backendRunEnv` — claude, codex and opencode layer their own env on top, pi takes the base
+ * as-is — so the composition lives here rather than being re-derived in each. `binDir`, when
  * given, is prepended to PATH — agent-spawn passes the notes shim dir (notesShimDir) so every
  * run finds the `tumwater-notes` command first (plans/notes-command.md "Reaching it from a
  * run"). */
@@ -87,8 +88,8 @@ const NOTES_PATH_VAR = "TUMWATER_NOTES_PATH";
  * adapter's run spec carries one only for authoring runs, so every other run leaves the
  * variable untouched (and an inherited value survives). Kept out of runMarkerEnv so the two
  * environment concerns — cross-group attribution and the notes — stay separate; shared here
- * beside backendBaseEnv because all three adapters (pi, claude, opencode) build their run
- * environment from it. */
+ * beside backendBaseEnv because `backendRunEnv` composes the two and all four adapters (pi,
+ * claude, codex, opencode) build their run environment from that composition. */
 export function withNotesPath(base: NodeJS.ProcessEnv, notesPath?: string): NodeJS.ProcessEnv {
   if (!notesPath) return base;
   return { ...base, [NOTES_PATH_VAR]: notesPath };
