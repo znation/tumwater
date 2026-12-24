@@ -49,8 +49,8 @@ export async function diffRuleReasons(
 ): Promise<string[]> {
   // The gate scope rejects only the three findings a later commit cannot repair (a brief-block
   // edit, a protected edit, a leaked credential); the watch scope runs the full set, because a
-  // conflict marker, a false fix claim and a broken backlog structure are all repairable and so
-  // bare waiting for the main watch to report them on main's tip.
+  // conflict marker, a false fix claim and a broken backlog structure are all repairable, so
+  // the gate lets them land and the main watch reports them on main's tip.
   if (scope === "watch") {
     const marker = conflictMarkerReason(wt, files);
     if (marker !== undefined) return [marker];
