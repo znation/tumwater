@@ -5,6 +5,34 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The ACP `/status` answer's Last merges lines render a torn merged event's missing summary as "undefined" — the defect class the tool surface's identical read shed the same day (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom:** `/status`'s `Last merges:` section, appended by 2bcf0e4f, interpolated `ev.summary`
+raw from the shape-filter-free event log, so a hand-edited or torn `merged` line without a summary
+rendered `<sha8> — undefined` to the ACP client. The `tumwater_status` tool's identical read shed
+this exact defect the same day (3f330bbb, then 5cff6087): its loop wraps the same field in `textOr`,
+the event feed's one home for a torn or hand-edited field ("a missing or foreign value reads as '?',
+never String(undefined)").
+
+**Repro:** test/acp-commands.test.ts's new test seeds a root with one well-formed merged event,
+appends a raw hand-edited `merged` line without a `summary` field at `eventsLogPath`, and drives
+`/status` over the default deps. Before the fix the reply carried `b8b8b8b8 — undefined` (seen in
+the red run); after it, `b8b8b8b8 — ?` with the well-formed line unchanged.
+
+**Cause:** the feature was built from a worktree branched before the tool-side guard merged and
+landed after it (2bcf0e4f after 5cff6087); both surfaces read the same 2000-event tail through the
+same filter, but only the tool's loop carried the guard. A grep of `ev.summary` across src found
+acp-commands.ts the one remaining unguarded event-log summary interpolation (the Failures view's
+collector typeof-guards the same field).
+
+**Fix:** `lastMergesSection` wraps `ev.summary` in `textOr` (imported from src/text/text.ts),
+matching the tool surface's line shape and placeholder; well-formed merged events render
+byte-identically.
+
+**Validation gap:** no-repro — nothing fit exactly: the defect reproduced deterministically once a
+raw torn line existed, but no existing test or user report did, and the hunt found it only by
+comparing the ACP read against the tool surface's `textOr` guard — the new test is its repro.
+
 ### The ACP surface's /pause and /resume refuse the instance-1 pause key the CLI accepts and the streak gate writes, so an instance-1 pause cannot be lifted over ACP (found by the coverage role 2026-12-23) — fixed 2026-12-23 by the coverage role
 
 **Symptom.** `/pause feature-1` and `/resume feature-1` in an ACP session answer the CLI's
