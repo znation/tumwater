@@ -95,6 +95,29 @@ test("a write whose file the base branch does not hold commits it for real, neve
   assertClean(repo);
 });
 
+test("a write whose file the base branch does not hold is gone after a failed commit, never left staged-and-dirty", async () => {
+  const repo = await initializedRepo();
+  // The base branch stops holding BUGS.md, so the filing recreates it as an untracked path:
+  // the helper stages it, and only the commit can land it. A planted commit failure must roll
+  // the write all the way back to its committed state — absence — never leave the file staged
+  // and dirty: a leftover would refuse every merge that adds BUGS.md (the stuck primary this
+  // rollback exists to prevent) while every surface reports the write rolled back and gone.
+  sh(repo, "git", "rm", "-q", "BUGS.md");
+  sh(repo, "git", "commit", "-qm", "remove BUGS.md");
+  fs.mkdirSync(path.join(repo, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(path.join(repo, ".git", "hooks", "pre-commit"), 0o755);
+  fs.writeFileSync(path.join(repo, "BUGS.md"), "# Bugs\n\n## Open\n\n### b\n\nbody\n");
+  const head = sh(repo, "git", "rev-parse", "HEAD");
+  assert.equal(
+    await commitOperatorBacklogEdit(repo, "BUGS.md", "tumwater(operator): File bug: b"),
+    false,
+  );
+  assert.equal(sh(repo, "git", "rev-parse", "HEAD"), head, "the failed commit moved nothing");
+  assert.equal(sh(repo, "git", "status", "--porcelain"), "", "the checkout stays clean");
+  assert.equal(fs.existsSync(path.join(repo, "BUGS.md")), false, "the write is gone, redo it");
+});
+
 test("a rolled-back filing wakes no role, where the landed filing wakes the bugfix role", async () => {
   const repo = await initializedRepo();
   // The control arm first: on the base branch the filing lands and wakes its kind's role, so

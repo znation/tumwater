@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { loadConfigSafe } from "../config/config.js";
 import { withYieldedPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
 import { currentBranch, targetBranch } from "../git/git.js";
@@ -50,8 +52,18 @@ export async function commitOperatorBacklogEdit(
         // for the next fast-forward instead of refusing every merge that touches it. Only this
         // file is touched; other staged or dirty paths are left alone. The repair arm
         // (rollbackOnFailure: false) keeps the dirty edit: it is the operator's pre-existing
-        // work, not a write a retry can redo.
-        await gitTry(root, "checkout", "HEAD", "--", file);
+        // work, not a write a retry can redo. A file the base branch does not hold has no HEAD
+        // state to check out — `git checkout HEAD -- <file>` fails the path as unknown — so its
+        // committed state is absence: the file leaves the index (`git rm`, which the staging
+        // above may have put it in) and the working tree, never left staged-and-dirty to refuse
+        // every merge that adds the same path.
+        const inHead = (await gitTry(root, "cat-file", "-e", `HEAD:${file}`)) !== null;
+        if (inHead) {
+          await gitTry(root, "checkout", "HEAD", "--", file);
+        } else {
+          await gitTry(root, "rm", "-f", "--quiet", "--ignore-unmatch", "--", file);
+          fs.rmSync(path.join(root, file), { force: true });
+        }
       }
       return committed;
     });
