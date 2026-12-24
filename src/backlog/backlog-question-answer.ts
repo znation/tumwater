@@ -8,10 +8,10 @@
  *
  * Shared by every read/answer surface: the CLI's `tumwater questions` command body wraps it in
  * src/cli/cli-question-commands.ts (the say/fail/editor layer), while the dashboard's POST route
- * (src/gui/gui-endpoint-commands.ts) imports the non-exiting answer core directly. It lives
+ * (src/gui/gui-backlog-commands.ts), ACP's /answer (src/acp/acp-commands.ts) and Paseo's control
+ * answer (src/paseo/paseo-control.ts) each import the non-exiting answer core directly. It lives
  * with the rest of the BUGS/PLANS/QUESTIONS markdown (src/backlog/), not under src/cli/, so the
- * non-command surfaces never depend on the
- * CLI command package for domain logic.
+ * non-command surfaces never depend on the CLI command package for domain logic.
  */
 import path from "node:path";
 import { fencedHeadingTitle, fenceTracker, firstDate, nextSectionHeading } from "./backlog-md.js";
@@ -336,9 +336,9 @@ export type AnswerOutcome =
   | { status: "moved"; title: string }
   | { status: "fenced" };
 
-/** The refusal `AnswerOutcome`'s `fenced` status renders verbatim — shared with the dashboard's
- * 409 body (src/gui/gui-backlog-commands.ts) so both surfaces say the same thing about an
- * unclosed fence in QUESTIONS.md's `## Open`. */
+/** The refusal `AnswerOutcome`'s `fenced` status renders verbatim — the dashboard's 409 body
+ * (src/gui/gui-backlog-commands.ts) and ACP's /answer (src/acp/acp-commands.ts) share it, so
+ * every surface says the same thing about an unclosed fence in QUESTIONS.md's `## Open`. */
 export const UNCLOSED_FENCE_MESSAGE =
   "QUESTIONS.md's ## Open section holds an unclosed code fence — every reader quotes the rest of the file as that entry's body, so answering would corrupt the file; close or remove the fence and re-run";
 
