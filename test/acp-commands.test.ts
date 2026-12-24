@@ -37,6 +37,7 @@ import { RpcError } from "../src/acp/acp-rpc.js";
 import { acpClientOver, fixedRunningSessionOpen } from "./helpers/acp-client.js";
 import { tmpdir, makeRepo } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
+import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { readJson } from "./helpers/json-read.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
 import type { InitResult } from "../src/init/init.js";
@@ -646,6 +647,24 @@ test("/reviews answers the CLI's unscoped list shape over the real queue read", 
   assert.equal(lines[0], "post-merge review queue (2 entries):");
   assert.equal(lines[1], "  1. feature aaaaaaaa · ship the fix · [rejected — the gate failed]");
   assert.equal(lines[2], "  2. qa bbbbbbbb · wait for the drain");
+});
+
+test("/reviews annotates the entry a runner is reviewing right now over the real runner state", async () => {
+  // The annotation is the seam's own work over the CLI's read: reviewingRuns' map keys each
+  // entry by its commit, the bracket names the runner the state holds — not the entry's role —
+  // and the elapsed rides the dep's Date.now() over the run's start stamp.
+  const root = reviewQueueRoot("the gate failed");
+  saveRunnerState(root, {
+    ...freshRunnerState("feature"),
+    running: true,
+    phase: "review",
+    reviewing: "bbbbbbbb22222222222222222222222222222222",
+    lastRunStartedAt: Date.now() - 2 * 60 * 60 * 1000,
+  });
+  const lines = (await runAcpCommand("/reviews", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[0], "post-merge review queue (2 entries):");
+  assert.equal(lines[1], "  1. feature aaaaaaaa · ship the fix · [rejected — the gate failed]");
+  assert.equal(lines[2], "  2. qa bbbbbbbb · wait for the drain · [reviewing — feature 2h ago]");
 });
 
 test("/reviews answers the empty-queue line exactly for a missing or empty queue file", async () => {
