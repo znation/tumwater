@@ -29,6 +29,9 @@ import {
 } from "../operator/operator-intent.js";
 import { fileBacklogEntry, type FileEntryOutcome } from "../backlog/backlog-file-entry.js";
 import {
+  answeredQuestionAt,
+  answeredQuestionCount,
+  answeredQuestionList,
   questionAgeSuffix,
   questionListPayload,
   renderShownQuestion,
@@ -138,6 +141,13 @@ export interface TeamControlDeps {
    * (questionListPayload); the optional pattern and role scope narrow the list through the
    * payload's own filterOpen, kept rows keeping their unfiltered file-order numbers. */
   readOpenQuestions: (root: string, pattern?: string, roles?: readonly string[]) => ReturnType<typeof questionListPayload>;
+  /** The CLI's `questions --answered` list prose over the whole answered section —
+   * answeredQuestionList through answeredQuestionCount's count, newest first, the "no answered
+   * questions" empty line included; the CLI-only `-n` shows-more tail never rides it. */
+  listAnsweredQuestions: (root: string) => string;
+  /** The CLI's `questions --show <n> --answered` prose: the nth newest answered question in full
+   * (answeredQuestionAt + renderShownQuestion), or null past the end. */
+  showAnsweredQuestion: (root: string, n: number) => string | null;
   /** Records the answer to the nth open question, expecting the title the list showed so a
    * list that moved since `/questions` refuses (tryAnswerQuestion, the decision folded to
    * one line as `questions answer` folds it). */
@@ -194,6 +204,11 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     listBacklog: renderActiveListText,
     showBacklog: renderShownBacklogText,
     readOpenQuestions: questionListPayload,
+    listAnsweredQuestions: (root) => answeredQuestionList(root, answeredQuestionCount(root)),
+    showAnsweredQuestion: (root, n) => {
+      const answered = answeredQuestionAt(root, n);
+      return answered === null ? null : renderShownQuestion(answered);
+    },
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
     wakeAsker: wakeQuestionAskerGuarded,
     commitOperatorEdit: commitOperatorBacklogEdit,
@@ -252,7 +267,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
-  { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full" },
+  { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>]", description: "list the post-merge review queue, or show one entry in full" },
 ];
@@ -597,6 +612,11 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
 const QUESTIONS_FORMS_SENTENCE =
   "/questions takes --show <n>, --grep <text> or --role <id>[,<id>...] — the two filters compose";
 
+/** The one usage sentence a `/questions` rest carrying `--answered` that is not exactly one of
+ * the two answered forms answers with: names the list form and the one-in-full form. */
+const QUESTIONS_ANSWERED_USAGE_SENTENCE =
+  "questions --answered takes no other words: /questions --answered lists the answered questions newest-first, /questions --show <n> --answered shows one in full";
+
 /** One open-question list row — the number the unfiltered list showed, the heading, the age
  * suffix (when the heading is dated) and the asker clause — the shape both the unfiltered list
  * and the `--grep`/`--role`-narrowed one render, so the two answer identically per row. */
@@ -610,8 +630,25 @@ function questionListRow(q: { position: number; title: string; askedBy: string |
  * renderer (renderShownQuestion), resolving the same questions[n - 1] row `/answer` consumes;
  * `--grep <text>` and `--role <id>[,<id>...]` narrow the list through the payload's own filter
  * (kept rows keep their unfiltered numbers, and the two compose); any other rest refuses with
- * the usage sentence, reading and recording nothing. */
+ * the usage sentence, reading and recording nothing. A rest carrying `--answered` takes the
+ * answered arm ahead of every open form — exactly `--answered` the CLI's answered-list prose,
+ * exactly `--show <n> --answered` the nth newest answered question in full (the past-the-end
+ * sentence when the position is past the end), any other such rest the answered usage sentence;
+ * the answered positions are a separate newest-first numbering, so the open forms never see a
+ * rest carrying `--answered`. */
 const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.includes("--answered")) {
+    if (rest.length === 1) return deps.listAnsweredQuestions(ctx.root);
+    if (rest.length === 3 && rest[0] === "--show" && rest[2] === "--answered") {
+      const number = positionFromWord(rest[1]);
+      if (number === null) throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
+      const shown = deps.showAnsweredQuestion(ctx.root, number);
+      if (shown === null)
+        return `No answered question at position ${number} — /questions --answered lists the numbers.`;
+      return shown;
+    }
+    throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
+  }
   if (rest.includes("--grep") || rest.includes("--role")) {
     if (rest.includes("--show"))
       throw new Error("--show answers one question in full — --grep and --role narrow the list; pick one form");

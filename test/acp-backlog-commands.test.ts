@@ -2,10 +2,11 @@
  * same harness shape as test/acp-commands.test.ts: `/plan` and `/bug` hand the shared
  * backlog-file core the first line's title and the later lines' body and answer the filed
  * heading and stamp or the core's problem sentence; `/questions` renders the open list numbered
- * from 1, `--show <n>` shows one in full, and `--grep`/`--role` narrow the list through the
- * payload's own filter; `/answer` checks its number against the listed
- * question (so a stale number refuses), records the answer with the listed title as the expected
- * title, commits, and wakes the asker — never the CLI's fail()-based cores. */
+ * from 1, `--show <n>` shows one in full, `--answered` lists the answered newest-first, and
+ * `--grep`/`--role` narrow the list through the payload's own filter; `/answer` checks its
+ * number against the listed question (so a stale number refuses), records the answer with the
+ * listed title as the expected title, commits, and wakes the asker — never the CLI's
+ * fail()-based cores. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   runAcpCommand,
+  helpText,
+  defaultTeamControlDeps,
   type CommandContext,
   type TeamControlDeps,
 } from "../src/acp/acp-commands.js";
@@ -35,6 +38,10 @@ function fakeDeps(over?: {
   realList?: boolean;
   show?: string;
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
+  /** Override the `--answered` list prose; default is the fake's own line. */
+  answeredList?: string;
+  /** Override the `--show <n> --answered` prose; null drives the past-the-end sentence. */
+  answeredShow?: string | null;
   answer?: AnswerOutcome;
   wake?: string | null;
   wakeFailure?: string | null;
@@ -80,6 +87,11 @@ function fakeDeps(over?: {
       const scope = pattern === undefined && roles === undefined ? "" : `:${pattern ?? ""}:${(roles ?? []).join(",")}`;
       calls.push(`readOpenQuestions${scope}`);
       return { questions: over?.questions ?? [] };
+    },
+    listAnsweredQuestions: () => { calls.push("listAnsweredQuestions"); return over?.answeredList ?? "answered list"; },
+    showAnsweredQuestion: (_root, n) => {
+      calls.push(`showAnsweredQuestion:${n}`);
+      return over?.answeredShow === undefined ? "answered question in full" : over.answeredShow;
     },
     recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
       calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);
@@ -325,6 +337,111 @@ test("/questions --show 2 shows the row /answer 2 answers", async () => {
   assert.ok(shown.startsWith("Two?\n\nb2"));
   await runAcpCommand("/answer 2 do it", ctx(), deps);
   assert.ok(calls.includes("recordQuestionAnswer:2:do it:Two?"));
+});
+
+// The `--answered` viewing mode: the answered positions are a separate newest-first numbering
+// (the file appends, so the list reverses the file order), and a rest carrying `--answered`
+// that is not exactly one of the two forms refuses with the answered usage sentence before the
+// open list or the filter scan reads anything. The real-core arms drive defaultTeamControlDeps
+// over a hand-written QUESTIONS.md; the expected lines come from the seed and the CLI's own
+// list-prose contract, never from calling the list or the handler to compute them.
+
+/** A root whose QUESTIONS.md holds one open question and two answered ones appended in file
+ * order — the seed the real-core `--answered` pins below read. */
+function answeredSeedRoot(): string {
+  const root = tmpdir("acp-questions-answered-");
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# q\n\n## Open\n\n### Open one\n\nthe open body\n\n## Answered\n\n### Why did the build switch?\n\n**Answered 2026-12-01 by the user:** the first decision\n\n### Which port does the dev server take?\n\n**Answered 2026-12-02 by the user:** port 7331\n",
+  );
+  return root;
+}
+
+test("/questions --answered answers the CLI's list prose newest-first over the real core", async () => {
+  const reply = await runAcpCommand("/questions --answered", ctx({ root: answeredSeedRoot() }), defaultTeamControlDeps());
+  assert.deepEqual(reply.split("\n"), [
+    "answered questions in QUESTIONS.md, newest first:",
+    "1. Which port does the dev server take? — Answered 2026-12-02 by the user: port 7331",
+    "2. Why did the build switch? — Answered 2026-12-01 by the user: the first decision",
+  ]);
+});
+
+test("/questions --answered says no answered questions over a real core whose Answered section holds none", async () => {
+  const root = tmpdir("acp-questions-answered-none-");
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), "# q\n\n## Open\n\n### Open one\n\nbody\n\n## Answered\n\n_None._\n");
+  assert.equal(
+    await runAcpCommand("/questions --answered", ctx({ root }), defaultTeamControlDeps()),
+    "no answered questions",
+  );
+});
+
+test("/questions --show <n> --answered answers the nth newest in full over the real core, past the end with the family sentence", async () => {
+  const root = answeredSeedRoot();
+  const deps = defaultTeamControlDeps();
+  assert.equal(
+    await runAcpCommand("/questions --show 1 --answered", ctx({ root }), deps),
+    "Which port does the dev server take?\n\n**Answered 2026-12-02 by the user:** port 7331",
+  );
+  assert.equal(
+    await runAcpCommand("/questions --show 2 --answered", ctx({ root }), deps),
+    "Why did the build switch?\n\n**Answered 2026-12-01 by the user:** the first decision",
+  );
+  assert.equal(
+    await runAcpCommand("/questions --show 3 --answered", ctx({ root }), deps),
+    "No answered question at position 3 — /questions --answered lists the numbers.",
+  );
+});
+
+test("/questions --answered keeps the two numberings apart: the open forms still read the open list", async () => {
+  const root = answeredSeedRoot();
+  const deps = defaultTeamControlDeps();
+  assert.equal(await runAcpCommand("/questions --show 1", ctx({ root }), deps), "Open one\n\nthe open body");
+  assert.deepEqual((await runAcpCommand("/questions", ctx({ root }), deps)).split("\n"), [
+    "Open questions:",
+    "1. Open one",
+    "Answer one: /answer <n> <decision>",
+  ]);
+});
+
+test("/questions --answered and --show <n> --answered answer the fake's prose and record their calls", async () => {
+  const { deps, calls } = fakeDeps({ answeredList: "the fake answered list" });
+  assert.equal(await runAcpCommand("/questions --answered", ctx(), deps), "the fake answered list");
+  assert.equal(await runAcpCommand("/questions --show 2 --answered", ctx(), deps), "answered question in full");
+  assert.deepEqual(calls, ["listAnsweredQuestions", "showAnsweredQuestion:2"]);
+});
+
+test("/questions --show <n> --answered past the answered list answers the past-the-end sentence", async () => {
+  const { deps, calls } = fakeDeps({ answeredShow: null });
+  assert.equal(
+    await runAcpCommand("/questions --show 9 --answered", ctx(), deps),
+    "No answered question at position 9 — /questions --answered lists the numbers.",
+  );
+  assert.deepEqual(calls, ["showAnsweredQuestion:9"]);
+});
+
+test("/questions rests carrying --answered that are not one of the two forms refuse without reading", async () => {
+  const usage = /questions --answered takes no other words: \/questions --answered lists the answered questions newest-first, \/questions --show <n> --answered shows one in full/;
+  for (const text of [
+    "/questions --answered extra",
+    "/questions --show 1 --answered extra",
+    "/questions --answered --grep stale",
+    "/questions --show --answered",
+    "/questions --show x --answered",
+  ]) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), usage, text);
+    assert.deepEqual(calls, [], text);
+  }
+});
+
+test("/help shows the questions row with the answered form appended", () => {
+  const { deps } = fakeDeps();
+  assert.ok(
+    helpText(ctx(), deps).includes(
+      "/questions [--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered — list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)",
+    ),
+    "/help's questions row must carry the answered form",
+  );
 });
 
 test("/answer records the decision against the listed title, commits QUESTIONS.md and wakes the asker", async () => {
