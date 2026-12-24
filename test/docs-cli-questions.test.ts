@@ -225,16 +225,17 @@ test("docs-cli-questions: the row names the answer form's --json data reply and 
   quotedClaim(
     row,
     "docs-cli-questions: the json answer reply",
-    /`questions answer --json` prints the data reply `\{ answered, question, decision \}` \(the position answered, the moved entry's title, the decision recorded\) instead of the prose lines and must precede `<n>`/,
+    /`questions answer --json` prints the data reply `\{ answered, question, decision \}` \(the position answered, the moved entry's title, the decision recorded\) instead of the prose lines and must precede `<n>` — a `--json` after the decision is recorded as part of it; when the commit failed the write rolled back and the reply carries `committed: false`/,
   );
   quotedClaim(
     row,
     "docs-cli-questions: the wake's landed-commit gate",
     /the wake rides a landed commit in every output mode, and a rolled-back answer wakes no role/,
   );
-  // The reply is sayAnswered's json branch — exactly the three fields the row names.
+  // The reply is sayAnswered's json branch — the three fields the row names, plus the
+  // conditional `committed: false` the row's rolled-back clause names.
   const cli = fileUnder(ROOT, "src/cli/cli-question-commands.ts");
-  assert.match(cli, /sayJson\(\{ answered: position, question: title, decision \}\)/);
+  assert.match(cli, /sayJson\(\{ answered: position, question: title, decision, \.\.\.\(committed \? \{\} : \{ committed: false \}\) \}\)/);
   // The wake call rides the landed commit alone; only the confirmation line is gated on
   // prose mode.
   assert.match(cli, /if \(committed\) wakeAsker\(root, title, jsonFlag\)/);

@@ -74,9 +74,16 @@ function decisionFromEditorBuffer(text: string): string {
   return (cut === -1 ? lines : lines.slice(0, cut)).join("\n");
 }
 /** The one confirmation line `questions answer` prints in prose mode: which position was
- * answered and which entry moved — `--json` swaps it for the answer result payload. */
-export function sayAnswered(position: number, title: string, json: boolean, decision: string): void {
-  if (json) sayJson({ answered: position, question: title, decision });
+ * answered and which entry moved — `--json` swaps it for the answer result payload, plus
+ * `committed: false` when the commit failed and the answer rolled back. */
+export function sayAnswered(
+  position: number,
+  title: string,
+  json: boolean,
+  decision: string,
+  committed: boolean,
+): void {
+  if (json) sayJson({ answered: position, question: title, decision, ...(committed ? {} : { committed: false }) });
   else say(`answered question ${position}: ${title} — moved to ## Answered`);
 }
 
@@ -417,7 +424,7 @@ export async function cmdQuestions(root: string, args: string[], seams: FollowVi
 async function commitAndReportAnswer(root: string, n: number, jsonFlag: boolean, title: string, decision: string): Promise<void> {
   const committed = await commitOperatorBacklogEdit(root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${title}`)); // vocabulary-ok: commit prefix stays
   warnIfUncommitted(committed, "QUESTIONS.md");
-  sayAnswered(n, title, jsonFlag, decision);
+  sayAnswered(n, title, jsonFlag, decision, committed);
   if (committed) wakeAsker(root, title, jsonFlag);
 }
 

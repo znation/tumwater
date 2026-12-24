@@ -40,7 +40,8 @@ test("questions answer wakes the asker in both modes and prints the wake line on
       "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
     );
   write();
-  const r = await cli(repo, "questions", "answer", "1", "yes");
+  // The prose answer lands and wakes its asker.
+  const r = await cli(repo, "questions", "answer", "1", "first decision");
   assert.equal(r.code, 0);
   const lines = r.stdout.trim().split("\n");
   assert.match(lines[0] as string, /^answered question 1: Ship X\?/);
@@ -51,6 +52,9 @@ test("questions answer wakes the asker in both modes and prints the wake line on
   // back (the wake rides a landed commit).
   fs.rmSync(wakeRequestPath(repo), { force: true });
   write();
+  // The json answer differs from the landed prose one ("no" vs "first decision"), so its
+  // commit is a real one: the ack is the data reply alone (a re-answer with the same decision
+  // would commit nothing and roll back).
   const j = await cli(repo, "questions", "answer", "--json", "1", "no");
   assert.equal(j.code, 0);
   // The stdout stays the pure json reply — and the wake rides the landed commit just as in

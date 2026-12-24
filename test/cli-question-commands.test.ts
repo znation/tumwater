@@ -220,9 +220,9 @@ test("answering works when a fence after ## Answered runs unclosed to EOF", () =
 });
 
 test("sayAnswered renders the prose confirmation or the answer-result JSON", async () => {
-  const prose = attempt(() => sayAnswered(2, "Second: which backend?", false, "openai")).stdout.trimEnd();
+  const prose = attempt(() => sayAnswered(2, "Second: which backend?", false, "openai", true)).stdout.trimEnd();
   assert.equal(prose, "answered question 2: Second: which backend? — moved to ## Answered");
-  const json = attempt(() => sayAnswered(2, "Second: which backend?", true, "openai")).stdout.trimEnd();
+  const json = attempt(() => sayAnswered(2, "Second: which backend?", true, "openai", true)).stdout.trimEnd();
   assert.deepEqual(JSON.parse(json), { answered: 2, question: "Second: which backend?", decision: "openai" });
 });
 

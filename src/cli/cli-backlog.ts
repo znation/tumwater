@@ -246,7 +246,7 @@ async function announceFiled(
 ): Promise<void> {
   const committed = await commitBacklogEditOnMain(root, command, "File", filed);
   const wake = committed ? submitRolePromptAndWake(root, role, wakeText(filed.title)) : null;
-  sayFiled(command, filed, json);
+  sayFiled(command, filed, json, committed);
   if (!json && wake !== null) say(wake);
 }
 
@@ -270,9 +270,9 @@ export async function cancelAndAnnounce(
   const claims = allLiveClaims(root);
   const removed = cancel(position, expectTitle ?? undefined);
   const workingOn = claims.get(entryKey(removed.title)) ?? null;
-  await commitBacklogEditOnMain(root, command, "Cancel", removed);
+  const committed = await commitBacklogEditOnMain(root, command, "Cancel", removed);
   const released = command === "plan" ? plansReleasedBy(plannedPlanEntries(root), removed.title) : [];
-  if (json) sayJson({ file: removed.file, title: removed.title, ...(workingOn === null ? {} : { workingOn }), ...(released.length === 0 ? {} : { released }) });
+  if (json) sayJson({ file: removed.file, title: removed.title, ...(workingOn === null ? {} : { workingOn }), ...(released.length === 0 ? {} : { released }), ...(committed ? {} : { committed: false }) });
   else {
     say(`cancelled ${command} in ${removed.file}: ${removed.title}`);
     if (workingOn !== null) say(cancelledClaimNote(workingOn));
@@ -304,9 +304,9 @@ export async function retireAndAnnounce(
   );
   const { json, position, expectTitle } = await parsePositionAndGate(root, command, withoutReason, "--retire");
   const retired = retire(position, reason ?? undefined, expectTitle ?? undefined);
-  await commitBacklogEditOnMain(root, command, "Retire", retired);
+  const committed = await commitBacklogEditOnMain(root, command, "Retire", retired);
   if (json)
-    sayJson({ file: retired.file, title: retired.title, retiredOn: retired.retiredOn, ...(reason === null ? {} : { reason }) });
+    sayJson({ file: retired.file, title: retired.title, retiredOn: retired.retiredOn, ...(reason === null ? {} : { reason }), ...(committed ? {} : { committed: false }) });
   else say(`retired ${command} in ${retired.file}: ${retired.title}`);
 }
 
@@ -329,10 +329,10 @@ export async function releaseAndAnnounce(
 ): Promise<void> {
   const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--release");
   const released = release(position, expectTitle ?? undefined);
-  await commitBacklogEditOnMain(root, command, "Release", released);
+  const committed = await commitBacklogEditOnMain(root, command, "Release", released);
   const hold = holdAt(root, command, position);
   const wake = hold === null ? requestWake(root, [role]) : "";
-  if (json) sayJson({ file: released.file, title: released.title, lifted: released.lifted, ...(hold === null ? {} : { hold }) });
+  if (json) sayJson({ file: released.file, title: released.title, lifted: released.lifted, ...(hold === null ? {} : { hold }), ...(committed ? {} : { committed: false }) });
   else {
     say(`released ${command} in ${released.file}: ${released.title} (lifted ${liftedNotePhrase(released.lifted)})`);
     say(hold === null ? wake : stillHeldNote(hold));
@@ -355,9 +355,9 @@ export async function topAndAnnounce(
 ): Promise<void> {
   const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--top");
   const moved = top(position, expectTitle ?? undefined);
-  await commitBacklogEditOnMain(root, command, "Prioritize", moved);
+  const committed = await commitBacklogEditOnMain(root, command, "Prioritize", moved);
   const hold = holdAt(root, command, 1);
-  if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }) });
+  if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }), ...(committed ? {} : { committed: false }) });
   else {
     say(`moved ${command} to the top of ${moved.file}: ${moved.title}`);
     if (hold !== null) say(stillHeldNote(hold));
@@ -377,8 +377,8 @@ export async function bottomAndAnnounce(
 ): Promise<void> {
   const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--bottom");
   const moved = bottom(position, expectTitle ?? undefined);
-  await commitBacklogEditOnMain(root, command, "Defer", moved);
-  if (json) sayJson({ file: moved.file, title: moved.title });
+  const committed = await commitBacklogEditOnMain(root, command, "Defer", moved);
+  if (json) sayJson({ file: moved.file, title: moved.title, ...(committed ? {} : { committed: false }) });
   else say(`moved ${command} to the bottom of ${moved.file}: ${moved.title}`);
 }
 
@@ -503,9 +503,9 @@ async function announceEdited(
   json: boolean,
   edited: { file: string; title: string },
 ): Promise<void> {
-  await commitBacklogEditOnMain(root, command, "Edit", edited);
+  const committed = await commitBacklogEditOnMain(root, command, "Edit", edited);
   const hold = holdAt(root, command, position);
-  if (json) sayJson({ file: edited.file, title: edited.title, ...(hold === null ? {} : { hold }) });
+  if (json) sayJson({ file: edited.file, title: edited.title, ...(hold === null ? {} : { hold }), ...(committed ? {} : { committed: false }) });
   else {
     say(`edited ${command} in ${edited.file}: ${edited.title}`);
     if (hold !== null) say(stillHeldNote(hold));
@@ -513,11 +513,12 @@ async function announceEdited(
 }
 
 /** One confirmation for both file commands, prose or `--json`: the JSON branch prints the
- * {file, title, stamp} payload as data, the prose branch one line naming the command, the
- * file, and the entry title. Private to this module — cli.ts reaches it through
- * fileAndAnnounce, the shared shell both file commands' CLI cases run through. */
-function sayFiled(command: string, filed: FiledEntry, json: boolean): void {
-  if (json) sayJson({ file: filed.file, title: filed.title, stamp: filed.stamp });
+ * {file, title, stamp} payload as data — plus `committed: false` when the commit failed and
+ * the write rolled back, the landed payload keeping its shape — the prose branch one line
+ * naming the command, the file, and the entry title. Private to this module — cli.ts reaches
+ * it through fileAndAnnounce, the shared shell both file commands' CLI cases run through. */
+function sayFiled(command: string, filed: FiledEntry, json: boolean, committed: boolean): void {
+  if (json) sayJson({ file: filed.file, title: filed.title, stamp: filed.stamp, ...(committed ? {} : { committed: false }) });
   else say(`filed ${command} in ${filed.file}: ${filed.title}`);
 }
 

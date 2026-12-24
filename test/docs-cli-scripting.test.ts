@@ -43,29 +43,29 @@ const BULLETS: AckBulletPin[] = [
   {
     form: 'tumwater plan "<title>" [body...] --json',
     literals: ["{ file, title, stamp }"],
-    fields: ["file", "title", "stamp"],
+    fields: ["file", "title", "stamp", "committed: false"],
   },
   {
     form: "--release <n> --json",
     literals: ["{ file, title, lifted }"],
-    fields: ["lifted", "hold"],
+    fields: ["lifted", "hold", "committed: false"],
   },
-  { form: "--top <n> --json", literals: ["{ file, title }"], fields: ["hold"] },
-  { form: "--bottom <n> --json", literals: ["{ file, title }"], fields: [] },
+  { form: "--top <n> --json", literals: ["{ file, title }"], fields: ["hold", "committed: false"] },
+  { form: "--bottom <n> --json", literals: ["{ file, title }"], fields: ["committed: false"] },
   {
     form: "--cancel <n> --json",
     literals: ["{ file, title }"],
-    fields: ["workingOn", "released"],
+    fields: ["workingOn", "released", "committed: false"],
   },
   {
     form: "--edit <n> ... --json",
     literals: ["{ file, title }", "{ file, title, changed: false }"],
-    fields: ["hold"],
+    fields: ["hold", "committed: false"],
   },
   {
     form: "--retire <n> [--reason <text>] --json",
     literals: ["{ file, title, retiredOn }"],
-    fields: ["reason"],
+    fields: ["reason", "committed: false"],
   },
   {
     form: "tumwater retire --role <id> [--force] [--dry-run] --json",
