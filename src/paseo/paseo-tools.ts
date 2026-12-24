@@ -55,9 +55,9 @@ function rawField(input: unknown, key: string): unknown {
   return (input as Record<string, unknown>)[key];
 }
 
-/** `tumwater_status`'s text: the team's state, branch, roles running, open questions and
- * today's spend from the snapshot the dashboards read, and the last merges from the event
- * log's recent merged events — a few lines. */
+/** `tumwater_status`'s text: the team's state, roles running, open questions and today's
+ * spend from the snapshot the dashboards read, the branch from `currentBranch`, and the last
+ * merges from the event log's recent merged events — a few lines. */
 async function statusText(root: string): Promise<string> {
   const snap = snapshotForStatus(root);
   const branch = await currentBranch(root);
