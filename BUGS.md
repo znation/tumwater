@@ -6,8 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
-
 ## Fixed
 
 ## Verified
