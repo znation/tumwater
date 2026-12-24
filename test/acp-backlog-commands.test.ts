@@ -108,6 +108,7 @@ function fakeDeps(over?: {
     },
     listPostReviews: () => { calls.push("listPostReviews"); return "post-merge review queue empty"; },
     showPostReview: (_root, n) => { calls.push(`showPostReview:${n}`); return "shown review"; },
+    acceptPostReview: () => { calls.push("acceptPostReview"); throw new Error("unused"); },
   };
   return { deps, calls };
 }

@@ -41,6 +41,7 @@ import {
 } from "../backlog/backlog-question-answer.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { readAnnotatedPostReviews, readPostReviews } from "../review/post-merge-review.js";
+import { acceptPostReview as acceptQueuedPostReview } from "../review/post-merge-review-accept.js";
 import { renderPostReviews, renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { renderWholeInbox } from "../inbox/prompt-commands.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
@@ -67,6 +68,7 @@ import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
 import { shortSha } from "../text/format.js";
 import { parsePositiveInt, textOr } from "../text/text.js";
+import { listChangedSentence, validPositionRange } from "../text/phrases.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
 import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
@@ -167,6 +169,11 @@ export interface TeamControlDeps {
    * renderPostReviewDetail's text, the ACP family's past-the-end sentence included — the reply
    * `/reviews --show <n>` gives. */
   showPostReview: (root: string, n: number) => string;
+  /** The CLI's `tumwater reviews --accept <n>` move over the queue's nth entry: retire it as
+   * accepted unreviewed (acceptPostReview, the core the CLI shell runs), an optional expected
+   * commit pinning the position to the entry the list printed — the accepted line on success,
+   * the CLI's out-of-range, list-changed and already-merged refusals thrown. */
+  acceptPostReview: (root: string, n: number, expectCommit?: string) => string;
 }
 
 /** The production cores: the product's own reads and marker writers. */
@@ -217,6 +224,16 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       const entries = readPostReviews(root);
       if (n > entries.length) return `No post-merge review at position ${n} — /reviews lists the numbers.`;
       return renderPostReviewDetail(entries[n - 1]!, n, Date.now());
+    },
+    acceptPostReview: (root, n, expectCommit) => {
+      const outcome = acceptQueuedPostReview(root, n, expectCommit);
+      if (outcome.status === "out-of-range")
+        throw new Error(`no post-merge review at position ${n} (post-merge review queue holds ${outcome.depth})${validPositionRange(outcome.depth)}`);
+      if (outcome.status === "identity-mismatch")
+        throw new Error(listChangedSentence("post-merge review", n, `${roleLabel(outcome.role)} ${shortSha(outcome.commit)}`));
+      if (outcome.status === "settled")
+        throw new Error(`post-merge review ${n} already merged its fix on main — nothing to accept`);
+      return `accepted post-merge review entry ${n} unreviewed: ${roleLabel(outcome.role)} ${shortSha(outcome.commit)} — ${outcome.summary}`;
     },
   };
 }
@@ -269,7 +286,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
-  { name: "reviews", inputHint: "[--show <n>]", description: "list the post-merge review queue, or show one entry in full" },
+  { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -726,11 +743,12 @@ const answerHandler: CommandHandler = async (rest, ctx, deps) => {
 };
 
 /** `/reviews`: the post-merge review queue as the CLI's one-shot list prints it, or — with
- * `--show <n>` — the nth entry in full, over the same queue read the CLI and the dashboard
- * render; each answer is the core's prose verbatim. Any other rest refuses with the usage
- * sentence naming the two forms, reading and recording nothing: the CLI's --role/--status/--grep
- * filters, --accept, -f/--follow and --json stay in the CLI and the dashboard, which already
- * carry them. */
+ * `--show <n>` — the nth entry in full, or — with `--accept <n>` — the nth entry retired as
+ * accepted unreviewed over the CLI's own accept core, an optional `--expect-commit <sha>`
+ * pinning the position to the entry the list printed; each answer is the core's prose verbatim,
+ * the CLI's three accept refusals thrown. Any other rest refuses with the usage sentence naming
+ * the three forms, reading and recording nothing: the CLI's --role/--status/--grep filters,
+ * -f/--follow and --json stay in the CLI and the dashboard, which already carry them. */
 const reviewsHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0) return deps.listPostReviews(ctx.root);
   if (rest[0] === "--show") {
@@ -739,7 +757,13 @@ const reviewsHandler: CommandHandler = async (rest, ctx, deps) => {
       throw new Error("reviews --show takes a review number: /reviews --show <n>");
     return deps.showPostReview(ctx.root, number);
   }
-  throw new Error("reviews takes --show <n> or nothing — /reviews lists the queue, /reviews --show <n> shows one entry in full");
+  if (rest[0] === "--accept") {
+    const number = positionFromWord(rest[1]);
+    if (rest.length === 2 && number !== null) return deps.acceptPostReview(ctx.root, number, undefined);
+    if (rest.length === 4 && number !== null && rest[2] === "--expect-commit")
+      return deps.acceptPostReview(ctx.root, number, rest[3]);
+  }
+  throw new Error("reviews takes --show <n>, --accept <n> or nothing — /reviews lists the queue, /reviews --show <n> shows one entry in full, /reviews --accept <n> accepts one unreviewed");
 };
 
 /** `/init <brief>` / `--adopt` / `--copy` (D10): initializes the checkout — the new brief,

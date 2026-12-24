@@ -97,6 +97,10 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     commitOperatorEdit: async (_root, file, subject) => { calls.push(`commitOperatorEdit:${file}:${subject}`); return true; },
     listPostReviews: (root) => { calls.push(`listPostReviews:${root}`); return "post-merge review queue empty"; },
     showPostReview: (root, n) => { calls.push(`showPostReview:${root}:${n}`); return "shown review"; },
+    acceptPostReview: (_root, n, expectCommit) => {
+      calls.push(expectCommit === undefined ? `acceptPostReview:${n}` : `acceptPostReview:${n}:${expectCommit}`);
+      return "accepted the post-merge review";
+    },
     ...overrides,
   };
   return { deps, calls };
@@ -585,7 +589,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
-  assert.match(text, /\/reviews \[--show <n>\] — list the post-merge review queue, or show one entry in full/);
+  assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
@@ -733,16 +737,105 @@ test("/reviews refuses every other word with the usage sentence, reading nothing
   for (const text of [
     "/reviews --json",
     "/reviews --grep stale",
-    "/reviews --accept 1",
     "/reviews -f",
     "/reviews whatever",
+    "/reviews --accept",
+    "/reviews --accept 0",
+    "/reviews --accept x",
+    "/reviews --accept 1 extra",
+    "/reviews --accept 1 --expect-commit",
+    "/reviews --accept 1 --role feature",
   ]) {
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /reviews takes --show <n> or nothing — \/reviews lists the queue, \/reviews --show <n> shows one entry in full/,
+      /reviews takes --show <n>, --accept <n> or nothing — \/reviews lists the queue, \/reviews --show <n> shows one entry in full, \/reviews --accept <n> accepts one unreviewed/,
     );
   }
   assert.deepEqual(calls, [], "every refusal reads nothing");
+});
+
+test("/reviews --accept answers the fake's sentence and records the position and the guard", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/reviews --accept 1", ctx(), deps);
+  assert.equal(reply, "accepted the post-merge review");
+  assert.deepEqual(calls, ["acceptPostReview:1"]);
+  const guarded = fakeDeps();
+  const shown = await runAcpCommand(
+    "/reviews --accept 2 --expect-commit bbbbbbbb22222222222222222222222222222222",
+    ctx(),
+    guarded.deps,
+  );
+  assert.equal(shown, "accepted the post-merge review");
+  assert.deepEqual(guarded.calls, ["acceptPostReview:2:bbbbbbbb22222222222222222222222222222222"]);
+});
+
+test("/reviews --accept retires the nth entry over the real accept core", async () => {
+  const root = reviewQueueRoot("the gate failed");
+  const reply = await runAcpCommand("/reviews --accept 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "accepted post-merge review entry 1 unreviewed: feature aaaaaaaa — ship the fix");
+  const after = readJson<{ pending: { commit: string }[] }>(postReviewPath(root));
+  assert.deepEqual(
+    after.pending.map((entry) => entry.commit),
+    ["bbbbbbbb22222222222222222222222222222222"],
+    "the accepted entry is gone and the rest stay in order",
+  );
+  const lines = (await runAcpCommand("/reviews", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[1], "  1. qa bbbbbbbb · wait for the drain");
+});
+
+test("/reviews --accept --expect-commit pins the position to the entry the list printed", async () => {
+  const guarded = reviewQueueRoot("the gate failed");
+  const reply = await runAcpCommand(
+    "/reviews --accept 1 --expect-commit aaaaaaaa11111111111111111111111111111111",
+    ctx({ root: guarded }),
+    defaultTeamControlDeps(),
+  );
+  assert.equal(reply, "accepted post-merge review entry 1 unreviewed: feature aaaaaaaa — ship the fix");
+  const after = readJson<{ pending: { commit: string }[] }>(postReviewPath(guarded));
+  assert.deepEqual(after.pending.map((entry) => entry.commit), ["bbbbbbbb22222222222222222222222222222222"]);
+  const stale = reviewQueueRoot("the gate failed");
+  await assert.rejects(
+    () =>
+      runAcpCommand(
+        "/reviews --accept 1 --expect-commit bbbbbbbb22222222222222222222222222222222",
+        ctx({ root: stale }),
+        defaultTeamControlDeps(),
+      ),
+    /post-merge review 1 is now feature aaaaaaaa — the list changed since you read it; nothing changed/,
+  );
+  const still = readJson<{ pending: { commit: string }[] }>(postReviewPath(stale));
+  assert.equal(still.pending.length, 2, "the list-changed refusal wrote nothing");
+});
+
+test("/reviews --accept refuses a position past the end over the real core, writing nothing", async () => {
+  const root = reviewQueueRoot("the gate failed");
+  await assert.rejects(
+    () => runAcpCommand("/reviews --accept 3", ctx({ root }), defaultTeamControlDeps()),
+    /no post-merge review at position 3 \(post-merge review queue holds 2\) — valid: 1-2/,
+  );
+  const still = readJson<{ pending: { commit: string }[] }>(postReviewPath(root));
+  assert.equal(still.pending.length, 2, "the out-of-range refusal wrote nothing");
+});
+
+test("/reviews --accept refuses a settled entry whose repair already merged, writing nothing", async () => {
+  const root = tmpdir();
+  writeJsonFile(postReviewPath(root), {
+    pending: [
+      {
+        commit: "aaaaaaaa11111111111111111111111111111111",
+        role: "feature",
+        summary: "ship the fix",
+        fixed: "cccccccc33333333333333333333333333333333",
+      },
+      { commit: "bbbbbbbb22222222222222222222222222222222", role: "qa", summary: "wait for the drain" },
+    ],
+  });
+  await assert.rejects(
+    () => runAcpCommand("/reviews --accept 1", ctx({ root }), defaultTeamControlDeps()),
+    /post-merge review 1 already merged its fix on main — nothing to accept/,
+  );
+  const still = readJson<{ pending: { commit: string }[] }>(postReviewPath(root));
+  assert.equal(still.pending.length, 2, "the settled refusal wrote nothing");
 });
 
 test("/inbox cancel <role> <n> resolves the role and answers the core's outcome prose", async () => {
