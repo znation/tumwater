@@ -5,6 +5,39 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A hand-torn runner state's `conflictDiscard.summary` reaches the author's next prompt as ("undefined") — the state heal layer screens the record's numeric slots but never the string the discard note interpolates (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom:** the runner state file is hand-editable runtime data, and `loadRunnerState`'s
+`healNestedRecords` heals `conflictDiscard`'s numeric slots (`attempts`, `at`) but none of its
+string fields. A torn state file whose `conflictDiscard.summary` is missing or non-string (a
+number, `null`) survived load untouched, and `run-prompt.ts`'s `appendRunMemoryNotes` interpolates
+it verbatim into `buildConflictDiscardNote` — the author's next prompt read
+`Your previous change ("undefined") was discarded without merging`. The same defect class the
+torn merged event's missing summary shed (fixed 2026-09-29, and again on the ACP `/status` Last
+merges lines 2026-12-23).
+
+**Repro:** test/runner-state.test.ts's new test "loadRunnerState drops a conflictDiscard whose
+prompt-bound summary is torn" seeds a state file with a torn summary (42, missing, null) and a
+well-formed one. Before the fix the red run showed the torn record surviving load
+(`actual: { sha: 'abc', summary: 42, attempts: 2, at: 5 }, expected: undefined`); after it the
+torn records drop and the well-formed record keeps its values.
+
+**Cause:** the heal layer's string screens grew with each consumer that could crash or be
+misdirected — `lastReview.reasons`, `withdrawn`, `claim.file` each got one — but
+`conflictDiscard.summary`'s only consumer (run-prompt's discard note) arrived without one, and
+the record's numeric-only healing made the gap invisible: attempts and at healed, so the record
+looked validated.
+
+**Fix:** `healNestedRecords` drops `conflictDiscard` whole when `summary` is not a string (the
+object check runs first, so a torn null cannot throw on the read — the claim screen's order), the
+same "torn marker reads as none" repair the withdrawn marker gets. The record is transient —
+cleared once the role queues its next change — so dropping loses only a discard note that could
+not name the discarded work honestly anyway.
+
+**Validation gap:** no-repro — nothing fit exactly: the defect reproduced deterministically once a
+torn state file existed, but no existing test seeded one, and the hunt found it only by reading
+the state heal layer against the note builder's interpolation — the new test is its repro.
+
 ### Every `--json` ack for an operator backlog write prints as a success object even when the commit failed and the write rolled back, and carries no `committed` field, so a script steering the backlog through the machine surface cannot tell a landed write from a discarded one (found by the plan role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom.** Every operator backlog write commits through `commitOperatorBacklogEdit` (src/backlog/backlog-commit.ts), whose failure arm restores the file to HEAD — the write is discarded — and returns `false` as its only signal (the 2026-10-24 rollback semantics, pinned by test/backlog-commit.test.ts). The prose path surfaces the rollback (`warnIfUncommitted`, src/terminal.ts, writes the rolled-back sentence to stderr), the ACP and Paseo replies carry it, and the GUI server's responses carry `committed` (the client's `uncommittedTail` reads `d.committed === false`) — but the CLI's eight `--json` write acks print unconditionally and name no failure field: the filing ack `{ file, title, stamp }` (`sayFiled`, src/cli/cli-backlog.ts) prints after `announceFiled` woke no role for the rolled-back filing, the cancel/retire/release/top/bottom/edit acks drop the boolean at their `await commitBacklogEditOnMain(...)` sites (no capture), and `questions answer --json` prints `{ answered, question, decision }` (`sayAnswered`, src/cli/cli-question-commands.ts). The acks' documented shapes (docs/cli.md's filing, release, top, bottom, cancel and edit rows) name no failure field either. A script parsing stdout sees `{ "file": …, "title": …, "stamp": … }` for a write whose entry is gone — `git show HEAD:PLANS.md` unchanged — indistinguishable from a landed write.

@@ -558,6 +558,42 @@ test("loadRunnerState drops a nested record that is not a plain object, keeping 
   assert.equal(s.claim?.key, "k");
 });
 
+test("loadRunnerState drops a conflictDiscard whose prompt-bound summary is torn", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "discard-summary");
+  ensureParentDir(file);
+  // summary is the discard note's only text: run-prompt's appendRunMemoryNotes interpolates it
+  // verbatim into the note the author's next prompt carries, so a hand-edited or torn one would
+  // read ("undefined") into the prompt. The record drops whole — the same "torn marker reads
+  // as none" repair the withdrawn marker gets — while a well-formed record keeps its values.
+  const torn: Array<Record<string, unknown>> = [
+    { sha: "abc", summary: 42, attempts: 2, at: 5 },
+    { sha: "abc", attempts: 2, at: 5 },
+    { sha: "abc", summary: null, attempts: 2, at: 5 },
+  ];
+  for (const record of torn) {
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ role: "discard-summary", conflictDiscard: record }),
+    );
+    const s = loadRunnerState(dir, "discard-summary");
+    assert.equal(s.conflictDiscard, undefined, "a torn summary drops the record");
+  }
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role: "discard-summary",
+      conflictDiscard: { sha: "abc", summary: "reworked the merge module", attempts: 2, at: 5 },
+    }),
+  );
+  const s = loadRunnerState(dir, "discard-summary");
+  assert.deepEqual(
+    s.conflictDiscard,
+    { sha: "abc", summary: "reworked the merge module", attempts: 2, at: 5 },
+    "a real record keeps its values",
+  );
+});
+
 test("loadRunnerState recovers from torn or non-object JSON", () => {
   const dir = tmpdir();
   const file = statePath(dir, "dedupe");

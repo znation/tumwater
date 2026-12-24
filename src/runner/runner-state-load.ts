@@ -171,8 +171,10 @@ function healVocabulary(s: RunnerState): void {
  * withdrawn marker, conflictHandback (with the legacy "landing" → "merge" rename). Each
  * is a plain object whose numeric slots heal to 0 — the epoch-ms `.at` stamps through
  * healStamp, the Date-range test and the in-range-future horizon on top of the floor — a
- * present non-object is dropped and an absent record stays absent — "which nested records are
- * validated and how?" is answered by name here. */
+ * present non-object is dropped and an absent record stays absent; conflictDiscard's
+ * summary — the discard note's only text — additionally screens as a string, and the
+ * record drops whole when it is not. "Which nested records are validated and how?" is
+ * answered by name here. */
 function healNestedRecords(s: RunnerState, now: number): void {
   // The nested scheduling records carry the same numeric class — epoch-ms stamps, recovery
   // counts, and retry/review counts — and are read by comparison or arithmetic
@@ -222,6 +224,15 @@ function healNestedRecords(s: RunnerState, now: number): void {
     s.mergeConflicts = healRecord(s.mergeConflicts, (v) => {
       v.count = healNumber(v.count, 0);
     });
+  // summary is the discard note's only text: run-prompt's appendRunMemoryNotes interpolates
+  // it verbatim into the author's next prompt, so a torn one would read ("undefined") there.
+  // The record drops whole — the same "torn marker reads as none" repair the withdrawn
+  // marker gets. The object check runs first: a torn null must not throw on the read.
+  if (
+    s.conflictDiscard !== undefined &&
+    !(isJsonObject(s.conflictDiscard) && typeof s.conflictDiscard.summary === "string")
+  )
+    s.conflictDiscard = undefined;
   if (s.conflictDiscard !== undefined)
     s.conflictDiscard = healRecord(s.conflictDiscard, (v) => {
       v.attempts = healNumber(v.attempts, 0);
