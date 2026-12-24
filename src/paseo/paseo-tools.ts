@@ -82,7 +82,8 @@ async function statusText(root: string): Promise<string> {
   else {
     lines.push("Last merges:");
     // The Failures view's merged-row shape: the 8-character abbreviation, then the summary —
-    // textOr's placeholder, the event feed's one home for a torn or hand-edited field.
+    // textOr, the event feed's one home for a torn or hand-edited field: a missing summary is read
+    // as "?", never String(undefined), in the agent-facing text.
     for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${textOr(ev.summary)}`);
   }
   return lines.join("\n");
