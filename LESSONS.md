@@ -1,4 +1,4 @@
-<!-- next: L10 -->
+<!-- next: L11 -->
 - L1 (2026-12-16): test/exports.test.ts fails any src/ export with no user outside its own file — test files count as users, src-internal callers do not; keep new-module helpers and types unexported unless src or a test imports them, and run the exports filter right after an extraction. [from feature-3 L15, feature-4 L8, organize L1]
 - L2 (2026-12-16): Test temp dirs must come from tmpdir() in test/fixtures/repo-fixtures.ts — a raw fs.mkdtempSync under os.tmpdir() fails repo-fixtures.test.ts's leak scan and reddens the suite. [from feature-3 L13, bugfix-5 L1]
 - L3 (2026-12-19): Worktree checks: node scripts/tsc.mjs (TS 7; npx tsc is TS 5.x), unpiped (a pipe exits 0 on failure); then scripts/stamp-build.mjs, then node scripts/check-permit.mjs node dist/test/test-runner.js <file name, not title>; bare node --test ERR_MODULE_NOT_FOUNDs on .js specifiers. [from bugfix-2 L12, readme L1, improve L5, feature-5 L1, feature-5 L4, organize L2]
@@ -12,3 +12,4 @@
 ## plan
 - L8 (2026-12-23): A `retired YYYY-MM-DD` mention in ANY `## Planned` heading text strands the entry (RETIRED_STAMP, whole-text, src/backlog/backlog-structure.ts) — backlog-structure fails naming it. Refer to retired siblings dateless; dates belong only in the retired copy's ## Done heading. [from plan L53]
 - L9 (2026-12-23): Series parts: heading `<Series>, part i/n: …`; hold: `"requires part N/M landed"` in the parenthetical; a standalone entry holds via `requires <Series> part i/n landed` (trailing part stripped). A clause parsing to no ref flags `unparsed`; keep requires/landed prose out of independence notes. [from plan L59]
+- L10 (2026-12-19): A policy-scan plan carries its registration in the same change: POLICY_SCANS + affected-tests.test.ts's pin array (mismatch fails) + INV-DB1's enumeration. Unregistered scans rank at distance 2; the budgeted gate passes over them. [from plan L49]
