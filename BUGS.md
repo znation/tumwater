@@ -6,6 +6,23 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### `docs-cli-questions: the question drawer records an answer with its lines kept, as --file does` failed, then passed on the same tree (quarantined by tumwater 2026-12-23)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ docs-cli-questions: the question drawer records an answer with its lines kept, as --file does (48.811084ms)
+Error: ENOENT: no such file or directory, open '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx/tumwater-test-yazCPT/QUESTIONS.md'
+at Object.readFileSync (node:fs:627:20)
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/docs-cli-questions.test.js:340:19)
+errno: -2,
+code: 'ENOENT',
+syscall: 'open',
+path: '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx/tumwater-test-yazCPT/QUESTIONS.md'
+}
+lint: clean
+~~~~
+
 ## Fixed
 
 ## Verified
