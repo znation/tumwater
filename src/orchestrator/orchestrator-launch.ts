@@ -215,6 +215,33 @@ function admitProbe(
   return { skip: false, probe: true }; // this runner starts the probe
 }
 
+/** The reserve-and-park half of the two launch paths' shared permit-wait bookkeeping
+ * (launchOneRun, launchOneReview): `running` is reserved before the semaphore wait so the
+ * poll does not double-schedule the role, and the parked clock marks the wait — the run
+ * holds no permit yet, so the dashboards render `awaiting slot` (an inactive state) and the
+ * active rows keep tracking maxConcurrent (BUGS.md 2026-09-24). Every run parks while it
+ * waits, the director's included (it waits at OPERATOR_TIER, ahead of every other waiter,
+ * plans/director-counts.md); parked waiters keep fairOrder's tier order across polls too: a
+ * work-role arrival jumps ahead of maintenance runs that queued in an earlier poll
+ * (in-flight runs always finish). The clock clears the moment the permit is granted
+ * (notePermitGranted). */
+function reserveAndPark(runner: RoleRunner): void {
+  runner.state.running = true;
+  runner.state.parkedSince = Date.now();
+}
+
+/** The permit-granted half of the two launch paths' shared permit-wait bookkeeping
+ * (launchOneRun, launchOneReview): a granted run leaves the parked state and joins the
+ * permit-holders set — the state the dashboards read and the restart abort targets. A run
+ * the start gate turns away releases within the same microtask chain, so no poll ever
+ * counts it as a permit holder. The lease hand-back stays with the caller: the authoring
+ * path always holds a lease at release, the review path's acquire can hand an aborted
+ * signal's lease back instead. */
+function notePermitGranted(runner: RoleRunner, permitHolders: Set<RoleRunner>): void {
+  runner.state.parkedSince = undefined;
+  permitHolders.add(runner);
+}
+
 /** The per-runner launch lifecycle: reserve the runner, park it in the team semaphore (every
  * run, the director's included — the director waits at OPERATOR_TIER, the front of the line),
  * run it under runTimedRoleRun with the breaker-evidence wiring, and track it in the in-flight
@@ -239,15 +266,7 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
   if (reason && reason !== "scheduled" && reason !== "startup") {
     logEventBestEffort(root, { source: runner.role, type: "wake", reason });
   }
-  runner.state.running = true; // Reserve before the semaphore wait so we don't double-schedule.
-  // Every run parks while it waits for a permit — the director's included (it waits at
-  // OPERATOR_TIER, ahead of every other waiter, plans/director-counts.md). Parked waiters
-  // keep fairOrder's tier order across polls too: a work-role arrival jumps ahead of
-  // maintenance runs that queued in an earlier poll (in-flight runs always finish).
-  // Mark the parked waiter while it waits: it holds no permit yet, so the dashboards
-  // render `awaiting slot` (an inactive state) and the active rows keep tracking
-  // maxConcurrent (BUGS.md 2026-09-24). Cleared the moment the permit is granted.
-  runner.state.parkedSince = Date.now();
+  reserveAndPark(runner);
   // The run's own duration (null when it never started, was cut off, or ended without
   // work): the drain-window sample is taken only for a work-bearing run that finished
   // on its own (runTimedRoleRun; BUGS.md 2026-09-30).
@@ -281,11 +300,7 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
             waitedMs: Date.now() - admittedAt,
           });
         }
-        // Permit granted: the run is now an active, permit-holding state until the
-        // release below. A run the start gate turns away releases within the same
-        // microtask chain, so no poll ever counts it as a permit holder.
-        runner.state.parkedSince = undefined;
-        permitHolders.add(runner);
+        notePermitGranted(runner, permitHolders);
       },
       () => {
         permitHolders.delete(runner);
@@ -385,8 +400,7 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
     reviewStartHeld,
   } = ctx;
   logEventBestEffort(root, { source: runner.role, type: "wake", reason: "review" });
-  runner.state.running = true; // Reserve before the semaphore wait so we don't double-schedule.
-  runner.state.parkedSince = Date.now();
+  reserveAndPark(runner);
   // Whether runner.reviewRun() was ever called — false when the start gate (or a shutdown, or
   // a settled entry) turned the run away at its permit.
   let started = false;
@@ -407,10 +421,7 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
         // handed straight back (acquireUnlessAborted's race).
         lease = await acquireUnlessAborted(semaphore, VERIFY_TIER, signal);
         if (lease === null) return; // the signal won the race before the grant
-        // Permit granted: the run is now an active, permit-holding state until the release
-        // below. A run the start gate turns away releases within the same microtask chain.
-        runner.state.parkedSince = undefined;
-        permitHolders.add(runner);
+        notePermitGranted(runner, permitHolders);
       },
       () => {
         permitHolders.delete(runner);
