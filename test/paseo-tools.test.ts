@@ -154,6 +154,34 @@ test("tumwater_status's merge lines render a torn summary as a placeholder, neve
   assert.ok(!result.text.includes("undefined"), result.text);
 });
 
+test("tumwater_status drops a hand-edited merge whose commit is not a string, keeping the three real merges", async () => {
+  const root = await initializedRepo();
+  const commits = ["a1", "b2", "c3"].map((prefix) => prefix + "0".repeat(38));
+  const [oldest, secondOldest, newest] = commits as [string, string, string];
+  logEvent(root, { source: "feature", type: "merged", commit: oldest, summary: "first" });
+  logEvent(root, { source: "feature", type: "merged", commit: secondOldest, summary: "second" });
+  logEvent(root, { source: "feature", type: "merged", commit: newest, summary: "third" });
+  // A hand-edited log line: a merged event whose commit is a JSON number — the filter's
+  // `typeof ev.commit === "string"` drop case, the torn-summary test's sibling. shortSha
+  // coerces a number through textOr, so a dropped guard renders "123 — ...", not a crash.
+  fs.appendFileSync(
+    eventsLogPath(root),
+    JSON.stringify({ ts: Date.now(), source: "feature", type: "merged", commit: 123, summary: "torn commit merge" }) + "\n",
+  );
+  const result = await runPaseoTool("tumwater_status", root, undefined);
+  assert.equal(result.isError, false);
+  const at = (line: string) => result.text.indexOf(line);
+  const newestLine = at(`${newest.slice(0, 8)} — third`);
+  const secondLine = at(`${secondOldest.slice(0, 8)} — second`);
+  const oldestLine = at(`${oldest.slice(0, 8)} — first`);
+  assert.ok(newestLine !== -1 && secondLine !== -1 && oldestLine !== -1, result.text);
+  assert.ok(newestLine < secondLine && secondLine < oldestLine, "newest-logged first");
+  // The torn line never renders, and it takes no slot of the three: a filter after the slice,
+  // or a removed guard, would cut the oldest real merge or paint the torn line instead.
+  assert.ok(!result.text.includes("torn commit merge"), result.text);
+  assert.ok(!result.text.includes("123 — torn commit merge"), result.text);
+});
+
 test("a directory with no git answers isError and the not-a-checkout sentence", async () => {
   const result = await runPaseoTool("tumwater_status", tmpdir(), undefined);
   assert.equal(result.isError, true);
