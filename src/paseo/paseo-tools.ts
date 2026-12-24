@@ -11,6 +11,7 @@ import { readEvents } from "../events/event-read.js";
 import { currentBranch, repoToplevel } from "../git/git.js";
 import { snapshotForStatus } from "../status/status-data.js";
 import { shortSha, usd } from "../text/format.js";
+import { textOr } from "../text/text.js";
 
 /** The tool names, in the order the plugin registers them. `PASEO_AGENT_TOOLS` is the one list
  * the context text, the CLI's `tool` subcommand and the plugin's `defineAgentTool`s all read,
@@ -80,8 +81,9 @@ async function statusText(root: string): Promise<string> {
   if (merges.length === 0) lines.push("Last merges: none yet.");
   else {
     lines.push("Last merges:");
-    // The Failures view's merged-row shape: the 8-character abbreviation, then the summary.
-    for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${ev.summary}`);
+    // The Failures view's merged-row shape: the 8-character abbreviation, then the summary —
+    // textOr's placeholder, the event feed's one home for a torn or hand-edited field.
+    for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${textOr(ev.summary)}`);
   }
   return lines.join("\n");
 }

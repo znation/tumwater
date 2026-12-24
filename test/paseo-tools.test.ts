@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { logEvent } from "../src/events/events.js";
-import { roleInboxDir } from "../src/paths.js";
+import { eventsLogPath, roleInboxDir } from "../src/paths.js";
 import { runPaseoTool } from "../src/paseo/paseo-tools.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { snapshotForStatus } from "../src/status/status-data.js";
@@ -134,6 +134,24 @@ test("tumwater_status lists the three newest merges newest-first and cuts the ol
   assert.ok(newestLine !== -1 && thirdLine !== -1 && secondLine !== -1, result.text);
   assert.ok(newestLine < thirdLine && thirdLine < secondLine, "newest-logged first");
   assert.equal(at(`${oldest.slice(0, 8)} — first`), -1, "the oldest-logged merge is cut");
+});
+
+test("tumwater_status's merge lines render a torn summary as a placeholder, never undefined", async () => {
+  const root = await initializedRepo();
+  const good = "a9".repeat(20);
+  const torn = "b8".repeat(20);
+  logEvent(root, { source: "feature", type: "merged", commit: good, summary: "real summary" });
+  // A hand-edited log line: a merged event whose summary field is absent entirely — the
+  // corrupt-field case textOr exists for (the events log is hand-editable runtime state).
+  fs.appendFileSync(
+    eventsLogPath(root),
+    JSON.stringify({ ts: Date.now(), source: "feature", type: "merged", commit: torn }) + "\n",
+  );
+  const result = await runPaseoTool("tumwater_status", root, undefined);
+  assert.equal(result.isError, false);
+  assert.ok(result.text.includes(`${torn.slice(0, 8)} — ?`), result.text);
+  assert.ok(result.text.includes(`${good.slice(0, 8)} — real summary`), result.text);
+  assert.ok(!result.text.includes("undefined"), result.text);
 });
 
 test("a directory with no git answers isError and the not-a-checkout sentence", async () => {
