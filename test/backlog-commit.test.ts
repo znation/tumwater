@@ -60,6 +60,17 @@ test("off the base branch the entry is rolled back, and the helper returns false
   assert.equal(await commitOperatorBacklogEdit(tmpdir(), "BUGS.md", "tumwater(operator): x"), false);
 });
 
+test("a write whose file content already matches HEAD is landed with no new commit", async () => {
+  const repo = await initializedRepo();
+  const head = sh(repo, "git", "rev-parse", "HEAD");
+  // The working tree holds no edit — PLANS.md is exactly what HEAD holds — so there is
+  // nothing to commit: the write is landed (the edit is recorded in the committed state),
+  // never rolled back, and no commit is made.
+  assert.equal(await commitOperatorBacklogEdit(repo, "PLANS.md", "tumwater(operator): x"), true);
+  assert.equal(sh(repo, "git", "rev-parse", "HEAD"), head, "no new commit");
+  assertClean(repo);
+});
+
 test("a rolled-back filing wakes no role, where the landed filing wakes the bugfix role", async () => {
   const repo = await initializedRepo();
   // The control arm first: on the base branch the filing lands and wakes its kind's role, so
