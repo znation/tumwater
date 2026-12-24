@@ -71,6 +71,8 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
     listInbox: (root) => { calls.push(`listInbox:${root}`); return "every inbox is empty"; },
     cancelInboxAt: (_root, role, position) => { calls.push(`cancelInboxAt:${role}:${position}`); return "cancelled: the queued prompt"; },
+    topInboxAt: (_root, role, position) => { calls.push(`topInboxAt:${role}:${position}`); return "topped: the queued prompt"; },
+    bottomInboxAt: (_root, role, position) => { calls.push(`bottomInboxAt:${role}:${position}`); return "moved to the back: the queued prompt"; },
     initialize: async (_root, brief, opts) => {
       calls.push(`initialize:${brief}:${opts.adopt === true ? "adopt" : "brief"}`);
       return { adopted: opts.adopt === true } as InitResult;
@@ -580,7 +582,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
-  assert.match(text, /\/inbox \[cancel <role> <n>\] — list the prompts queued for every role, or cancel one/);
+  assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] — list the post-merge review queue, or show one entry in full/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
@@ -748,7 +750,7 @@ test("/inbox cancel <role> <n> resolves the role and answers the core's outcome 
   assert.deepEqual(calls, ["cancelInboxAt:feature:2"], "the cancel commits and wakes nothing");
 });
 
-test("/inbox cancel refuses every rest but `cancel <role> <n>`", async () => {
+test("/inbox refuses every rest but `cancel`, `top` or `bottom <role> <n>`", async () => {
   const refusals = [
     "/inbox cancel",
     "/inbox cancel feature",
@@ -758,13 +760,18 @@ test("/inbox cancel refuses every rest but `cancel <role> <n>`", async () => {
     "/inbox cancel feature 007",
     "/inbox cancel feature 99999999999999999999",
     "/inbox cancel feature 2 extra",
+    "/inbox top",
+    "/inbox top feature",
+    "/inbox top feature x",
+    "/inbox bottom",
+    "/inbox bottom feature 2 extra",
     "/inbox bogus",
   ];
   for (const text of refusals) {
     const { deps, calls } = fakeDeps();
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /\/inbox cancel takes a role and a prompt number: \/inbox cancel <role> <n>/,
+      /\/inbox takes cancel, top or bottom: \/inbox cancel <role> <n>, \/inbox top <role> <n> or \/inbox bottom <role> <n>/,
       text,
     );
     assert.deepEqual(calls, [], `${text} records no call`);
@@ -775,7 +782,7 @@ test("/inbox cancel refuses a position that overflows Number.isInteger as the us
   const { deps, calls } = fakeDeps();
   await assert.rejects(
     () => runAcpCommand(`/inbox cancel feature ${"9".repeat(400)}`, ctx(), deps),
-    /\/inbox cancel takes a role and a prompt number: \/inbox cancel <role> <n>/,
+    /\/inbox takes cancel, top or bottom: \/inbox cancel <role> <n>, \/inbox top <role> <n> or \/inbox bottom <role> <n>/,
   );
   assert.deepEqual(calls, [], "the overflow position never reaches the cancel core");
 });
@@ -827,6 +834,90 @@ test("/inbox cancel answers the gone sentence when the role took the prompt firs
   const reply = await runAcpCommand("/inbox cancel feature 1", ctx({ root }), defaultTeamControlDeps());
   assert.equal(reply, "prompt 1 is no longer in the inbox — feature already took it");
   assert.ok(fs.lstatSync(gone).isSymbolicLink(), "the gone outcome removes nothing");
+});
+
+test("/inbox top feature 2 moves the second prompt to the head of the queue over the CLI's own core", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const reply = await runAcpCommand("/inbox top feature 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "topped: second");
+  const files = queuedFiles(root, "feature");
+  assert.equal(files.length, 2, "the move reorders the queue, never duplicates it");
+  assert.ok(fs.readFileSync(files[0]!, "utf8").endsWith("second"));
+  assert.ok(fs.readFileSync(files[1]!, "utf8").endsWith("first"));
+  // The one-core contract: the same queue state through the CLI's scoped --top prints the
+  // same line.
+  const cliRoot = queueRoot();
+  enqueueRolePrompt(cliRoot, "feature", "first");
+  enqueueRolePrompt(cliRoot, "feature", "second");
+  const r = await expectOk(() => cmdPrompt(cliRoot, ["--top", "2", "--role", "feature"]));
+  assert.equal(r.stdout, "topped: second\n");
+});
+
+test("/inbox bottom feature 1 sends the head prompt to the back and topping it back restores the queue", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const bottomed = await runAcpCommand("/inbox bottom feature 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(bottomed, "moved to the back: first");
+  let files = queuedFiles(root, "feature");
+  assert.ok(fs.readFileSync(files[0]!, "utf8").endsWith("second"));
+  assert.ok(fs.readFileSync(files[1]!, "utf8").endsWith("first"));
+  const topped = await runAcpCommand("/inbox top feature 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(topped, "topped: first");
+  files = queuedFiles(root, "feature");
+  assert.ok(fs.readFileSync(files[0]!, "utf8").endsWith("first"));
+  assert.ok(fs.readFileSync(files[1]!, "utf8").endsWith("second"));
+});
+
+test("/inbox top and bottom answer the cores' no-op and miss throws with every queue file unchanged", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const misses: Array<[string, RegExp]> = [
+    ["/inbox top feature 1", /prompt 1 for feature is already first/],
+    ["/inbox bottom feature 2", /prompt 2 for feature is already last/],
+    ["/inbox top feature 5", /no prompt at position 5 for feature \(2 in the inbox\) — valid: 1-2/],
+  ];
+  for (const [text, expected] of misses) {
+    await assert.rejects(() => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()), expected, text);
+    assert.equal(queuedFiles(root, "feature").length, 2, `${text} changes no file`);
+  }
+});
+
+test("/inbox top answers the gone sentence when the role took the prompt first", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const files = queuedFiles(root, "feature");
+  // The cancel entry's wiring-pin technique, at position 2 — position 1 is the core's
+  // already-first refusal, which stays ahead of the move's read: the second prompt's queue
+  // file becomes a dangling symlink, so the role took it between listing and move.
+  fs.rmSync(files[1]!);
+  fs.symlinkSync(path.join(roleInboxDir(root, "feature"), "vanished-target.md"), files[1]!);
+  const reply = await runAcpCommand("/inbox top feature 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "prompt 2 is no longer in the inbox — feature already took it");
+  assert.ok(fs.lstatSync(files[1]!).isSymbolicLink(), "the gone outcome removes nothing");
+});
+
+test("/inbox top and bottom resolve the role and answer the deps' outcome prose", async () => {
+  const { deps, calls } = fakeDeps();
+  const topped = await runAcpCommand("/inbox top feature 2", ctx(), deps);
+  assert.equal(topped, "topped: the queued prompt");
+  const bottomed = await runAcpCommand("/inbox bottom feature 2", ctx(), deps);
+  assert.equal(bottomed, "moved to the back: the queued prompt");
+  assert.deepEqual(calls, ["topInboxAt:feature:2", "bottomInboxAt:feature:2"], "the moves commit and wake nothing");
+});
+
+test("/inbox top with an unknown role answers the CLI's wording and moves nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/inbox top nope 1", ctx(), deps), /unknown role: nope/);
+  assert.deepEqual(calls, []);
 });
 
 test("session/set_mode maps stopped to stopNow, running to launch or resume, paused to pause", async () => {

@@ -39,6 +39,7 @@ import { readAnnotatedPostReviews, readPostReviews } from "../review/post-merge-
 import { renderPostReviews, renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { renderWholeInbox } from "../inbox/prompt-commands.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
+import { movePromptToBottom, movePromptToTop } from "../inbox/inbox-top.js";
 import { promptPreview } from "../inbox/inbox.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
@@ -102,6 +103,14 @@ export interface TeamControlDeps {
    * the outcome prose — `cancelled: <preview>` or the gone sentence — and throws the CLI's
    * own out-of-range sentence (cancelRolePrompt, src/inbox/inbox-cancel.ts). */
   cancelInboxAt: (root: string, role: string, position: number) => string;
+  /** The CLI's role-scoped `prompt --top <n> --role <id>` without `--expect-id`: answers
+   * the outcome prose — `topped: <preview>` or the gone sentence — and throws the CLI's own
+   * already-first and out-of-range sentences (movePromptToTop, src/inbox/inbox-top.ts). */
+  topInboxAt: (root: string, role: string, position: number) => string;
+  /** The CLI's role-scoped `prompt --bottom <n> --role <id>` without `--expect-id`: answers
+   * the outcome prose — `moved to the back: <preview>` or the gone sentence — and throws the
+   * CLI's own already-last and out-of-range sentences (movePromptToBottom, same module). */
+  bottomInboxAt: (root: string, role: string, position: number) => string;
   /** initProject (it throws, never exits; the message is the reply on failure). */
   initialize: (root: string, briefText: string, opts: { adopt?: boolean }) => Promise<InitResult>;
   /** The role ids a `--role`-shaped argument accepts (built-ins plus the config's). */
@@ -165,6 +174,8 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     readStatus: snapshot,
     listInbox: renderWholeInbox,
     cancelInboxAt,
+    topInboxAt,
+    bottomInboxAt,
     initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
     knownRoleIds: (root) => knownRoleIdsCached(root) ?? allRoleIds(),
     mainConfigPath: defaultMainConfigPath,
@@ -235,7 +246,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "wake", inputHint: "<role…> | all [in <duration>]", description: "wake roles now, or at a time" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
-  { name: "inbox", inputHint: "[cancel <role> <n>]", description: "list the prompts queued for every role, or cancel one" },
+  { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full" },
@@ -739,35 +750,73 @@ export function resolveAcpPromptRole(root: string, word: string, deps: TeamContr
   return resolveRoleWord(root, word, deps);
 }
 
+/** The dequeue race's one line, shared by the three `/inbox` verbs' gone mappings: a
+ * concurrent dequeue is a normal race, not an error, so the reply names the role that took
+ * the prompt — sayPromptGone's sentence, verbatim. */
+function inboxGoneLine(position: number, role: string): string {
+  return `prompt ${position} is no longer in the inbox — ${roleLabel(role)} already took it`;
+}
+
 /** `/inbox cancel <role> <n>`'s core: the CLI's role-scoped `prompt --cancel <n> --role <id>`
  * without `--expect-id` — the list strips prompt ids by design, so an ACP agent has no id to
  * present — mapped to the CLI's own prose: a resolved cancel answers sayPromptOutcome's
- * labelRole-false line, the dequeue race's gone outcome answers sayPromptGone's sentence. */
+ * labelRole-false line, the dequeue race's gone outcome answers the shared gone line. */
 function cancelInboxAt(root: string, role: string, position: number): string {
   const outcome = cancelRolePrompt(root, role, position);
   if (outcome.status === "cancelled") return `cancelled: ${promptPreview(outcome.text)}`;
-  if (outcome.status === "gone")
-    return `prompt ${position} is no longer in the inbox — ${roleLabel(role)} already took it`;
+  if (outcome.status === "gone") return inboxGoneLine(position, role);
   // Unreachable: `moved` arises only under the CLI's --expect-id guard, which this surface
   // does not carry. Throw rather than misreport the outcome.
   throw new Error("the cancel core answered moved without an --expect-id guard");
 }
 
+/** `/inbox top <role> <n>`'s core: the CLI's role-scoped `prompt --top <n> --role <id>`
+ * without `--expect-id` — the list strips prompt ids by design — mapped to the CLI's own
+ * prose: a resolved move answers sayReorderOutcome's labelRole-false "topped" line with the
+ * core's own preview, the dequeue race's gone outcome answers the shared gone line. The
+ * core's already-first and out-of-range throws propagate as the session's error wording. */
+function topInboxAt(root: string, role: string, position: number): string {
+  const outcome = movePromptToTop(root, role, position);
+  if (outcome.status === "topped") return `topped: ${outcome.preview}`;
+  if (outcome.status === "gone") return inboxGoneLine(position, role);
+  // Unreachable: `moved` arises only under the CLI's --expect-id guard, which this surface
+  // does not carry. Throw rather than misreport the outcome.
+  throw new Error("the top core answered moved without an --expect-id guard");
+}
+
+/** `/inbox bottom <role> <n>`'s core: the mirror of topInboxAt over movePromptToBottom — a
+ * resolved move answers sayReorderOutcome's labelRole-false "moved to the back" line with
+ * the core's own preview, the gone outcome the shared gone line, and the core's already-last
+ * and out-of-range throws propagate as the session's error wording. */
+function bottomInboxAt(root: string, role: string, position: number): string {
+  const outcome = movePromptToBottom(root, role, position);
+  if (outcome.status === "bottomed") return `moved to the back: ${outcome.preview}`;
+  if (outcome.status === "gone") return inboxGoneLine(position, role);
+  // Unreachable: `moved` arises only under the CLI's --expect-id guard, which this surface
+  // does not carry. Throw rather than misreport the outcome.
+  throw new Error("the bottom core answered moved without an --expect-id guard");
+}
+
 /** `/inbox`'s reply: the core's prose verbatim — the rendered whole-team queue, the CLI's
  * empty-inbox line included — so the handler adds no wording of its own and the ACP view
- * cannot drift from `tumwater prompt --list`. The `cancel <role> <n>` form retracts one
- * queued prompt over the CLI's own role-scoped cancel core, addressed by the per-role
- * numbering the listing prints; the role word resolves through the CLI's resolver first (an
- * unknown id answers its wording and cancels nothing), and any other rest refuses with the
- * usage sentence before the core runs. */
+ * cannot drift from `tumwater prompt --list`. Three position verbs follow, each addressed by
+ * the per-role numbering the listing prints: `cancel <role> <n>` retracts one queued prompt,
+ * `top <role> <n>` moves one to the head of its role's queue and `bottom <role> <n>` to its
+ * back, each over the CLI's own role-scoped core; the role word resolves through the CLI's
+ * resolver first (an unknown id answers its wording and moves nothing), and any other rest
+ * refuses with the usage sentence before any core runs. */
 const inboxHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0) return deps.listInbox(ctx.root);
   const [verb = "", word = "", rawPosition = ""] = rest;
   const position = positionFromWord(rawPosition);
-  if (rest.length !== 3 || verb !== "cancel" || position === null)
-    throw new Error("/inbox cancel takes a role and a prompt number: /inbox cancel <role> <n>");
+  if (rest.length !== 3 || position === null || (verb !== "cancel" && verb !== "top" && verb !== "bottom"))
+    throw new Error(
+      "/inbox takes cancel, top or bottom: /inbox cancel <role> <n>, /inbox top <role> <n> or /inbox bottom <role> <n>",
+    );
   const role = await resolveRoleWord(ctx.root, word, deps);
-  return deps.cancelInboxAt(ctx.root, role, position);
+  if (verb === "cancel") return deps.cancelInboxAt(ctx.root, role, position);
+  if (verb === "top") return deps.topInboxAt(ctx.root, role, position);
+  return deps.bottomInboxAt(ctx.root, role, position);
 };
 
 const HANDLERS: Record<string, CommandHandler> = {
