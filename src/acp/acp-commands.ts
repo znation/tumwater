@@ -461,14 +461,25 @@ function lastMergesSection(root: string): string {
   return lines.join("\n");
 }
 
+/** A duration word parsed and capped exactly as the CLI's own windowed flags parse it —
+ * parseDurationFlag's wording, then the shared PAUSE_FOR_MAX_MS ceiling — under the CLI
+ * wording seam the handlers ride. Used by /pause's for, /stop's in and /wake's in. */
+async function parseCappedDurationMs(
+  root: string,
+  label: string,
+  raw: string | undefined,
+): Promise<number> {
+  return withCliWording(root, () => {
+    const parsed = parseDurationFlag(label, raw);
+    failOverDurationCap(label, parsed, PAUSE_FOR_MAX_MS);
+    return parsed;
+  });
+}
+
 /** The timed-pause pair `/pause … for <duration>` parses to: the ms as typed (for the reply's
  * phrase) and the marker deadline (ms epoch, for the core). Capped at the CLI's own ceiling. */
 function parseForDuration(root: string, raw: string | undefined): Promise<{ ms: number; untilMs: number }> {
-  return withCliWording(root, () => {
-    const parsed = parseDurationFlag("pause --for", raw);
-    failOverDurationCap("pause --for", parsed, PAUSE_FOR_MAX_MS);
-    return { ms: parsed, untilMs: Date.now() + parsed };
-  });
+  return parseCappedDurationMs(root, "pause --for", raw).then((ms) => ({ ms, untilMs: Date.now() + ms }));
 }
 
 /** `/init`'s argument split: exactly one of a brief, `--adopt` or `--copy`, nothing else. */
@@ -528,11 +539,7 @@ const startHandler: CommandHandler = async (_rest, ctx, deps) => {
 const stopHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0) return stopReply(await withCliWording(ctx.root, () => deps.stopNow(ctx.root)));
   if (rest.length === 2 && rest[0] === "in") {
-    const ms = await withCliWording(ctx.root, () => {
-      const parsed = parseDurationFlag("stop --in", rest[1]);
-      failOverDurationCap("stop --in", parsed, PAUSE_FOR_MAX_MS);
-      return parsed;
-    });
+    const ms = await parseCappedDurationMs(ctx.root, "stop --in", rest[1]);
     const result = deps.scheduleStop(ctx.root, ms);
     return result.ok ? result.message : result.error;
   }
@@ -607,11 +614,7 @@ const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
   const words = timed ? rest.slice(0, -2) : rest;
   if (words.length === 0) throw new Error("wake needs role ids or `all`");
   const inMs = timed
-    ? await withCliWording(ctx.root, () => {
-        const parsed = parseDurationFlag("wake in", rest[rest.length - 1]);
-        failOverDurationCap("wake in", parsed, PAUSE_FOR_MAX_MS);
-        return parsed;
-      })
+    ? await parseCappedDurationMs(ctx.root, "wake in", rest[rest.length - 1])
     : undefined;
   const ids = deps.knownRoleIds(ctx.root);
   if (words.includes("all")) {
