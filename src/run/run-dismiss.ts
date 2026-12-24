@@ -17,8 +17,8 @@ import { logEventBestEffort } from "../events/events.js";
 import { errorMessage } from "../text/text.js";
 import { recordFiled } from "../observer/feedback-filings.js";
 import { readRemoteCi, recordRemoteCi } from "../observer/remote-ci.js";
-import { recordFlow } from "../observer/qa-coverage.js";
-import type { RemoteResult } from "../verdict/reply-contract.js";
+import { recordFlow, type QaFlowResult } from "../observer/qa-coverage.js";
+import type { FiledResult, RemoteResult } from "../verdict/reply-contract.js";
 
 /** The dismissal path as a recorder reads it: the role to attribute the issue_filed event and
  * the warn sink for a failed write. Both run-stage.ts's and run-verdict.ts's contexts
@@ -36,7 +36,7 @@ export function recordDismissedFlow(
   ctx: RunDismissCtx,
   root: string,
   flow: string,
-  result: "passed" | "bug",
+  result: QaFlowResult,
   summary: string | undefined,
 ): void {
   try {
@@ -89,7 +89,7 @@ export function recordDismissedRemote(
 export function recordDismissedFiling(
   ctx: RunDismissCtx,
   root: string,
-  filed: { issue: number; title: string },
+  filed: FiledResult,
 ): void {
   logEventBestEffort(root, {
     source: ctx.role,

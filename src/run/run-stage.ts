@@ -8,7 +8,7 @@ import type { TumwaterConfig } from "../config/config-schema.js";
 import type { RunOutcome } from "./run-outcome.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
-import type { RemoteResult } from "../verdict/reply-contract.js";
+import type { FiledResult, FlowResult, RemoteResult } from "../verdict/reply-contract.js";
 import { commitAll, headOf, isDirty } from "../git/git.js";
 import { resetWorktreeToMain } from "../git/worktree.js";
 import {
@@ -528,20 +528,6 @@ function recordStageRecords(
   return finalSummary;
 }
 
-/** The pi reply's qa flow record, as extracted by reply-contract.ts's extractFlow (its type is
- * module-private there; this mirrors it so the run staging needs no export from it). */
-interface RunFlow {
-  flow: string;
-  result: "passed" | "bug";
-}
-
-/** The pi reply's feedback filing record, as extracted by reply-contract.ts's extractFiled
- * (its type is module-private there; this mirrors it so the run staging needs no export). */
-interface RunFiled {
-  issue: number;
-  title: string;
-}
-
 /** The shared role wiring a changed worktree's staging needs (src/runner/runner-outcome.ts):
  * the per-run authoring-run counters as a snapshot, plus the callbacks that touch the
  * role — warnings, the summary follow-up run, the pre-queue self-check with its fix-up
@@ -576,9 +562,9 @@ export interface RunStageContext {
    * measurement's wall-clock base. */
   piStartedAt: number;
   /** The `qa` observer's FLOW record, or null for every other role. */
-  flow: RunFlow | null;
+  flow: FlowResult | null;
   /** The `feedback` observer's FILED record, or null for every other role. */
-  filed: RunFiled | null;
+  filed: FiledResult | null;
   /** The `ci` observer's REMOTE record, or null for every other role and for a ci run whose
    * prompt carried no Remote CI block (plans/remote-ci.md "The ledger"). Recorded on the
    * changed path too — the record is what GitHub reported on a pushed sha, which the run's

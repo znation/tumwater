@@ -24,7 +24,7 @@ import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import type { StagedDescription } from "../src/prompt/gate-prompts.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
-import type { RemoteResult } from "../src/verdict/reply-contract.js";
+import type { FiledResult, FlowResult, RemoteResult } from "../src/verdict/reply-contract.js";
 import { truncate } from "../src/text/text.js";
 import { readEvents } from "../src/events/event-read.js";
 import { readRevertRecords } from "../src/run/self-check-reverts.js";
@@ -54,8 +54,8 @@ interface CtxOverrides {
   /** The role id the stage runs as; defaults to the improve role. */
   role?: string;
   finalText?: string;
-  flow?: { flow: string; result: "passed" | "bug" } | null;
-  filed?: { issue: number; title: string } | null;
+  flow?: FlowResult | null;
+  filed?: FiledResult | null;
   remote?: RemoteResult | null;
   followUp?: PiRunResult | null;
   /** When true, requestSummary commits every change in the worktree before it replies. */
