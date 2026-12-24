@@ -64,7 +64,8 @@ export interface TimeSpendRow {
 /** One ranked loss cause: an error cluster — the digest's
  * own clustering, applied to the runs that burned time — a role's total "no_change" spend,
  * the quiet loss no cluster names, a role's total authoring spend on changes the merge
- * gate rejected (BUGS.md 2026-09-30), a merge that failed (BUGS.md 2026-10-10), or authoring
+ * gate rejected (BUGS.md 2026-09-30), a merge that failed (BUGS.md 2026-10-10), a refused
+ * run's objection, a context cut-off (a run truncated at its model's ceiling), or authoring
  * the pre-queue self-check's fix-up reverted whole (BUGS.md 2026-11-08).
  * `example` is the newest verbatim occurrence for a cluster (the one at lastSeen, BUGS.md
  * 2026-09-30), a review-rejected cause's newest rejection reason, a refused cause's newest

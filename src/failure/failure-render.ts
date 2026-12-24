@@ -273,11 +273,11 @@ function pushFailedRunsByModel(lines: string[], data: FailureReportData): void {
 /** The same runs priced by what they cost, so a 30-minute timeout outranks ten 200-ms
  * errors that the Outcome table above weighs equally. Two parts: the role × class table of
  * hours and dollars, then the two loss rankings — by time, then by real plus estimated spend —
- * (an error cluster, a role's
- * no_change total — the quiet loss no cluster names, a review-rejected authoring span, a
- * merge-conflict/merge-blocked authoring span, a context cut-off (a run truncated at
- * its model's ceiling, a cost of length the harness resumes rather than quiet idleness),
- * or discarded authoring the pre-queue self-check's fix-up reverted whole).
+ * of the window's loss causes (an error cluster, a role's no_change total — the quiet loss no
+ * cluster names, a review-rejected authoring span, a merge-conflict/merge-blocked authoring
+ * span, a refused run's objection, a context cut-off (a run truncated at its model's ceiling,
+ * a cost of length the harness resumes rather than quiet idleness), or discarded authoring the
+ * pre-queue self-check's fix-up reverted whole).
  * Grows only with the role catalog (fixed by config) and the two LOSS_TOP cuts, so the byte
  * bound argued above holds. */
 function pushTimeAndSpend(lines: string[], data: FailureReportData): void {
