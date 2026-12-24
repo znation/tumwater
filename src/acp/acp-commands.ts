@@ -13,7 +13,7 @@ import path from "node:path";
 import { git } from "../git/git-run.js";
 import { readEvents } from "../events/event-read.js";
 import { writeBytesAtomic } from "../files/files.js";
-import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cli-args.js";
+import { parseDurationFlag, parseRoleFlag, parseRoleListFlag, rejectRepeatFlag, failOverDurationCap } from "../cli/cli-args.js";
 import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
 import {
   PAUSE_FOR_MAX_MS,
@@ -122,8 +122,9 @@ export interface TeamControlDeps {
    * not-found sentence for a past-the-end position included. */
   showBacklog: (root: string, kind: "bug" | "plan", n: number) => string;
   /** The open-questions list `/questions` renders and `/answer` checks its number against
-   * (questionListPayload). */
-  readOpenQuestions: (root: string) => ReturnType<typeof questionListPayload>;
+   * (questionListPayload); the optional pattern and role scope narrow the list through the
+   * payload's own filterOpen, kept rows keeping their unfiltered file-order numbers. */
+  readOpenQuestions: (root: string, pattern?: string, roles?: readonly string[]) => ReturnType<typeof questionListPayload>;
   /** Records the answer to the nth open question, expecting the title the list showed so a
    * list that moved since `/questions` refuses (tryAnswerQuestion, the decision folded to
    * one line as `questions answer` folds it). */
@@ -221,7 +222,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "inbox", inputHint: "[cancel <role> <n>]", description: "list the prompts queued for every role, or cancel one" },
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
-  { name: "questions", inputHint: "[--show <n>]", description: "list the open questions, or show one in full" },
+  { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
 ];
 
@@ -559,25 +560,77 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
     return `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
   };
 
+/** The one usage sentence a `/questions` rest that is none of the three forms answers with:
+ * names the three forms and the composing rule, from both the leftover-word arm and the
+ * filter scan's leftover arm. */
+const QUESTIONS_FORMS_SENTENCE =
+  "/questions takes --show <n>, --grep <text> or --role <id>[,<id>...] — the two filters compose";
+
+/** One open-question list row — the number the unfiltered list showed, the heading, the age
+ * suffix (when the heading is dated) and the asker clause — the shape both the unfiltered list
+ * and the `--grep`/`--role`-narrowed one render, so the two answer identically per row. */
+function questionListRow(q: { position: number; title: string; askedBy: string | null }): string {
+  return `${q.position}. ${q.title}${questionAgeSuffix(q.title)}${q.askedBy === null ? "" : ` — asked by ${q.askedBy}`}`;
+}
+
 /** `/questions`: the open questions numbered from 1 in file order, each with its age (when the
  * heading is dated) and asker, closing with the answer form — the same numbers `/answer`
  * consumes. `/questions --show <n>` answers the nth open question in full through the CLI's own
  * renderer (renderShownQuestion), resolving the same questions[n - 1] row `/answer` consumes;
- * any other rest refuses with the usage sentence, reading and recording nothing. */
+ * `--grep <text>` and `--role <id>[,<id>...]` narrow the list through the payload's own filter
+ * (kept rows keep their unfiltered numbers, and the two compose); any other rest refuses with
+ * the usage sentence, reading and recording nothing. */
 const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.includes("--grep") || rest.includes("--role")) {
+    if (rest.includes("--show"))
+      throw new Error("--show answers one question in full — --grep and --role narrow the list; pick one form");
+    // The scan runs inside withCliWording so a bad value answers the CLI's sentence: a
+    // flag-shaped --grep token stays filter text (the value-scored-filter rule, so
+    // --grep --role qa keeps "--role" as the pattern and then refuses the leftover "qa"),
+    // a repeat refuses through rejectRepeatFlag, and --role's value parses through the CLI's
+    // parseRoleListFlag against the session's known role ids. Kept rows render over the
+    // payload's questions, whose position is the unfiltered index filterOpen assigns, so the
+    // filtering never renumbers and /answer <n> keeps consuming the number the list showed.
+    return withCliWording(ctx.root, () => {
+      let pattern: string | undefined;
+      let roles: string[] | undefined;
+      let leftover: string | null = null;
+      for (let i = 0; i < rest.length; i++) {
+        const word = rest[i] as string;
+        if (word === "--grep") {
+          rejectRepeatFlag(pattern !== undefined, "--grep");
+          const text = rest[++i];
+          if (text === undefined || text === "") throw new Error("--grep needs text: /questions --grep <text>");
+          pattern = text;
+        } else if (word === "--role") {
+          rejectRepeatFlag(roles !== undefined, "--role");
+          const value = rest[++i];
+          roles = parseRoleListFlag(["--role", value ?? ""], deps.knownRoleIds(ctx.root)) ?? undefined;
+        } else if (leftover === null) {
+          leftover = word;
+        }
+      }
+      if (leftover !== null) throw new Error(QUESTIONS_FORMS_SENTENCE);
+      const { questions } = deps.readOpenQuestions(ctx.root, pattern, roles);
+      if (questions.length === 0)
+        return "No open questions match — /questions without filters lists the whole queue.";
+      return ["Open questions:", ...questions.map(questionListRow), "Answer one: /answer <n> <decision>"].join("\n");
+    });
+  }
   if (rest.length > 0) {
     const number = positionFromWord(rest[1]);
-    if (rest.length !== 2 || rest[0] !== "--show" || number === null)
-      throw new Error("questions --show takes a question number: /questions --show <n>");
+    if (rest.length !== 2 || rest[0] !== "--show" || number === null) {
+      if (rest[0] === "--show")
+        throw new Error("questions --show takes a question number: /questions --show <n>");
+      throw new Error(QUESTIONS_FORMS_SENTENCE);
+    }
     const listed = deps.readOpenQuestions(ctx.root).questions[number - 1];
     if (listed === undefined) return `No open question ${number} — /questions lists the numbers.`;
     return renderShownQuestion(listed);
   }
   const { questions } = deps.readOpenQuestions(ctx.root);
   if (questions.length === 0) return "No open questions — the team files one when it needs your decision.";
-  const lines = questions.map((q) =>
-    `${q.position}. ${q.title}${questionAgeSuffix(q.title)}${q.askedBy === null ? "" : ` — asked by ${q.askedBy}`}`);
-  return ["Open questions:", ...lines, "Answer one: /answer <n> <decision>"].join("\n");
+  return ["Open questions:", ...questions.map(questionListRow), "Answer one: /answer <n> <decision>"].join("\n");
 };
 
 /** `/answer <n> <decision>`: records the answer to the nth open question the last list showed

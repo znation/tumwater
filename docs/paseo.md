@@ -112,7 +112,7 @@ Paseo's composer:
 | `/inbox [cancel <role> <n>]` | list the prompts queued for every role, or cancel one |
 | `/plan [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a plan under PLANS.md ## Planned, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
 | `/bug [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
-| `/questions [--show <n>]` | list the open questions, or show one in full |
+| `/questions [--show <n> \| --grep <text> \| --role <id>[,<id>...]]` | list the open questions (the two filters compose and keep the unfiltered numbers), or show one in full |
 | `/answer <n> <decision>` | answer the nth open question |
 
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an

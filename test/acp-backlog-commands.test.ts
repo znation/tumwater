@@ -2,20 +2,28 @@
  * same harness shape as test/acp-commands.test.ts: `/plan` and `/bug` hand the shared
  * backlog-file core the first line's title and the later lines' body and answer the filed
  * heading and stamp or the core's problem sentence; `/questions` renders the open list numbered
- * from 1 and `--show <n>` shows one in full; `/answer` checks its number against the listed
+ * from 1, `--show <n>` shows one in full, and `--grep`/`--role` narrow the list through the
+ * payload's own filter; `/answer` checks its number against the listed
  * question (so a stale number refuses), records the answer with the listed title as the expected
  * title, commits, and wakes the asker — never the CLI's fail()-based cores. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   runAcpCommand,
   type CommandContext,
   type TeamControlDeps,
 } from "../src/acp/acp-commands.js";
-import { UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../src/backlog/backlog-question-answer.js";
+import {
+  UNCLOSED_FENCE_MESSAGE,
+  questionListPayload,
+  type AnswerOutcome,
+} from "../src/backlog/backlog-question-answer.js";
 import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
 import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 /** The fake core set: every call lands in `calls` with its arguments; the backlog cores answer
  * from the fixture fields the test overrides, so a test asserts the reply and what (and with
@@ -65,8 +73,9 @@ function fakeDeps(over?: {
       calls.push(`showBacklog:${root}:${kind}:${n}`);
       return over?.show ?? "shown entry";
     },
-    readOpenQuestions: () => {
-      calls.push("readOpenQuestions");
+    readOpenQuestions: (_root, pattern, roles) => {
+      const scope = pattern === undefined && roles === undefined ? "" : `:${pattern ?? ""}:${(roles ?? []).join(",")}`;
+      calls.push(`readOpenQuestions${scope}`);
       return { questions: over?.questions ?? [] };
     },
     recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
@@ -136,10 +145,106 @@ test("/questions with nothing open says so", async () => {
   assert.deepEqual(calls, ["readOpenQuestions"]);
 });
 
+// The `--grep`/`--role` list filters: the narrowed list answers through the same payload the
+// CLI's `questions --grep`/`--role` narrow through, so the real-payload arm drives the real
+// questionListPayload over a seeded QUESTIONS.md and the fake-driven arms pin what the handler
+// records and renders. Kept rows answer under the payload's `position` — the unfiltered
+// file-order number — so `/answer <n>` keeps consuming the number the list showed.
+
+test("/questions --grep and --role narrow through the real questionListPayload, keeping unfiltered numbers", async () => {
+  const root = tmpdir("acp-questions-filter-");
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# q\n\n## Open\n\n### Q1 ship it (asked by feature)\n\nfresh question\n\n### Q2 stale cache? (asked by qa)\n\nthe stale body waits\n\n### Q3 stale lock?\n\nno asker here\n\n## Answered\n\n_None._\n",
+  );
+  const { deps } = fakeDeps();
+  deps.readOpenQuestions = questionListPayload;
+  deps.knownRoleIds = () => ["director", "feature", "bugfix", "qa"];
+  const answerForm = "Answer one: /answer <n> <decision>";
+  // --grep keeps the heading-or-body match under its unfiltered number: Q2 keeps 2, not 1.
+  const grep = (await runAcpCommand("/questions --grep stale", ctx({ root }), deps)).split("\n");
+  assert.equal(grep[0], "Open questions:");
+  assert.equal(grep[1], "2. Q2 stale cache? (asked by qa) — asked by qa");
+  assert.equal(grep[2], "3. Q3 stale lock?");
+  assert.equal(grep[3], answerForm);
+  // --role keeps the asker-clause match; an asker-less heading is excluded by any role scope.
+  assert.deepEqual((await runAcpCommand("/questions --role qa", ctx({ root }), deps)).split("\n"), [
+    "Open questions:",
+    "2. Q2 stale cache? (asked by qa) — asked by qa",
+    answerForm,
+  ]);
+  // The two compose: the intersection of the role scope and the pattern.
+  assert.deepEqual((await runAcpCommand("/questions --role qa --grep stale", ctx({ root }), deps)).split("\n"), [
+    "Open questions:",
+    "2. Q2 stale cache? (asked by qa) — asked by qa",
+    answerForm,
+  ]);
+  // The asker-less Q3 stays out of every role scope, feature's list is Q1 alone.
+  assert.deepEqual((await runAcpCommand("/questions --role feature", ctx({ root }), deps)).split("\n"), [
+    "Open questions:",
+    "1. Q1 ship it (asked by feature) — asked by feature",
+    answerForm,
+  ]);
+});
+
+test("/questions --grep stale --role qa records the pattern and the role ids and renders the kept rows under the payload positions", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [
+      { position: 2, title: "Q2?", body: "b", askedBy: "qa" },
+      { position: 5, title: "Q5?", body: "b", askedBy: null },
+    ],
+  });
+  deps.knownRoleIds = () => ["director", "feature", "bugfix", "qa"];
+  const reply = await runAcpCommand("/questions --grep stale --role qa", ctx(), deps);
+  assert.deepEqual(calls, ["readOpenQuestions:stale:qa"]);
+  assert.deepEqual(reply.split("\n"), [
+    "Open questions:",
+    "2. Q2? — asked by qa",
+    "5. Q5?",
+    "Answer one: /answer <n> <decision>",
+  ]);
+});
+
+test("/questions --grep keeping nothing answers the empty-filter sentence, the bare list its own", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/questions --grep nothing", ctx(), deps),
+    "No open questions match — /questions without filters lists the whole queue.",
+  );
+  assert.deepEqual(calls, ["readOpenQuestions:nothing:"]);
+  calls.length = 0;
+  assert.equal(
+    await runAcpCommand("/questions", ctx(), deps),
+    "No open questions — the team files one when it needs your decision.",
+  );
+  assert.deepEqual(calls, ["readOpenQuestions"]);
+});
+
+test("/questions filter refusals answer their sentence and record no readOpenQuestions call", async () => {
+  const { deps, calls } = fakeDeps();
+  const forms = /\/questions takes --show <n>, --grep <text> or --role <id>\[,<id>\.\.\.\]/;
+  const refusals: [string, RegExp][] = [
+    ["/questions --grep", /--grep needs text: \/questions --grep <text>/],
+    ["/questions --grep a --grep b", /--grep may only be given once/],
+    ["/questions --role", /--role needs a role id/],
+    ["/questions --role nosuchrole", /unknown role: nosuchrole/],
+    ["/questions --show 1 --grep x", /pick one form/],
+    // The flag-shaped token stays filter text (the value-scored-filter rule), so the scan
+    // refuses the leftover "qa" with the usage sentence rather than a second filter.
+    ["/questions --grep --role qa", forms],
+    ["/questions whatever", forms],
+  ];
+  for (const [text, re] of refusals) {
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), re, text);
+    assert.deepEqual(calls, [], text);
+  }
+});
+
 // The `--show <n>` viewing mode: the reply is the CLI's own renderer's text for the same
 // questions[n - 1] row the list numbers and /answer consumes — heading, blank line, whole body,
-// the heading alone when the body is empty — and a rest that is not exactly `--show <n>` refuses
-// with the usage sentence without reading or recording anything.
+// the heading alone when the body is empty — and a malformed `--show` rest refuses with the
+// --show sentence without reading or recording anything (a word that is not `--show` at all
+// answers the forms sentence, pinned in the filter refusals test above).
 
 test("/questions --show 2 answers the second question in full — heading, blank line, whole body", async () => {
   const { deps, calls } = fakeDeps({
@@ -192,7 +297,6 @@ test("/questions --show with a rest that is not exactly --show <n> refuses witho
     "/questions --show -1",
     "/questions --show 1 extra",
     "/questions --show 1 --show 1",
-    "/questions whatever",
   ]) {
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
