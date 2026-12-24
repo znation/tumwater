@@ -7,7 +7,8 @@ import { commitOnlyArgs, gitTry } from "../git/git-run.js";
  * branch from main and the primary checkout stays clean for the next fast-forward. Runs under
  * the primary-worktree lock `ffMainTo`'s working-tree arm takes, so the commit and a
  * fast-forward cannot interleave. A file whose working-tree content already matches HEAD needs
- * no commit — the edit is recorded in the committed state — and is landed with no new commit.
+ * no commit — the edit is recorded in the committed state — and is landed with no new commit;
+ * a file the base branch does not hold can never match HEAD, so it is staged and committed.
  * Returns false when the commit did not land — the primary is
  * not on the base branch (the ref-push arm: the working tree is not main's), or git failed —
  * and in that case restores the file to its committed state so the primary checkout does not
@@ -30,13 +31,17 @@ export async function commitOperatorBacklogEdit(
         targetBranch(loadConfigSafe(root).config?.baseBranch, primary) === primary;
       let committed = false;
       if (onBase) {
+        // A file the base branch does not hold can never match HEAD — `git diff HEAD` ignores
+        // an untracked path — so it takes the commit arm, staged first so `--only` knows it.
+        const inHead = (await gitTry(root, "cat-file", "-e", `HEAD:${file}`)) !== null;
+        if (!inHead) await gitTry(root, "add", "--", file);
         // A file whose working-tree content already matches HEAD has nothing to commit: the
         // edit is recorded in the committed state (a re-answer byte-identical to the committed
         // one, an edit back to the committed text), so the write is landed with no new commit.
-        const differsFromHead =
-          (await gitTry(root, "diff", "--quiet", "HEAD", "--", file)) === null;
+        const matchesHead =
+          inHead && (await gitTry(root, "diff", "--quiet", "HEAD", "--", file)) !== null;
         committed =
-          !differsFromHead ||
+          matchesHead ||
           (await gitTry(root, ...(await commitOnlyArgs(root, subject, [file])))) !== null;
       }
       if (!committed && opts?.rollbackOnFailure !== false) {

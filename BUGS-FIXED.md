@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A write to a backlog file the base branch does not hold acked as landed with no commit — the diff-only check read `git diff HEAD`'s silence on an untracked path as "identical to HEAD" (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom:** `commitOperatorBacklogEdit` returned `true` for a write whose file the base branch
+does not hold — an untracked path (the operator committed the deletion of `BUGS.md`, then a role
+filed an entry and recreated it) — without making any commit: `git diff --quiet HEAD -- <file>`
+exits 0 on an untracked path (git ignores it), so the "already matches HEAD" shortcut fb479ce61
+added skipped the commit, and the ack claimed the entry reached main. Every caller of the helper
+(CLI, GUI, ACP, Paseo, doctor, brief, mirror, self-heal, runner revision) acked such a write as
+landed while the entry stayed untracked — invisible to every worktree branching from main — and
+every later identical write no-oped the same way.
+
+**Repro:** deterministic, offline: in a repo whose HEAD holds no `BUGS.md`, write the file and
+call the helper — before the fix it returned `true` with HEAD unmoved and the file untracked
+(`git status` shows `?? BUGS.md`, `git show HEAD:BUGS.md` fails). The regression test in
+`test/backlog-commit.test.ts` ("a write whose file the base branch does not hold commits it for
+real, never a no-op ack") failed on the fix's absence — HEAD identical before and after — and
+passes with it.
+
+**Fix:** `src/backlog/backlog-commit.ts` now asks `git cat-file -e HEAD:<file>` whether the base
+branch holds the file first: a file it does not hold can never match HEAD, so it is staged
+(`git add -- <file>`) and committed through the same `--only` path every other write takes —
+`git commit --only` alone fails an untracked path ("pathspec did not match any file(s) known to
+git"), which is why the pre-fb479ce61 code reported these writes as failed rather than landing
+them. The tracked-file "matches HEAD" shortcut is unchanged. `docs/invariants.md` INV-B5 gains
+the untracked case in its guarantee and the new test as a pin.
+
+**Validation gap:** none — the new regression test reproduces it deterministically; nothing made
+confirmation hard beyond noticing that git's diff-check silence on an untracked path was read as
+equality.
+
 ### The `questions answer --file` test is red at main's tip: its loop answers the same question twice with identical content, so the second commit is a no-op against HEAD and the ack honestly says so (found by the coverage role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom:** `node dist/test/test-runner.js cli-questions-strictness` fails on "questions answer

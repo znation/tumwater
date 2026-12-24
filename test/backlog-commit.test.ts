@@ -71,6 +71,30 @@ test("a write whose file content already matches HEAD is landed with no new comm
   assertClean(repo);
 });
 
+test("a write whose file the base branch does not hold commits it for real, never a no-op ack", async () => {
+  const repo = await initializedRepo();
+  // The base branch stops holding BUGS.md (an operator committed the deletion), so the next
+  // filing recreates the file as an untracked path. `git diff HEAD` ignores untracked paths,
+  // so a diff-only check calls the write identical to HEAD and skips the commit — the entry
+  // would never reach main while every surface acked the write as landed.
+  sh(repo, "git", "rm", "-q", "BUGS.md");
+  sh(repo, "git", "commit", "-qm", "remove BUGS.md");
+  const content = "# Bugs\n\n## Open\n\n_None yet._\n";
+  fs.writeFileSync(path.join(repo, "BUGS.md"), content);
+  const head = sh(repo, "git", "rev-parse", "HEAD");
+  assert.equal(
+    await commitOperatorBacklogEdit(repo, "BUGS.md", "tumwater(operator): File bug: x"),
+    true,
+  );
+  // The true ack holds only because the edit reached the committed state: a real commit whose
+  // BUGS.md carries the written content, with the checkout clean afterwards.
+  assert.notEqual(sh(repo, "git", "rev-parse", "HEAD"), head, "the write commits");
+  // `sh` trims the trailing newline git show's output carries, so the pinned text ends at the
+  // last content line — the committed blob is the file the write put in the working tree.
+  assert.equal(sh(repo, "git", "show", "HEAD:BUGS.md"), "# Bugs\n\n## Open\n\n_None yet._");
+  assertClean(repo);
+});
+
 test("a rolled-back filing wakes no role, where the landed filing wakes the bugfix role", async () => {
   const repo = await initializedRepo();
   // The control arm first: on the base branch the filing lands and wakes its kind's role, so
