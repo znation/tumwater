@@ -45,7 +45,7 @@ import {
  * `tumwater.json` earns, or null when no seam routes to codex (the row's stand-down). All
  * eight rows repeat the same three-line guard and the same home lookup
  * (`codexHome(resolvedBackendConfig(config, "codex"))`); this folds them so a change to how
- * doctor reads codex's home touches one spot instead of seven. `home` is always the team's
+ * doctor reads codex's home touches one spot instead of eight. `home` is always the team's
  * codex home, whether or not the row needs it. */
 function codexCheckBase(
   root: string,

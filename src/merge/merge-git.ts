@@ -264,8 +264,9 @@ export function conflictedFileHunks(wt: string, files: readonly string[]): Confl
 
 /** The reason naming every changed file that still carries a conflict marker, or undefined when
  * none do — the one home of the wording, shared by the stage check's pre-queue finding
- * (stage-check.ts) and the review gate's hard rejection (review.ts), so the two surfaces cannot
- * name the same leftover marker differently. Committing or merge one would put raw `<<<<<<<`
+ * (stage-check.ts) and the main watch's tip report (diff-rules.ts's "watch" scope — the gate
+ * scope never runs this rule), so the two surfaces cannot name the same leftover marker
+ * differently. Committing or merge one would put raw `<<<<<<<`
  * lines on main (PLANS.md "Robust conflict landing, part 2/2"). Builds on hasConflictMarkers
  * above, the shared definition of what a marker is. */
 export function conflictMarkerReason(wt: string, files: string[]): string | undefined {
