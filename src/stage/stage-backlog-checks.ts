@@ -310,6 +310,30 @@ export function placeholderSections(md: string): Map<string, number> {
   return found;
 }
 
+/** The hand-write slip the 2026-12-23 bug caught: the skeleton placeholder with its closing
+ * underscore dropped — `_None yet.` where the guidance spells `_None yet._`. Every placeholder
+ * reader matches the canonical form only (backlog-md.ts's strip filter, backlog-archive.ts's
+ * PLACEHOLDER regex, placeholderSections above), so the malformed line is neither the marker nor
+ * an entry: section content no rule sees, shippable with the suite green. */
+export const MALFORMED_PLACEHOLDER_LINE = "_None yet.";
+
+/** Each `## ` section of `md` whose body holds at least one line equal to the malformed
+ * placeholder, mapped to the count of such lines. The same fence-aware walk as
+ * placeholderSections — sectionBodyLines strips fenced content, so a quoted line is content,
+ * never the marker — and the same one-rule home: the repo-wide scan
+ * (test/stray-placeholders.test.ts) reads it, so the malformed form reddens the gate that
+ * merges the next change instead of passing every check. */
+export function malformedPlaceholderSections(md: string): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const title of fenceAwareHeadingLines(md, "## ").map((l) => headingTitle(l, "## "))) {
+    const count = sectionBodyLines(md, title).filter(
+      (l) => l.trim() === MALFORMED_PLACEHOLDER_LINE,
+    ).length;
+    if (count > 0) found.set(title, count);
+  }
+  return found;
+}
+
 /** The finding for a section of `head` (the edited backlog file `file`) that holds entries and the
  * empty-section placeholder while `base` (its text at the merge-base) did not, so damage already
  * on main is not blamed on this change. Names the first such section in file order, with a count
