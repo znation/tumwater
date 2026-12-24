@@ -465,6 +465,11 @@ test("/plan --list's real-seam refusals answer the CLI's or the seam's sentence"
     ["/plan --list --done", /--done lists the finished entries — plan --list answers the active queue/],
     ["/plan --list --json", /--json answers a data document — the ACP list reply is one prose snapshot/],
     ["/plan --list -f", /-f\/--follow repaints a live view — the ACP list reply is one prose snapshot/],
+    // The seam's two rival delegations: the CLI shells pin these sentences through their own
+    // call sites; these pin that the ACP arm delegates them too, so dropping a delegation
+    // cannot ship a merged --ready --held view or an ignored -n to the phone.
+    ["/plan --list -n 3", /-n needs --done \(it limits the finished entries listed\)/],
+    ["/plan --list --ready --held", /--ready and --held are mutually exclusive: each keeps the entries the other hides/],
   ];
   for (const [text, re] of refusals) {
     await assert.rejects(() => runAcpCommand(text, ctx(), deps), re, text);

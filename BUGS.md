@@ -6,6 +6,34 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### The `questions answer --file` test is red at main's tip: its loop answers the same question twice with identical content, so the second commit is a no-op against HEAD and the ack honestly says so (found by the coverage role 2026-12-23)
+
+**Symptom:** `node dist/test/test-runner.js cli-questions-strictness` fails on "questions answer
+--file keeps the decision's lines, in either flag position": the final `--json` ack deepEqual
+receives `{ answered: 1, question: "Cap the spend?", decision: "- keep A…", committed: false }`
+where it expects no `committed` key. Deterministic — red standalone, under
+`npm run test:coverage`, and in a standalone repro built from the compiled fixtures
+(`makeRepo` + `initProject` + the test's exact call sequence); a single-call repro on a fresh
+repo passes.
+
+**Repro:** the test's loop re-seeds QUESTIONS.md to the open state and answers question 1 with
+the same `--file` decision on each of its two flag-position iterations. The answer stamp is
+date-only (src/backlog/backlog-question-answer.ts:453, `**Answered ${formatDate(new Date())} by
+the user:**`), so iteration 2's answered file is byte-identical to iteration 1's already
+committed state; `git commit --only -- QUESTIONS.md` (commitOperatorBacklogEdit →
+commitOnlyArgs, src/backlog/backlog-commit.ts) exits nonzero on "nothing to commit", `gitTry`
+reads null, and the ack carries `committed: false` (src/cli/cli-question-commands.ts:86) with
+the rollback warning on stderr — iteration 2's stderr reads "the QUESTIONS.md write was rolled
+back — the commit failed". The loop's asserts (exit code + markdown) never surface it; the
+final deepEqual is the first place the ack shape is checked.
+
+**Cause:** the test sequence, not the code — the ack's `committed: false` is the
+rollback-observability contract working as designed (BUGS-FIXED 2026-12-23: before that fix the
+ack printed the success object over a failed commit, and this test passed on the bug). The
+fixture must make every answer commit non-no-op: commit the re-seed before answering (advancing
+HEAD to the open state so the answer differs from it), keeping the final `--json` call's
+decision the MULTI text it pins.
+
 ## Fixed
 
 ## Verified
