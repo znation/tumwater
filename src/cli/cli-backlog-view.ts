@@ -200,8 +200,7 @@ export function renderFinishedSection(
   count: number | null,
   json: boolean,
 ): string | object {
-  const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
-  const matches = grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
+  const matches = numberedGrepMatches(entries, grep);
   const shown = matches.slice(0, count ?? 10);
   const older = matches.length - shown.length;
   if (json) {
@@ -252,6 +251,18 @@ interface NumberedEntry {
   position: number;
 }
 
+/** Number `entries` 1-based in file order — the positions `--edit`/`--cancel`/`--show <n>`
+ * address — then narrow to the `--grep` matches, each keeping its pre-filter number so a
+ * printed number still reaches those flags. The single home of the numbering-before-grep
+ * rule both list frames share; a null `grep` skips the narrowing. */
+function numberedGrepMatches(
+  entries: readonly BacklogEntry[],
+  grep: string | null,
+): NumberedEntry[] {
+  const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
+  return grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
+}
+
 /** The active list's read-and-filter phase: the section's entries, each position's hold and
  * live claimer, the `--grep` matches under their unfiltered positions, the `--ready`/`--held`
  * survivors, `hidden` (how many aged matches the holds filter dropped), the section's noun,
@@ -289,10 +300,7 @@ function activeListView(
   const entryHolds = bugSection ? holds.bugs : holds.plans;
   const inProgress = backlogInProgress(root);
   const entryRunners = bugSection ? inProgress.bugs : inProgress.plans;
-  // Numbering is the unfiltered 1-based position `--edit`/`--cancel`/`--show <n>` address;
-  // `--grep` keeps each match's original position so a printed number still reaches them.
-  const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
-  const matches = grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
+  const matches = numberedGrepMatches(entries, grep);
   // The age narrowing runs before the holds narrowing so --ready/--held apply to the aged set;
   // an undated entry carries no filing stamp, so it never fails the bound and a stale sweep
   // never hides undated work.
