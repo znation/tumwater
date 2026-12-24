@@ -267,6 +267,65 @@ test("plan --list --ready --older-than 14 composes the two narrows", async () =>
   assert.ok(!r.stdout.includes("Fresh ready"), `the age narrows the ready set: ${r.stdout}`);
 });
 
+test("plan --list --ready --older-than 14 with only fresh matches names the age bound, not a hold", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    [
+      "# Plans",
+      "",
+      "## Planned",
+      "",
+      `### Fresh ready (planned ${utcDaysAgoKey(0)} by plan)`,
+      "",
+      "body",
+      "",
+      "## Done",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "plan", "--list", "--ready", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  // The age filter emptied the list and the holds filter dropped nothing (hidden is 0), so the
+  // ready line's "(0 held; … see them)" would point the operator at held entries that do not
+  // exist — the age bound is the cause and must be the line that names it.
+  assert.ok(r.stdout.includes("no planned features older than 14 days"), r.stdout);
+  assert.ok(!r.stdout.includes("held"), `the age filter emptied the list, not a hold: ${r.stdout}`);
+});
+
+test("plan --list --ready --older-than 14 with aged held matches still names the hold count", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    [
+      "# Plans",
+      "",
+      "## Planned",
+      "",
+      `### Aged held (planned ${utcDaysAgoKey(30)} by plan)`,
+      "",
+      "**Needs review 2026-12-23 by feature: too large for one run**",
+      "",
+      `### Fresh ready (planned ${utcDaysAgoKey(0)} by plan)`,
+      "",
+      "body",
+      "",
+      "## Done",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "plan", "--list", "--ready", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  // One aged match, held: the age filter kept it and the holds filter dropped it, so the hold
+  // is the cause and its count must still be reported.
+  assert.ok(r.stdout.includes("no planned features ready (1 held;"), r.stdout);
+  assert.ok(!r.stdout.includes("older than 14 days"), `the hold is the cause here: ${r.stdout}`);
+});
+
 test("plan --list --older-than composes with --grep under the grep matches' positions", async () => {
   const repo = makeRepo();
   fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());

@@ -350,14 +350,19 @@ function activeListJson(view: ActiveListView): { entries: Record<string, unknown
 
 /** The prose `no …` line for an empty list, a `--grep` with no match, a `--ready`/`--held`
  * list whose every match the filter drops, or an `--older-than` list no entry reaches; null
- * when `view.kept` has rows to print. */
+ * when `view.kept` has rows to print. When the age bound dropped every match, its line names
+ * the cause before the holds lines. */
 function activeListEmptyLine(view: ActiveListView, command: string): string | null {
   const { entries, matches, kept, hidden, noun, grep, olderThan, ready, held } = view;
   if (grep === null && entries.length === 0) return `no ${noun}s`;
   if (matches.length === 0) return `no ${noun}s match "${grep}"`;
+  // hidden is aged minus kept, so kept 0 with hidden 0 means the age bound dropped every match
+  // and the holds filter dropped nothing: a holds line would point at held entries that do not
+  // exist, so the age line goes first. hidden > 0 leaves the holds lines to name the hold.
+  if (olderThan !== null && kept.length === 0 && hidden === 0)
+    return `no ${noun}s older than ${olderThan} days`;
   if (ready && kept.length === 0) return `no ${noun}s ready (${hidden} held; run \`tumwater ${command} --list\` to see them)`;
   if (held && kept.length === 0) return grep === null ? `no ${noun}s held` : `no ${noun}s held matching "${grep}"`;
-  if (olderThan !== null && kept.length === 0) return `no ${noun}s older than ${olderThan} days`;
   return null;
 }
 
