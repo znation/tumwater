@@ -175,6 +175,21 @@ test("/status reads a summary-less merged event as ?, never undefined", async ()
   assert.equal(tail, ["Last merges:", `${commit.slice(0, 8)} — ?`].join("\n"));
 });
 
+test("/status drops a torn merged event whose commit is not a string from the Last merges lines", async () => {
+  const root = tmpdir();
+  const good = "a1" + "0".repeat(38);
+  logEvent(root, { source: "feature", type: "merged", commit: good, summary: "good" });
+  // The event log is shape-filter-free: a torn or hand-edited merged line can carry a
+  // non-string commit, which the section's filter drops rather than rendering shortSha of a
+  // number beside a real merge — the torn-line garbage class the summary guard sheds.
+  logEvent(root, { source: "feature", type: "merged", commit: 123, summary: "torn" });
+  const { deps } = fakeDeps();
+  const reply = await runAcpCommand("/status", ctx({ root }), deps);
+  const tail = reply.split("\n").slice(-2).join("\n");
+  assert.equal(tail, ["Last merges:", `${good.slice(0, 8)} — good`].join("\n"));
+  assert.ok(!reply.includes("torn"), "the torn line's summary never reaches the reply");
+});
+
 test("statusText keeps the down, capless, free and singular shapes distinct", () => {
   assert.match(statusText(snapshotFixture({ running: false })), /Tumwater team: not running\./);
   assert.match(statusText(snapshotFixture({ budget: { spentUsd: 2, capUsd: 0, capHitAt: null, free: false, fallback: null } })),
