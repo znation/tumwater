@@ -23,6 +23,14 @@ path: '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx
 lint: clean
 ~~~~
 
+### `backlog-stamps` reddens at main's tip: the operator's quarantine filing left its `## Open` heading a stamp shape the scan does not accept (found by the plan role 2026-12-23)
+
+The POLICY scan in test/backlog-stamps.test.ts — "every live backlog entry heading carries its section's dated filing stamp" — names one offender on a clean tree at main 2e83002b4: the `docs-cli-questions` quarantined-test entry in BUGS.md `## Open`, whose heading ends in a `quarantined by tumwater 2026-12-23` parenthetical — a shape the scan does not accept. Its two accepted `## Open` shapes (the test's `FIX_REMEDY` names both) are `(found by the <role> role YYYY-MM-DD)` and `(filed by tumwater YYYY-MM-DD)`.
+
+Reproduce: from a clean worktree of main, `node scripts/stamp-build.mjs` then `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` exits 1 with the offender line `BUGS.md: <the docs-cli-questions entry>`.
+
+Suspected cause: the operator's filing (bf3091193) stamped the heading with its quarantine wording instead of a filing stamp, so the entry reads as unstamped to the scan — and the full-suite gate reddens on it for every change until it is fixed. The fix re-stamps the heading — `(filed by tumwater 2026-12-23)` is the shape the scan accepts for an operator filing — keeping the quarantine fact in the body if the fixer judges it belongs there. This red pre-dates and is unrelated to any plan or entry filed the same day; it is not caused by them.
+
 ## Fixed
 
 ## Verified
