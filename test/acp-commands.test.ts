@@ -917,6 +917,22 @@ test("/inbox top answers the gone sentence when the role took the prompt first",
   assert.ok(fs.lstatSync(files[1]!).isSymbolicLink(), "the gone outcome removes nothing");
 });
 
+test("/inbox bottom answers the gone sentence when the role took the prompt first", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const files = queuedFiles(root, "feature");
+  // The top entry's wiring-pin technique, at position 1 — the already-last refusal stays
+  // behind the move's read, so the head prompt's queue file becomes a dangling symlink and
+  // the role took it between listing and move.
+  fs.rmSync(files[0]!);
+  fs.symlinkSync(path.join(roleInboxDir(root, "feature"), "vanished-target.md"), files[0]!);
+  const reply = await runAcpCommand("/inbox bottom feature 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "prompt 1 is no longer in the inbox — feature already took it");
+  assert.ok(fs.lstatSync(files[0]!).isSymbolicLink(), "the gone outcome removes nothing");
+});
+
 test("/inbox top and bottom resolve the role and answer the deps' outcome prose", async () => {
   const { deps, calls } = fakeDeps();
   const topped = await runAcpCommand("/inbox top feature 2", ctx(), deps);
