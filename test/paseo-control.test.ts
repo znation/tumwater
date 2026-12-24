@@ -117,6 +117,28 @@ test("answer records the decision, moves the block and wakes the asker", async (
   assert.ok(!md.split("## Answered")[0]?.includes("Ship X?"));
 });
 
+test("an answer whose wake write failed still answers ok: true, naming the failed wake", async () => {
+  const root = await repo();
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
+  );
+  // The marker path holds a directory: the wake's rename onto it fails — the answer is already
+  // committed, so the result stays ok with the failed wake named, never an RPC error.
+  fs.mkdirSync(path.join(root, ".tumwater", "wake.json"), { recursive: true });
+  try {
+    const res = await runPaseoControlAction(root, "answer", 1, "ship it");
+    assert.equal(res.ok, true);
+    assert.ok(
+      res.message.startsWith("answered question 1: Ship X? (asked by plan 2026-10-12) — moved to ## Answered"),
+      res.message,
+    );
+    assert.ok(res.message.includes("the wake request failed"), res.message);
+  } finally {
+    fs.rmSync(path.join(root, ".tumwater", "wake.json"), { recursive: true, force: true });
+  }
+});
+
 test("answer on an unknown asker's question records, commits and answers with no wake clause", async () => {
   const root = await repo();
   fs.writeFileSync(

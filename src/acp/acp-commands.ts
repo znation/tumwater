@@ -22,7 +22,9 @@ import {
   requestScheduledStop,
   requestWake,
   stopTeamNow,
-  wakeQuestionAsker,
+  wakeFailureClause,
+  wakeQuestionAskerGuarded,
+  type AskerWakeResult,
   type RequestResult,
 } from "../operator/operator-intent.js";
 import { fileBacklogEntry, type FileEntryOutcome } from "../backlog/backlog-file-entry.js";
@@ -140,9 +142,10 @@ export interface TeamControlDeps {
    * list that moved since `/questions` refuses (tryAnswerQuestion, the decision folded to
    * one line as `questions answer` folds it). */
   recordQuestionAnswer: (root: string, n: number, decision: string, expectedTitle: string) => AnswerOutcome;
-  /** Wakes the role that asked a question once its answer is recorded (wakeQuestionAsker),
-   * or null when the asker is unknown or not a role here. */
-  wakeAsker: (root: string, title: string) => string | null;
+  /** Wakes the role that asked a question once its answer is recorded
+   * (wakeQuestionAskerGuarded): `wake` the confirmation, null when the asker is unknown or not
+   * a role here; `failure` the error message when the wake request itself could not be written. */
+  wakeAsker: (root: string, title: string) => AskerWakeResult;
   /** Commits one operator backlog write on main (commitOperatorBacklogEdit; never throws);
    * false when the commit failed and the file rolled back to HEAD. */
   commitOperatorEdit: (root: string, file: string, subject: string) => Promise<boolean>;
@@ -192,7 +195,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     showBacklog: renderShownBacklogText,
     readOpenQuestions: questionListPayload,
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
-    wakeAsker: wakeQuestionAsker,
+    wakeAsker: wakeQuestionAskerGuarded,
     commitOperatorEdit: commitOperatorBacklogEdit,
     listPostReviews: (root) => renderPostReviews(readAnnotatedPostReviews(root), undefined, Date.now()),
     showPostReview: (root, n) => {
@@ -678,8 +681,8 @@ const answerHandler: CommandHandler = async (rest, ctx, deps) => {
     const committed = await deps.commitOperatorEdit(ctx.root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
     if (!committed)
       return `Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question ${number} is still open, redo it with /questions and /answer <n> <decision>.`;
-    const wake = deps.wakeAsker(ctx.root, outcome.title);
-    return `Answered: ${outcome.title}${wake === null ? "" : ` — ${wake}`}`;
+    const { wake, failure } = deps.wakeAsker(ctx.root, outcome.title);
+    return `Answered: ${outcome.title}${wake === null ? "" : ` — ${wake}`}${failure === null ? "" : ` — ${wakeFailureClause(failure)}`}`;
   }
   if (outcome.status === "fenced") return UNCLOSED_FENCE_MESSAGE;
   return `That question moved since the list was read — run /questions again, then /answer <n> <decision>.`;

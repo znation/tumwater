@@ -130,3 +130,39 @@ test("questions answer records and commits an unknown asker's answer, waking no 
   );
   assert.equal(lines.length, 1, "an unknown asker prints no wake line");
 });
+
+test("a wake write that fails leaves the answer recorded and warns instead of failing the command", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "wake write failure");
+  const write = (): void =>
+    fs.writeFileSync(
+      path.join(repo, "QUESTIONS.md"),
+      "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
+    );
+  write();
+  // The marker path holds a directory: the wake's tmp+rename onto it fails — the answer is
+  // already recorded and committed by then, so the command warns on stderr instead of exiting
+  // with the raw write error (and the --json arm keeps its stdout the pure data reply).
+  fs.mkdirSync(wakeRequestPath(repo), { recursive: true });
+  try {
+    const r = await cli(repo, "questions", "answer", "1", "yes");
+    assert.equal(r.code, 0, r.stderr);
+    const lines = r.stdout.trim().split("\n");
+    assert.match(lines[0] as string, /^answered question 1: Ship X\?/);
+    assert.equal(lines.length, 1, "a failed wake prints no wake confirmation line");
+    assert.match(r.stderr, /warning: the answer is recorded, but the wake request failed/);
+    assert.match(r.stderr, /tumwater wake plan/);
+    const md = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");
+    assert.ok(md.includes("**Answered"), "the answer is still recorded");
+    // The --json arm: stdout stays the pure data reply; the failure rides stderr only.
+    fs.rmSync(wakeRequestPath(repo), { recursive: true, force: true });
+    write();
+    fs.mkdirSync(wakeRequestPath(repo), { recursive: true });
+    const j = await cli(repo, "questions", "answer", "--json", "1", "no");
+    assert.equal(j.code, 0, j.stderr);
+    assert.deepEqual(Object.keys(JSON.parse(j.stdout)).sort(), ["answered", "decision", "question"]);
+    assert.match(j.stderr, /warning: the answer is recorded, but the wake request failed/);
+  } finally {
+    fs.rmSync(wakeRequestPath(repo), { recursive: true, force: true });
+  }
+});

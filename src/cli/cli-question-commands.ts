@@ -6,7 +6,7 @@
  * calls); this module is the command's argument scan, say/fail/editor jacket and commit-and-wake
  * tail over that core, routed to by src/cli.ts.
  */
-import { fail, say, sayJson, warnIfUncommitted } from "../terminal.js";
+import { fail, say, sayJson, stderrLine, warnIfUncommitted } from "../terminal.js";
 import { failFollowJsonRival, parseCountFlag, parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag } from "./cli-args.js";
 import { FILE_FLAG, FOLLOW_FLAG, JSON_FLAG, rejectEqualsForm } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
@@ -18,8 +18,8 @@ import { validPositionRange } from "../text/phrases.js";
 import { typoSuffix } from "../text/suggest.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
-import { wakeQuestionAsker } from "../operator/operator-intent.js";
-import { answerRefusalMessage, answeredQuestionAt, answeredQuestionCount, answeredQuestionList, answeredQuestionPayload, openQuestionAt, openQuestionList, questionListPayload, renderShownQuestion, type AnswerOutcome, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
+import { wakeQuestionAskerGuarded } from "../operator/operator-intent.js";
+import { answerRefusalMessage, answeredQuestionAt, answeredQuestionCount, answeredQuestionList, answeredQuestionPayload, openQuestionAt, openQuestionList, questionAsker, questionListPayload, renderShownQuestion, type AnswerOutcome, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
 import { parseRoleListFlag } from "./cli-args.js";
 import { knownRoleIdsCached } from "../config/config.js";
 import { bodyStructureProblem, normalizeEntryBody } from "../backlog/backlog-write.js";
@@ -430,8 +430,16 @@ async function commitAndReportAnswer(root: string, n: number, jsonFlag: boolean,
 
 /** The follow-up to `questions answer` on a landed commit: wake the asking role in every
  * output mode (the wake rides the landed commit, never the output mode), printing the
- * confirmation line only in prose mode so --json's stdout stays the pure answer payload. */
+ * confirmation line only in prose mode so --json's stdout stays the pure answer payload. A wake
+ * write that fails warns on stderr in both modes — the answer is recorded and the command stays
+ * a success; the warning names the role and the `tumwater wake` step that rouses it. */
 function wakeAsker(root: string, title: string, json: boolean): void {
-  const wake = wakeQuestionAsker(root, title);
+  const { wake, failure } = wakeQuestionAskerGuarded(root, title);
+  if (failure !== null) {
+    const asker = questionAsker(title);
+    stderrLine(
+      `warning: the answer is recorded, but the wake request failed (${failure}); ${asker ?? "the asking role"} is not woken and runs on its own schedule${asker === null ? "" : ` — run \`tumwater wake ${asker}\` if it must run sooner`}`,
+    );
+  }
   if (wake !== null && !json) say(wake);
 }

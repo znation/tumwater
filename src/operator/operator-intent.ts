@@ -19,6 +19,7 @@ import { writeJsonAtomic } from "../files/json-files.js";
 import { ensureDir } from "../files/files.js";
 import { reclaimPass } from "../team/team-reclaim.js";
 import { formatGB } from "../text/format.js";
+import { errorMessage } from "../text/text.js";
 import { plural } from "../text/phrases.js";
 import { numberedList } from "../text/markdown.js";
 import { cancelScheduledWakeAt, cancelScheduledWakes, pendingScheduledWakes } from "./operator-requests.js";
@@ -586,4 +587,32 @@ export function wakeQuestionAsker(root: string, title: string): string | null {
   const asker = questionAsker(title);
   if (asker === null || !knownRoleIdsCached(root).includes(asker)) return null;
   return requestWake(root, [asker]);
+}
+
+/** The result of asking for an asker's wake after a recorded answer: `wake` the confirmation
+ * sentence (null when the question names no known asker), `failure` the error message when the
+ * wake request itself could not be written. The two are never both non-null. */
+export interface AskerWakeResult {
+  wake: string | null;
+  failure: string | null;
+}
+
+/** wakeQuestionAsker for the surfaces whose primary outcome — the recorded, committed answer —
+ * has already landed: the wake marker (or the offline arm's state write) can fail (an unwritable
+ * state directory, a full disk, a marker path held by something that is not a file), and a throw
+ * there must not crash a surface that already succeeded. The throw becomes `failure` (the error
+ * message); the surface reports it beside the recorded answer, never as the command's failure. */
+export function wakeQuestionAskerGuarded(root: string, title: string): AskerWakeResult {
+  try {
+    return { wake: wakeQuestionAsker(root, title), failure: null };
+  } catch (err) {
+    return { wake: null, failure: errorMessage(err) };
+  }
+}
+
+/** The clause the ACP /answer reply and the Paseo answer result append when the wake request
+ * failed after the answer landed: names the failure, keeps the recorded answer visible, and says
+ * the role wakes on its own schedule — the two surfaces' wording is one sentence. */
+export function wakeFailureClause(failure: string): string {
+  return `the wake request failed (${failure}); the answer is recorded, and the asking role wakes on its own schedule`;
 }

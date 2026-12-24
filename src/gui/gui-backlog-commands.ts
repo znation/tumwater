@@ -19,7 +19,7 @@ import { tryEditEntry, type EditEntryOutcome } from "../backlog/backlog-write-ed
 import { tryRetireBug, tryRetirePlan, type RetireEntryOutcome } from "../backlog/backlog-write-retire.js";
 import { tryMoveEntryToBottom, tryMoveEntryToTop, tryReleaseEntry, type MoveEntryOutcome, type MoveEntryToBottomOutcome, type ReleaseEntryOutcome } from "../backlog/backlog-release.js";
 import { tryAnswerQuestion, UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../backlog/backlog-question-answer.js";
-import { requestWake, wakeQuestionAsker } from "../operator/operator-intent.js";
+import { requestWake, wakeQuestionAskerGuarded } from "../operator/operator-intent.js";
 import { badRequest, okGone, outcomeOrBadRequest, sendJson } from "./gui-http-body.js";
 import { collapseWhitespace, gotSuffix } from "../text/text.js";
 import { typoSuffix } from "../text/suggest.js";
@@ -133,9 +133,12 @@ export async function handleQuestionAnswer(req: http.IncomingMessage, res: http.
   if (outcome.status === "answered") {
     const committed = await commitOperatorBacklogEdit(root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
     // The wake rides the landed commit only: a rolled-back answer left the question open, and
-    // waking the asker for a discarded answer would send it after a phantom.
-    const wake = committed ? wakeQuestionAsker(root, outcome.title) : null;
-    sendJson(res, 200, { ok: true, status: "answered", question: outcome.title, decision: outcome.decision, committed, ...(wake === null ? {} : { wake }) });
+    // waking the asker for a discarded answer would send it after a phantom. A wake write that
+    // fails serves wakeError beside the recorded answer — never a 500 for a write that landed.
+    const { wake, failure } = committed
+      ? wakeQuestionAskerGuarded(root, outcome.title)
+      : { wake: null, failure: null };
+    sendJson(res, 200, { ok: true, status: "answered", question: outcome.title, decision: outcome.decision, committed, ...(wake === null ? {} : { wake }), ...(failure === null ? {} : { wakeError: failure }) });
   } else if (outcome.status === "fenced") {
     sendJson(res, 409, { ok: false, error: UNCLOSED_FENCE_MESSAGE });
   } else {

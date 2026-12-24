@@ -91,7 +91,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);
       return { status: "answered", title: expectedTitle, decision };
     },
-    wakeAsker: (_root, title) => { calls.push(`wakeAsker:${title}`); return "woken the asker"; },
+    wakeAsker: (_root, title) => { calls.push(`wakeAsker:${title}`); return { wake: "woken the asker", failure: null }; },
     commitOperatorEdit: async (_root, file, subject) => { calls.push(`commitOperatorEdit:${file}:${subject}`); return true; },
     listPostReviews: (root) => { calls.push(`listPostReviews:${root}`); return "post-merge review queue empty"; },
     showPostReview: (root, n) => { calls.push(`showPostReview:${root}:${n}`); return "shown review"; },

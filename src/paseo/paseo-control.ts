@@ -3,7 +3,7 @@
  * cards run, served as `{ contract, ok, message }` over the contract part 1a/13 opened.
  * Every action runs the same non-exiting core the dashboard and `tumwater questions answer`
  * use (`pauseTeam`, `resumeTeam`, `requestWakeOutcome`, `requestAbortAll`, `stopTeamNow`,
- * `tryAnswerQuestion` + `wakeQuestionAsker`) and answers with the same sentences the CLI
+ * `tryAnswerQuestion` + `wakeQuestionAskerGuarded`) and answers with the same sentences the CLI
  * prints — no core here exits the process, so a refusal comes back as `ok: false` with its
  * wording as data. */
 
@@ -16,7 +16,8 @@ import {
   requestAbortAll,
   requestWakeOutcome,
   stopTeamNow,
-  wakeQuestionAsker,
+  wakeFailureClause,
+  wakeQuestionAskerGuarded,
 } from "../operator/operator-intent.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { pausedRoles, pauseTeam, resumeTeam } from "../team/team-state.js";
@@ -163,11 +164,12 @@ async function answerResult(
   );
   if (!committed)
     return { ok: false, message: `Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question ${n} is still open, redo it.` };
-  const wake = wakeQuestionAsker(root, outcome.title);
+  const { wake, failure } = wakeQuestionAskerGuarded(root, outcome.title);
   return {
     ok: true,
     message:
       `answered question ${n}: ${outcome.title} — moved to ## Answered` +
-      (wake === null ? "" : ` — ${wake}`),
+      (wake === null ? "" : ` — ${wake}`) +
+      (failure === null ? "" : ` — ${wakeFailureClause(failure)}`),
   };
 }

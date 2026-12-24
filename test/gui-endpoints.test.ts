@@ -2494,6 +2494,21 @@ test("handleQuestionAnswer wakes the role named in the asked-by clause", async (
   assert.equal(typeof (r.data as { wake?: unknown }).wake, "string");
 });
 
+test("handleQuestionAnswer serves wakeError and no 500 when the wake write fails after a landed answer", async () => {
+  const root = await initializedRepo();
+  const T = "Ship X? (asked by plan 2026-10-12)";
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), `# Questions\n\n## Open\n\n### ${T}\n\nbody\n\n## Answered\n`);
+  // The marker path holds a directory: the wake's rename onto it fails — the answer is already
+  // committed, so the served document carries wakeError instead of the handler throwing a 500.
+  fs.mkdirSync(path.join(root, ".tumwater", "wake.json"), { recursive: true });
+  const r = await captureJson((res) => handleQuestionAnswer(fakeReq(JSON.stringify({ position: 1, title: T, decision: "yes" })), res, root));
+  fs.rmSync(path.join(root, ".tumwater", "wake.json"), { recursive: true, force: true });
+  assert.equal(r.captured.status, 200);
+  assert.equal((r.data as { committed?: unknown }).committed, true);
+  assert.equal((r.data as { wake?: unknown }).wake, undefined);
+  assert.equal(typeof (r.data as { wakeError?: unknown }).wakeError, "string");
+});
+
 test("handleQuestionAnswer serves committed false and no wake on a rolled-back answer", async () => {
   const root = await initializedRepo();
   const T = "Ship X? (asked by plan 2026-10-12)";

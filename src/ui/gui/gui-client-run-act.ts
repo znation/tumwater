@@ -140,7 +140,7 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
         return d && d.status === "answered"
           ? (d.committed === false
               ? "The answer to “" + splitTitle(q).title + "” was rolled back — the commit failed and the answer is gone, redo it; the question is still open"
-              : "Answered “" + splitTitle(q).title + "” — moved to ## Answered")
+              : "Answered “" + splitTitle(q).title + "” — moved to ## Answered" + (typeof d.wakeError === "string" ? " — the wake request failed: " + d.wakeError : ""))
           : "That question was already answered or moved — refreshed";
       });
       return;

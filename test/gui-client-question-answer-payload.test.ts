@@ -9,10 +9,11 @@
 // rig that never invokes the handler) — so renaming "/api/question-answer" in the branch's
 // postAction call or the route table, renaming position/title/decision in either half, or
 // rewording the branch's flash degrades the act with every suite green. This file reddens
-// instead: four arms — the rolled-back answered arm with an asked-by clause, the same without
-// one, gone-on-stale-title and the blank-decision guard — each deep-equal the recorded ask,
-// the served document and the flash off the served document, with the disk oracle of the moved
-// question. It edits no src file.
+// instead: five arms — the rolled-back answered arm with an asked-by clause, the same without
+// one, gone-on-stale-title, the blank-decision guard and the wake-failed arm (a landed answer
+// whose wake write failed serves wakeError and paints the failed-wake flash) — each deep-equal
+// the recorded ask, the served document and the flash off the served document, with the disk
+// oracle of the moved question. It edits no src file.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { handleQuestionAnswer } from "../src/gui/gui-endpoint-commands.js";
 import { formatDate } from "../src/text/datetime.js";
-import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
+import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { clientScope } from "./helpers/gui-client-scope.js";
 import { runActPosts, servePosted } from "./helpers/gui-run-act-scope.js";
 import type { RunActAsk, RunActFns } from "./helpers/gui-run-act-scope.js";
@@ -179,4 +180,29 @@ test("the blank-decision arm: a whitespace box posts nothing and paints the guar
   rig.run("answer-record", "0");
   assert.deepEqual(rig.asks, [], "the branch returns before any post");
   assert.deepEqual(rig.flashes, ["Write an answer first"]);
+});
+
+test("the wake-failed arm: a landed answer whose wake write failed serves wakeError and paints the failed-wake flash", async () => {
+  // A real repo, so the answer's commit lands (committed true) and the wake is attempted: the
+  // marker path holds a directory, the wake's rename onto it fails, and the served document
+  // carries wakeError beside the recorded answer — the flash names the failed wake.
+  const root = await initializedRepo();
+  seedQuestions(root, `### ${T_ASKED}\n\nbody`);
+  const rig = questionAnswerScope([T_ASKED], "  use sqlite \n");
+  rig.run("answer-record", "0");
+  assert.deepEqual(rig.asks, [
+    { path: "/api/question-answer", body: { position: 1, title: T_ASKED, decision: DECISION } },
+  ]);
+  fs.mkdirSync(path.join(root, ".tumwater", "wake.json"), { recursive: true });
+  const served = await servePosted(handleQuestionAnswer, root, rig.asks[0]!.body);
+  fs.rmSync(path.join(root, ".tumwater", "wake.json"), { recursive: true, force: true });
+  assert.equal(served.captured.status, 200);
+  assert.equal((served.data as { committed?: unknown }).committed, true);
+  assert.equal(typeof (served.data as { wakeError?: unknown }).wakeError, "string");
+  assert.equal((served.data as { wake?: unknown }).wake, undefined);
+  rig.state.doc = served.data;
+  rig.run("answer-record", "0");
+  const flash = rig.flashes.at(-1) as string;
+  assert.ok(flash.startsWith(`Answered “${T_ASKED}” — moved to ## Answered`), flash);
+  assert.ok(flash.includes("the wake request failed"), flash);
 });

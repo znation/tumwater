@@ -37,6 +37,7 @@ function fakeDeps(over?: {
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   answer?: AnswerOutcome;
   wake?: string | null;
+  wakeFailure?: string | null;
   committed?: boolean;
 }): { deps: TeamControlDeps; calls: string[] } {
   const calls: string[] = [];
@@ -87,7 +88,7 @@ function fakeDeps(over?: {
     },
     wakeAsker: (_root, title) => {
       calls.push(`wakeAsker:${title}`);
-      return over?.wake === undefined ? "woken the asker" : over.wake;
+      return { wake: over?.wake === undefined ? "woken the asker" : over.wake, failure: over?.wakeFailure ?? null };
     },
     commitOperatorEdit: async (_root, file, subject) => {
       calls.push(`commitOperatorEdit:${file}:${subject}`);
@@ -335,6 +336,19 @@ test("/answer records the decision against the listed title, commits QUESTIONS.m
     "wakeAsker:Which runner owns retries?",
   ]);
   assert.equal(reply, "Answered: Which runner owns retries? — woken the asker");
+});
+
+test("/answer reports a failed wake request beside the recorded answer, never as an error", async () => {
+  const { deps } = fakeDeps({
+    questions: [{ position: 1, title: "Q?", body: "body", askedBy: "qa" }],
+    wake: null,
+    wakeFailure: "EISDIR: illegal operation on a directory, rename",
+  });
+  const reply = await runAcpCommand("/answer 1 yes", ctx(), deps);
+  assert.equal(
+    reply,
+    "Answered: Q? — the wake request failed (EISDIR: illegal operation on a directory, rename); the answer is recorded, and the asking role wakes on its own schedule",
+  );
 });
 
 test("/plan answers the rolled-back sentence when the commit did not land, not the Filed reply", async () => {

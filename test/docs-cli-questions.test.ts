@@ -7,7 +7,7 @@
 // entryMatches in src/backlog/backlog.ts, roleInScope in src/roles/runner-ids.ts,
 // refuseFollowRivals/answerFromEditor/commitAndReportAnswer in
 // src/cli/cli-question-commands.ts, followView/FOLLOW_VIEW_INTERVAL_MS in src/follow.ts,
-// stampedSubject in src/run/commit-message.ts, wakeQuestionAsker in
+// stampedSubject in src/run/commit-message.ts, wakeQuestionAskerGuarded in
 // src/operator/operator-intent.ts, editInEditor in src/editor.ts, normalizeEntryBody in
 // src/backlog/backlog-write.ts, readPromptFileArg in src/cli/cli-prompt-file.ts,
 // DASHBOARD_ANSWERED_QUESTIONS/statusPayload in src/ui/status-payload.ts, the Questions-tab
@@ -213,10 +213,10 @@ test("docs-cli-questions: the answer commit is stampedSubject's tumwater(operato
   // heading's clause, so a heading with no clause wakes nobody.
   const cli = fileUnder(ROOT, "src/cli/cli-question-commands.ts");
   assert.match(cli, /stampedSubject\("operator", `Answer question: \$\{title\}`\)/);
-  assert.match(cli, /wakeQuestionAsker\(root, title\)/);
+  assert.match(cli, /wakeQuestionAskerGuarded\(root, title\)/);
   const gui = fileUnder(ROOT, "src/gui/gui-backlog-commands.ts");
   assert.match(gui, /stampedSubject\("operator", `Answer question: \$\{outcome\.title\}`\)/);
-  assert.match(gui, /wakeQuestionAsker\(root, outcome\.title\)/);
+  assert.match(gui, /wakeQuestionAskerGuarded\(root, outcome\.title\)/);
   assert.equal(wakeQuestionAsker(questionRoot(), "Cap the spend?"), null);
 });
 
