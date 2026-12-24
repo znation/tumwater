@@ -7,9 +7,10 @@
 import path from "node:path";
 import { openQuestionEntries } from "../backlog/backlog.js";
 import { fileBacklogEntry } from "../backlog/backlog-file-entry.js";
+import { readEvents } from "../events/event-read.js";
 import { currentBranch, repoToplevel } from "../git/git.js";
 import { snapshotForStatus } from "../status/status-data.js";
-import { usd } from "../text/format.js";
+import { shortSha, usd } from "../text/format.js";
 
 /** The tool names, in the order the plugin registers them. `PASEO_AGENT_TOOLS` is the one list
  * the context text, the CLI's `tool` subcommand and the plugin's `defineAgentTool`s all read,
@@ -52,19 +53,37 @@ function rawField(input: unknown, key: string): unknown {
   return (input as Record<string, unknown>)[key];
 }
 
-/** `tumwater_status`'s text: the team's state, branch, pause, open questions and today's
- * spend, a few lines from the same snapshot the dashboards read. */
+/** `tumwater_status`'s text: the team's state, branch, roles running, open questions, today's
+ * spend and the last merges, a few lines from the same snapshot the dashboards read. */
 async function statusText(root: string): Promise<string> {
   const snap = snapshotForStatus(root);
   const branch = await currentBranch(root);
   const state = snap.running ? "running" : (snap.teamLiveness?.state ?? "down");
   const cap = snap.budget.capUsd > 0 ? ` of ${usd(snap.budget.capUsd)}` : "";
-  return [
+  // The ACP /status line's count, comparison and wording verbatim: the snapshot's own roles
+  // rows, an unset `running` flag reading as not running.
+  const running = snap.roles.filter((role) => role.running === true).length;
+  const lines = [
     `Team state: ${state}${snap.paused ? " (paused)" : ""}.`,
     `Branch: ${branch ?? "(detached HEAD)"}.`,
+    `Roles: ${running} of ${snap.roles.length} running.`,
     `Open questions: ${snap.questions}.`,
     `Today's spend: ${usd(snap.budget.spentUsd)}${cap}.`,
-  ].join("\n");
+  ];
+  // The merged-owner lookup's 2000-event tail (event-read.ts's mergingRoleOf; its
+  // MERGED_EVENT_TAIL is module-private) — the family's precedent for finding recent merged
+  // events. The reverse keeps the log's order for equal stamps, as the lookup's does.
+  const merges = readEvents(root, 2000)
+    .reverse()
+    .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")
+    .slice(0, 3);
+  if (merges.length === 0) lines.push("Last merges: none yet.");
+  else {
+    lines.push("Last merges:");
+    // The Failures view's merged-row shape: the 8-character abbreviation, then the summary.
+    for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${ev.summary}`);
+  }
+  return lines.join("\n");
 }
 
 /** `tumwater_questions`'s text: the open questions numbered, or the one line that says there

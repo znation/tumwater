@@ -9,8 +9,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
+import { logEvent } from "../src/events/events.js";
 import { roleInboxDir } from "../src/paths.js";
 import { runPaseoTool } from "../src/paseo/paseo-tools.js";
+import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
+import { snapshotForStatus } from "../src/status/status-data.js";
 
 test("tumwater_file_bug files the bug under BUGS.md ## Open and wakes bugfix", async () => {
   const root = await initializedRepo();
@@ -84,7 +87,53 @@ test("tumwater_status answers the snapshot's facts", async () => {
   const result = await runPaseoTool("tumwater_status", root, undefined);
   assert.equal(result.isError, false);
   assert.ok(result.text.includes("Team state:"), result.text);
+  assert.ok(result.text.includes("Branch:"), result.text);
   assert.ok(result.text.includes("Today's spend:"), result.text);
+});
+
+test("tumwater_status counts the roles running and reports no merges yet", async () => {
+  const root = await initializedRepo();
+  // The total the plan's criterion names: the snapshot's own enabled-role row count.
+  const total = snapshotForStatus(root).roles.length;
+  const result = await runPaseoTool("tumwater_status", root, undefined);
+  assert.equal(result.isError, false);
+  assert.ok(result.text.includes(`Roles: 0 of ${total} running.`), result.text);
+  assert.ok(result.text.includes("Last merges: none yet."), result.text);
+});
+
+test("tumwater_status's Roles line counts a seeded running role", async () => {
+  const root = await initializedRepo();
+  const state = freshRunnerState("improve");
+  state.running = true;
+  saveRunnerState(root, state);
+  const total = snapshotForStatus(root).roles.length;
+  const result = await runPaseoTool("tumwater_status", root, undefined);
+  assert.equal(result.isError, false);
+  assert.ok(result.text.includes(`Roles: 1 of ${total} running.`), result.text);
+});
+
+test("tumwater_status lists the three newest merges newest-first and cuts the oldest", async () => {
+  const root = await initializedRepo();
+  // Four 40-hex shas and their summaries, logged in a known order (the log's file order is
+  // log order, so equal ts stamps keep it without a sort).
+  const commits = ["a1", "b2", "c3", "d4"].map((prefix) => prefix + "0".repeat(38));
+  const [oldest, secondOldest, thirdOldest, newest] = commits as [
+    string, string, string, string,
+  ];
+  logEvent(root, { source: "feature", type: "merged", commit: oldest, summary: "first" });
+  logEvent(root, { source: "feature", type: "merged", commit: secondOldest, summary: "second" });
+  logEvent(root, { source: "feature", type: "merged", commit: thirdOldest, summary: "third" });
+  logEvent(root, { source: "feature", type: "merged", commit: newest, summary: "fourth" });
+  const result = await runPaseoTool("tumwater_status", root, undefined);
+  assert.equal(result.isError, false);
+  assert.ok(result.text.includes("Last merges:"), result.text);
+  const at = (line: string) => result.text.indexOf(line);
+  const newestLine = at(`${newest.slice(0, 8)} — fourth`);
+  const thirdLine = at(`${thirdOldest.slice(0, 8)} — third`);
+  const secondLine = at(`${secondOldest.slice(0, 8)} — second`);
+  assert.ok(newestLine !== -1 && thirdLine !== -1 && secondLine !== -1, result.text);
+  assert.ok(newestLine < thirdLine && thirdLine < secondLine, "newest-logged first");
+  assert.equal(at(`${oldest.slice(0, 8)} — first`), -1, "the oldest-logged merge is cut");
 });
 
 test("a directory with no git answers isError and the not-a-checkout sentence", async () => {
