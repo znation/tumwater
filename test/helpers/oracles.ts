@@ -38,9 +38,10 @@ export function todayTs(agoMs = HOUR): number {
  * dayKey and expectedTimestamp are made of (never datetime.ts's formatDate — a test-local
  * oracle, so a drift in the production formatter fails an assertion instead of matching its
  * own output). Its other callers are datetime.test.ts's dayAt cases,
- * cli-question-commands.test's operator-answer stamp, question-age.test's four-days-ago
- * stamp, and the today()/daysAgoStamp helpers in docs-cli-steer-backlog-mutate,
- * docs-cli-steer-backlog-drawer, doctor-backlog, and docs-cli-audit-doctor-checks. */
+ * cli-question-commands.test's operator-answer stamp, question-asker.test's unknown-asker
+ * stamp, question-age.test's four-days-ago stamp, and the today()/daysAgoStamp helpers in
+ * docs-cli-steer-backlog-mutate, docs-cli-steer-backlog-drawer, doctor-backlog, and
+ * docs-cli-audit-doctor-checks. */
 export function dateOf(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
