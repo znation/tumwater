@@ -120,7 +120,7 @@ export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): P
       const { entry: reviewed, ref } = candidate.reviewFix;
       const current = readPostReviews(ctx.root).find((e) => e.commit === reviewed.commit);
       if (current === undefined || current.rejected !== undefined) {
-        await deleteReviewFixRef(ctx.root, ref);
+        await deleteRef(ctx.root, ref);
         continue;
       }
       if (ctx.startHeld(candidate.runner.role)) continue;
@@ -210,28 +210,18 @@ async function reviewFixCandidates(ctx: MergePipelineContext): Promise<PinCandid
     if (entry === undefined || entry.rejected !== undefined) {
       // Gone (accepted, dropped or settled elsewhere) or terminally rejected: the ref pins a
       // review that is no longer open — dropped unmerged.
-      await deleteReviewFixRef(ctx.root, ref);
+      await deleteRef(ctx.root, ref);
       continue;
     }
     if (sha === entry.commit) {
       // Still at the reviewed commit: no repair to land — the review is in flight or ended
       // without one; the ref pins nothing (see the doc above).
-      await deleteReviewFixRef(ctx.root, ref);
+      await deleteRef(ctx.root, ref);
       continue;
     }
     pins.push({ runner: resolveAuthor(ctx, entry.role), date: Number.POSITIVE_INFINITY, reviewFix: { entry, ref, sha } });
   }
   return pins;
-}
-
-/** Delete a reviewer-fix pin's ref, tolerating one already gone (the settle that dropped its
- * entry may have deleted it a moment ago). */
-async function deleteReviewFixRef(root: string, ref: string): Promise<void> {
-  try {
-    await deleteRef(root, ref);
-  } catch {
-    /* already gone */
-  }
 }
 
 /** The runners that may hold a pin, in runner order. A runner the ref files settle as having no
@@ -740,7 +730,7 @@ async function countFixFailure(
     entry.role,
     `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} ${why}`,
   );
-  await deleteReviewFixRef(root, ref);
+  await deleteRef(root, ref);
   await fileDroppedReview(root, current, detail, current.finding);
   settlePostReview(root, entry.commit, null);
   return { failures, dropped: true };
@@ -784,7 +774,7 @@ async function settleReviewFixOutcome(
     if (result === "changed" && mergedCommit !== undefined) {
       await queueFixReview(root, mergedCommit, entry);
     } else {
-      await deleteReviewFixRef(root, ref);
+      await deleteRef(root, ref);
     }
     return;
   }
@@ -838,6 +828,6 @@ async function settleReviewFixOutcome(
   // rejection already deleted it through merge-core's discard; the merged-tree check holds the
   // landing WITHOUT a terminal result, so the delete is this settle's) — a fresh review run tries
   // again, and the ref must not pin the repair forever.
-  await deleteReviewFixRef(root, ref);
+  await deleteRef(root, ref);
   settlePostReview(root, entry.commit, { ...current, fixed: undefined, failures, lastFailure: detail, resume: undefined });
 }

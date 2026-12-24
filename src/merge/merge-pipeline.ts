@@ -153,19 +153,8 @@ export async function acquireUnlessAborted(
  * Shared by every task's settling code so their discard semantics cannot drift. A ref that is
  * already gone is not an error. */
 export async function discardPinnedRefs(root: string, roles: string[], extraRefs?: string[]): Promise<void> {
-  for (const role of roles) {
-    try {
-      await deleteRef(root, mergeRefName(role));
-    } catch {
-      /* already gone */
-    }
-  }
-  for (const ref of extraRefs ?? []) {
-    try {
-      await deleteRef(root, ref);
-    } catch {
-      /* already gone */
-    }
+  for (const ref of [...roles.map((role) => mergeRefName(role)), ...(extraRefs ?? [])]) {
+    await deleteRef(root, ref);
   }
 }
 

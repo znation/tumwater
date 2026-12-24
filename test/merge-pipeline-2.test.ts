@@ -49,9 +49,8 @@ process.env.TUMWATER_REVIEW_CHECK_OVERLAP = "0";
 // can vanish between the operator's abort and the settle — the gate itself deletes a pin at
 // its rejection verdict (merge-core.ts), and an outside cleanup can drop tumwater refs — so the
 // settle that discards an aborted approved change must tolerate a missing ref end to end:
-// deleteRef's gitTry swallows the absent-ref failure, and the drain's own catch stands
-// behind it for any other plumbing failure. No test pinned the settle against a vanished
-// pin before this one.
+// deleteRef runs git through gitTry, which swallows every plumbing failure, so a vanished
+// pin never throws. No test pinned the settle against a vanished pin before this one.
 
 test("abort --role settles an in-flight gate-then-merge task whose pinned ref is already gone without throwing", async () => {
   const root = makeRepo();
