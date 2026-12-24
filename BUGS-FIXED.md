@@ -5,6 +5,43 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### An operator write to a backlog file the base branch does not hold acks `committed:true` with no commit — `git diff HEAD` exits 0 on an untracked path, so the matches-HEAD shortcut lands the write nowhere and the entry never reaches main (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+**Symptom:** `commitOperatorBacklogEdit`'s matches-HEAD shortcut asks
+`git diff --quiet HEAD -- <file>` whether the working-tree edit differs from HEAD, and reads
+exit 0 as "nothing to commit." git diff never sees an untracked path: on a file HEAD does not
+hold it exits 0, so a write that recreates a backlog file the base branch does not hold — the
+operator committed its deletion, the next write recreates it — was acked `committed:true` with
+no commit ever made, and the helper's return is the surfaces' landed/discarded signal, so the
+ack read as filed. Later writes to the same path kept taking the same exit-0 reading. Every
+operator backlog surface commits through this helper (INV-B5's Binds list): `tumwater bug`/`plan`/`brief`,
+`questions answer`, `--cancel`/`--edit`/`--release`/`--top`/`--bottom`, the dashboard forms, and
+the ACP commands.
+
+**Repro:** test/backlog-commit.test.ts's new test "a write to a file the base branch does not
+hold is staged and committed, not acked with no commit" seeds a repo, `git rm`s BUGS.md and
+commits the removal, writes a fresh BUGS.md, then calls the helper. Before the fix the red run
+returned `true` with HEAD unchanged — the failing assertion "a real commit landed". A scratch
+repo confirmed the git behavior first: `git diff --quiet HEAD -- <untracked>` exits 0;
+`git commit --only -- <untracked>` fails with "pathspec ... did not match any file(s) known to
+git"; `git add` then `--only` commits cleanly.
+
+**Cause:** the shortcut equated "diff reports no difference" with "nothing to commit," but on a
+path HEAD does not hold git diff reports no difference because it cannot see the path at all —
+the same blind spot that makes `--only` reject the pathspec. The file must first be known to
+git (`git add`); then the same `--only` commit lands it.
+
+**Fix:** gate on `git cat-file -e HEAD:<file>`: a file HEAD holds keeps the diff shortcut and
+the `--only` commit; a file HEAD does not hold is staged with `git add -- <file>` and committed
+through the same `--only` path (a failed add or commit returns false and rolls back — the
+untracked file keeps its edit, which the HEAD checkout cannot destroy). INV-B5's guarantee gains
+the untracked case and the new test as its pin.
+
+**Validation gap:** no-repro — nothing fit exactly: the defect reproduced deterministically in a
+scratch repo the moment an untracked backlog file existed, but no existing test seeded one, and
+the hunt found it by reading the matches-HEAD shortcut against git's untracked-path behavior —
+the new test is its repro.
+
 ### A write to a backlog file the base branch does not hold acked as landed with no commit — the diff-only check read `git diff HEAD`'s silence on an untracked path as "identical to HEAD" (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom:** `commitOperatorBacklogEdit` returned `true` for a write whose file the base branch
