@@ -617,6 +617,8 @@ test("/inbox cancel refuses every rest but `cancel <role> <n>`", async () => {
     "/inbox cancel feature x",
     "/inbox cancel feature 0",
     "/inbox cancel feature -1",
+    "/inbox cancel feature 007",
+    "/inbox cancel feature 99999999999999999999",
     "/inbox cancel feature 2 extra",
     "/inbox bogus",
   ];

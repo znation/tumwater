@@ -58,7 +58,7 @@ import { INSTANCE_ROLES } from "../roles/runner-ids.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
 import { shortSha } from "../text/format.js";
-import { textOr } from "../text/text.js";
+import { parsePositiveInt, textOr } from "../text/text.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
 import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
@@ -381,12 +381,13 @@ function parseInitWords(root: string, rest: string[]): Promise<{ brief: string |
   });
 }
 
-/** Reads a rest word as a 1-based position: digits only and at least 1, else null. The
- * caller owns the shape checks around it (rest length, verb word) and the refusal sentence. */
+/** Reads a rest word as a 1-based position through parsePositiveInt — the one definition of a
+ * valid position across every input surface: plain decimal, no zero padding, exactly
+ * representable, at least 1. A zero-padded or past-exact word refuses here as the CLI's own
+ * position flags refuse it. The caller owns the shape checks around it (rest length, verb
+ * word) and the refusal sentence; an unreadable word is null. */
 function positionFromWord(raw: string | undefined): number | null {
-  if (raw === undefined || !/^\d+$/.test(raw)) return null;
-  const number = Number(raw);
-  return Number.isInteger(number) && number >= 1 ? number : null;
+  return raw === undefined ? null : parsePositiveInt(raw);
 }
 
 /** The trailing sentences a successful `/init` adds: the team start (or the elsewhere

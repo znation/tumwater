@@ -294,6 +294,18 @@ test("/answer shape errors: no number, a non-number, or no decision", async () =
   assert.deepEqual(calls, []);
 });
 
+test("/answer refuses a zero-padded or past-exact position with the shape sentence", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of ["/answer 007 x", "/answer 99999999999999999999 x"]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /answer takes a question number and a decision/,
+      text,
+    );
+  }
+  assert.deepEqual(calls, [], "neither position reaches the answer core");
+});
+
 // The `--list` viewing mode: the reply is the CLI's active-list prose verbatim (the fake
 // supplies its text), the call record carries listBacklog and nothing else — no filing, no
 // commit, no wake — and the session's team is down (fakeDeps' default liveness), which the
