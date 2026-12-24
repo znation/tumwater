@@ -31,6 +31,9 @@ import {
   type RequestResult,
 } from "../operator/operator-intent.js";
 import { fileBacklogEntry, type FileEntryOutcome } from "../backlog/backlog-file-entry.js";
+import { releaseEntry, liftedNotePhrase } from "../backlog/backlog-release.js";
+import { holdAt, stillHeldNote } from "../backlog/backlog-eligibility.js";
+import { OPERATOR_FILE_KINDS } from "../backlog/backlog-write.js";
 import {
   answeredQuestionAt,
   answeredQuestionCount,
@@ -158,6 +161,12 @@ export interface TeamControlDeps {
    * failed and the file rolled back. An out-of-range position throws the core's locateEntry
    * refusal. */
   retireBacklog: (root: string, kind: "bug" | "plan", n: number, reason: string | undefined) => Promise<{ file: string; title: string; committed: boolean }>;
+  /** The CLI's `plan|bug --release <n>` write without its `--expect-title` guard: lifts the
+   * Refused or Needs-review note from the nth active entry, commits the file on main as
+   * `tumwater(operator): Release <kind>: <title>`, and answers the CLI's released line — plus
+   * the wake confirmation, the still-held note when the entry stays held (waking no one), or
+   * the rolled-back sentence when the commit failed (waking no one). */
+  releaseBacklog: (root: string, kind: "bug" | "plan", n: number) => Promise<string>;
   /** The open-questions list `/questions` renders and `/answer` checks its number against
    * (questionListPayload); the optional pattern and role scope narrow the list through the
    * payload's own filterOpen, kept rows keeping their unfiltered file-order numbers. */
@@ -240,6 +249,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       );
       return { file: retired.file, title: retired.title, committed };
     },
+    releaseBacklog: releaseBacklogText,
     readOpenQuestions: questionListPayload,
     listAnsweredQuestions: (root) => answeredQuestionList(root, answeredQuestionCount(root)),
     showAnsweredQuestion: (root, n) => {
@@ -320,8 +330,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
-  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built" },
-  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
@@ -664,7 +674,10 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
  * like `--list` — and any rest that is not exactly `--show <n>` refuses with the usage sentence.
  * `/plan --retire <n> [--reason <text>]` and the bug twin move the nth active entry to the
  * kind's closed section as a retired record over the CLI's retire write, committing the file on
- * main; any other rest carrying `--retire` refuses with the usage sentence, recording nothing. */
+ * main; any other rest carrying `--retire` refuses with the usage sentence, recording nothing.
+ * `/plan --release <n>` and `/bug --release <n>` lift the nth entry's hold instead — the dep's
+ * released line, its still-held note or its wake — and every other rest carrying `--release`
+ * refuses with the usage sentence, recording nothing. */
 const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
     if (rest[0] === "--list") {
@@ -689,6 +702,12 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
         return `retired ${kind} in ${retired.file}: ${retired.title}`;
       });
     }
+    if (rest.includes("--release")) {
+      const number = rest.length === 2 && rest[0] === "--release" ? positionFromWord(rest[1]) : null;
+      if (number === null)
+        throw new Error(`${kind} --release takes a position on its own — the held entry it lifts: /${kind} --release <n>`);
+      return withCliWording(ctx.root, () => deps.releaseBacklog(ctx.root, kind, number));
+    }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;
     if (!outcome.committed)
@@ -696,6 +715,24 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
     const section = kind === "plan" ? "PLANS.md ## Planned" : "BUGS.md ## Open";
     return `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
   };
+
+/** The `--release <n>` core the ACP surface injects: `releaseEntry`'s lift — an out-of-range
+ * position and a noteless entry each `fail()` with their own sentence, which the caller's
+ * `withCliWording` wrapper turns into the refusal — then the file committed on main under the
+ * CLI's own `Release <kind>: <title>` subject, and the CLI's released line answered with the
+ * wake confirmation, or the still-held note when another hold keeps the entry (waking no one),
+ * or the rolled-back sentence when the commit failed and the file is back at HEAD (waking no
+ * one). */
+async function releaseBacklogText(root: string, kind: "bug" | "plan", n: number): Promise<string> {
+  const released = releaseEntry(root, kind, n);
+  const releasedLine = `released ${kind} in ${released.file}: ${released.title} (lifted ${liftedNotePhrase(released.lifted)})`;
+  const committed = await commitOperatorBacklogEdit(root, released.file, stampedSubject("operator", `Release ${kind}: ${released.title}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  if (!committed)
+    return `Release rolled back — the commit failed, so ${released.file} is back at HEAD and the release is discarded; redo it with /${kind} --release ${n}.`;
+  const hold = holdAt(root, kind, n);
+  if (hold !== null) return [releasedLine, stillHeldNote(hold)].join("\n");
+  return [releasedLine, requestWake(root, [OPERATOR_FILE_KINDS[kind].role])].join("\n");
+}
 
 /** The one usage sentence a `/questions` rest that is none of the three forms answers with:
  * names the three forms and the composing rule, from both the leftover-word arm and the

@@ -89,6 +89,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
     showBacklog: (_root, kind, n) => { calls.push(`showBacklog:${kind}:${n}`); return "shown entry"; },
     retireBacklog: async (_root, kind, n, reason) => { calls.push(`retireBacklog:${kind}:${n}:${reason ?? ""}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
+    releaseBacklog: async (root, kind, n) => { calls.push(`releaseBacklog:${root}:${kind}:${n}`); return "released entry"; },
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
     listAnsweredQuestions: (root) => { calls.push(`listAnsweredQuestions:${root}`); return "answered list"; },
     showAnsweredQuestion: (root, n) => { calls.push(`showAnsweredQuestion:${root}:${n}`); return "answered question"; },
@@ -621,8 +622,42 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/wake \[--list \| --cancel <n>\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
+  assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one/);
+  assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
+});
+
+// The `--release <n>` arm of /plan and /bug, fake-driven: the call record carries root, kind
+// and n and the reply is the core's prose verbatim, and every rest carrying `--release` that
+// is not exactly `--release <n>` refuses with the usage sentence and records no dep call. The
+// real-core pins (the released line, the still-held note, the rolled-back sentence, the core's
+// refusals) live in test/acp-backlog-commands.test.ts.
+
+test("/plan --release 2 answers the release core's prose verbatim, the call carrying root, kind and n", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/plan --release 2", ctx(), deps), "released entry");
+  assert.deepEqual(calls, ["releaseBacklog:/repo:plan:2"]);
+});
+
+test("/plan --release and /bug --release with a rest that is not exactly --release <n> refuse without calling the core", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    const { deps, calls } = fakeDeps();
+    for (const text of [
+      `/${kind} --release`,
+      `/${kind} --release x`,
+      `/${kind} --release 0`,
+      `/${kind} --release 1 extra`,
+      `/${kind} --release extra 1`,
+    ]) {
+      await assert.rejects(
+        () => runAcpCommand(text, ctx(), deps),
+        new RegExp(`${kind} --release takes a position on its own — the held entry it lifts: /${kind} --release <n>`),
+        text,
+      );
+    }
+    assert.deepEqual(calls, [], "the refusal records no dep call");
+  }
 });
 
 test("/inbox answers the core's prose verbatim, the call carrying the root", async () => {

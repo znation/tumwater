@@ -27,9 +27,9 @@ import {
 import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
 import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
 import { requestWake } from "../src/operator/operator-intent.js";
-import { scheduledWakeDir } from "../src/paths.js";
+import { scheduledWakeDir, wakeRequestPath } from "../src/paths.js";
 import { readJson } from "./helpers/json-read.js";
-import { tmpdir, gitRunner } from "./fixtures/repo-fixtures.js";
+import { acpRepo, commitIn, gitRunner, sh, tmpdir, writeBacklogFile, writeConfig } from "./fixtures/repo-fixtures.js";
 
 /** The fake core set: every call lands in `calls` with its arguments; the backlog cores answer
  * from the fixture fields the test overrides, so a test asserts the reply and what (and with
@@ -94,6 +94,7 @@ function fakeDeps(over?: {
       calls.push(`retireBacklog:${root}:${kind}:${n}:${reason ?? ""}`);
       return over?.retire ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true };
     },
+    releaseBacklog: () => { calls.push("releaseBacklog"); throw new Error("unused"); },
     readOpenQuestions: (_root, pattern, roles) => {
       const scope = pattern === undefined && roles === undefined ? "" : `:${pattern ?? ""}:${(roles ?? []).join(",")}`;
       calls.push(`readOpenQuestions${scope}`);
@@ -456,20 +457,20 @@ test("/help shows the questions row with the answered form appended", () => {
   );
 });
 
-test("/help shows the plan and bug rows with the retire form appended", () => {
+test("/help shows the plan and bug rows with the retire and release forms appended", () => {
   const { deps } = fakeDeps();
   const text = helpText(ctx(), deps);
   assert.ok(
     text.includes(
-      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built",
+      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one",
     ),
-    "/help's plan row must carry the retire form",
+    "/help's plan row must carry the retire and release forms",
   );
   assert.ok(
     text.includes(
-      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed",
+      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one",
     ),
-    "/help's bug row must carry the retire form",
+    "/help's bug row must carry the retire and release forms",
   );
 });
 
@@ -916,4 +917,132 @@ test("/wake --cancel <n> drops the nth pending wake over the real core; a miss a
     [["director"]],
     "the miss removes nothing",
   );
+});
+
+// The `--release <n>` hold-lifting mode over the real cores: releaseEntry's lift, the file
+// committed on main under the CLI's own `Release <kind>: <title>` subject, and the CLI's
+// released line answered with the wake confirmation, the still-held note when another hold
+// keeps the entry, or the rolled-back sentence when the commit failed. The roots are git repos
+// because commitOperatorBacklogEdit rolls a root whose branch is not the base branch back to
+// HEAD; the expected lines come from the seed and the CLI's own prose contract, never from
+// calling the release core or the handler to compute them.
+
+const RELEASED_PLAN = "export command (planned 2026-12-08 by the plan role)";
+const PLAIN_PLAN = "import command (planned 2026-12-09 by the plan role)";
+const RELEASED_BUG = "zebra crash on start (reported by the operator 2026-12-07)";
+const REFUSED_NOTE = "**Refused 2026-12-05 by bugfix: not reproducible**";
+const NEEDS_REVIEW_NOTE = "**Needs review 2026-10-16 by feature: too large for one run**";
+
+/** The roles named by the wake marker at wakeRequestPath, or null when no marker exists — the
+ * expect-title rig's wakeRoles reader's shape. */
+function wakeMarkerRoles(root: string): string[] | null {
+  const marker = wakeRequestPath(root);
+  if (!fs.existsSync(marker)) return null;
+  return readJson<{ roles?: string[] }>(marker).roles ?? null;
+}
+
+/** An acpRepo whose PLANS.md ## Planned holds the refused plan at position 1 (the expect-title
+ * rig's refused fixture's shape: the Refused line over the body) and the plain plan at position
+ * 2, committed on main so the release's commit lands. */
+function refusedPlanRepo(): string {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${RELEASED_PLAN}\n\n${REFUSED_NOTE}\n\nbody one\n\n### ${PLAIN_PLAN}` },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  return root;
+}
+
+test("/plan --release 1 lifts the Refused note over the real core, wakes feature and commits Release plan: <title>", async () => {
+  const root = refusedPlanRepo();
+  const before = sh(root, "git", "rev-parse", "HEAD");
+  const lines = (await runAcpCommand("/plan --release 1", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[0], `released plan in PLANS.md: ${RELEASED_PLAN} (lifted the Refused notes)`);
+  assert.match(lines[1] ?? "", /^wake requested for feature/, "the second line is the immediate wake's confirmation");
+  assert.equal(lines.length, 2, "the reply is the released line and the wake confirmation");
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(!plans.includes("**Refused"), "the Refused note is lifted");
+  assert.ok(plans.includes(`### ${RELEASED_PLAN}\n\nbody one`), "the entry keeps its heading and body");
+  assert.notEqual(sh(root, "git", "rev-parse", "HEAD"), before, "the release committed");
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), `tumwater(operator): Release plan: ${RELEASED_PLAN}`);
+  assert.deepEqual(wakeMarkerRoles(root), ["feature"], "the marker names feature");
+});
+
+test("/bug --release 1 lifts the Needs-review note over the real core, wakes bugfix and commits Release bug: <title>", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "BUGS.md", [
+    { heading: "## Open", body: `### ${RELEASED_BUG}\n\n${NEEDS_REVIEW_NOTE}\n\nbody one` },
+    { heading: "## Fixed" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  const lines = (await runAcpCommand("/bug --release 1", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[0], `released bug in BUGS.md: ${RELEASED_BUG} (lifted the Needs review notes)`);
+  assert.match(lines[1] ?? "", /^wake requested for bugfix/);
+  assert.equal(lines.length, 2);
+  const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(!bugs.includes("**Needs review"), "the Needs-review note is lifted");
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), `tumwater(operator): Release bug: ${RELEASED_BUG}`);
+  assert.deepEqual(wakeMarkerRoles(root), ["bugfix"], "the marker names bugfix");
+});
+
+test("/plan --release 1 over an entry carrying both notes lifts the Refused notes, answers still held and wakes no one", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${RELEASED_PLAN}\n\n${REFUSED_NOTE}\n\n${NEEDS_REVIEW_NOTE}\n\nbody one` },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  const lines = (await runAcpCommand("/plan --release 1", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[0], `released plan in PLANS.md: ${RELEASED_PLAN} (lifted the Refused notes)`);
+  assert.equal(lines[1], "still held [blocked: needs review]: no role takes it until that clears");
+  assert.equal(lines.length, 2, "the still-held note replaces the wake line");
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(!plans.includes("**Refused"), "the Refused notes lifted");
+  assert.ok(plans.includes(NEEDS_REVIEW_NOTE), "the Needs-review note keeps the entry held");
+  assert.equal(wakeMarkerRoles(root), null, "a still-held release leaves no wake marker");
+});
+
+test("/plan --release 1 on a root whose branch is not the base branch answers the rolled-back sentence, leaves the file at HEAD and wakes no one", async () => {
+  const root = refusedPlanRepo();
+  sh(root, "git", "checkout", "-q", "-b", "side");
+  writeConfig(root, { baseBranch: "main" });
+  const reply = await runAcpCommand("/plan --release 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(
+    reply,
+    `Release rolled back — the commit failed, so PLANS.md is back at HEAD and the release is discarded; redo it with /plan --release 1.`,
+  );
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(plans.includes(REFUSED_NOTE), "the file reads back at its committed state");
+  assert.equal(wakeMarkerRoles(root), null, "a rolled-back release wakes no one");
+});
+
+test("/plan --release 9 over the two-entry file answers the core's out-of-range sentence and writes nothing", async () => {
+  const root = refusedPlanRepo();
+  await assert.rejects(
+    () => runAcpCommand("/plan --release 9", ctx({ root }), defaultTeamControlDeps()),
+    /no planned feature at position 9 \(2 in PLANS\.md\) — valid: 1-2/,
+  );
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(plans.includes(REFUSED_NOTE), "the refusal writes nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
+});
+
+test("/plan --release 1 over an entry carrying neither note answers the core's no-note sentence and writes nothing", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${PLAIN_PLAN}\n\nbody one` },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  await assert.rejects(
+    () => runAcpCommand("/plan --release 1", ctx({ root }), defaultTeamControlDeps()),
+    (err: unknown) => {
+      assert.equal((err as Error).message, `plan #1 "${PLAIN_PLAN}" carries no Refused or Needs review note`);
+      return true;
+    },
+  );
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(plans.includes(`### ${PLAIN_PLAN}`), "the refusal writes nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
 });
