@@ -739,6 +739,10 @@ test("/plan --retire and /bug --retire with a rest that is not one of the two fo
       `/${kind} --retire 1 --json`,
       `/${kind} --retire 1 --reason`,
       `/${kind} --retire 1 --retire 2`,
+      // The verb word mid-rest: the arm reads every rest carrying --retire, so a typo'd rest
+      // refuses with the retire sentence instead of filing an entry titled with the words.
+      `/${kind} typo --retire 2`,
+      `/${kind} --json --retire 1`,
     ]) {
       await assert.rejects(
         () => runAcpCommand(text, ctx(), deps),

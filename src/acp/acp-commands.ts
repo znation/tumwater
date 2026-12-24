@@ -689,7 +689,7 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
         throw new Error(`${kind} --show takes a position: /${kind} --show <n>`);
       return deps.showBacklog(ctx.root, kind, number);
     }
-    if (rest[0] === "--retire") {
+    if (rest.includes("--retire")) {
       const number = positionFromWord(rest[1]);
       const withReason = rest.length >= 4 && rest[2] === "--reason";
       const reason = withReason ? rest.slice(3).join(" ") : undefined;
