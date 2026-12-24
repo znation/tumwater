@@ -220,6 +220,27 @@ test("docs-cli-questions: the answer commit is stampedSubject's tumwater(operato
   assert.equal(wakeQuestionAsker(questionRoot(), "Cap the spend?"), null);
 });
 
+test("docs-cli-questions: the row names the answer form's --json data reply and the wake's landed-commit gate", () => {
+  const row = rowText();
+  quotedClaim(
+    row,
+    "docs-cli-questions: the json answer reply",
+    /`questions answer --json` prints the data reply `\{ answered, question, decision \}` \(the position answered, the moved entry's title, the decision recorded\) instead of the prose lines and must precede `<n>`/,
+  );
+  quotedClaim(
+    row,
+    "docs-cli-questions: the wake's landed-commit gate",
+    /the wake rides a landed commit in every output mode, and a rolled-back answer wakes no role/,
+  );
+  // The reply is sayAnswered's json branch — exactly the three fields the row names.
+  const cli = fileUnder(ROOT, "src/cli/cli-question-commands.ts");
+  assert.match(cli, /sayJson\(\{ answered: position, question: title, decision \}\)/);
+  // The wake call rides the landed commit alone; only the confirmation line is gated on
+  // prose mode.
+  assert.match(cli, /if \(committed\) wakeAsker\(root, title, jsonFlag\)/);
+  assert.match(cli, /if \(wake !== null && !json\) say\(wake\)/);
+});
+
 test("docs-cli-questions: the bare answer form opens $VISUAL/$EDITOR and records the text above the marker line", () => {
   const row = rowText();
   quotedClaim(

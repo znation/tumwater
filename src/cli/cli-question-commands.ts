@@ -412,17 +412,19 @@ export async function cmdQuestions(root: string, args: string[], seams: FollowVi
 }
 
 /** Commit the answered question, report it in the requested output mode, and — when the
- * commit landed — wake the asking role in prose mode: the tail every `questions answer`
+ * commit landed — wake the asking role in every mode: the tail every `questions answer`
  * branch ends with. A rolled-back answer wakes no role. */
 async function commitAndReportAnswer(root: string, n: number, jsonFlag: boolean, title: string, decision: string): Promise<void> {
   const committed = await commitOperatorBacklogEdit(root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${title}`)); // vocabulary-ok: commit prefix stays
   warnIfUncommitted(committed, "QUESTIONS.md");
   sayAnswered(n, title, jsonFlag, decision);
-  if (!jsonFlag && committed) sayAskerWake(root, title);
+  if (committed) wakeAsker(root, title, jsonFlag);
 }
 
-/** Prose-mode follow-up to `questions answer`: wake the asking role and print the confirmation. */
-function sayAskerWake(root: string, title: string): void {
+/** The follow-up to `questions answer` on a landed commit: wake the asking role in every
+ * output mode (the wake rides the landed commit, never the output mode), printing the
+ * confirmation line only in prose mode so --json's stdout stays the pure answer payload. */
+function wakeAsker(root: string, title: string, json: boolean): void {
   const wake = wakeQuestionAsker(root, title);
-  if (wake !== null) say(wake);
+  if (wake !== null && !json) say(wake);
 }

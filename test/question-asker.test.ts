@@ -31,7 +31,7 @@ test("wakeQuestionAsker wakes a known asker and no one else", async () => {
   assert.equal(fs.existsSync(wakeRequestPath(repo)), false);
 });
 
-test("questions answer prints the wake line in prose and leaves --json alone", async () => {
+test("questions answer wakes the asker in both modes and prints the wake line only in prose", async () => {
   const repo = makeRepo();
   await initProject(repo, "question asker cli");
   const write = (): void =>
@@ -45,10 +45,20 @@ test("questions answer prints the wake line in prose and leaves --json alone", a
   const lines = r.stdout.trim().split("\n");
   assert.match(lines[0] as string, /^answered question 1: Ship X\?/);
   assert.ok(lines.length >= 2, r.stdout);
+  // Clear the prose arm's marker so the json arm's wake is the one this asserts. The json
+  // arm's decision differs from the prose arm's so the answered file differs from HEAD — a
+  // byte-identical answer leaves git nothing to commit, and a failed commit rolls the write
+  // back (the wake rides a landed commit).
+  fs.rmSync(wakeRequestPath(repo), { force: true });
   write();
-  const j = await cli(repo, "questions", "answer", "--json", "1", "yes");
+  const j = await cli(repo, "questions", "answer", "--json", "1", "no");
   assert.equal(j.code, 0);
+  // The stdout stays the pure json reply — and the wake rides the landed commit just as in
+  // prose: the asker's marker is queued even though nothing wake-shaped prints.
   assert.deepEqual(Object.keys(JSON.parse(j.stdout)).sort(), ["answered", "decision", "question"]);
+  assert.ok(fs.existsSync(wakeRequestPath(repo)), "the --json answer wakes the asker");
+  const marker = JSON.parse(fs.readFileSync(wakeRequestPath(repo), "utf8")) as { roles: string[] };
+  assert.deepEqual(marker.roles, ["plan"]);
 });
 
 test("a rolled-back answer wakes no asker", async () => {
@@ -60,10 +70,12 @@ test("a rolled-back answer wakes no asker", async () => {
   const cfg = loadConfig(repo);
   cfg.baseBranch = "main";
   writeConfig(repo, cfg);
-  fs.writeFileSync(
-    path.join(repo, "QUESTIONS.md"),
-    "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
-  );
+  const write = (): void =>
+    fs.writeFileSync(
+      path.join(repo, "QUESTIONS.md"),
+      "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
+    );
+  write();
   const r = await cli(repo, "questions", "answer", "1", "yes");
   assert.equal(r.code, 0, r.stderr);
   assert.match(
@@ -75,4 +87,14 @@ test("a rolled-back answer wakes no asker", async () => {
     "the answer and the question rolled back to HEAD",
   );
   assert.ok(!fs.existsSync(wakeRequestPath(repo)), "a rolled-back answer wakes no asker");
+  // The --json arm takes the same path: the answer is written, the commit fails off the base
+  // branch, the file rolls back, and no role wakes.
+  write();
+  const j = await cli(repo, "questions", "answer", "--json", "1", "yes");
+  assert.equal(j.code, 0, j.stderr);
+  assert.ok(
+    !fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8").includes("Ship X?"),
+    "the json answer and the question rolled back to HEAD",
+  );
+  assert.ok(!fs.existsSync(wakeRequestPath(repo)), "a rolled-back --json answer wakes no asker");
 });
