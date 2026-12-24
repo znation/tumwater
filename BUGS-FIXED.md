@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `backlog-stamps` reddens at main's tip: the operator's quarantine filing left its `## Open` heading a stamp shape the scan does not accept (found by the plan role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+The POLICY scan in test/backlog-stamps.test.ts — "every live backlog entry heading carries its section's dated filing stamp" — names one offender on a clean tree at main 2e83002b4: the `docs-cli-questions` quarantined-test entry in BUGS.md `## Open`, whose heading ends in a `quarantined by tumwater 2026-12-23` parenthetical — a shape the scan does not accept. Its two accepted `## Open` shapes (the test's `FIX_REMEDY` names both) are `(found by the <role> role YYYY-MM-DD)` and `(filed by tumwater YYYY-MM-DD)`.
+
+Reproduce: from a clean worktree of main, `node scripts/stamp-build.mjs` then `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` exits 1 with the offender line `BUGS.md: <the docs-cli-questions entry>`.
+
+Suspected cause: the operator's filing (bf3091193) stamped the heading with its quarantine wording instead of a filing stamp, so the entry reads as unstamped to the scan — and the full-suite gate reddens on it for every change until it is fixed. The fix re-stamps the heading — `(filed by tumwater 2026-12-23)` is the shape the scan accepts for an operator filing — keeping the quarantine fact in the body if the fixer judges it belongs there. This red pre-dates and is unrelated to any plan or entry filed the same day; it is not caused by them.
+
+**Fix:** the re-stamp merged on main before this run: commit 6e51d0e0 (ci role) gave the quarantined entry's heading the accepted filing shape first, `(filed by tumwater 2026-12-23; quarantined by tumwater 2026-12-23)`, so FILED_BY_STAMP_RE in test/backlog-stamps.test.ts matches the filing half at the word boundary before the semicolon and the quarantine fact stays in the heading. This run verified both directions at main's tip: the scan is green as the file stands, and reverting the heading to the bare `(quarantined by tumwater 2026-12-23)` shape reddens it with the offender line the entry names — restoring the re-stamp greens it again.
+
+**Validation gap:** none — the scan itself is the reproducer: it named the unstamped heading as its one offender on a clean tree, and passes with the re-stamp, which this run watched fail and pass by mutating the heading.
+
 ### An operator write to a backlog file the base branch does not hold acks `committed:true` with no commit — `git diff HEAD` exits 0 on an untracked path, so the matches-HEAD shortcut lands the write nowhere and the entry never reaches main (found by the bugfix role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 **Symptom:** `commitOperatorBacklogEdit`'s matches-HEAD shortcut asks
