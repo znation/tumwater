@@ -26,6 +26,9 @@ import {
 } from "../src/backlog/backlog-question-answer.js";
 import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
 import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
+import { requestWake } from "../src/operator/operator-intent.js";
+import { scheduledWakeDir } from "../src/paths.js";
+import { readJson } from "./helpers/json-read.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 /** The fake core set: every call lands in `calls` with its arguments; the backlog cores answer
@@ -59,6 +62,8 @@ function fakeDeps(over?: {
     resumeEveryone: () => { calls.push("resumeEveryone"); return true; },
     resumeOneRole: () => { calls.push("resumeOneRole"); return true; },
     wakeRoles: (_root, roles) => { calls.push(`wakeRoles:${roles.join(",")}`); return "woken"; },
+    listScheduledWakes: () => { calls.push("listScheduledWakes"); throw new Error("unused"); },
+    cancelScheduledWake: () => { calls.push("cancelScheduledWake"); throw new Error("unused"); },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async () => { calls.push("readStatus"); throw new Error("unused"); },
@@ -667,4 +672,63 @@ test("/plan --anything-else still files an entry titled --anything-else", async 
   const reply = await runAcpCommand("/plan --anything-else", ctx(), deps);
   assert.deepEqual(calls, ["fileBacklogEntry:/repo:plan:--anything-else:"]);
   assert.equal(reply, "Filed plan: --anything-else — PLANS.md ## Planned (reported by the user 2026-12-07).");
+});
+
+// The `/wake` pending-wake forms over the real cores: the CLI's own `wake --list` prose and
+// `wake --cancel <n>` confirmation, seeded through requestWake — the scheduled core the CLI's
+// own rig seeds through (test/cli-wake-expect-id.test.ts's import).
+
+/** The scheduled wakes' marker files in the pending list's own order — by notBeforeMs, the
+ * rule pendingScheduledWakes shares — read back from scheduledWakeDir, the cli-wake-expect-id
+ * rig's wakeFiles shape. */
+function wakeFiles(root: string): { roles: string[]; notBeforeMs: number }[] {
+  const dir = scheduledWakeDir(root);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((n) => n.endsWith(".json"))
+    .map((n) => readJson<{ roles: string[]; notBeforeMs: number }>(path.join(dir, n)))
+    .sort((a, b) => a.notBeforeMs - b.notBeforeMs);
+}
+
+test("/wake --list answers the CLI's wake --list prose over the real core, the empty line included", async () => {
+  const root = tmpdir();
+  requestWake(root, ["feature"], 2 * 3600_000);
+  requestWake(root, ["director"], 4 * 3600_000);
+  assert.equal(
+    await runAcpCommand("/wake --list", ctx({ root }), defaultTeamControlDeps()),
+    "1. in 2h — feature\n2. in 4h — director",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --list", ctx({ root: tmpdir() }), defaultTeamControlDeps()),
+    "no scheduled wake pending",
+  );
+});
+
+test("/wake --cancel <n> drops the nth pending wake over the real core; a miss answers and removes nothing", async () => {
+  const root = tmpdir();
+  requestWake(root, ["feature"], 2 * 3600_000);
+  requestWake(root, ["director"], 4 * 3600_000);
+  assert.equal(
+    await runAcpCommand("/wake --cancel 1", ctx({ root }), defaultTeamControlDeps()),
+    "cancelled scheduled wake 1 (in 2h — feature)",
+  );
+  assert.deepEqual(
+    wakeFiles(root).map((f) => f.roles),
+    [["director"]],
+    "the feature marker is gone and the director wake remains",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --list", ctx({ root }), defaultTeamControlDeps()),
+    "1. in 4h — director",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --cancel 5", ctx({ root }), defaultTeamControlDeps()),
+    "no scheduled wake at position 5 (1 scheduled wake pending)",
+  );
+  assert.deepEqual(
+    wakeFiles(root).map((f) => f.roles),
+    [["director"]],
+    "the miss removes nothing",
+  );
 });

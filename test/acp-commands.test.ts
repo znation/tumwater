@@ -66,6 +66,8 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       calls.push(inMs === undefined ? `wakeRoles:${roles.join(",")}` : `wakeRoles:${roles.join(",")}:${inMs}`);
       return "woken";
     },
+    listScheduledWakes: (root) => { calls.push(`listScheduledWakes:${root}`); return "the pending scheduled wakes"; },
+    cancelScheduledWake: (_root, position) => { calls.push(`cancelScheduledWake:${position}`); return "cancelled the scheduled wake"; },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
@@ -416,6 +418,33 @@ test("/wake feature in 45m over the default core writes the scheduled marker 45 
   );
 });
 
+test("/wake --list and --cancel <n> answer the cores' prose verbatim, the calls carrying root and position", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/wake --list", ctx(), deps), "the pending scheduled wakes");
+  assert.deepEqual(calls, ["listScheduledWakes:/repo"]);
+  assert.equal(await runAcpCommand("/wake --cancel 2", ctx(), deps), "cancelled the scheduled wake");
+  assert.deepEqual(calls, ["listScheduledWakes:/repo", "cancelScheduledWake:2"], "the cancel rides after the list");
+});
+
+test("/wake refuses every rest carrying --list or --cancel that is not exactly one of the two forms", async () => {
+  for (const text of [
+    "/wake --list extra",
+    "/wake --cancel",
+    "/wake --cancel x",
+    "/wake --cancel 0",
+    "/wake --cancel 1 2",
+    "/wake feature --list",
+    "/wake all --cancel",
+  ]) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /wake takes `--list` or `--cancel <n>` on its own/,
+    );
+    assert.deepEqual(calls, [], `${text} records no dep call`);
+  }
+});
+
 test("/abort aborts one role; a refused core's error is the reply", async () => {
   const { deps, calls } = fakeDeps();
   assert.equal(await runAcpCommand("/abort director", ctx(), deps), "aborted");
@@ -588,6 +617,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
+  assert.match(text, /\/wake \[--list \| --cancel <n>\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);

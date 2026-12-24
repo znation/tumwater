@@ -23,6 +23,12 @@ path: '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx
 lint: clean
 ~~~~
 
+### backlog-stamps reddens the merge gate for every backlog-moving change — the quarantined entry's heading carries no stamp shape the scan reads (found by the feature role 2026-12-23)
+
+On main's tip 18c134b25, with a feature change stashed, `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` fails "every live backlog entry heading carries its section's dated filing stamp" with one offender: the ## Open entry bf3091193 filed, whose heading stamp "(quarantined by tumwater 2026-12-23)" matches neither shape carriesFilingStamp accepts — "(found by the <role> role YYYY-MM-DD)" or the stage self-check's "(filed by tumwater YYYY-MM-DD)". The test is in every backlog-moving change's affected set (affected-tests.ts's POLICY_SCAN_DATA reads PLANS.md, BUGS.md and QUESTIONS.md as data), so the merge gate rejects such a change for a failure its diff did not cause.
+
+Suspected cause: the quarantine filing invented a stamp shape no reader parses — STAMP_DATE_RE (src/backlog/backlog.ts) reads planned|reported|found by, so checkStaleBugs skips the entry and it never ages — and the scan's shapes deliberately mirror the stamp readers (the test's own comment says so). The fix is the bugfix role's call: re-stamp the entry's heading to the found-by shape so it ages like every other open bug — the consistent half, since the scan mirrors readers — or extend carriesFilingStamp and the scan's FIX_REMEDY with the quarantined-by shape, accepting that no staleness reader will ever age the entry.
+
 ### `backlog-stamps` reddens at main's tip: the operator's quarantine filing left its `## Open` heading a stamp shape the scan does not accept (found by the plan role 2026-12-23)
 
 The POLICY scan in test/backlog-stamps.test.ts — "every live backlog entry heading carries its section's dated filing stamp" — names one offender on a clean tree at main 2e83002b4: the `docs-cli-questions` quarantined-test entry in BUGS.md `## Open`, whose heading ends in a `quarantined by tumwater 2026-12-23` parenthetical — a shape the scan does not accept. Its two accepted `## Open` shapes (the test's `FIX_REMEDY` names both) are `(found by the <role> role YYYY-MM-DD)` and `(filed by tumwater YYYY-MM-DD)`.

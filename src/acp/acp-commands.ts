@@ -17,6 +17,9 @@ import { parseDurationFlag, parseRoleFlag, parseRoleListFlag, rejectRepeatFlag, 
 import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
 import {
   PAUSE_FOR_MAX_MS,
+  cancelWakeAt,
+  listWakes,
+  renderWakeList,
   requestAbort,
   requestAbortAll,
   requestScheduledStop,
@@ -97,6 +100,14 @@ export interface TeamControlDeps {
   /** requestWake over a resolved role list; returns the confirmation. With `inMs` the wake
    * is scheduled (requestWakeOutcome's scheduled message), without it immediate. */
   wakeRoles: (root: string, roles: string[], inMs?: number) => string;
+  /** The CLI's unscoped `wake --list` prose: every pending scheduled wake earliest-first as
+   * numbered lines (renderWakeList over listWakes), the `no scheduled wake pending` empty line
+   * included — the reply `/wake --list` gives. */
+  listScheduledWakes: (root: string) => string;
+  /** The CLI's `wake --cancel <n>` confirmation without `--expect-id`: drops the Nth pending
+   * wake as the list numbers it, the hit and miss sentences verbatim (cancelWakeAt,
+   * src/operator/operator-intent.ts). */
+  cancelScheduledWake: (root: string, position: number) => string;
   /** requestAbort over one resolved role. */
   abortRole: (root: string, role: string) => RequestResult;
   /** requestAbortAll over the whole team — one abort marker per enabled runner. */
@@ -189,6 +200,8 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     resumeEveryone: resumeTeam,
     resumeOneRole: resumeRole,
     wakeRoles: (root, roles, inMs) => requestWake(root, roles, inMs),
+    listScheduledWakes: (root) => wakeListText(root),
+    cancelScheduledWake: (root, position) => cancelWakeAt(root, position),
     abortRole: requestAbort,
     abortAllRoles: requestAbortAll,
     readStatus: snapshot,
@@ -238,6 +251,14 @@ export function defaultTeamControlDeps(): TeamControlDeps {
   };
 }
 
+/** The whole team's pending scheduled wakes as `tumwater wake --list` prints them: one
+ * numbered line per wake earliest-first over a single `Date.now()` read, the `no scheduled
+ * wake pending` empty line included — the `/wake --list` reply. */
+function wakeListText(root: string): string {
+  const now = Date.now();
+  return renderWakeList(listWakes(root, undefined, now), now);
+}
+
 /** The main checkout's directory: the first `worktree ` entry of `git worktree list
  * --porcelain` (plans/paseo-acp.md part 6's `/init --copy` source). */
 async function mainCheckoutDir(root: string): Promise<string | null> {
@@ -278,7 +299,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
   { name: "pause", inputHint: "[<role…>] [for <duration>]", description: "pause the team or the named roles" },
   { name: "resume", inputHint: "[<role…>]", description: "resume the team or the named roles" },
-  { name: "wake", inputHint: "<role…> | all [in <duration>]", description: "wake roles now, or at a time" },
+  { name: "wake", inputHint: "[--list | --cancel <n>] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
@@ -538,14 +559,31 @@ const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
     .join("\n");
 };
 
-/** `/wake <role…>|all [in <duration>]`: the resolved roles now, or scheduled when the argument
- * list ends in `in <duration>` — a trailing `in` token plus one duration token; a role id is
- * never `in` and `all` is the whole-team keyword, so the suffix is unambiguous. `all` stands
- * alone and a trailing `in` always carries its duration: a bare trailing `in` or role words
- * beside `all` refuse with a usage sentence and wake nothing. The duration parses and caps
- * through the CLI's wording exactly as `/stop`'s arm does; the scheduled answer is
- * requestWakeOutcome's scheduled confirmation, verbatim. */
+/** The one usage sentence a `/wake` rest carrying `--list` or `--cancel` that is not exactly
+ * one of the two forms answers with: names the two forms and the role/`all`/`in <duration>`
+ * forms they sit beside. */
+const WAKE_FORMS_SENTENCE =
+  "wake takes `--list` or `--cancel <n>` on its own — the pending scheduled wakes — or role ids or `all`, with an optional `in <duration>`";
+
+/** `/wake [--list | --cancel <n>] | <role…>|all [in <duration>]`: the resolved roles now, or
+ * scheduled when the argument list ends in `in <duration>` — a trailing `in` token plus one
+ * duration token; a role id is never `in` and `all` is the whole-team keyword, so the suffix
+ * is unambiguous. `all` stands alone and a trailing `in` always carries its duration: a bare
+ * trailing `in` or role words beside `all` refuse with a usage sentence and wake nothing. The
+ * duration parses and caps through the CLI's wording exactly as `/stop`'s arm does; the
+ * scheduled answer is requestWakeOutcome's scheduled confirmation, verbatim. `--list` and
+ * `--cancel <n>` take the rest on their own — the whole team's pending wakes and the Nth one
+ * dropped, the CLI's own prose through the two deps — and any other rest carrying either
+ * refuses with the usage sentence, reading and recording nothing. */
 const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.includes("--list") || rest.includes("--cancel")) {
+    if (rest.length === 1 && rest[0] === "--list") return deps.listScheduledWakes(ctx.root);
+    if (rest.length === 2 && rest[0] === "--cancel") {
+      const number = positionFromWord(rest[1]);
+      if (number !== null) return deps.cancelScheduledWake(ctx.root, number);
+    }
+    throw new Error(WAKE_FORMS_SENTENCE);
+  }
   const timed = rest.length >= 2 && rest[rest.length - 2] === "in";
   if (!timed && rest[rest.length - 1] === "in")
     throw new Error("wake in <duration> needs a duration after `in` — `/wake feature in 45m`");
