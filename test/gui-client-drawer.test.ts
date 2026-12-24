@@ -392,23 +392,32 @@ test("a stale backlog response for a since-replaced entry is ignored", async () 
   assert.match(t.paintedFor("entrybody"), /data-act='entry-cancel' data-arg='plans:1'/);
 });
 
-test("the entry drawer offers Clear refusal and retry only on a refused entry", async () => {
+test("the entry drawer offers its release button only on a refused or Needs-review-held entry", async () => {
   const t = openDrawer(["toggleEntry"], {
     status: { roles: [] },
     responses: {
       "/api/backlog?file=plans&index=0": { title: "Held", body: "**Refused 2026-10-16 by feature: x**", refused: true },
-      "/api/backlog?file=plans&index=1": { title: "Open", body: "body", refused: false },
-      "/api/backlog?file=plans&index=2": { title: "NeedsReview", body: "**Needs review 2026-10-16 by feature: x**", refused: false },
+      "/api/backlog?file=plans&index=1": { title: "Open", body: "body", refused: false, liftableHold: null },
+      "/api/backlog?file=plans&index=2": { title: "NeedsReview", body: "**Needs review 2026-10-16 by feature: x**", refused: false, liftableHold: "needs-review" },
       "/api/backlog?file=plans&index=3": { title: "HeldForOperator", body: "**Needs review 2026-10-16 by feature: x (held 3)**", refused: false, heldForOperator: true },
+      "/api/backlog?file=plans&index=4": { title: "Blocked plan (planned 2026-10-17; requires Drain series 1/2 landed)", body: "body", refused: false, liftableHold: null },
     },
   });
   t.scope.toggleEntry("plans", 0);
   await flush();
   assert.match(t.paintedFor("entrybody"), /data-act='entry-release' data-arg='plans:0' title='A role refused this plan[^']*so feature tries it again\.'>Clear refusal and retry</);
+  // The needs-review-held payload paints the twin at the same key, worded for the hold: the tip
+  // names the note that parks the entry and the role that takes it again once it is removed.
   t.scope.toggleEntry("plans", 2);
   await flush();
-  assert.doesNotMatch(t.paintedFor("entrybody"), /entry-release/);
+  assert.match(t.paintedFor("entrybody"), /data-act='entry-release' data-arg='plans:2' title='A Needs-review note parks this plan[^']*so feature takes it again\.'>Clear the hold and retry</);
+  // Every other shape paints no release button: the eligible entry, the held-for-operator stub
+  // whose payload carries no hold shape, and a blockedBy-held entry — no note line, so nothing
+  // for a release to lift.
   t.scope.toggleEntry("plans", 3);
+  await flush();
+  assert.doesNotMatch(t.paintedFor("entrybody"), /entry-release/);
+  t.scope.toggleEntry("plans", 4);
   await flush();
   assert.doesNotMatch(t.paintedFor("entrybody"), /entry-release/);
   t.scope.toggleEntry("plans", 1);

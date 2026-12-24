@@ -6,6 +6,7 @@
  * into gui/gui-endpoints.ts beside the other per-family GET endpoint modules.
  */
 import { refusalNote } from "../backlog/backlog-eligibility.js";
+import { liftableHoldOf } from "../backlog/backlog-release.js";
 import type { BacklogEntry } from "../backlog/backlog-md.js";
 import { answeredQuestionEntries, entryMatches, donePlanEntries, fixedBugEntries, openBugEntries, openQuestionEntries, plannedPlanEntries } from "../backlog/backlog.js";
 import { collectChangeOverlaps, scopeChangeOverlaps, scopeChangeOverlapsToPath, collectTeamChanges, collectRoleChange, normalizeDiffPath } from "../change/change-data.js";
@@ -66,6 +67,7 @@ export function handleBacklog(q: URLSearchParams, res: http.ServerResponse, root
     title: entry.title,
     body: entry.body,
     refused: refusalNote(entry.body) !== null,
+    liftableHold: liftableHoldOf(entry.body),
   });
 }
 /** Handle GET /api/backlog-match?grep=<text>: for each /api/backlog `file`, the ascending

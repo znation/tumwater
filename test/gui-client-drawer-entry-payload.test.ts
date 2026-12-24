@@ -8,7 +8,8 @@ import { initProject } from "../src/init/init.js";
 
 // The GUI payload-seam family's entry-drawer member: the documents GET
 // /api/backlog?file=&index= serves (handleBacklog over a seeded backlog's own entries — the
-// { title, body, refused } shape src/gui/gui-backlog-endpoints.ts's sendJson builds) run
+// { title, body, refused, liftableHold } shape src/gui/gui-backlog-endpoints.ts's sendJson
+// builds) run
 // through the entry drawer's real fetch-and-paint path — toggleEntry → openEntry →
 // refreshEntry over the drawerScope rig chain, the getJson stand-in dispatching the exact
 // "/api/backlog?file=…&index=…" URL refreshEntry builds — and the painted drawerhead and
@@ -21,11 +22,13 @@ import { initProject } from "../src/init/init.js";
 // paints). This file joins the two halves: every assertion reads a value the served document
 // carries, never a literal copied from the seed.
 
-/** One /api/backlog entry document, as handleBacklog's sendJson shapes it. */
+/** One /api/backlog entry document, as handleBacklog's sendJson shapes it. `liftableHold`
+ * names the note kind a release would lift, or null when a release would lift nothing. */
 interface EntryDoc {
   title: string;
   body: string;
   refused: boolean;
+  liftableHold: "refused" | "needs-review" | null;
 }
 
 /** Serve one /api/backlog query through the real handler — the serveDiff pattern of
@@ -36,17 +39,18 @@ async function serveBacklog(root: string, query: string): Promise<{ status: numb
 }
 
 /** A seeded repo: PLANS.md with a "### Seeded plan (planned 2026-09-30 by plan role)" entry
- * carrying a multi-line goal body, a bare-heading second planned entry, and a stamped ## Done
- * entry, and BUGS.md with a plain and a refused ## Open bug (the refused one second, so bugs
- * index-1 addresses it — openBugEntries keeps file order). The seed shape of test/gui.test.ts's
- * own /api/backlog pin, so the served documents carry the backlog's real titles and bodies. */
+ * carrying a multi-line goal body, a bare-heading second planned entry, a third parked by a
+ * Needs-review note, and a stamped ## Done entry, and BUGS.md with a plain and a refused ## Open
+ * bug (the refused one second, so bugs index-1 addresses it — openBugEntries keeps file order).
+ * The seed shape of test/gui.test.ts's own /api/backlog pin, so the served documents carry the
+ * backlog's real titles and bodies. */
 async function seededRoot(): Promise<string> {
   const root = makeRepo();
   await initProject(root, "drawer entry payload");
   writeBacklogFile(root, "PLANS.md", [
     {
       heading: "## Planned",
-      body: "### Seeded plan (planned 2026-09-30 by plan role)\n\n**Goal.** The first seeded goal line.\n\nA second body line, kept verbatim.\n\n### Bare plan (planned 2026-09-29 by plan role)",
+      body: "### Seeded plan (planned 2026-09-30 by plan role)\n\n**Goal.** The first seeded goal line.\n\nA second body line, kept verbatim.\n\n### Bare plan (planned 2026-09-29 by plan role)\n\n### Parked plan (planned 2026-09-28 by plan role)\n\n**Needs review 2026-10-16 by feature: too large for one run**",
     },
     { heading: "## Done", body: "### Shipped plan (done 2026-09-01 by feature role)\n\n**Goal.** The shipped goal line." },
   ]);
@@ -79,6 +83,7 @@ test("the entry drawer's fetch path paints the served backlog documents' own val
   const plans = await serveBacklog(root, "file=plans&index=0");
   const done = await serveBacklog(root, "file=done&index=0");
   const bug = await serveBacklog(root, "file=bugs&index=1");
+  const parked = await serveBacklog(root, "file=plans&index=2");
   // The served documents answer 200 and carry the seed's own entries: the refused bug's
   // refused flag tells it from the plain documents, and each document's title and body feed
   // the paint assertions below, read off the served document itself, never a literal copied
@@ -89,12 +94,18 @@ test("the entry drawer's fetch path paints the served backlog documents' own val
   assert.equal(plans.doc.refused, false);
   assert.equal(bug.doc.refused, true);
   assert.equal(done.doc.refused, false);
+  // The parked plan's served document answers the hold a release would lift: the needs-review
+  // kind, with the refused flag still false.
+  assert.equal(parked.status, 200);
+  assert.equal(parked.doc.refused, false);
+  assert.equal(parked.doc.liftableHold, "needs-review");
 
   const t = openDrawer(SCOPE_NAMES, {
     responses: {
       "/api/backlog?file=plans&index=0": plans.doc,
       "/api/backlog?file=done&index=0": done.doc,
       "/api/backlog?file=bugs&index=1": bug.doc,
+      "/api/backlog?file=plans&index=2": parked.doc,
     },
   });
 
@@ -129,6 +140,19 @@ test("the entry drawer's fetch path paints the served backlog documents' own val
   const bugBody = t.paintedFor("entrybody");
   assert.ok(bugBody.includes("data-act='entry-release' data-arg='bugs:1'"), "the refused document's release button is missing");
   assert.ok(bugBody.includes("Clear refusal and retry"));
+
+  // The parked plan: the served liftableHold "needs-review" paints the twin release button at
+  // the plan's key — the label and tip the drawer spells for a Needs-review note, naming the
+  // note that parks the entry and the role that takes it again once the note is removed.
+  t.scope.toggleEntry("plans", 2);
+  assert.equal(t.scope.openEntryKey(), "plans:2");
+  await flush();
+  assert.ok(t.jsonCalls.includes("/api/backlog?file=plans&index=2"), "the drawer fetched the parked plan's URL");
+  const parkedBody = t.paintedFor("entrybody");
+  assert.ok(parkedBody.includes("data-act='entry-release' data-arg='plans:2'"), "the needs-review document's release button is missing");
+  assert.ok(parkedBody.includes("Clear the hold and retry"));
+  assert.ok(parkedBody.includes("title='A Needs-review note parks this plan (see the note below), so no role will pick it up. This removes the note so feature takes it again.'"),
+    `the needs-review tip does not name the note and the role that takes it again: ${parkedBody}`);
 
   // The done document: the "Done plan" kicker with its served stamp meta, the served title,
   // the served body in the md wrapper, and no action buttons at all.

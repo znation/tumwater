@@ -325,11 +325,15 @@ test("entry-release posts the release at once for plans and bugs", () => {
 });
 
 test("entry-release and entry-top toasts name a held entry instead of the role", () => {
-  const cases: [string, string, string, string][] = [
-    ["entry-release", "/api/backlog-release", "released", "will try it again"],
-    ["entry-top", "/api/backlog-top", "moved_to_top", "takes it next"],
+  // Each case: act, post path, served status, the role phrase an unheld toast carries, and the
+  // note kind the served document names as lifted — the release toast's lead words itself from
+  // it, and its held arm still embeds the served heldNote in place of the role phrase.
+  const cases: [string, string, string, string, string][] = [
+    ["entry-release", "/api/backlog-release", "released", "will try it again", "refused"],
+    ["entry-release", "/api/backlog-release", "released", "will take it again", "needs-review"],
+    ["entry-top", "/api/backlog-top", "moved_to_top", "takes it next", "refused"],
   ];
-  for (const [act, post, status, role] of cases) {
+  for (const [act, post, status, role, lifted] of cases) {
     const toast = (d: object): string => {
       let out = "";
       const scope = clientScope<{ runAct(a: string, b: string): void }>(
@@ -348,9 +352,13 @@ test("entry-release and entry-top toasts name a held entry instead of the role",
       scope.runAct(act, "plans:0");
       return out;
     };
-    const held = toast({ status, heldNote: "still held [blocked: needs review]: x", committed: true, lifted: "refused" });
+    const held = toast({ status, heldNote: "still held [blocked: needs review]: x", committed: true, lifted });
     assert.ok(held.includes("still held [blocked: needs review]") && !held.includes(role));
-    assert.ok(toast({ status, committed: true, lifted: "refused" }).includes(role));
+    assert.ok(toast({ status, committed: true, lifted }).includes(role));
+    if (act === "entry-release") {
+      assert.ok(toast({ status, committed: true, lifted }).startsWith(
+        lifted === "needs-review" ? "Cleared the Needs-review hold on " : "Cleared the refusal on "));
+    }
   }
 });
 

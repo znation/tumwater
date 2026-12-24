@@ -108,7 +108,7 @@ const TITLE_A = "Drain series, part 1/2: a";
 const TITLE_B = "Drain series, part 2/2: b (planned 2026-12-16; requires part 1/2 landed)";
 const HELD_SEED = `### ${TITLE_A}\n\nbody\n\n### ${TITLE_B}\n\nbody\n\n**Refused 2026-12-16 by feature: no**`;
 
-test("entry-release's recorded asks drive handleBacklogRelease across the refused, still-held, not_refused and gone arms", async () => {
+test("entry-release's recorded asks drive handleBacklogRelease across the refused, needs-review, still-held, not_refused and gone arms", async () => {
   // Arm 1 (Refused, not held): the note lifts, the kind's role wakes, and the flash carries
   // the pickup-role phrase and the real uncommittedTail's tail.
   const root = tmpdir();
@@ -145,7 +145,42 @@ test("entry-release's recorded asks drive handleBacklogRelease across the refuse
   );
   assert.ok(answer.closed() >= 1, "the branch closes the drawer");
 
-  // Arm 2 (still held): the release lifts the note but the part 1/2 requirement still holds
+  // Arm 2 (Needs-review, not held): the feature role's too-large note lifts the same way, the
+  // flash words the hold it cleared and the role that takes the entry again, and feature wakes.
+  const reviewRoot = tmpdir();
+  seedPlans(reviewRoot, "### p3\n\n**Needs review 2026-12-16 by feature: too large for one run**\n\nbody");
+  const reviewRig = entryActionScope(["p3"]);
+  reviewRig.run("entry-release", "plans:0");
+  assert.deepEqual(reviewRig.asks, [
+    { path: "/api/backlog-release", body: { kind: "plan", position: 1, title: "p3" } },
+  ]);
+
+  const reviewServed = await servePosted(handleBacklogRelease, reviewRoot, reviewRig.asks[0]!.body);
+  assert.equal(reviewServed.captured.status, 200);
+  assert.deepEqual(reviewServed.data, {
+    ok: true,
+    status: "released",
+    file: "PLANS.md",
+    title: "p3",
+    committed: false,
+    lifted: "needs-review",
+  });
+  const reviewPlans = readPlans(reviewRoot);
+  assert.ok(!reviewPlans.includes("Needs review"), "the Needs-review note is lifted");
+  assert.ok(reviewPlans.includes("### p3"), "the entry itself stays");
+  const reviewWake = wakeRequestPath(reviewRoot);
+  assert.ok(fs.existsSync(reviewWake), "a released, unheld needs-review entry wakes the kind's role");
+  assert.match(fs.readFileSync(reviewWake, "utf8"), /feature/);
+
+  const reviewAnswer = entryActionScope(["p3"]);
+  reviewAnswer.state.doc = reviewServed.data;
+  reviewAnswer.run("entry-release", "plans:0");
+  assert.equal(
+    reviewAnswer.flashes.at(-1),
+    "Cleared the Needs-review hold on “p3” in PLANS.md — feature will take it again" + TAIL,
+  );
+
+  // Arm 3 (still held): the release lifts the note but the part 1/2 requirement still holds
   // the entry, so the served document carries heldNote, no role wakes, and the flash embeds
   // the served heldNote in the " — " segment instead of the pickup-role phrase.
   const heldRoot = tmpdir();
@@ -195,8 +230,8 @@ test("entry-release's recorded asks drive handleBacklogRelease across the refuse
     "the held arm drops the pickup-role phrase",
   );
 
-  // Arm 3 (not_refused): a plain entry answers the status with no write and no wake, and the
-  // flash says the entry carries no Refused note.
+  // Arm 4 (not_refused): a plain entry answers the status with no write and no wake, and the
+  // flash says the entry carries no Refused or Needs-review note.
   const plainRoot = tmpdir();
   seedPlans(plainRoot, "### p2\n\nbody");
   const plainBefore = readPlans(plainRoot);
@@ -215,9 +250,9 @@ test("entry-release's recorded asks drive handleBacklogRelease across the refuse
   const plainAnswer = entryActionScope(["p2"]);
   plainAnswer.state.doc = plainServed.data;
   plainAnswer.run("entry-release", "plans:0");
-  assert.equal(plainAnswer.flashes.at(-1), "That entry carries no Refused note — refreshed");
+  assert.equal(plainAnswer.flashes.at(-1), "That entry carries no Refused or Needs-review note — refreshed");
 
-  // Arm 4 (gone): the list moved between the poll and the click, so the posted title meets a
+  // Arm 5 (gone): the list moved between the poll and the click, so the posted title meets a
   // different heading there — okGone, the file untouched, the region's gone toast painted.
   const goneRoot = tmpdir();
   seedPlans(goneRoot, "### p1\n\n**Refused 2026-12-16 by feature: too big**\n\nbody");

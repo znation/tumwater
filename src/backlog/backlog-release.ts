@@ -6,7 +6,7 @@
  * backlog-write.ts's. */
 import { backlogTarget, findEntry, readEntryLinesGuarded, withLocatedEntry } from "./backlog-write.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
-import { withoutNeedsReviewNotes, withoutRefusalNotes } from "./backlog-eligibility.js";
+import { needsReviewNote, refusalNote, withoutNeedsReviewNotes, withoutRefusalNotes } from "./backlog-eligibility.js";
 import { writeTextAtomic } from "../files/files.js";
 import { fail } from "../terminal.js";
 import { trimTrailingBlankLines } from "../text/text.js";
@@ -39,6 +39,17 @@ function liftRefusal(lines: string[], entry: ActionableEntryRange): LiftableHold
   }
   lines.splice(entry.start - 1, slice.length, ...kept);
   return "refused";
+}
+
+/** The kind a release would lift from `body`, the refused-first order `liftRefusal`'s splice
+ * applies: "refused" when the body carries a Refused note, "needs-review" when it carries a
+ * Needs-review note instead (a bugfix wait included — the splice lifts every line of the chosen
+ * kind), null when it carries neither. The readers are backlog-eligibility's `refusalNote` and
+ * `needsReviewNote`, the same line-prefix rule the splice matches on, so the dashboard's entry
+ * payload and the writer's lift cannot disagree about what a release would do. */
+export function liftableHoldOf(body: string): LiftableHold | null {
+  if (refusalNote(body) !== null) return "refused";
+  return needsReviewNote(body) === null ? null : "needs-review";
 }
 
 /** What `tryReleaseEntry` did: `released` wrote the file and reports the hold it lifted;

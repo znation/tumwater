@@ -8,6 +8,7 @@ import { lanAddresses } from "../src/gui/gui-command.js";
 import { guiBindHost, startGui } from "../src/gui/gui-server.js";
 import { statusPayload } from "../src/ui/status-payload.js";
 import { initProject } from "../src/init/init.js";
+import { liftableHoldOf } from "../src/backlog/backlog-release.js";
 import { enqueueRolePrompt, inboxSize, dequeueRolePrompt, queuedFiles, queuedRolePromptRecords, queuedRolePrompts } from "../src/inbox/inbox.js";
 import { roleInboxDir } from "../src/paths.js";
 import { abortRequestPath } from "../src/paths.js";
@@ -576,23 +577,26 @@ test("gui /api/backlog serves an entry's title and body and validates file/index
       title: "First plan (planned 2026-09-05)",
       body: "**Goal.** The first goal.\n\nA second body line, kept verbatim.",
       refused: false,
+      liftableHold: null,
     });
 
     // index 1: a bare heading has an empty body — and it is the LAST planned entry (the Done
     // placeholder never counts), so index 2 is already out of range.
     res = await fetch(base + "/api/backlog?file=plans&index=1");
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { title: "Second plan (planned 2026-09-04)", body: "", refused: false });
+    assert.deepEqual(await res.json(), { title: "Second plan (planned 2026-09-04)", body: "", refused: false, liftableHold: null });
 
     // The other files address their own open sections in the same payload order.
     res = await fetch(base + "/api/backlog?file=bugs&index=0");
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { title: "One bug (reported 2026-09-05)", body: "**Symptom.** It breaks.", refused: false });
+    assert.deepEqual(await res.json(), { title: "One bug (reported 2026-09-05)", body: "**Symptom.** It breaks.", refused: false, liftableHold: null });
     res = await fetch(base + "/api/backlog?file=bugs&index=1");
-    assert.equal(((await res.json()) as { refused: boolean }).refused, true);
+    const heldBug = (await res.json()) as { refused: boolean; liftableHold: string | null };
+    assert.equal(heldBug.refused, true);
+    assert.equal(heldBug.liftableHold, "refused");
     res = await fetch(base + "/api/backlog?file=questions&index=0");
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { title: "Q1: which database?", body: "**Context:** the storage layer is undecided.", refused: false });
+    assert.deepEqual(await res.json(), { title: "Q1: which database?", body: "**Context:** the storage layer is undecided.", refused: false, liftableHold: null });
 
     // done/fixed address the finished sections, newest first, titles verbatim.
     let fin = await getJson<{ title: string; body: string }>(base, "/api/backlog?file=done&index=0");
@@ -695,6 +699,60 @@ test("gui /api/backlog carries no heldForOperator key for a held-for-operator pl
     res = await fetch(base + "/api/backlog?file=plans&index=0");
     const plain = (await res.json()) as Record<string, unknown>;
     assert.equal(("heldForOperator" in plain), false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("gui /api/backlog answers the hold a release would lift on every entry shape", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "backlog liftable hold gui test");
+  // One entry per hold shape a release meets: both notes at once (the release lifts the Refused
+  // note first), a Needs-review note alone — the feature role's too-large hold and the bugfix
+  // role's wait for the next failure — an eligible entry, and a bug whose body mentions the note
+  // words mid-line, where no note line holds it.
+  writeBacklogFile(repo, "PLANS.md", [
+    {
+      heading: "## Planned",
+      body: "### Both notes plan (planned 2026-10-16)\n\n**Refused 2026-10-17 by feature: x**\n\n**Needs review 2026-10-16 by feature: too large for one run**\n\n### Parked plan (planned 2026-10-15)\n\n**Needs review 2026-10-16 by feature: too large for one run**\n\n### Plain plan (planned 2026-10-14)\n\nbody",
+    },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(repo, "BUGS.md", [
+    {
+      heading: "## Open",
+      body: "### Waiting bug (reported 2026-10-13)\n\n**Needs review 2026-10-16 by bugfix: waiting for the next failure**\n\n### Prose bug (reported 2026-10-12)\n\nMentions **Refused 2026-10-17 by feature: x** mid-line, so no note line holds it.",
+    },
+    { heading: "## Fixed" },
+  ]);
+  // The reader a release's lift reads through, one body per shape: both notes answer "refused"
+  // (the refused-first order the splice applies), a Needs-review note alone answers
+  // "needs-review" — a bugfix wait included — and a body with no note line, a prose mention
+  // included, answers null.
+  assert.equal(liftableHoldOf("**Refused 2026-10-17 by feature: x**\n\n**Needs review 2026-10-16 by feature: too large for one run**"), "refused");
+  assert.equal(liftableHoldOf("**Needs review 2026-10-16 by feature: too large for one run**"), "needs-review");
+  assert.equal(liftableHoldOf("**Needs review 2026-10-16 by bugfix: waiting for the next failure**"), "needs-review");
+  assert.equal(liftableHoldOf("body"), null);
+  assert.equal(liftableHoldOf("Mentions **Refused 2026-10-17 by feature: x** mid-line."), null);
+
+  const { server, base } = await startLocalGui(repo);
+  try {
+    // The served payload answers the same hold per entry, beside the refused flag it stays with.
+    const both = await getJson<{ refused: boolean; liftableHold: string | null }>(base, "/api/backlog?file=plans&index=0");
+    assert.equal(both.refused, true);
+    assert.equal(both.liftableHold, "refused");
+    const parked = await getJson<{ refused: boolean; liftableHold: string | null }>(base, "/api/backlog?file=plans&index=1");
+    assert.equal(parked.refused, false);
+    assert.equal(parked.liftableHold, "needs-review");
+    const plain = await getJson<{ refused: boolean; liftableHold: string | null }>(base, "/api/backlog?file=plans&index=2");
+    assert.equal(plain.refused, false);
+    assert.equal(plain.liftableHold, null);
+    const waiting = await getJson<{ refused: boolean; liftableHold: string | null }>(base, "/api/backlog?file=bugs&index=0");
+    assert.equal(waiting.refused, false);
+    assert.equal(waiting.liftableHold, "needs-review");
+    const prose = await getJson<{ refused: boolean; liftableHold: string | null }>(base, "/api/backlog?file=bugs&index=1");
+    assert.equal(prose.refused, false);
+    assert.equal(prose.liftableHold, null);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

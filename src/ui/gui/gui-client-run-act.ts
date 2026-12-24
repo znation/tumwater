@@ -180,10 +180,14 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       postEntryAction("/api/backlog-release", target, (d) => {
         closeDrawer();
         if (d && d.status === "released") {
-          return "Cleared the refusal on “" + splitTitle(title).title + "” in " + entryFile(file) + " — " + (d.heldNote || pickupRole(file) + " will try it again") + uncommittedTail(d);
+          // The served lifted field names the note kind the release removed; an absent lifted
+          // (the boot pins' stand-in answers carry none) keeps the refusal sentence as default.
+          return d.lifted === "needs-review"
+            ? "Cleared the Needs-review hold on “" + splitTitle(title).title + "” in " + entryFile(file) + " — " + (d.heldNote || pickupRole(file) + " will take it again") + uncommittedTail(d)
+            : "Cleared the refusal on “" + splitTitle(title).title + "” in " + entryFile(file) + " — " + (d.heldNote || pickupRole(file) + " will try it again") + uncommittedTail(d);
         }
         return d && d.status === "not_refused"
-          ? "That entry carries no Refused note — refreshed"
+          ? "That entry carries no Refused or Needs-review note — refreshed"
           : ENTRY_GONE_TOAST;
       });
       return;

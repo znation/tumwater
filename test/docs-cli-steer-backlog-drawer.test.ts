@@ -124,10 +124,10 @@ function assertCommittedOnMain(repo: string, before: string, file: string): stri
 
 // --- doc-side claims: the row says what the emitters must do ---
 
-test("the row's drawer release claim: the same release on a refused entry, a held entry saying so and waking no one, Move to top the same, Move to bottom what --bottom does", () => {
+test("the row's drawer release claim: the same release on a refused or Needs-review-held entry, a held entry saying so and waking no one, Move to top the same, Move to bottom what --bottom does", () => {
   const segment = drawerSegment();
   quotedClaim(segment, "docs cli.md Steer row: the drawer release, held note, top and bottom",
-    /the dashboard's plan\/bug drawer offers the same release on a refused entry \(a held entry says so and, on release, wakes no one; Move to top does the same, and its Move to bottom does what `--bottom` does\)/);
+    /the dashboard's plan\/bug drawer offers the same release on a refused or Needs-review-held entry \(a held entry says so and, on release, wakes no one; Move to top does the same, and its Move to bottom does what `--bottom` does\)/);
 });
 
 test("the row's drawer cancel claim: cancels an entry the same way, after a confirming second click", () => {

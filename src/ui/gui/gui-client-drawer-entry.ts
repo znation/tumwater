@@ -87,6 +87,11 @@ export const GUI_CLIENT_DRAWER_ENTRY_JS = String.raw`
     const closeLabel = bug ? "Close without fixing" : "Close without building";
     const releaseTip = "A role refused this " + noun + " (see its Refused note below), so no role will pick it up. " +
       "This removes the Refused note so " + (bug ? "bugfix" : "feature") + " tries it again.";
+    // A Needs-review note parks the entry the same way a refusal does — no role picks it up — so
+    // the drawer offers the same lift, worded for the note the release removes and the role that
+    // takes the entry again once it does.
+    const holdTip = "A Needs-review note parks this " + noun + " (see the note below), so no role will pick it up. " +
+      "This removes the note so " + (bug ? "bugfix" : "feature") + " takes it again.";
     const retireTip = "Moves this " + noun + " to " + closedSection + " in " + doc + ", marked retired, with its text kept as a record. " +
       "Nothing gets " + (bug ? "fixed" : "built") + " and no role works on it. Asks you to click twice.";
     const cancelTip = "Removes this " + noun + " from " + doc + " entirely. No record is kept (only git history has it). " +
@@ -96,7 +101,9 @@ export const GUI_CLIENT_DRAWER_ENTRY_JS = String.raw`
         "<button type='button' class='btn btn-sm btn-primary' data-act='answer-record' data-arg='" + index + "'>" + icon("chat") + "Record answer</button>" +
         "<button type='button' class='btn btn-sm' data-act='answer' data-arg='" + index + "'>Ask the director instead</button>"
       : "<button type='button' class='btn btn-sm' data-act='mention' data-arg='" + esc(key) + "'>" + icon("chat") + "Ask the director about this</button>" +
-        (d.refused ? "<button type='button' class='btn btn-sm btn-primary' data-act='entry-release' data-arg='" + esc(key) + "' title='" + esc(releaseTip) + "'>Clear refusal and retry</button>" : "") +
+        (d.refused ? "<button type='button' class='btn btn-sm btn-primary' data-act='entry-release' data-arg='" + esc(key) + "' title='" + esc(releaseTip) + "'>Clear refusal and retry</button>"
+          : d.liftableHold === "needs-review" ? "<button type='button' class='btn btn-sm btn-primary' data-act='entry-release' data-arg='" + esc(key) + "' title='" + esc(holdTip) + "'>Clear the hold and retry</button>"
+          : "") +
         (index > 0 ? "<button type='button' class='btn btn-sm' data-act='entry-top' data-arg='" + esc(key) + "' title='Makes this the next " + noun + " " + (bug ? "bugfix" : "feature") + " takes'>Move to top</button>" : "") +
         (index < ((lastStatus && lastStatus[file]) || []).length - 1 ? "<button type='button' class='btn btn-sm' data-act='entry-bottom' data-arg='" + esc(key) + "' title='Moves this " + noun + " to the end of " + doc + " so other " + noun + "s are taken first'>Move to bottom</button>" : "") +
         "<button type='button' class='btn btn-sm' data-act='entry-edit' data-arg='" + esc(key) + "'>Edit this entry</button>" +
