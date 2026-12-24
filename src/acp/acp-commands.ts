@@ -343,7 +343,8 @@ function lastMergesSection(root: string): string {
   // The merged-owner lookup's 2000-event tail (event-read.ts's mergingRoleOf; its
   // MERGED_EVENT_TAIL is module-private) — the family's precedent for finding recent merged
   // events, and the same read the tumwater_status tool's status text applies. The reverse
-  // keeps the log's order for equal stamps, as the lookup's and the tool's do.
+  // makes the list newest-first; for equal stamps the later-appended leads (the log's
+  // order reversed), as the lookup's and the tool's do.
   const merges = readEvents(root, 2000)
     .reverse()
     .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")

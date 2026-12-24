@@ -75,7 +75,8 @@ async function statusText(root: string): Promise<string> {
   ];
   // The merged-owner lookup's 2000-event tail (event-read.ts's mergingRoleOf; its
   // MERGED_EVENT_TAIL is module-private) — the family's precedent for finding recent merged
-  // events. The reverse keeps the log's order for equal stamps, as the lookup's does.
+  // events. The reverse makes the list newest-first; for equal stamps the later-appended
+  // leads (the log's order reversed), as the lookup's does.
   const merges = readEvents(root, 2000)
     .reverse()
     .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")
