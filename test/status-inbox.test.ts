@@ -39,3 +39,26 @@ test("collectInboxes carries each prompt's length in UTF-16 code units, parallel
     queuedAtMs: got.roleInboxPrompts.clean![0]!.queuedAtMs, notBeforeMs: null, chars: 4,
   }, "café is 4 UTF-16 units, not 5 bytes");
 });
+
+test("collectInboxes carries each deferred prompt's not-before stamp, parallel to the previews", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "inbox not-before test");
+  const roles = runnerIds(loadConfig(repo));
+  const now = Date.now();
+  // The deferral `tumwater prompt --at` writes: the marker's whole epoch ms — the writer
+  // stamps it and the parser reads it back unchanged.
+  const until = now + 30 * 60_000;
+  submitPrompt(repo, "now");
+  submitPrompt(repo, "deferred", undefined, until);
+  enqueueRolePrompt(repo, "clean", "later", until);
+  const got = collectInboxes(repo, roles, now);
+  // The director stamps ride the full list in execution order (oldest first — the filename
+  // sort the previews share): the deferred prompt's marker ms, the undated prompt's null.
+  assert.deepEqual(got.inboxNotBefore, [null, until]);
+  // The deferred role entry carries its own marker ms; its preview and chars are the
+  // content with both marker lines stripped, like every queued prompt's.
+  const role = got.roleInboxPrompts.clean![0]!;
+  assert.equal(role.notBeforeMs, until, "the deferred role entry carries its marker ms");
+  assert.equal(role.preview, "later", "the preview is the content, the markers stripped");
+  assert.equal(role.chars, 5, "chars measures the content, the marker lines excluded");
+});

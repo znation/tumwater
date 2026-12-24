@@ -498,6 +498,20 @@ test("status payload carries each queued prompt's chars in parallel with the pre
   assert.deepEqual(payload.inboxChars, [5, 4]);
 });
 
+test("status payload carries each deferred prompt's not-before stamp in preview order", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "gui inbox not-before test");
+  const now = Date.now();
+  // The deferral `tumwater prompt --at` writes: the marker's whole epoch ms, which the
+  // dashboard's Queued tab counts down from per preview (gui-client-model reads it).
+  const until = now + 30 * 60_000;
+  submitPrompt(repo, "now");
+  submitPrompt(repo, "deferred", undefined, until);
+  const payload = (await statusPayload(repo)) as { inboxPrompts: string[]; inboxNotBefore: Array<number | null> };
+  assert.deepEqual(payload.inboxPrompts, ["now", "deferred"]);
+  assert.deepEqual(payload.inboxNotBefore, [null, until]);
+});
+
 test("status payload carries queued prompt previews, fresh per poll", async () => {
   const repo = makeRepo();
   await initProject(repo, "gui inbox test"); // no inbox dir yet
