@@ -641,6 +641,15 @@ function questionListRow(q: { position: number; title: string; askedBy: string |
   return `${q.position}. ${q.title}${questionAgeSuffix(q.title)}${q.askedBy === null ? "" : ` — asked by ${q.askedBy}`}`;
 }
 
+/** The open-questions list frame both the unfiltered `/questions` answer and the
+ * `--grep`/`--role`-narrowed one return — the "Open questions:" header, one row per question,
+ * and the answer-form footer — so the two lists answer with the same shape row-wise and whole. */
+function questionListFrame(
+  questions: { position: number; title: string; askedBy: string | null }[],
+): string {
+  return ["Open questions:", ...questions.map(questionListRow), "Answer one: /answer <n> <decision>"].join("\n");
+}
+
 /** `/questions`: the open questions numbered from 1 in file order, each with its age (when the
  * heading is dated) and asker, closing with the answer form — the same numbers `/answer`
  * consumes. `/questions --show <n>` answers the nth open question in full through the CLI's own
@@ -699,7 +708,7 @@ const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
       const { questions } = deps.readOpenQuestions(ctx.root, pattern, roles);
       if (questions.length === 0)
         return "No open questions match — /questions without filters lists the whole queue.";
-      return ["Open questions:", ...questions.map(questionListRow), "Answer one: /answer <n> <decision>"].join("\n");
+      return questionListFrame(questions);
     });
   }
   if (rest.length > 0) {
@@ -715,7 +724,7 @@ const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
   }
   const { questions } = deps.readOpenQuestions(ctx.root);
   if (questions.length === 0) return "No open questions — the team files one when it needs your decision.";
-  return ["Open questions:", ...questions.map(questionListRow), "Answer one: /answer <n> <decision>"].join("\n");
+  return questionListFrame(questions);
 };
 
 /** `/answer <n> <decision>`: records the answer to the nth open question the last list showed
