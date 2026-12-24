@@ -278,6 +278,27 @@ test("--top on a held entry keeps it held at the head and the command says so", 
   assertCommittedOnMain(repo, before, "BUGS.md");
 });
 
+test("--top --json on a held entry carries the hold beside the landed shape", async () => {
+  const repo = await mutateRepo();
+  writeBacklogFile(repo, "BUGS.md", [
+    {
+      heading: "## Open",
+      body: "### plain open bug (reported by the operator 2026-12-02)\n\nbody one\n\n### refused bug (reported by the operator 2026-12-04)\n\n**Refused 2026-12-05 by bugfix: not reproducible**\n\nbody two",
+    },
+    { heading: "## Fixed" },
+  ]);
+  commitSeed(repo);
+  const r = await cli(repo, "bug", "--top", "2", "--json");
+  assert.equal(r.code, 0, r.stderr);
+  // Landed shape { file, title } plus the hold: no role takes the entry until it clears.
+  // The hold value is the same EntryHold "refused" the --edit ack's held pin reads.
+  assert.deepEqual(JSON.parse(r.stdout), {
+    file: "BUGS.md",
+    title: "refused bug (reported by the operator 2026-12-04)",
+    hold: "refused",
+  });
+});
+
 // --- cancel: the retraction, the working-role note, the released parts, and the commit ---
 
 /** The three-part series the cancel cases seed: part 1 the claimed one, part 2 requiring it,
