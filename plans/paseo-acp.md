@@ -274,7 +274,7 @@ busy hour from flooding the phone.
 | Command | Does | Core |
 | --- | --- | --- |
 | `/help` | Lists the commands and the plain-text-is-a-director-prompt rule | — |
-| `/status` | Team liveness, roles running/sleeping/paused, today's spend vs cap, inbox, open questions, last merges | `snapshot` |
+| `/status` | Team liveness, roles running/sleeping/paused, today's spend vs cap, inbox, open questions, merge queue depth, last merges | `snapshot` |
 | `/init <brief>`, `/init --adopt`, `/init --copy` | In an uninitialized session only (D10): initializes the checkout (a new brief, adopting an existing codebase, or copying the main checkout's `tumwater.json` into this linked worktree), then starts the team | `initProject` (throws, never exits), part 2 |
 | `/start` | Starts the team when it is down (same as picking `running`) | part 2 |
 | `/stop [in <duration>]` | Stops now (same as picking `stopped`; SIGTERM: in-flight runs are aborted and resumed at the next start — said in the reply) or at a time | `cmdStop`'s signal path, `requestScheduledStop` |

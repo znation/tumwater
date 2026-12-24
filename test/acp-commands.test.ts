@@ -30,6 +30,7 @@ import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { expectOkAsync as expectOk } from "./helpers/exit-capture.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
+import { logEvent } from "../src/events/events.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { defaultConfig } from "../src/config/config.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
@@ -131,8 +132,37 @@ test("/status renders the snapshot's own figures", async () => {
       "Inbox: 2 prompts queued.",
       "Open questions: 1.",
       "Merge queue: 3 changes waiting.",
+      "Last merges: none yet.",
     ].join("\n"),
   );
+});
+
+test("/status appends the three newest merged events newest-first and cuts the oldest", async () => {
+  const root = tmpdir();
+  // Four 40-hex shas and their summaries, logged in a known order (the log's file order is
+  // log order, so equal ts stamps keep it without a sort).
+  const commits = ["a1", "b2", "c3", "d4"].map((prefix) => prefix + "0".repeat(38));
+  const [oldest, secondOldest, thirdOldest, newest] = commits as [
+    string, string, string, string,
+  ];
+  logEvent(root, { source: "feature", type: "merged", commit: oldest, summary: "first" });
+  logEvent(root, { source: "feature", type: "merged", commit: secondOldest, summary: "second" });
+  logEvent(root, { source: "feature", type: "merged", commit: thirdOldest, summary: "third" });
+  logEvent(root, { source: "feature", type: "merged", commit: newest, summary: "fourth" });
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/status", ctx({ root }), deps);
+  assert.deepEqual(calls, [`readStatus:${root}`]);
+  const tail = reply.split("\n").slice(-4).join("\n");
+  assert.equal(
+    tail,
+    [
+      "Last merges:",
+      `${newest.slice(0, 8)} — fourth`,
+      `${thirdOldest.slice(0, 8)} — third`,
+      `${secondOldest.slice(0, 8)} — second`,
+    ].join("\n"),
+  );
+  assert.ok(!reply.includes(`${oldest.slice(0, 8)} — first`), "the oldest-logged merge is cut");
 });
 
 test("statusText keeps the down, capless, free and singular shapes distinct", () => {
@@ -521,6 +551,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
   assert.match(text, /\/inbox \[cancel <role> <n>\] — list the prompts queued for every role, or cancel one/);
+  assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
 

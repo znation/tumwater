@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../git/git-run.js";
+import { readEvents } from "../events/event-read.js";
 import { writeBytesAtomic } from "../files/files.js";
 import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cli-args.js";
 import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
@@ -56,6 +57,7 @@ import { roleLabel } from "../roles/role-labels.js";
 import { INSTANCE_ROLES } from "../roles/runner-ids.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
+import { shortSha } from "../text/format.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
 import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
@@ -205,7 +207,7 @@ interface AcpCommand {
  * `/answer`; part 8's `/prompt` lands after them — each a row plus one handler below. */
 const COMMANDS: readonly AcpCommand[] = [
   { name: "help", inputHint: "", description: "list the available commands" },
-  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions" },
+  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, last merges" },
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "", description: "start the team when it is down" },
   { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
@@ -332,6 +334,26 @@ export function statusText(s: StatusSnapshot): string {
   return lines.join("\n");
 }
 
+/** The `Last merges:` section `/status` appends after the snapshot lines: the newest three
+ * `merged` events newest-first as `<shortSha> — <summary>` lines, or the one line that says
+ * none are logged. A pure read over the event log — a missing or unreadable log reads as
+ * none, and the handler calls it directly: the read rides no deps seam. */
+function lastMergesSection(root: string): string {
+  // The merged-owner lookup's 2000-event tail (event-read.ts's mergingRoleOf; its
+  // MERGED_EVENT_TAIL is module-private) — the family's precedent for finding recent merged
+  // events, and the same read the tumwater_status tool's status text applies. The reverse
+  // keeps the log's order for equal stamps, as the lookup's and the tool's do.
+  const merges = readEvents(root, 2000)
+    .reverse()
+    .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")
+    .slice(0, 3);
+  if (merges.length === 0) return "Last merges: none yet.";
+  const lines = ["Last merges:"];
+  // The Failures view's merged-row shape: the 8-character abbreviation, then the summary.
+  for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${ev.summary}`);
+  return lines.join("\n");
+}
+
 /** The timed-pause pair `/pause … for <duration>` parses to: the ms as typed (for the reply's
  * phrase) and the marker deadline (ms epoch, for the core). Capped at the CLI's own ceiling. */
 function parseForDuration(root: string, raw: string | undefined): Promise<{ ms: number; untilMs: number }> {
@@ -380,9 +402,9 @@ async function initTail(ctx: CommandContext, deps: TeamControlDeps): Promise<str
  * command), and the reply. */
 type CommandHandler = (rest: string[], ctx: CommandContext, deps: TeamControlDeps, bodyLines: string[]) => Promise<string>;
 
-/** `/status`: one snapshot, rendered. */
+/** `/status`: one snapshot rendered, with the Last merges section appended after it. */
 const statusHandler: CommandHandler = async (_rest, ctx, deps) =>
-  statusText(await deps.readStatus(ctx.root));
+  statusText(await deps.readStatus(ctx.root)) + "\n" + lastMergesSection(ctx.root);
 
 /** `/start`: the detached launch when the team is down; the picker's `running` is the same
  * core, and an elsewhere lease refuses before anything is written. */

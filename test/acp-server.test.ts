@@ -262,6 +262,7 @@ test("session/prompt: /status answers the status message instead of the one-line
       "Inbox: 2 prompts queued.",
       "Open questions: 1.",
       "Merge queue: 1 change waiting.",
+      "Last merges: none yet.",
     ].join("\n"),
   );
 });

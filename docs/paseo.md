@@ -100,7 +100,7 @@ Paseo's composer:
 | Command | What it does |
 | --- | --- |
 | `/help` | list the available commands |
-| `/status` | team liveness, roles, spend, inbox, open questions |
+| `/status` | team liveness, roles, spend, inbox, open questions, merge queue, last merges |
 | `/init <brief> \| --adopt \| --copy` | initialize this checkout |
 | `/start` | start the team when it is down |
 | `/stop [in <duration>]` | stop the team now, or at a time |
