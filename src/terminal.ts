@@ -101,6 +101,17 @@ export function committedAck(committed: boolean): { committed?: false } {
   return committed ? {} : { committed: false };
 }
 
+/** The prose twin of committedAck's rollback clause — for the surfaces that answer a failed
+ * operator backlog write with a sentence instead of a JSON key. The fixed shape names the
+ * verb and the file back at HEAD; the caller's tail carries that site's consequence and
+ * remedy. One home for the skeleton, so a wording change lands here and not at every site:
+ * ACP's /plan and /bug retire, file, release and answer arms, and the paseo tool/control
+ * twins. The GUI client regions (String.raw) keep warnIfUncommitted's "committed state"
+ * wording, a different sentence family. */
+export function rolledBackSentence(verb: string, file: string, tail: string): string {
+  return `${verb} rolled back — the commit failed, so ${file} is back at HEAD and ${tail}`;
+}
+
 /** Print a value as pretty-printed (2-space) JSON — the `--json` output every CLI query
  * command (status, history, report, config) renders through: the pretty-print spelling
  * (indent 2) decided once so the machine-readable surface cannot drift per command. Writes

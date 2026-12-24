@@ -13,6 +13,7 @@ import { currentBranch, repoToplevel } from "../git/git.js";
 import { snapshotForStatus } from "../status/status-data.js";
 import { shortSha, usd } from "../text/format.js";
 import { textOr } from "../text/text.js";
+import { rolledBackSentence } from "../terminal.js";
 
 /** The tool names, in the order the plugin registers them. `PASEO_AGENT_TOOLS` is the one list
  * the context text, the CLI's `tool` subcommand and the plugin's `defineAgentTool`s all read,
@@ -108,7 +109,7 @@ function filedText(
 ): PaseoToolResult {
   if (outcome.status === "problem") return { text: outcome.problem, isError: true };
   if (!outcome.committed)
-    return { text: `Filing rolled back — the commit failed, so ${outcome.file} is back at HEAD and the entry is discarded; re-file it.`, isError: true };
+    return { text: rolledBackSentence("Filing", outcome.file, "the entry is discarded; re-file it."), isError: true };
   return {
     text: `Filed a ${kind} entry "${outcome.title}" in ${outcome.file}; the owning role has been woken.`,
     isError: false,

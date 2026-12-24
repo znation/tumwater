@@ -23,6 +23,7 @@ import { stampedSubject } from "../run/commit-message.js";
 import { pausedRoles, pauseTeam, resumeTeam } from "../team/team-state.js";
 import { agree, teamResumePhrase } from "../text/phrases.js";
 import { errorMessage } from "../text/text.js";
+import { rolledBackSentence } from "../terminal.js";
 
 /** The actions `tumwater paseo control --action <a>` runs. */
 export type PaseoControlAction = "pause" | "resume" | "wake" | "stop" | "abort" | "answer";
@@ -163,7 +164,14 @@ async function answerResult(
     stampedSubject("operator", `Answer question: ${outcome.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
   );
   if (!committed)
-    return { ok: false, message: `Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question ${n} is still open, redo it.` };
+    return {
+      ok: false,
+      message: rolledBackSentence(
+        "Answer",
+        "QUESTIONS.md",
+        `the answer is discarded; question ${n} is still open, redo it.`,
+      ),
+    };
   const { wake, failure } = wakeQuestionAskerGuarded(root, outcome.title);
   return {
     ok: true,

@@ -76,7 +76,7 @@ import { durationLabel } from "../text/duration.js";
 import { shortSha } from "../text/format.js";
 import { parsePositiveInt, textOr } from "../text/text.js";
 import { listChangedSentence, validPositionRange } from "../text/phrases.js";
-import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
+import { CliExit, fail, rolledBackSentence, runInCliIo, type CliIo } from "../terminal.js";
 import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
 
@@ -698,7 +698,11 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
       return withCliWording(ctx.root, async () => {
         const retired = await deps.retireBacklog(ctx.root, kind, number, reason);
         if (!retired.committed)
-          return `Retire rolled back — the commit failed, so ${retired.file} is back at HEAD and the entry stands in its section; redo it with /${kind} --retire <n>.`;
+          return rolledBackSentence(
+            "Retire",
+            retired.file,
+            `the entry stands in its section; redo it with /${kind} --retire <n>.`,
+          );
         return `retired ${kind} in ${retired.file}: ${retired.title}`;
       });
     }
@@ -711,7 +715,11 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;
     if (!outcome.committed)
-      return `Filing rolled back — the commit failed, so ${outcome.file} is back at HEAD and the entry is discarded; re-file it with /${kind} <title> + body lines.`;
+      return rolledBackSentence(
+        "Filing",
+        outcome.file,
+        `the entry is discarded; re-file it with /${kind} <title> + body lines.`,
+      );
     const section = kind === "plan" ? "PLANS.md ## Planned" : "BUGS.md ## Open";
     return `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
   };
@@ -728,7 +736,11 @@ async function releaseBacklogText(root: string, kind: "bug" | "plan", n: number)
   const releasedLine = `released ${kind} in ${released.file}: ${released.title} (lifted ${liftedNotePhrase(released.lifted)})`;
   const committed = await commitOperatorBacklogEdit(root, released.file, stampedSubject("operator", `Release ${kind}: ${released.title}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
   if (!committed)
-    return `Release rolled back — the commit failed, so ${released.file} is back at HEAD and the release is discarded; redo it with /${kind} --release ${n}.`;
+    return rolledBackSentence(
+      "Release",
+      released.file,
+      `the release is discarded; redo it with /${kind} --release ${n}.`,
+    );
   const hold = holdAt(root, kind, n);
   if (hold !== null) return [releasedLine, stillHeldNote(hold)].join("\n");
   return [releasedLine, requestWake(root, [OPERATOR_FILE_KINDS[kind].role])].join("\n");
@@ -854,7 +866,11 @@ const answerHandler: CommandHandler = async (rest, ctx, deps) => {
   if (outcome.status === "answered") {
     const committed = await deps.commitOperatorEdit(ctx.root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
     if (!committed)
-      return `Answer rolled back — the commit failed, so QUESTIONS.md is back at HEAD and the answer is discarded; question ${number} is still open, redo it with /questions and /answer <n> <decision>.`;
+      return rolledBackSentence(
+        "Answer",
+        "QUESTIONS.md",
+        `the answer is discarded; question ${number} is still open, redo it with /questions and /answer <n> <decision>.`,
+      );
     const { wake, failure } = deps.wakeAsker(ctx.root, outcome.title);
     return `Answered: ${outcome.title}${wake === null ? "" : ` — ${wake}`}${failure === null ? "" : ` — ${wakeFailureClause(failure)}`}`;
   }
