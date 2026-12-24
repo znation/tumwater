@@ -295,6 +295,86 @@ test("plan --list --ready --older-than 14 with only fresh matches names the age 
   assert.ok(!r.stdout.includes("held"), `the age filter emptied the list, not a hold: ${r.stdout}`);
 });
 
+test("plan --list --held --older-than 14 with only fresh held matches names the age bound, not the hold", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    [
+      "# Plans",
+      "",
+      "## Planned",
+      "",
+      `### Fresh held (planned ${utcDaysAgoKey(0)} by plan)`,
+      "",
+      "**Needs review 2026-12-23 by feature: too large for one run**",
+      "",
+      "## Done",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "plan", "--list", "--held", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  // The held shape reached the same misattribution the ready shape had: its pre-fix line
+  // "no planned features held" pointed at held entries that do not exist, because the age
+  // bound dropped the only match. The age line must name the cause here too.
+  assert.ok(r.stdout.includes("no planned features older than 14 days"), r.stdout);
+  assert.ok(!r.stdout.includes("held"), `the age filter emptied the list, not a hold: ${r.stdout}`);
+});
+
+test("plan --list --older-than 14 with only fresh matches names the age bound with no holds flag", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    [
+      "# Plans",
+      "",
+      "## Planned",
+      "",
+      `### Fresh one (planned ${utcDaysAgoKey(0)} by plan)`,
+      "",
+      "body",
+      "",
+      "## Done",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "plan", "--list", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  // The empty-line contract's "an --older-than list no entry reaches" clause: with neither
+  // --ready nor --held the age line still names the cause, never an empty prose body.
+  assert.ok(r.stdout.includes("no planned features older than 14 days"), r.stdout);
+});
+
+test("bug --list --older-than 14 with only fresh open bugs names the age bound under the bug noun", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "BUGS.md"),
+    [
+      "# Bugs",
+      "",
+      "## Open",
+      "",
+      `### Fresh bug (found by director ${utcDaysAgoKey(0)})`,
+      "",
+      "body",
+      "",
+      "## Fixed",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "bug", "--list", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  // The noun interpolation on the bug side: the Open section's noun is "open bug", so the
+  // line reads "no open bugs" — never the plan list's "planned features" wording.
+  assert.ok(r.stdout.includes("no open bugs older than 14 days"), r.stdout);
+});
+
 test("plan --list --ready --older-than 14 with aged held matches still names the hold count", async () => {
   const repo = makeRepo();
   fs.writeFileSync(
