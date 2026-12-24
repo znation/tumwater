@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { buildGuiRoutes } from "../src/gui/gui-routes.js";
 import { handleSalvageList } from "../src/gui/gui-endpoint-commands.js";
-import { captureJson } from "./fakes/fake-res.js";
+import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
-import { seedSalvagePair } from "./fixtures/salvage-fixtures.js";
+import { seedSalvagePair, OLDER_TEXT } from "./fixtures/salvage-fixtures.js";
 import { SETTINGS_REGIONS, byId, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view Salvaged patches card joined to the document
@@ -28,9 +29,13 @@ import { SETTINGS_REGIONS, byId, clientScope, settingsStands } from "./helpers/g
 // region chain with a getJson stand-in that dispatches on the request path, "/api/salvage" and
 // its "?q=" forms, back to handleSalvageList over the seeded repo, and a per-id $ stub. Every
 // painted assertion reads the served document's own fields — position, file, size, prune, total
-// — never values recomputed by calling the code under test. The card's remaining interactions
-// stay out of scope, pinned in isolation: the View click's /api/salvage-show read, the
-// two-click Apply/Drop POSTs, and the error-panel path.
+// — never values recomputed by calling the code under test. The View click's read joins here too:
+// salvageViewClick's ask fires at the very handler the route table names — buildGuiRoutes' "GET
+// /api/salvage-show" key — over the seeded repo, and the served document paints the open row's
+// slot; the served-side and hand-literal halves of that read stay pinned in isolation
+// (test/gui-salvage.test.ts's show pins, test/gui-client-settings.test.ts's salvageViewClick pin).
+// The card's remaining interactions stay out of scope: the two-click Apply/Drop POSTs, and the
+// error-panel path.
 
 interface ServedSalvageRow {
   position: number;
@@ -46,10 +51,33 @@ interface ServedSalvageDoc {
   total: number;
 }
 
+interface ServedShowDoc {
+  position: number;
+  file: string;
+  savedAt: number;
+  bytes: number;
+  size: string;
+  stat: string | null;
+  patch: string;
+}
+
 // The served esc() contract (GUI_CLIENT_JS's esc line), mirrored so an assertion escapes a
 // served value the way the card's render escapes it.
 const escHtml = (s: string): string =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+// The fixture's OLDER_TEXT as the format region's documented diffHtml rule renders it: the ---
+// and +++ file headers plain, the @@ hunk line, the - removal and the + addition in their spans,
+// and the trailing newline's empty line plain. Written out here so the slot assertion reads the
+// documented rendering of a known fixture body, never a copy of what the code printed.
+const renderedOlderPatch = [
+  "--- a/f",
+  "+++ b/f",
+  "<span class='diff-hunk'>@@ -1 +1 @@</span>",
+  "<span class='diff-del'>-old</span>",
+  "<span class='diff-add'>+new</span>",
+  "",
+].join("\n");
 
 // The two fixture repos, built once for the file: the seeded pair repo, and a repo with no
 // salvage dir at all for the empty scenario.
@@ -64,32 +92,57 @@ async function serveSalvage(query: string, root: string): Promise<ServedSalvageD
   return data as ServedSalvageDoc;
 }
 
+// Fire one ask of the show endpoint through the very handler the route table names —
+// buildGuiRoutes' "GET /api/salvage-show" lookup key over the given root — so the rig's
+// dispatch and the table's key must agree on the path, and the served document is the
+// handler's own sendJson build over the seeded repo.
+async function serveShow(path: string, root: string): Promise<{ captured: { status?: number }; data: unknown }> {
+  const routes = buildGuiRoutes(root, null);
+  const qmark = path.indexOf("?");
+  const handler = routes["GET " + (qmark < 0 ? path : path.slice(0, qmark))];
+  assert.ok(handler, "the route table names GET /api/salvage-show");
+  const target = new URL("http://127.0.0.1" + path);
+  return captureJson((res) => handler(fakeReq(""), res, target));
+}
+
 interface PaintScope {
   els: Record<string, { innerHTML: string; dataset: Record<string, string> }>;
   paths: string[];
   fetchSalvage(): Promise<void>;
   setSalvageFilter(text: string): Promise<void>;
+  salvageViewClick(position: string): Promise<void>;
 }
 
 // Build the settingsScope chain test/gui-client-settings.test.ts builds — the same regions,
-// asking for the card's two fetchers — with a getJson that dispatches on path (the bare
-// "/api/salvage" and its "?q=" encodings) to handleSalvageList served live over the given repo,
-// recording every path the view asks for, and a per-id $ stub over the two elements the fetch
-// path touches (the view skeleton and the card).
+// asking for the card's two fetchers and its row's View click — with a getJson that dispatches
+// on path: the bare "/api/salvage" and its "?q=" encodings to handleSalvageList, and the
+// "/api/salvage-show?position=" ask through buildGuiRoutes' "GET /api/salvage-show" key to the
+// very handler the route table names — both served live over the given repo — recording every
+// path the view asks for, and a per-id $ stub over the two elements the fetch path touches (the
+// view skeleton and the card).
 function paintScope(root: string): PaintScope {
   const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
   for (const id of ["settings-view", "salvagecard"]) {
     els[id] = { innerHTML: "", dataset: {} };
   }
   const paths: string[] = [];
-  const fns = clientScope<{ fetchSalvage(): Promise<void>; setSalvageFilter(text: string): Promise<void> }>(
+  const fns = clientScope<{
+    fetchSalvage(): Promise<void>;
+    setSalvageFilter(text: string): Promise<void>;
+    salvageViewClick(position: string): Promise<void>;
+  }>(
     SETTINGS_REGIONS,
-    ["fetchSalvage", "setSalvageFilter"],
+    ["fetchSalvage", "setSalvageFilter", "salvageViewClick"],
     {
       ...settingsStands,
       $: byId(els),
       getJson: async (path: string) => {
         paths.push(path);
+        if (path.startsWith("/api/salvage-show?")) {
+          const served = await serveShow(path, root);
+          assert.equal(served.captured.status, 200, "GET /api/salvage-show serves 200");
+          return served.data;
+        }
         if (path === "/api/salvage" || path.startsWith("/api/salvage?")) {
           return serveSalvage(path === "/api/salvage" ? "" : path.slice("/api/salvage?".length), root);
         }
@@ -135,6 +188,67 @@ test("the served /api/salvage document paints the card's rows at their slots", a
   }
   // The fetch path asked for exactly the card's one GET, the bare listing.
   assert.deepEqual(scope.paths, ["/api/salvage"]);
+});
+
+test("salvageViewClick on a served row opens its slot with what the route table's handleSalvageShow serves, and a second click collapses it without a second read", async () => {
+  const docs = await serveSalvage("", repo);
+  const first = docs.patches[0]!;
+  // The served read's own fields first, against the served list row: the join's two reads must
+  // agree on position, file and size, and the show document must carry the fixture's patch text
+  // and a diffstat — a renamed field reddens a named assertion here, not a read of undefined.
+  const show = (await serveShow("/api/salvage-show?position=" + first.position, repo)).data as ServedShowDoc;
+  assert.equal(show.position, first.position, "the show read answers the asked position");
+  assert.equal(show.file, first.file, "the show read names the same file as the list row");
+  assert.equal(show.size, first.size, "the show read carries the list row's own size");
+  assert.equal(show.patch, OLDER_TEXT, "the served patch is the fixture's older text verbatim");
+  assert.ok(show.stat !== null, "a parseable diff gets a diffstat");
+  assert.ok(show.stat!.includes("1 file changed"), "the diffstat names its changed file");
+
+  const scope = paintScope(repo);
+  await scope.fetchSalvage();
+  await scope.salvageViewClick(String(first.position));
+  const html = scope.els["salvagecard"]!.innerHTML;
+  // The read went to the show endpoint at the served position — the exact path the view's own
+  // rowViewClick built — and the route table's handler served it: the join under test.
+  assert.deepEqual(scope.paths, ["/api/salvage", "/api/salvage-show?position=" + first.position]);
+  // The open slot's header line carries the served position, file and size in the card's
+  // wording; the age phrase between them is fmtAgo's documented form, not this join's claim.
+  assert.ok(
+    html.includes("<div class='sub'>" + show.position + ". " + escHtml(show.file) + " — saved "),
+    "the slot's header line carries the served position and file",
+  );
+  assert.ok(html.includes(", " + escHtml(show.size) + "</div>"), "the header line ends with the served size");
+  // The git apply --stat block and the patch text land verbatim in the slot, the diff's lines
+  // coloured by the format region's diffHtml; only the clicked row's slot is open.
+  assert.ok(
+    html.includes("<pre class='mono'>" + escHtml(show.stat!) + "</pre>"),
+    "the slot carries the served diffstat verbatim",
+  );
+  assert.ok(
+    html.includes("<pre class='mono diff'>" + renderedOlderPatch + "</pre>"),
+    "the slot carries the served patch text through diffHtml",
+  );
+  assert.equal(
+    [...html.matchAll(/<pre class='mono diff'>/g)].length,
+    1,
+    "only the clicked row's slot is open",
+  );
+  // The open row's button is a collapse, and a second click on it closes the slot asking the
+  // server nothing — the served body is kept, so the collapse never refetches the read.
+  assert.ok(
+    html.includes("data-action='salvage-view' data-position='" + first.position + "'>Hide</button>"),
+    "the open row's button is a collapse",
+  );
+  await scope.salvageViewClick(String(first.position));
+  assert.deepEqual(
+    scope.paths,
+    ["/api/salvage", "/api/salvage-show?position=" + first.position],
+    "collapsing never refetches",
+  );
+  assert.ok(
+    !scope.els["salvagecard"]!.innerHTML.includes("<pre class='mono diff'>"),
+    "the collapsed row carries no body",
+  );
 });
 
 test("setSalvageFilter re-serves at the ?q= path and repaints the count line and whole-list position", async () => {
