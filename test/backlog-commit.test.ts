@@ -118,6 +118,20 @@ test("a write whose file the base branch does not hold is gone after a failed co
   assert.equal(fs.existsSync(path.join(repo, "BUGS.md")), false, "the write is gone, redo it");
 });
 
+test("a write in a directory that is not a repo reports false and keeps the file's edit", async () => {
+  const root = tmpdir();
+  const content = "# Bugs\n\n## Open\n\n### b\n\nbody\n";
+  fs.writeFileSync(path.join(root, "BUGS.md"), content);
+  // No git at all: nothing can commit, and there is no index for the rollback to clean — the
+  // deletion arm exists for a repo's index, so the write stays on disk for the caller to
+  // report. The handler rigs pin this shape: committed false, the file still there.
+  assert.equal(
+    await commitOperatorBacklogEdit(root, "BUGS.md", "tumwater(operator): File bug: b"),
+    false,
+  );
+  assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), content);
+});
+
 test("a rolled-back filing wakes no role, where the landed filing wakes the bugfix role", async () => {
   const repo = await initializedRepo();
   // The control arm first: on the base branch the filing lands and wakes its kind's role, so

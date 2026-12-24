@@ -60,7 +60,10 @@ export async function commitOperatorBacklogEdit(
         const inHead = (await gitTry(root, "cat-file", "-e", `HEAD:${file}`)) !== null;
         if (inHead) {
           await gitTry(root, "checkout", "HEAD", "--", file);
-        } else {
+        } else if ((await gitTry(root, "rev-parse", "--git-dir")) !== null) {
+          // The removal is for an index that could hold the file, so it needs a repo: in a
+          // plain directory `git rm` stages nothing and the rmSync would destroy the write
+          // outright — there is no committed state to return to, so the edit stays.
           await gitTry(root, "rm", "-f", "--quiet", "--ignore-unmatch", "--", file);
           fs.rmSync(path.join(root, file), { force: true });
         }

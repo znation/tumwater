@@ -6,7 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `docs-cli-questions: the question drawer records an answer with its lines kept, as --file does` failed, then passed on the same tree (quarantined by tumwater 2026-12-23)
+### `docs-cli-questions: the question drawer records an answer with its lines kept, as --file does` failed, then passed on the same tree (filed by tumwater 2026-12-23; quarantined by tumwater 2026-12-23)
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
 
