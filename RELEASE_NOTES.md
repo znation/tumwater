@@ -1,39 +1,50 @@
-# tumwater 0.22.0
+# tumwater 0.23.0
 
 ## Highlights
 
-- Maintenance mode (`maintenanceMode`): holds feature-role runs and steers the plan role away from new user-facing features.
-- No-decision mode (`autoDecide`): the director answers every open question itself instead of parking it for the operator.
-- The director counts toward `maxConcurrent`: it takes a pooled worktree slot and runs first in line on a full team.
-- The dashboard's patch views are coloured as diffs.
-- Paseo plugin: tumwater-paseo 0.1.4.
+- Paseo's slash commands catch up with the CLI:
+  - `/plan` and `/bug` list, filter, show, retire and release entries.
+  - `/questions` shows, filters and lists answered questions.
+  - `/inbox` lists every queued prompt, and cancels or reorders one.
+  - `/reviews` lists the post-merge review queue and accepts an entry.
+  - `/wake` schedules, lists and cancels wakes.
+  - `/pause`, `/resume` and `/abort` take several roles, and `/abort all` aborts every run.
+- `/status` and the `tumwater_status` tool show the last merges.
+- Seen-identity guards (`--expect-title`, `--expect-id` and siblings): a command by position refuses when the list has moved since you read it.
+- Notifications for a provider hold, a dropped post-merge review and an unreachable GitHub issue mirror.
+- Dashboard: release an entry held for review from its drawer, and toggle no-decision and maintenance mode with checkboxes.
+- Paseo plugin: tumwater-paseo 0.2.0, with an abort control on the team panel and question cards that only answer the question they show.
+
+## CLI
+
+- `tumwater backlog --done`: finished plans and fixed bugs in one view.
+- `--older-than <days>` filters `plan --list` and `bug --list` by age.
+- Doctor warns about duplicate open bugs, duplicate open questions and stray backlog placeholders.
 
 ## Behavior changes
 
-- `tumwater land` runs the merge's backlog repairs before it fast-forwards, so a stale-base hand commit no longer re-adds finished, duplicate or placeholder entries.
-- The merge also drops a replayed `## Planned` twin of an entry main already holds.
-- The GitHub issue mirror reads trusted issues' comments itself and keeps only trusted authors'.
-- The director's queue moved into `inbox/director/`; root-level prompts are migrated on startup.
-- The provider semaphore drops its age bound; the maintenance floor already bounds waits.
+- A backlog write whose commit fails is reported as rolled back everywhere, wakes no role, and carries `committed: false` in `--json`.
+- A blank `notify` command is refused at validation.
 
 ## Fixes
 
-- `questions answer <n> -` reads the decision from stdin instead of recording a literal `-`.
-- The director's row shows a per-role pause or error streak like every other role.
-- Gated commands run from inside a role worktree are refused again, instead of acting on that worktree.
-- Migrated prompt image references are rebased line by line, so body text is left alone.
-- No-decision mode no longer misses a question asked in the same run another was answered.
-- Editing a project's `.pi/settings.json` refreshes the pi default model in a running dashboard.
-- A misspelled `backends.<id>` key is refused at validation instead of silently ignored.
-- Symlink guards on the prompt queue, the one-shot worktree request files and the no-decision sweep's QUESTIONS.md read.
-- Clearer errors for a blocked image preflight, a failed check config request and a failed branch move in `land`.
-- Status skips the finished-plan archive parse once bootstrap is over.
+- Doctor's backlog commit repair no longer discards your uncommitted edit when the commit fails.
+- Backlog writes to a file the base branch does not hold are now committed.
+- `questions answer --json` wakes the role that asked.
+- A failed wake after a recorded answer is a warning, not an error.
+- The dashboard's Pause on a role's first instance pauses only that instance.
+- The provider-hold alert is back in `tumwater status` and the dashboard.
+- `logs -f` and the Paseo feeds survive an error while printing a line.
+- The Paseo reattach catch-up no longer skips events when a log rotates mid-read.
+- Damaged state and event records no longer print `undefined` in prompts or status.
+- The Paseo session file's queued role is screened against path traversal.
+- An empty `XDG_CONFIG_HOME` counts as unset.
 
 ## Build and tests
 
-- New policy scans gate duplicate backlog entries, unreadable filing stamps, runtime dependencies and the QA command menu.
-- Firing-seam tests pin the dashboard's Backlog, History, Roles, Activity and Pending card controls.
-- Shared race-fixture reproducers for no-repro bugs.
-- Shared helpers replace duplicated test setup across many suites.
+- The merge gate runs the policy scans for any data file a change touches, so a malformed backlog edit fails before it merges.
+- `npm run budgets` measures the size budgets.
+- More dashboard tests join each control to the server handler behind it.
+- Shared helpers replace duplicated code across the CLI, Paseo and dashboard.
 
-361 files changed, +18232 / −2673 over 279 commits since v0.21.1
+284 files changed, +16634 / −2023 over 260 commits since v0.22.0
