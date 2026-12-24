@@ -13,9 +13,10 @@ import { initProject } from "../src/init/init.js";
 import { defaultConfig } from "../src/config/config.js";
 import { NO_HARNESS_ERROR } from "../src/operator/operator-intent.js";
 import { runPaseoControlAction } from "../src/paseo/paseo-control.js";
-import { abortRequestPath, configPath, orchestratorStatePath, pausedPath, STATE_DIR } from "../src/paths.js";
+import { abortRequestPath, configPath, orchestratorStatePath, pausedPath, STATE_DIR, wakeRequestPath } from "../src/paths.js";
 import { isTeamPaused } from "../src/team/team-state.js";
 import { makeRepo, sh } from "./fixtures/repo-fixtures.js";
+import { dateOf } from "./helpers/oracles.js";
 
 /** An initialized repo, ready for one control action. */
 async function repo(): Promise<string> {
@@ -110,6 +111,27 @@ test("answer records the decision, moves the block and wakes the asker", async (
   assert.ok(md.includes("## Answered"));
   assert.ok(md.includes("Ship X?"));
   assert.ok(!md.split("## Answered")[0]?.includes("Ship X?"));
+});
+
+test("answer on an unknown asker's question records, commits and answers with no wake clause", async () => {
+  const root = await repo();
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Ship X? (asked by nobody 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
+  );
+  const res = await runPaseoControlAction(root, "answer", 1, "yes");
+  assert.equal(res.ok, true);
+  // The clause names no role the team knows, so the wake resolves to no one and the
+  // confirmation ends at the moved clause — no wake sentence tacked on after it.
+  assert.equal(
+    res.message,
+    "answered question 1: Ship X? (asked by nobody 2026-10-12) — moved to ## Answered",
+  );
+  // The answer still records and the commit lands: a rolled-back write would leave the
+  // question open at HEAD, without the dated operator paragraph.
+  const md = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  assert.ok(md.includes(`**Answered ${dateOf(new Date())} by the user:** yes`), md);
+  assert.ok(!fs.existsSync(wakeRequestPath(root)), "an unknown asker queues no wake marker");
 });
 
 test("answer on a failing commit rolls QUESTIONS.md back and answers ok: false, waking no role", async () => {
