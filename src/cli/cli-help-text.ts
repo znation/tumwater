@@ -700,7 +700,7 @@ Usage:
                                    mismatch refuses at the write after the editor closes —
                                    the buffer is discarded, the file untouched, nothing
                                    changed
-  tumwater bug --list [-f/--follow] [--ready] [--held] [--grep <text>] [--json]
+  tumwater bug --list [-f/--follow] [--ready] [--held] [--older-than <days>] [--grep <text>] [--json]
                                    List the entries in BUGS.md ## Open, numbered (the read
                                    half of --edit/--cancel), each with its eligibility mark;
                                    --json prints the {entries} array — position, title, body,
@@ -712,7 +712,10 @@ Usage:
                                    no hold keeps from being picked (entries a role is working
                                    on stay), and --held its inverse, only the ones a hold
                                    keeps from being picked, each under their unfiltered
-                                   numbers (mutually exclusive); --grep keeps the
+                                   numbers (mutually exclusive); --older-than <days> keeps
+                                   only the entries whose filing stamp is at least <days> days
+                                   old (0 admits every dated entry; an undated entry is always
+                                   kept; refused with --done); --grep keeps the
                                    entries whose heading or body contains the text,
                                    case-insensitively; -f/--follow repaints the list every
                                    couple of seconds until Ctrl+C or the process that started
@@ -794,7 +797,7 @@ Usage:
                                    mismatch refuses at the write after the editor closes —
                                    the buffer is discarded, the file untouched, nothing
                                    changed
-  tumwater plan --list [-f/--follow] [--ready] [--held] [--grep <text>] [--json]
+  tumwater plan --list [-f/--follow] [--ready] [--held] [--older-than <days>] [--grep <text>] [--json]
                                    List the entries in PLANS.md ## Planned, numbered (the
                                    read half of --edit/--cancel), each with its eligibility
                                    mark; --json prints the {entries} array — position, title,
@@ -806,7 +809,10 @@ Usage:
                                    only the entries no hold keeps from being picked (entries a
                                    role is working on stay), and --held its inverse, only the
                                    ones a hold keeps from being picked, each under their
-                                   unfiltered numbers (mutually exclusive); --grep keeps the
+                                   unfiltered numbers (mutually exclusive); --older-than <days>
+                                   keeps only the entries whose filing stamp is at least
+                                   <days> days old (0 admits every dated entry; an undated
+                                   entry is always kept; refused with --done); --grep keeps the
                                    entries whose heading or body contains the text,
                                    case-insensitively; -f/--follow repaints the list
                                    every couple of seconds until Ctrl+C or the process that

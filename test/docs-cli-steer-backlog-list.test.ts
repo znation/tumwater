@@ -1,6 +1,7 @@
 // Pins docs/cli.md's "Steer the project" table row's filing-and-read-only-list segment — the
 // bug/plan filing contract and its commit stamp, the --list marks and their json fields, the
-// --grep/--ready/--held scoping, the follow rules, and the --done/--show reads — to the code
+// --grep/--ready/--held/--older-than scoping, the follow rules, and the --done/--show reads — to
+// the code
 // that emits them, so a changed mark, refusal, composition rule or json field breaks a named
 // case instead of silently stale-ing the doc. Emitters measured: fileAndAnnounce, bugTitleOf
 // and planTitleOf in src/cli/cli-backlog.ts; listAndAnnounce, showAndAnnounce,
@@ -123,6 +124,14 @@ test("the row's --ready and --held claims: inverse scoping, composition with --g
     /`--ready` keeps only the entries no hold keeps from being picked, under their unfiltered numbers \(composes with `--grep` and `--json`; not with `--done`\)/);
   quotedClaim(segment, "docs cli.md Steer row: --held keeps the held entries",
     /`--held` its inverse, only the entries a hold keeps from being picked, under theirs \(composes with `--grep` and `--json`; not with `--done` or `--ready`\)/);
+});
+
+test("the row's --older-than claim: age narrowing under unfiltered numbers, the undated rule, composition and the --done refusal", () => {
+  const segment = backlogListSegment();
+  quotedClaim(segment, "docs cli.md Steer row: --older-than keeps the aged entries",
+    /`--older-than <days>` keeps only the waiting entries whose filing stamp is at least `<days>` days old, under their unfiltered numbers/);
+  quotedClaim(segment, "docs cli.md Steer row: --older-than keeps undated entries and composes with the active-list flags",
+    /an undated entry is always kept — it carries no age to fail the bound; composes with `--grep`, `--ready`, `--held` and `--json`; not with `--done`/);
 });
 
 test("the row's follow claim: repaint cadence, parent-death ending, composition and the --json refusal", () => {

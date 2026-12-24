@@ -6,7 +6,8 @@
 import path from "node:path";
 import { fail, say, sayJson } from "../terminal.js";
 import { agree, validPositionRange } from "../text/phrases.js";
-import { failFollowJsonRival, parseCountFlag, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { decimalSlipClause, gotSuffix, parseNonNegativeInt } from "../text/text.js";
+import { failFollowJsonRival, parseCountFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { FOLLOW_FLAG, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import {
@@ -51,8 +52,8 @@ function positionRuns(positions: readonly number[]): string {
 }
 
 /** The `--list` flag vocabulary as parsed: the `--json`/`--done`/`--ready`/`--held` booleans,
- * the `-n` count and `--grep` text (each nullable when absent), the `--follow` boolean, and
- * `rest`, the leftover args `rejectUnknownArgs` refuses. */
+ * the `-n` count, `--grep` text and `--older-than` day bound (each nullable when absent), the
+ * `--follow` boolean, and `rest`, the leftover args `rejectUnknownArgs` refuses. */
 interface ListArgs {
   json: boolean;
   done: boolean;
@@ -60,6 +61,7 @@ interface ListArgs {
   held: boolean;
   count: number | null;
   grep: string | null;
+  olderThan: number | null;
   follow: boolean;
   rest: string[];
 }
@@ -68,9 +70,9 @@ interface ListArgs {
  * `--json`, then `-f`/`--follow` (the shared FOLLOW_FLAG's spellings). Each entry carries the
  * spellings that set it and the label a repeat refusal names; `--list` is accepted and
  * repeat-refused like the rest but sets a scan-local rather than a ListArgs field, while the
- * others set the named `ListArgs` key. The two value-taking flags — `--grep` and `-n` — claim
- * their tokens through the named parsers below instead of appearing here, so a claimed value
- * token is never read as a flag. */
+ * others set the named `ListArgs` key. The three value-taking flags — `--grep`, `-n` and
+ * `--older-than` — claim their tokens through the named parsers below instead of appearing
+ * here, so a claimed value token is never read as a flag. */
 const LIST_BOOLEAN_FLAGS: {
   names: string[];
   label: string;
@@ -106,9 +108,28 @@ function parseCountArg(args: string[], i: number, parsed: ListArgs): number {
   return i;
 }
 
+/** The `--older-than` branch of the list's flag scan: its repeat guard, the next-token claim,
+ * rejectFlagLookingValue's flag-as-value guard, and the non-negative-integer parse — admitting
+ * 0 where parseCountFlag's counts start at 1, and carrying no upper bound, because an age has
+ * no ceiling a typo'd value could inflate into work. Returns the consumed token's index so the
+ * scan resumes after it, as parseGrepArg does. */
+function parseOlderThanArg(args: string[], i: number, command: string, parsed: ListArgs): number {
+  rejectRepeatFlag(parsed.olderThan !== null, "--older-than");
+  const raw = args[++i];
+  if (raw === undefined || raw === "") {
+    fail(`--older-than needs a value (usage: tumwater ${command} --list --older-than <days>)`);
+  }
+  rejectFlagLookingValue("--older-than", raw);
+  const n = parseNonNegativeInt(raw);
+  if (n === null)
+    fail(`--older-than needs a non-negative integer${gotSuffix(raw)}${decimalSlipClause(raw, "non-negative")}`);
+  parsed.olderThan = n;
+  return i;
+}
+
 /** Scans the `--list` flag vocabulary (`--list`, `--json`, `--done`, `--ready`, `--held`,
- * `-n`, `--grep`, `-f/--follow`, each once, plus tolerated `--help`/`-h`) into the parsed
- * locals and returns them with `rest`, the leftover args rejectUnknownArgs will
+ * `-n`, `--grep`, `--older-than`, `-f/--follow`, each once, plus tolerated `--help`/`-h`) into
+ * the parsed locals and returns them with `rest`, the leftover args rejectUnknownArgs will
  * refuse. The follow flag
  * is recognized only as an unconsumed token — a `--grep` that consumed the next token as its
  * pattern never sees `-f` (so `--list --grep -f` greps the literal "-f"), exactly as the
@@ -124,6 +145,7 @@ function parseListArgs(args: string[], command: string): ListArgs {
     held: false,
     count: null,
     grep: null,
+    olderThan: null,
     follow: false,
     rest: [],
   };
@@ -135,6 +157,10 @@ function parseListArgs(args: string[], command: string): ListArgs {
     }
     if (arg === "-n") {
       i = parseCountArg(args, i, parsed);
+      continue;
+    }
+    if (arg === "--older-than") {
+      i = parseOlderThanArg(args, i, command, parsed);
       continue;
     }
     const flag = LIST_BOOLEAN_FLAGS.find((f) => f.names.includes(arg));
@@ -228,8 +254,8 @@ interface NumberedEntry {
 
 /** The active list's read-and-filter phase: the section's entries, each position's hold and
  * live claimer, the `--grep` matches under their unfiltered positions, the `--ready`/`--held`
- * survivors, `hidden` (how many matches the filter dropped), the section's noun, and the
- * `--grep`/`--ready`/`--held` flags the later phases re-check. */
+ * survivors, `hidden` (how many aged matches the holds filter dropped), the section's noun,
+ * and the `--grep`/`--older-than`/`--ready`/`--held` flags the later phases re-check. */
 interface ActiveListView {
   entries: BacklogEntry[];
   entryHolds: EntryHold[];
@@ -239,19 +265,22 @@ interface ActiveListView {
   hidden: number;
   noun: string;
   grep: string | null;
+  olderThan: number | null;
   ready: boolean;
   held: boolean;
 }
 
 /** The active list's read-and-filter phase: reads the section's entries and each position's
  * hold and live claimer, numbers them unfiltered, keeps the `--grep` matches under those
- * positions, drops to the `--ready` or `--held` survivors, counts what the filter hid, and
- * names the noun. */
+ * positions, narrows them by the `--older-than` filing-stamp age (an undated entry carries no
+ * age to fail the bound, so it is always kept), drops to the `--ready` or `--held` survivors
+ * of the aged set, counts what the holds filter hid, and names the noun. */
 function activeListView(
   root: string,
   bugSection: boolean,
   sectionTitle: string,
   grep: string | null,
+  olderThan: number | null,
   ready: boolean,
   held: boolean,
 ): ActiveListView {
@@ -264,18 +293,29 @@ function activeListView(
   // `--grep` keeps each match's original position so a printed number still reaches them.
   const numbered = entries.map((entry, i) => ({ entry, position: i + 1 }));
   const matches = grep === null ? numbered : numbered.filter((m) => entryMatches(m.entry, grep));
-  let kept = matches;
-  if (ready) kept = matches.filter((m) => (entryHolds[m.position - 1] ?? null) === null);
-  else if (held) kept = matches.filter((m) => (entryHolds[m.position - 1] ?? null) !== null);
+  // The age narrowing runs before the holds narrowing so --ready/--held apply to the aged set;
+  // an undated entry carries no filing stamp, so it never fails the bound and a stale sweep
+  // never hides undated work.
+  const aged =
+    olderThan === null
+      ? matches
+      : matches.filter((m) => {
+          const since = filingDate(m.entry.title);
+          return since === null || ageInDays(since) >= olderThan;
+        });
+  let kept = aged;
+  if (ready) kept = aged.filter((m) => (entryHolds[m.position - 1] ?? null) === null);
+  else if (held) kept = aged.filter((m) => (entryHolds[m.position - 1] ?? null) !== null);
   return {
     entries,
     entryHolds,
     entryRunners,
     matches,
     kept,
-    hidden: matches.length - kept.length,
+    hidden: aged.length - kept.length,
     noun: sectionNoun(sectionTitle),
     grep,
+    olderThan,
     ready,
     held,
   };
@@ -308,14 +348,16 @@ function activeListJson(view: ActiveListView): { entries: Record<string, unknown
   };
 }
 
-/** The prose `no …` line for an empty list, a `--grep` with no match, or a `--ready`/`--held`
- * list whose every match the filter drops; null when `view.kept` has rows to print. */
+/** The prose `no …` line for an empty list, a `--grep` with no match, a `--ready`/`--held`
+ * list whose every match the filter drops, or an `--older-than` list no entry reaches; null
+ * when `view.kept` has rows to print. */
 function activeListEmptyLine(view: ActiveListView, command: string): string | null {
-  const { entries, matches, kept, hidden, noun, grep, ready, held } = view;
+  const { entries, matches, kept, hidden, noun, grep, olderThan, ready, held } = view;
   if (grep === null && entries.length === 0) return `no ${noun}s`;
   if (matches.length === 0) return `no ${noun}s match "${grep}"`;
   if (ready && kept.length === 0) return `no ${noun}s ready (${hidden} held; run \`tumwater ${command} --list\` to see them)`;
   if (held && kept.length === 0) return grep === null ? `no ${noun}s held` : `no ${noun}s held matching "${grep}"`;
+  if (olderThan !== null && kept.length === 0) return `no ${noun}s older than ${olderThan} days`;
   return null;
 }
 
@@ -369,11 +411,12 @@ function renderActiveList(
   bugSection: boolean,
   sectionTitle: string,
   grep: string | null,
+  olderThan: number | null,
   ready: boolean,
   held: boolean,
   json: boolean,
 ): string | object {
-  const view = activeListView(root, bugSection, sectionTitle, grep, ready, held);
+  const view = activeListView(root, bugSection, sectionTitle, grep, olderThan, ready, held);
   if (json) return activeListJson(view);
   const empty = activeListEmptyLine(view, command);
   if (empty !== null) return empty;
@@ -390,17 +433,19 @@ export function renderActiveListText(root: string, command: "bug" | "plan"): str
   const fileName = command === "bug" ? "BUGS.md" : "PLANS.md";
   const sectionTitle = command === "bug" ? "Open" : "Planned";
   const bugSection = sectionTitle === "Open";
-  const view = activeListView(root, bugSection, sectionTitle, null, false, false);
+  const view = activeListView(root, bugSection, sectionTitle, null, null, false, false);
   return activeListEmptyLine(view, command) ?? activeListProse(view, fileName, command, bugSection);
 }
 
 /** The `--done` rivals a list cannot honour, in the order the shell checked them: `-n`
- * only limits the finished entries listed, and `--ready`/`--held` are active-list filters
- * (`--done`'s entries carry no holds). */
+ * only limits the finished entries listed, and `--ready`/`--held`/`--older-than` are
+ * active-list filters (`--done`'s entries carry no holds and no waiting age). */
 function refuseListDoneRivals(args: ListArgs): void {
   if (args.count !== null && !args.done) fail("-n needs --done (it limits the finished entries listed)");
   if (args.ready && args.done) fail("--ready needs the active list (finished entries carry no holds)");
   if (args.held && args.done) fail("--held needs the active list (finished entries carry no holds)");
+  if (args.olderThan !== null && args.done)
+    fail("--older-than needs the active list (finished entries carry no waiting age)");
 }
 
 /** `--ready` and `--held` keep opposite entry sets, so one list cannot honour both. */
@@ -428,7 +473,7 @@ function buildListFrame(
   const bugSection = sectionTitle === "Open";
   return args.done
     ? renderFinishedList(root, fileName, bugSection, args.grep, args.count, args.json)
-    : renderActiveList(root, fileName, command, bugSection, sectionTitle, args.grep, args.ready, args.held, args.json);
+    : renderActiveList(root, fileName, command, bugSection, sectionTitle, args.grep, args.olderThan, args.ready, args.held, args.json);
 }
 
 /** Delivers a built frame: a follow invocation re-runs `build` on every repaint (so each
@@ -474,6 +519,12 @@ export async function emitListFrame(
  * inverse, the entries a hold keeps from being picked under theirs (each composes with
  * `--grep` and `--json`; each refused with `--done`, whose entries carry no holds, and each
  * refused beside the other).
+ *
+ * `--older-than <days>` keeps the entries whose filing stamp is at least <days> days old,
+ * under their unfiltered numbers — 0 is admitted (every dated entry reaches it), and an
+ * undated entry is always kept, since it carries no age to fail the bound (each composes with
+ * `--grep`/`--ready`/`--held` and `--json`; refused with `--done`, whose entries carry no
+ * waiting age).
  *
  * `--done [-n <count>] [--grep <text>]` (each once; `-n` and `--grep` need `--done`) lists the
  * newest finished entries instead (BUGS.md ## Fixed or PLANS.md ## Done, numbered, default 10)

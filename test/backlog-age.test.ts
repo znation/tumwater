@@ -5,13 +5,16 @@ import path from "node:path";
 import { ageInDays, entryAgeSuffix, filingDate } from "../src/backlog/backlog.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { utcDaysAgoKey } from "./helpers/oracles.js";
 
 /** Unit coverage for the waiting-entry age surface (src/backlog/backlog.ts's filingDate /
  * ageInDays / entryAgeSuffix, and their consumers in listAndAnnounce, cli-backlog-view.ts):
  * `plan|bug --list` names how long each waiting entry has been open — a
  * ` · since <date> (<N>d)` tail on the
  * numbered prose line and a `since`/`ageDays` pair on the `--json` objects — parsed from the
- * `(planned …)`/`(reported …)`/`(found by …)` stamp every eligible heading already carries. */
+ * `(planned …)`/`(reported …)`/`(found by …)` stamp every eligible heading already carries, and
+ * `--older-than <days>` narrows either list to the entries whose stamp is at least that many
+ * days old (an undated entry always kept — it carries no age to fail the bound). */
 
 test("filingDate reads the first date after a planned/reported/found-by stamp, else null", () => {
   assert.equal(filingDate("Export part 1 (planned 2026-10-10 by plan)"), "2026-10-10");
@@ -141,4 +144,213 @@ test("ageText words the age without the tail prefix, today/Nd choice, and future
   assert.equal(ageText("2026-10-15", now), "since 2026-10-15 (today)");
   assert.equal(ageText("2026-10-20", now), "since 2026-10-20 (today)");
   assert.equal(entryAgeSuffix("Export part 1 (planned 2026-10-10 by plan)", now), ` · ${ageText("2026-10-10", now)}`);
+});
+
+/** A PLANS.md whose `## Planned` holds a today-dated entry, a 30-day-dated one, a 10-day-dated
+ * one and an undated entry, in that file order — the `--older-than` narrowing fixtures, each
+ * age derived from the day-key oracle so the stamps stay whole days old whenever the test runs. */
+function agedPlans(): string {
+  return [
+    "# Plans",
+    "",
+    "## Planned",
+    "",
+    `### Fresh one (planned ${utcDaysAgoKey(0)} by plan)`,
+    "",
+    "body fresh",
+    "",
+    `### Old one (planned ${utcDaysAgoKey(30)} by plan)`,
+    "",
+    "body old",
+    "",
+    `### Mid one (planned ${utcDaysAgoKey(10)} by plan)`,
+    "",
+    "body mid",
+    "",
+    "### Undated plan",
+    "",
+    "body undated",
+    "",
+    "## Done",
+    "",
+    "_None yet._",
+    "",
+  ].join("\n");
+}
+
+/** The numbered prose rows of a list output, in print order. */
+function numberedRows(stdout: string): string[] {
+  return stdout.split("\n").filter((l) => /^\d+\./.test(l));
+}
+
+test("plan --list --older-than 14 keeps the aged and undated entries under their whole-list positions", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const r = await cli(repo, "plan", "--list", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(
+    numberedRows(r.stdout).map((l) => l.split(" ")[0]),
+    ["2.", "4."],
+    `expected positions 2 and 4 only, in: ${r.stdout}`,
+  );
+  assert.ok(!r.stdout.includes("Fresh one") && !r.stdout.includes("Mid one"), r.stdout);
+  assert.ok(!r.stdout.includes("hidden"), `an age-only list carries no hidden note: ${r.stdout}`);
+});
+
+test("plan --list --older-than 0 keeps every entry, dated or undated", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const r = await cli(repo, "plan", "--list", "--older-than", "0");
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(
+    numberedRows(r.stdout).map((l) => l.split(" ")[0]),
+    ["1.", "2.", "3.", "4."],
+    r.stdout,
+  );
+});
+
+test("plan --list --older-than 5 keeps the 10-day and 30-day entries and the undated one", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const r = await cli(repo, "plan", "--list", "--older-than", "5");
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(
+    numberedRows(r.stdout).map((l) => l.split(" ")[0]),
+    ["2.", "3.", "4."],
+    r.stdout,
+  );
+});
+
+test("plan --list --older-than keeps an entry exactly at the bound — the bound is inclusive", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const r = await cli(repo, "plan", "--list", "--older-than", "10");
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(
+    numberedRows(r.stdout).map((l) => l.split(" ")[0]),
+    ["2.", "3.", "4."],
+    `the 10-day entry sits exactly at the bound and must stay: ${r.stdout}`,
+  );
+});
+
+test("plan --list --ready --older-than 14 composes the two narrows", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "PLANS.md"),
+    [
+      "# Plans",
+      "",
+      "## Planned",
+      "",
+      `### Aged ready (planned ${utcDaysAgoKey(30)} by plan)`,
+      "",
+      "body",
+      "",
+      `### Aged held (planned ${utcDaysAgoKey(30)} by plan)`,
+      "",
+      "**Needs review 2026-12-23 by feature: too large for one run**",
+      "",
+      `### Fresh ready (planned ${utcDaysAgoKey(0)} by plan)`,
+      "",
+      "body",
+      "",
+      "## Done",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "plan", "--list", "--ready", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(r.stdout.includes("1. Aged ready"), r.stdout);
+  assert.ok(!r.stdout.includes("Aged held"), `the hold narrows the aged set: ${r.stdout}`);
+  assert.ok(!r.stdout.includes("Fresh ready"), `the age narrows the ready set: ${r.stdout}`);
+});
+
+test("plan --list --older-than composes with --grep under the grep matches' positions", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const r = await cli(repo, "plan", "--list", "--older-than", "14", "--grep", "body");
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(
+    numberedRows(r.stdout).map((l) => l.split(" ")[0]),
+    ["2.", "4."],
+    r.stdout,
+  );
+});
+
+test("bug --list --older-than 14 narrows the open bugs by their found-by age too", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(
+    path.join(repo, "BUGS.md"),
+    [
+      "# Bugs",
+      "",
+      "## Open",
+      "",
+      `### Aged bug (found by director ${utcDaysAgoKey(20)})`,
+      "",
+      "body",
+      "",
+      `### Fresh bug (found by director ${utcDaysAgoKey(2)})`,
+      "",
+      "body",
+      "",
+      "## Fixed",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const r = await cli(repo, "bug", "--list", "--older-than", "14");
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(r.stdout.includes("1. Aged bug"), r.stdout);
+  assert.ok(!r.stdout.includes("Fresh bug"), r.stdout);
+});
+
+test("plan --list --older-than refuses a malformed value with the non-negative-integer wording", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  for (const bad of ["abc", "-1", "2.5", "1,000"]) {
+    const r = await cli(repo, "plan", "--list", "--older-than", bad);
+    assert.notEqual(r.code, 0, `--older-than ${bad} should fail`);
+    assert.match(r.stderr, /--older-than needs a non-negative integer/);
+    assert.equal(r.stdout, "", `--older-than ${bad} printed no list`);
+  }
+});
+
+test("plan --list --older-than guards the flag: a repeat, a missing value and a flag-looking value each refuse", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const repeat = await cli(repo, "plan", "--list", "--older-than", "5", "--older-than", "3");
+  assert.match(repeat.stderr, /--older-than may only be given once/);
+  const missing = await cli(repo, "plan", "--list", "--older-than");
+  assert.match(missing.stderr, /--older-than needs a value/);
+  const flagValue = await cli(repo, "plan", "--list", "--older-than", "--json");
+  assert.match(flagValue.stderr, /--older-than needs a value \(the next token "--json" is a flag, not a value\)/);
+});
+
+test("plan --list --done --older-than refuses: finished entries carry no waiting age", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const r = await cli(repo, "plan", "--list", "--done", "--older-than", "14");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /--older-than needs the active list \(finished entries carry no waiting age\)/);
+});
+
+test("plan --list --older-than 14 --json keeps only the aged entries, each dated one with its since/ageDays pair", async () => {
+  const repo = makeRepo();
+  fs.writeFileSync(path.join(repo, "PLANS.md"), agedPlans());
+  const json = JSON.parse((await cli(repo, "plan", "--list", "--older-than", "14", "--json")).stdout) as {
+    entries: Record<string, unknown>[];
+  };
+  assert.deepEqual(json.entries.map((e) => e.title), [
+    `Old one (planned ${utcDaysAgoKey(30)} by plan)`,
+    "Undated plan",
+  ]);
+  const old30 = utcDaysAgoKey(30);
+  assert.equal(json.entries[0]!.position, 2);
+  assert.equal(json.entries[0]!.since, old30);
+  assert.equal(json.entries[0]!.ageDays, ageInDays(old30));
+  assert.equal("since" in (json.entries[1] as object), false);
 });
