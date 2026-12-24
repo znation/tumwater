@@ -1,6 +1,7 @@
 /** The dashboard's Settings view, browser-side — the curated config-keys panel half: the
  * editable keys (EDITABLE_CONFIG_KEYS's set, mirrored here for the labels) as label + current
- * value + inline field + Save + Clear, one row per key (the Notify row also has Send test,
+ * value + inline field (a checkbox on the two boolean rows) + Save + Clear, one row per key (the
+ * Notify row also has Send test,
  * which posts to POST /api/notify-test). Values load once through GET /api/config when the
  * view is first opened — no polling loop of its own; a re-click of the tab refetches, like
  * the other views' refresh-on-open. Save posts {key, value} to POST /api/config-set — the
@@ -45,15 +46,22 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     // The no-check alert's surfaced remedy: set check.command here and the alert clears.
     ["check", "Declared check (JSON)"],
     // No-decision mode (GitHub issue #10): the director decides every question that would
-    // surface to the user; the field holds the text true/false, which JSON.parse reads back.
+    // surface to the user; the row renders a checkbox whose checked state Save posts.
     ["autoDecide", "Auto-decide questions"],
     // Maintenance mode (GitHub issue #11): the standing project stance — a boolean row whose
-    // field renders "true"/"false" and whose JSON.parse round-trip is exact.
+    // checkbox Save posts as the boolean true/false.
     ["maintenanceMode", "Maintenance mode"],
   ];
+  // The boolean-typed keys among EDITABLE_CONFIG_KEYS: the config schema's two boolean members
+  // (autoDecide and maintenanceMode in src/config/config-schema.ts), mirrored by hand like
+  // SETTINGS_KEYS and pinned by the settings test — these rows render a checkbox and Save posts
+  // the box's checked state, never a parsed text field.
+  const SETTINGS_BOOLEAN_KEYS = ["autoDecide", "maintenanceMode"];
   // One row per key: the current value into an inline field (esc'd, like every rendered
-  // value on the page), Save submits the row's form. A null (unset) key renders empty —
-  // saving empty then sets the literal empty string, which the per-key validators and
+  // value on the page), Save submits the row's form. The boolean-typed keys (SETTINGS_BOOLEAN_KEYS)
+  // render a checkbox instead — checked when the value is strictly true, so false, null and
+  // undefined all render unchecked. A null (unset) key renders empty — saving empty then sets
+  // the literal empty string, which the per-key validators and
   // validateConfig judge like the CLI's own empty-string set. An object value (the agents
   // section) renders as compact JSON so it can round-trip through the field's text.
   function settingsFieldValue(v) {
@@ -64,7 +72,9 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     return SETTINGS_KEYS.map((k) =>
       "<form class='settings-row' data-key='" + k[0] + "'>" +
       "<label for='set-" + k[0] + "'>" + esc(k[1]) + "<span class='settings-key'>" + k[0] + "</span></label>" +
-      "<input class='field' id='set-" + k[0] + "' value='" + esc(settingsFieldValue(d[k[0]])) + "'>" +
+      (SETTINGS_BOOLEAN_KEYS.includes(k[0])
+        ? "<input type='checkbox' id='set-" + k[0] + "'" + (d[k[0]] === true ? " checked" : "") + ">"
+        : "<input class='field' id='set-" + k[0] + "' value='" + esc(settingsFieldValue(d[k[0]])) + "'>") +
       "<button type='submit' class='btn btn-sm'>Save</button>" +
       "<button type='button' class='btn btn-sm rowaction' data-action='unset'>Clear</button>" +
       (k[0] === "notify" ? "<button type='button' class='btn btn-sm rowaction' data-action='notify-test' title='Runs the saved hook once with a synthetic merge_failed event'>Send test</button>" : "") +
@@ -148,12 +158,29 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // parseBudgetField use.
   const PLAIN_DOLLAR_KEYS = ["maxDailyCostUsd"];
   // The one delegated submit listener for the panel: save the row's key with the field's
-  // current text, and flash the outcome — "Saved <key>" on 200 (with the old value when the
-  // key was unset before), the server's message otherwise. No polling, and no repaint of this
-  // row: the response's value is already what the field holds.
+  // current text — or, on a boolean row, the box's checked state — and flash the outcome —
+  // "Saved <key>" on 200 (with the old value when the key was unset before), the server's message
+  // otherwise. No polling, and no repaint of this row: the response's value is already what the
+  // field holds.
   async function saveSetting(form) {
     const key = form.dataset.key;
     const input = form.querySelector("input");
+    // A boolean row posts the box's checked state: a checkbox's .value is its value attribute,
+    // never its state, so reading .value would post "" and set garbage. The branch returns
+    // before the exponent guards and the JSON.parse below, which exist for the text rows only;
+    // the flash wording and the diff-card refetch match them.
+    if (SETTINGS_BOOLEAN_KEYS.includes(key)) {
+      const checked = input.checked === true;
+      try {
+        const d = await postJson("/api/config-set", { key: key, value: checked });
+        if (d && d.unchanged) showFlash(key + " is already that value — nothing saved");
+        else showFlash(d && d.oldValue === null ? "Saved " + key + " (was unset)" : "Saved " + key);
+        await fetchConfigDiff();
+      } catch (err) {
+        flashError(err);
+      }
+      return;
+    }
     const typed = input.value.trim();
     // The one exponent-shape test the integer and dollar rows share — the browser's mirror of
     // isExponentSpelling (text.ts), which it cannot import.

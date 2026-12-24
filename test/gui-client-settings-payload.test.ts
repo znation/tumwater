@@ -104,7 +104,8 @@ test("the served /api/config paints the panel's rows at their field slots", asyn
   // Every field carries its served value. The seeded three read the seed's own values; the keys
   // the endpoint test documents as default-null when unset render empty fields; the two instance
   // rows render the resolved DEFAULT_INSTANCES rather than an empty box; the remaining keys render
-  // the load path's defaults the endpoint test documents (maxConcurrentChecks 2, backends {}).
+  // the load path's defaults the endpoint test documents (maxConcurrentChecks 2, backends {}). The
+  // two boolean-typed rows render checkboxes instead of text fields, pinned below the loop.
   const expected: Array<[string, string]> = [
     ["provider", ""],
     ["model", ""],
@@ -119,12 +120,23 @@ test("the served /api/config paints the panel's rows at their field slots", asyn
     ["notify", ""],
     ["backends", "{}"],
     ["check", ""],
-    ["autoDecide", "false"],
   ];
   for (const [key, value] of expected) {
     assert.ok(
       html.includes("id='set-" + key + "' value='" + value + "'"),
       `the ${key} row's field carries the served value "${value}"`,
+    );
+  }
+  // The two boolean-typed rows render checkboxes, not text fields: both resolve to false (the
+  // load path's defaults), so both boxes render unchecked — never a value='false' text field.
+  for (const key of ["autoDecide", "maintenanceMode"]) {
+    assert.ok(
+      html.includes("<input type='checkbox' id='set-" + key + "'>"),
+      `the ${key} row renders an unchecked checkbox at the served false`,
+    );
+    assert.ok(
+      !html.includes("id='set-" + key + "' value="),
+      `the ${key} row carries no value attribute — the checkbox holds the state`,
     );
   }
   // The fetch path asked for exactly the view's two GETs, config first (fetchSettings chains

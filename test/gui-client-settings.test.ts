@@ -17,12 +17,13 @@ import { SETTINGS_REGIONS, clientRegion, clientScope, ESC_LINE, settingsStands }
 
 interface SettingsFns {
   SETTINGS_KEYS: ReadonlyArray<readonly [string, string]>;
+  SETTINGS_BOOLEAN_KEYS: ReadonlyArray<string>;
   renderSettings(d: unknown): string;
   fetchSettings(): Promise<void>;
   renderConfigDiff(d: unknown): string;
   fetchConfigDiff(): Promise<void>;
   renderSettingsPanel(d: unknown): void;
-  saveSetting(form: { dataset: Record<string, string>; querySelector(sel: string): { value: string } }): Promise<void>;
+  saveSetting(form: { dataset: Record<string, string>; querySelector(sel: string): { value?: string; checked?: boolean } }): Promise<void>;
   clearSetting(form: { dataset: Record<string, string> }): Promise<void>;
   renderDoctorReport(d: unknown, problems?: boolean, grep?: string): string;
   fetchDoctor(): Promise<void>;
@@ -64,13 +65,13 @@ interface SettingsFns {
 function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
   return clientScope<SettingsFns>(
     SETTINGS_REGIONS,
-    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "fetchPrinciples", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
+    ["SETTINGS_KEYS", "SETTINGS_BOOLEAN_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "fetchPrinciples", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
     { ...settingsStands, ...inject },
   );
 }
 
 test("renderSettings renders one row per curated key, esc'd, with the key's config name shown", () => {
-  const { renderSettings, SETTINGS_KEYS } = settingsScope();
+  const { renderSettings, SETTINGS_KEYS, SETTINGS_BOOLEAN_KEYS } = settingsScope();
   const html = renderSettings({ provider: "a&b", model: "gpt-5", fallback: "omlx/free", maxDailyCostUsd: 30, maxConcurrent: 6, "roles.feature.instances": 3, "roles.bugfix.instances": 2, worktreeSlots: 9, quietHours: null, notify: undefined, backends: { pi: { bin: "pi" } }, check: { command: "npm test" }, maintenanceMode: true });
   // The browser list is a hand copy of the server constant; pin key and order to it so the
   // two cannot drift — an added editable key must appear here too.
@@ -115,15 +116,31 @@ test("renderSettings renders one row per curated key, esc'd, with the key's conf
   // JSON, exactly as backends does, under its Declared check label.
   assert.match(html, /<label for='set-check'>Declared check \(JSON\)<span class='settings-key'>check<\/span><\/label>/);
   assert.match(html, /id='set-check' value='\{&quot;command&quot;:&quot;npm test&quot;\}'/);
-  // The no-decision mode row (autoDecide): the boolean renders as "true"/"false" field text,
-  // which the Save path's JSON.parse reads back as the boolean the server stores.
+  // The no-decision mode row (autoDecide) and the maintenance-mode row (GitHub issue #11):
+  // the two boolean-typed keys render a checkbox — checked when the value is strictly true —
+  // in the slot the text field held, under the same label and id.
   const boolRow = renderSettings({ autoDecide: true });
   assert.match(boolRow, /<label for='set-autoDecide'>Auto-decide questions<span class='settings-key'>autoDecide<\/span><\/label>/);
-  assert.match(boolRow, /id='set-autoDecide' value='true'/);
-  // The maintenance-mode row (GitHub issue #11): a boolean renders as its String() form —
-  // "true" in the field — under its Maintenance mode label.
+  assert.match(boolRow, /<input type='checkbox' id='set-autoDecide' checked>/);
+  assert.doesNotMatch(boolRow, /id='set-autoDecide'[^>]*value=/);
   assert.match(html, /<label for='set-maintenanceMode'>Maintenance mode<span class='settings-key'>maintenanceMode<\/span><\/label>/);
-  assert.match(html, /id='set-maintenanceMode' value='true'/);
+  assert.match(html, /<input type='checkbox' id='set-maintenanceMode' checked>/);
+  // false, null and undefined all render the same unchecked checkbox — never a value='' text
+  // field, which the row would post back as the empty string on Save.
+  const offRow = renderSettings({ autoDecide: false, maintenanceMode: null });
+  assert.match(offRow, /<input type='checkbox' id='set-autoDecide'>/);
+  assert.match(offRow, /<input type='checkbox' id='set-maintenanceMode'>/);
+  assert.doesNotMatch(offRow, /id='set-(autoDecide|maintenanceMode)'[^>]*value=/);
+  const unsetRow = renderSettings({});
+  assert.match(unsetRow, /<input type='checkbox' id='set-autoDecide'>/);
+  assert.match(unsetRow, /<input type='checkbox' id='set-maintenanceMode'>/);
+  // The browser's boolean list is the schema's boolean-typed members of EDITABLE_CONFIG_KEYS,
+  // mirrored by hand like SETTINGS_KEYS: pin it to the two keys and to the server constant, so
+  // a schema boolean joining the editable set without joining this list reddens the pin.
+  assert.deepEqual([...SETTINGS_BOOLEAN_KEYS], ["autoDecide", "maintenanceMode"]);
+  for (const key of SETTINGS_BOOLEAN_KEYS) {
+    assert.equal(EDITABLE_CONFIG_KEYS.includes(key as (typeof EDITABLE_CONFIG_KEYS)[number]), true);
+  }
 });
 
 test("renderConfigDiff lists each entry's key and JSON value, esc'd, and cuts a long value to 200 characters", () => {
@@ -257,20 +274,39 @@ test("saveSetting posts the row's key and value and flashes the outcome", async 
   });
   await saveInstances({ dataset: { key: "roles.feature.instances" }, querySelector: () => ({ value: "3" }) });
   assert.deepEqual(postsInstances, [{ path: "/api/config-set", body: { key: "roles.feature.instances", value: 3 } }]);
-  // The no-decision row's field text "true" posts the parsed boolean, not the string: the
-  // server stores what the browser parsed, and a refetch re-renders the boolean as "true".
+  // The no-decision row's checkbox posts its checked state, not the field's text: a checkbox's
+  // .value is its value attribute, never its state, so reading .value would post "" and set
+  // garbage — the row's Save posts the boolean the box holds.
   const boolPosts: Array<{ path: string; body: unknown }> = [];
+  const boolFlashes: string[] = [];
+  const boolDiffFetches: string[] = [];
   const { saveSetting: saveBool } = settingsScope({
     postJson: async (path: string, body: unknown) => {
       boolPosts.push({ path, body });
       return { ok: true, key: "autoDecide", value: true, oldValue: false };
     },
-    showFlash: () => {},
+    getJson: async (path: string) => { boolDiffFetches.push(path); return { entries: [] }; },
+    showFlash: (msg: string) => void boolFlashes.push(msg),
   });
-  await saveBool({ dataset: { key: "autoDecide" }, querySelector: () => ({ value: "true" }) });
+  // The box checked: posts boolean true, and the fake carries no readable text field — a Save
+  // that consulted input.value (the exponent guards' read or JSON.parse) would throw or post
+  // something else before this record.
+  await saveBool({ dataset: { key: "autoDecide" }, querySelector: () => ({ checked: true }) });
   assert.deepEqual(boolPosts, [{ path: "/api/config-set", body: { key: "autoDecide", value: true } }]);
-  // The maintenance-mode row (GitHub issue #11) posts the boolean its field's text parses to:
-  // "true" in the field saves boolean true — the JSON.parse round-trip is exact for booleans.
+  // The flash wording and the diff-card refetch match the text rows': a non-null oldValue is
+  // the plain "Saved <key>" sentence, and the Changed-from-defaults card refetches after.
+  assert.deepEqual(boolFlashes, ["Saved autoDecide"]);
+  assert.deepEqual(boolDiffFetches, ["/api/config-diff"]);
+  // An unchecked box posts false — and a fake with no checked key at all posts false too:
+  // the state read is input.checked === true, strict.
+  await saveBool({ dataset: { key: "autoDecide" }, querySelector: () => ({ checked: false }) });
+  await saveBool({ dataset: { key: "autoDecide" }, querySelector: () => ({}) });
+  assert.deepEqual(boolPosts.slice(1), [
+    { path: "/api/config-set", body: { key: "autoDecide", value: false } },
+    { path: "/api/config-set", body: { key: "autoDecide", value: false } },
+  ]);
+  // The maintenance-mode row (GitHub issue #11) posts the boolean its checkbox holds: checked
+  // saves boolean true, the same write path the text rows use.
   const postsMode: Array<{ path: string; body: unknown }> = [];
   const { saveSetting: saveMode } = settingsScope({
     postJson: async (path: string, body: unknown) => {
@@ -279,7 +315,7 @@ test("saveSetting posts the row's key and value and flashes the outcome", async 
     },
     showFlash: () => {},
   });
-  await saveMode({ dataset: { key: "maintenanceMode" }, querySelector: () => ({ value: "true" }) });
+  await saveMode({ dataset: { key: "maintenanceMode" }, querySelector: () => ({ checked: true }) });
   assert.deepEqual(postsMode, [{ path: "/api/config-set", body: { key: "maintenanceMode", value: true } }]);
   // An exponent spelling on an instance row is refused in the browser, naming the key.
   const exponentFlashes: string[] = [];
