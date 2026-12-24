@@ -51,23 +51,12 @@ interface SnapshotTeamLiveness {
   pid?: number;
 }
 
-/** Everything `tumwater status`, `status --json`, the dashboard payload and the team-alert
- * readers consume: the running harness's state plus the derived attention data. See the
- * module doc for the layout of the sub-blocks this shape carries. */
-export interface StatusSnapshot {
-  /** Whether the orchestrator is currently running. */
-  running: boolean;
-  /** Pid from the orchestrator info file (the live team's while one is running; a stale
-   * info file can outlive a crashed orchestrator). */
-  pid?: number;
-  /** The repository team lease's liveness reading (src/team/team-liveness.ts), present only
-   * while this checkout's orchestrator read is not running: `elsewhere` when a live lease
-   * names another checkout of the repository, `restarting` when it names this checkout (the
-   * self-redeploy gap), else `down`. The header renders elsewhere/restarting with the very
-   * sentences the start refusals print (elsewhereRefusal/restartingRefusal), so the status
-   * line cannot drift from the refusal it predicts; `--json` carries it as one key beside
-   * running/pid. */
-  teamLiveness?: SnapshotTeamLiveness;
+/** The inbox-shaped slice of the status payload, declared once: the director queue's
+ * count/previews/addresses and the per-role counts and cancel-addressable entries.
+ * collectInboxes (status-inbox.ts) returns exactly this shape and StatusSnapshot extends it,
+ * so the collector and the contract cannot drift; every array comes out of the same single
+ * listing pass per queue, in the same order. */
+export interface InboxSnapshotFields {
   /** Number of prompts in the director queue. */
   inbox: number;
   /** Previews of those queued prompts in execution order, each via promptPreview (the shared
@@ -94,6 +83,43 @@ export interface StatusSnapshot {
   /** The director queue's per-prompt length in UTF-16 code units, same order as inboxPrompts
    * and inboxNotBefore — parallel to those arrays through the same single inbox pass. */
   inboxChars: number[];
+  /** Prompts queued per role (`tumwater prompt --role <id>`),
+   * keyed by role id for every enabled role except the director — the director's prompts already
+   * ride the `inbox` field above, so counting them here too would double-report the same
+   * prompts. Every
+   * enabled role appears (0 included) so `status --json` consumers see one stable shape, like
+   * `mergeQueue`; the dashboards render a `p:N` marker and the GUI's per-row prompt affordance
+   * from it. Counts only — full previews stay in each queue file, readable via
+   * `tumwater prompt --list --role <id>`. Fresh per poll (a directory listing per role, no
+   * content reads — the stat-keyed prompt cache), like `inbox`/`inboxPrompts`. */
+  roleInbox: Record<string, number>;
+  /** Each non-director role's queued prompts with the queue-file basename that addresses
+   * them (the /api/prompt-cancel target), execution order — the dashboard renders one cancel
+   * row per prompt instead of a bare count. Roles with an empty queue are absent (unlike
+   * roleInbox, which lists every role with 0): there is no row to render. Same read pass as
+   * the previews (queuedRolePromptEntries, stat-keyed like the director's — each entry also
+   * carries its enqueue stamp, queuedAtMs, for the Queued tab's age); filled only when
+   * the count above is nonzero, so the common empty case costs one listing per role. */
+  roleInboxPrompts: Record<string, Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null; chars: number }>>;
+}
+
+/** Everything `tumwater status`, `status --json`, the dashboard payload and the team-alert
+ * readers consume: the running harness's state plus the derived attention data. See the
+ * module doc for the layout of the sub-blocks this shape carries. */
+export interface StatusSnapshot extends InboxSnapshotFields {
+  /** Whether the orchestrator is currently running. */
+  running: boolean;
+  /** Pid from the orchestrator info file (the live team's while one is running; a stale
+   * info file can outlive a crashed orchestrator). */
+  pid?: number;
+  /** The repository team lease's liveness reading (src/team/team-liveness.ts), present only
+   * while this checkout's orchestrator read is not running: `elsewhere` when a live lease
+   * names another checkout of the repository, `restarting` when it names this checkout (the
+   * self-redeploy gap), else `down`. The header renders elsewhere/restarting with the very
+   * sentences the start refusals print (elsewhereRefusal/restartingRefusal), so the status
+   * line cannot drift from the refusal it predicts; `--json` carries it as one key beside
+   * running/pid. */
+  teamLiveness?: SnapshotTeamLiveness;
   /** Open questions awaiting a human answer (QUESTIONS.md's ## Open) — the header badge. */
   questions: number;
   /** One row per enabled role (`custom` marks user-defined roles for the dashboards'
@@ -283,24 +309,6 @@ export interface StatusSnapshot {
    * its dist carries no stamp. Both dashboards render it in the header — a stale build is the one
    * fact about the team that nothing inside the team can otherwise see. */
   build: BuildStatus | null;
-  /** Prompts queued per role (`tumwater prompt --role <id>`),
-   * keyed by role id for every enabled role except the director — the director's prompts already
-   * ride the `inbox` field above, so counting them here too would double-report the same
-   * prompts. Every
-   * enabled role appears (0 included) so `status --json` consumers see one stable shape, like
-   * `mergeQueue`; the dashboards render a `p:N` marker and the GUI's per-row prompt affordance
-   * from it. Counts only — full previews stay in each queue file, readable via
-   * `tumwater prompt --list --role <id>`. Fresh per poll (a directory listing per role, no
-   * content reads — the stat-keyed prompt cache), like `inbox`/`inboxPrompts`. */
-  roleInbox: Record<string, number>;
-  /** Each non-director role's queued prompts with the queue-file basename that addresses
-   * them (the /api/prompt-cancel target), execution order — the dashboard renders one cancel
-   * row per prompt instead of a bare count. Roles with an empty queue are absent (unlike
-   * roleInbox, which lists every role with 0): there is no row to render. Same read pass as
-   * the previews (queuedRolePromptEntries, stat-keyed like the director's — each entry also
-   * carries its enqueue stamp, queuedAtMs, for the Queued tab's age); filled only when
-   * the count above is nonzero, so the common empty case costs one listing per role. */
-  roleInboxPrompts: Record<string, Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null; chars: number }>>;
   /** The durable merge queue (plans/merge-queue.md 4/5), unconditionally (depth 0 when
    * empty) so `status --json` consumers see one stable shape: the number of committed-but-
    * unmerged changes in the merge pipeline, and — only while a merge is actually

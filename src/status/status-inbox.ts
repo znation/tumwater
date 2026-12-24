@@ -1,24 +1,7 @@
 import { queuedRolePromptEntries } from "../inbox/inbox.js";
 import { deliverableAt } from "../inbox/prompt-not-before.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
-
-/** The inbox-shaped slice of a status snapshot: the director queue's count/previews/addresses
- * and the per-role counts and cancel-addressable entries. Built from one directory-listing
- * pass per role per poll, so the count and the previews and the per-role entries all come out
- * of the same read and cannot drift. */
-interface InboxCollectResult {
-  inbox: number;
-  inboxPrompts: string[];
-  inboxFiles: string[];
-  inboxQueuedAt: Array<number | null>;
-  inboxNotBefore: Array<number | null>;
-  inboxChars: number[];
-  roleInbox: Record<string, number>;
-  roleInboxPrompts: Record<
-    string,
-    Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null; chars: number }>
-  >;
-}
+import type { InboxSnapshotFields } from "./status-types.js";
 
 /** One inbox pass per poll serves all six director fields (queuedRolePromptEntries lists the
  * directory and reads each file once): the count is the deliverable entries' length, so a
@@ -30,7 +13,7 @@ interface InboxCollectResult {
  * already-computed role list so one `runnerIds` read serves the caller and both passes; `now`
  * is the snapshot's pinned clock, so deliverability and the counts advance together instead
  * of racing the wall clock. */
-export function collectInboxes(root: string, roles: string[], now: number): InboxCollectResult {
+export function collectInboxes(root: string, roles: string[], now: number): InboxSnapshotFields {
   const queued = queuedRolePromptEntries(root, DIRECTOR_ROLE);
   const inboxPrompts = queued.map((e) => e.preview);
   const inboxFiles = queued.map((e) => e.file);
@@ -46,7 +29,7 @@ export function collectInboxes(root: string, roles: string[], now: number): Inbo
   // file at one stat per poll. Entries follow the full list, deferred prompts included (the
   // Queued tab lists and cancels them; only the deliverable count above excludes them).
   const roleInbox: Record<string, number> = {};
-  const roleInboxPrompts: InboxCollectResult["roleInboxPrompts"] = {};
+  const roleInboxPrompts: InboxSnapshotFields["roleInboxPrompts"] = {};
   for (const r of roles) {
     if (r === DIRECTOR_ROLE) continue;
     const entries = queuedRolePromptEntries(root, r);

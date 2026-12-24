@@ -78,24 +78,14 @@ function snapshotRunFields(
   };
 }
 
-/** The director and per-role inbox fields and the open question count of the snapshot. The
- * `collectInboxes` read stays in `snapshot`; the
- * builder recomposes the destructured values and reads the open question count from `root`. */
+/** The director and per-role inbox fields and the open question count of the snapshot: the
+ * collected inbox shape (InboxSnapshotFields, status-types.ts — the fields StatusSnapshot
+ * extends) spread as-is, plus the open question count read from `root`. */
 function snapshotInboxFields(
   root: string,
   inboxes: ReturnType<typeof collectInboxes>,
 ): Partial<StatusSnapshot> {
-  return {
-    inbox: inboxes.inbox,
-    inboxPrompts: inboxes.inboxPrompts,
-    inboxFiles: inboxes.inboxFiles,
-    inboxQueuedAt: inboxes.inboxQueuedAt,
-    inboxNotBefore: inboxes.inboxNotBefore,
-    inboxChars: inboxes.inboxChars,
-    roleInbox: inboxes.roleInbox,
-    roleInboxPrompts: inboxes.roleInboxPrompts,
-    questions: openQuestions(root).length,
-  };
+  return { ...inboxes, questions: openQuestions(root).length };
 }
 
 /** The running team's model checks that are not verified, as a snapshot fragment: empty when
@@ -404,8 +394,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   const roleLessonsOverCap = collectRoleLessonsOverCap(root);
   // One inbox pass per poll (status-inbox.ts) serves all six director fields and the per-role
   // counts/entries from the same queuedRolePromptEntries reads.
-  const { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts } =
-    collectInboxes(root, roles, now);
+  const inboxes = collectInboxes(root, roles, now);
   const running = orchestratorAlive(root, info);
   // One team-liveness read per poll, only while this checkout's orchestrator read is not
   // running (teamLiveness re-reads the stat-cached orchestrator info, so a running team costs
@@ -475,10 +464,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
     // The lease's liveness fragment (only while this checkout's team is down): the header's
     // elsewhere/restarting reading and one `--json` key, beside the running/pid fields.
     ...(lease !== null && lease.state !== "running" ? { teamLiveness: lease } : {}),
-    ...snapshotInboxFields(
-      root,
-      { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts },
-    ),
+    ...snapshotInboxFields(root, inboxes),
     roles: roleRows,
     ...snapshotBudgetFields(budget, subscriptionWindows, subscriptionOnly, running, info, roleCaps),
     ...snapshotPauseFields(
