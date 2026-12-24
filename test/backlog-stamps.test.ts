@@ -8,7 +8,8 @@ import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-o
 
 // Every live backlog entry heading carries a dated filing stamp: plans end with
 // "(planned YYYY-MM-DD by the <role> role …)", bugs are filed "(found by the <role> role
-// YYYY-MM-DD)" — or the stage self-check's "(filed by tumwater YYYY-MM-DD)" — and close
+// YYYY-MM-DD)" — or the stage self-check's "(filed by tumwater YYYY-MM-DD)" or a quarantined
+// flake's "(quarantined by tumwater YYYY-MM-DD)" — and close
 // "— fixed YYYY-MM-DD by the <role> role", and questions carry "(asked by <who>
 // YYYY-MM-DD)". Every reader degrades silently without it: doctor's checkStaleBugs and
 // checkStaleQuestions skip an undated heading, and questionAsker returns null on a
@@ -26,20 +27,25 @@ const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 // roles exist — the scan checks the shape, not role existence): the plans stamp behind
 // filingDate's STAMP_DATE_RE (src/backlog/backlog.ts), the found-by stamp in the same regex's
 // "found by" arm, the filed-by stamp the stage self-check files with (src/run/run-stage.ts),
-// the closer FIXED_DATE_RE reads, and the question clause questionAsker and
+// the quarantine stamp fileQuarantineBugsOnMain files and quarantinedTestId reads back for the
+// filing dedupe (src/backlog/backlog-file-bugs.ts), the closer FIXED_DATE_RE reads, and the
+// question clause questionAsker and
 // questionFilingDate (src/backlog/backlog-question-answer.ts) parse — the date after
 // "asked by", inside the clause's closing paren.
 const PLANNED_STAMP_RE = /\(planned \d{4}-\d{2}-\d{2} by the [A-Za-z0-9_-]+ role\b/;
 const FOUND_BY_STAMP_RE = /\(found by the [A-Za-z0-9_-]+ role \d{4}-\d{2}-\d{2}\b/;
 const FILED_BY_STAMP_RE = /\(filed by tumwater \d{4}-\d{2}-\d{2}\b/;
+const QUARANTINED_STAMP_RE = /\(quarantined by tumwater \d{4}-\d{2}-\d{2}\b/;
 const FIXED_CLOSER_RE = /— fixed \d{4}-\d{2}-\d{2} by the [A-Za-z0-9_-]+ role\b/;
 const ASKED_STAMP_RE = /\(asked by [A-Za-z0-9_-]+[^)]*?\b\d{4}-\d{2}-\d{2}/;
 
-/** The filing stamp a ## Open bug heading may carry: the harness-dictated found-by shape, or
- * the stage self-check's filed-by-tumwater shape, which STAMP_DATE_RE deliberately does not
- * age — those findings re-fire each run until closed, so they are not staleness rows. */
+/** The filing stamp a ## Open bug heading may carry: the harness-dictated found-by shape, the
+ * stage self-check's filed-by-tumwater shape, or the quarantine filing's quarantined-by shape.
+ * The last two STAMP_DATE_RE deliberately does not age: self-check findings re-fire each run
+ * until closed, and a quarantined flake waits by the quarantine list's own age, so neither is
+ * a staleness row. */
 function carriesFilingStamp(title: string): boolean {
-  return FOUND_BY_STAMP_RE.test(title) || FILED_BY_STAMP_RE.test(title);
+  return FOUND_BY_STAMP_RE.test(title) || FILED_BY_STAMP_RE.test(title) || QUARANTINED_STAMP_RE.test(title);
 }
 
 /** One gated (file, section) pair: the entries the scan reads, and the stamp test each of
@@ -86,7 +92,8 @@ const POLICY_TITLE = "every live backlog entry heading carries its section's dat
 const FIX_REMEDY =
   "add the dated filing stamp to the heading the scan names, in the shape its readers read: a " +
   "plan's trailing parenthetical \"(planned YYYY-MM-DD by the <role> role …)\", an open bug's " +
-  "\"(found by the <role> role YYYY-MM-DD)\" or \"(filed by tumwater YYYY-MM-DD)\", a fixed " +
+  "\"(found by the <role> role YYYY-MM-DD)\", \"(filed by tumwater YYYY-MM-DD)\" or \"(quarantined " +
+  "by tumwater YYYY-MM-DD)\", a fixed " +
   "bug's filing stamp plus a \"— fixed YYYY-MM-DD by the <role> role\" closer, and an open " +
   "question's \"(asked by <who> YYYY-MM-DD)\" with the date after \"asked by\"";
 
@@ -162,7 +169,7 @@ test("the planned gate flags an unstamped heading and passes the dictated stamp"
   }
 });
 
-test("the open-bug gate flags a dateless found-by and passes both filing stamps", () => {
+test("the open-bug gate flags a dateless found-by and passes each filing stamp", () => {
   const gate = gateOf("BUGS.md", "Open");
   assert.deepEqual(
     unstampedHeadings(sectionDoc("Open", "### B (found by the qa role)"), gate),
@@ -182,6 +189,24 @@ test("the open-bug gate flags a dateless found-by and passes both filing stamps"
     unstampedHeadings(sectionDoc("Open", "### B (found by the my-custom_role-1 role 2026-12-19)"), gate),
     [],
   );
+  // The quarantine filing's own shape (src/backlog/backlog-file-bugs.ts's QUARANTINE_TITLE_TAIL,
+  // read back by quarantinedTestId for the filing dedupe) is a stamp shape too: the flake wait
+  // ages by the quarantine list, not the staleness rows, the filed-by shape's trade.
+  assert.deepEqual(
+    unstampedHeadings(
+      sectionDoc("Open", "### `flake one` failed, then passed on the same tree (quarantined by tumwater 2026-12-19)"),
+      gate,
+    ),
+    [],
+  );
+  // The shape needs its date: a dateless quarantine heading stays an offender.
+  assert.deepEqual(
+    unstampedHeadings(
+      sectionDoc("Open", "### `flake one` failed, then passed on the same tree (quarantined by tumwater)"),
+      gate,
+    ),
+    ["`flake one` failed, then passed on the same tree (quarantined by tumwater)"],
+  );
 });
 
 test("the fixed-bug gate requires the filing stamp and the closer together", () => {
@@ -197,6 +222,13 @@ test("the fixed-bug gate requires the filing stamp and the closer together", () 
   assert.deepEqual(unstampedHeadings(sectionDoc("Fixed", `### ${filing}`), gate), [filing]);
   const both = `### ${filing} — fixed 2026-12-19 by the bugfix role`;
   assert.deepEqual(unstampedHeadings(sectionDoc("Fixed", both), gate), []);
+  // A quarantine entry fixed and moved to ## Fixed keeps its filing shape and closes: the
+  // scan's Fixed gate reads the same filing-stamp-and-closer pair for it.
+  const quarantined = "`flake one` failed, then passed on the same tree (quarantined by tumwater 2026-12-10)";
+  assert.deepEqual(
+    unstampedHeadings(sectionDoc("Fixed", `### ${quarantined} — fixed 2026-12-20 by the bugfix role`), gate),
+    [],
+  );
 });
 
 test("the open-question gate flags a date-before-asked-by stamp and passes the reader's shape", () => {

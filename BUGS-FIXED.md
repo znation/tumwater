@@ -5,6 +5,16 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### backlog-stamps reddens the merge gate for every backlog-moving change — the quarantined entry's heading carries no stamp shape the scan reads (found by the feature role 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+On main's tip 18c134b25, with a feature change stashed, `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` fails "every live backlog entry heading carries its section's dated filing stamp" with one offender: the ## Open entry bf3091193 filed, whose heading stamp "(quarantined by tumwater 2026-12-23)" matches neither shape carriesFilingStamp accepts — "(found by the <role> role YYYY-MM-DD)" or the stage self-check's "(filed by tumwater YYYY-MM-DD)". The test is in every backlog-moving change's affected set (affected-tests.ts's POLICY_SCAN_DATA reads PLANS.md, BUGS.md and QUESTIONS.md as data), so the merge gate rejects such a change for a failure its diff did not cause.
+
+Suspected cause: the quarantine filing invented a stamp shape no reader parses — STAMP_DATE_RE (src/backlog/backlog.ts) reads planned|reported|found by, so checkStaleBugs skips the entry and it never ages — and the scan's shapes deliberately mirror the stamp readers (the test's own comment says so). The fix is the bugfix role's call: re-stamp the entry's heading to the found-by shape so it ages like every other open bug — the consistent half, since the scan mirrors readers — or extend carriesFilingStamp and the scan's FIX_REMEDY with the quarantined-by shape, accepting that no staleness reader will ever age the entry.
+
+**Fix:** `test/backlog-stamps.test.ts`'s `carriesFilingStamp` now accepts the quarantine filing's shape — `QUARANTINED_STAMP_RE` joins `FOUND_BY_STAMP_RE` and `FILED_BY_STAMP_RE` — with `FIX_REMEDY` and the doc comments naming it, so the scan mirrors the reader that parses the shape: `fileQuarantineBugsOnMain` files it and `quarantinedTestId` reads it back for the filing dedupe (`src/backlog/backlog-file-bugs.ts`). STAMP_DATE_RE still does not age the entry — the trade the filed-by-tumwater shape already makes, with the flake wait tracked by the quarantine list's own age.
+
+**Validation gap:** none — the scan's open-bug gate reproduces the shape mismatch on a planted quarantine heading, red before the fix and green after.
+
 ### `docs-cli-questions: the question drawer records an answer with its lines kept, as --file does` failed, then passed on the same tree (filed by tumwater 2026-12-23; quarantined by tumwater 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
