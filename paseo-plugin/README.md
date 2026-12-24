@@ -8,7 +8,8 @@ reviewer judges each change, and the team merges what passes review. This plugin
 team as a Paseo provider and adds:
 
 - a badge on each team's workspace row with its state and open questions;
-- a dashboard panel that pauses, resumes, wakes and stops the team, and a Usage card with its spend;
+- a dashboard panel that pauses, resumes, wakes and stops the team, and aborts every running
+  role's current run; a Usage card with its spend;
 - the team's activity in an agent's timeline, including what ran while the agent was closed;
 - notifications when the team asks a question, hits a budget limit, goes down, or main turns red;
 - context and four tools (status, open questions, file a bug, file a plan) for any other agent
