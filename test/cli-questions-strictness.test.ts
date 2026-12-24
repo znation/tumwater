@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
-import { makeRepo } from "./fixtures/repo-fixtures.js";
+import { makeRepo, seedCommit } from "./fixtures/repo-fixtures.js";
 import { spawnSync } from "node:child_process";
 import { CLI, cli } from "./helpers/cli-harness.js";
 
@@ -137,7 +137,10 @@ test("questions answer --file keeps the decision's lines, in either flag positio
   const ans = path.join(repo, "ans.md");
   fs.writeFileSync(ans, MULTI);
   for (const args of [["1", "--file", ans], ["--file", ans, "1"]]) {
-    fs.writeFileSync(path.join(repo, "QUESTIONS.md"), OPEN_ONE);
+    // Commit the re-seed so HEAD holds the open state: the answer stamp is date-only, so an
+    // uncommitted re-seed makes the answered file byte-identical to the previous iteration's
+    // commit — the --only commit would no-op, roll back, and the ack would say committed: false.
+    seedCommit(repo, "QUESTIONS.md", OPEN_ONE, "reseed open");
     const r = await cli(repo, "questions", "answer", ...args);
     assert.equal(r.code, 0, r.stderr);
     const md = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");
@@ -145,7 +148,7 @@ test("questions answer --file keeps the decision's lines, in either flag positio
   }
   const j = await cli(repo, "questions", "answer", "--json", "1", "--file", ans);
   assert.equal(j.code, 1, "no question left to answer");
-  fs.writeFileSync(path.join(repo, "QUESTIONS.md"), OPEN_ONE);
+  seedCommit(repo, "QUESTIONS.md", OPEN_ONE, "reseed open");
   const json = await cli(repo, "questions", "answer", "--json", "1", "--file", ans);
   assert.deepEqual(JSON.parse(json.stdout), { answered: 1, question: "Cap the spend?", decision: "- keep A\n- drop B\n\nbecause X" });
 });
