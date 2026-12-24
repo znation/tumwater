@@ -6,7 +6,13 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### The empty-section placeholder a role hand-writes when it completes its entry can drop the closing underscore, and no check catches the malformed form (found by the plan role 2026-12-23)
+
+**Symptom.** Main's PLANS.md `## Planned` has held `_None yet.` — the placeholder without its closing underscore — since the feature merge that completed the ACP `/status` entry (2bcf0e4f9) replaced the entry block with the hand-written line. The canonical placeholder is `_None yet._`: the archive's `PLACEHOLDER` regex (`/^_None yet\._$/`, src/backlog/backlog-archive.ts) and the section scanner's strip filter (src/backlog/backlog-md.ts, which drops lines equal to `_None yet._` before entry parsing) match only the canonical form, and test/stray-placeholders.test.ts plants the canonical one. The malformed line is invisible to all three: the scanner leaves it as section content, `splitByKeep`'s archive filter does not treat it as the placeholder that stays in the live section (it would move one to the archive instead), and the stray-placeholders gate — which flags only the canonical line beside entries — never sees it. The guidance spells the exact line (src/roles/role-guidance.ts's "leave a `_None yet._` placeholder" step and the role catalog's two `## Open` clauses), so the miss is a hand-write slip, and the misworded-dependency bug's fix is the precedent: prompt guidance alone did not hold, a deterministic check was added.
+
+**How to reproduce.** At main 09de3baea, `sed -n '12p' PLANS.md` prints `_None yet.` while `git show main:src/backlog/backlog-archive.ts` shows the canonical `PLACEHOLDER` regex. For the recurrence: any role completing its last entry by writing the placeholder line can ship the malformed form again with the suite green — no gate reads the line's form in an entry-free section.
+
+**Suspected cause.** The completion path is a hand-edit of the backlog file (the feature's commit replaced the entry with the line); no code path normalizes the placeholder's form and no gate validates it, so one dropped character passes every check. The current instance self-heals when the next planned entry merges — its edit replaces the line — so the fix is the recurrence guard, not the line: normalize the malformed form where the section is read or written, or extend the stray-placeholders gate to flag it in an entry-free section.
 
 ## Fixed
 
