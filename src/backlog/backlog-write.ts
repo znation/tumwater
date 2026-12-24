@@ -20,7 +20,7 @@ import {
   sectionSpan,
   stripEntryStamp,
 } from "./backlog-md.js";
-import { actionableEntryRanges, type ActionableEntryRange } from "./backlog-index-data.js";
+import { actionableEntryRanges, removeEntryRange, type ActionableEntryRange } from "./backlog-index-data.js";
 import { entryKey } from "./backlog-parts.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
@@ -337,11 +337,9 @@ function removeEntryLocked(
   return { file: fileName, title: entry.title };
 }
 
-/** Write `lines` back to `file` without `entry`'s range. The range's end is the 1-based line
- * before the next heading (the separating blank line at a well-formed section); start-1/end-1
- * are its 0-based bounds, and the length is end-start+1. */
+/** Write `lines` back to `file` without `entry`'s range — removeEntryRange's in-place cut. */
 function spliceOutEntry(file: string, lines: string[], entry: ActionableEntryRange): void {
-  lines.splice(entry.start - 1, entry.end - entry.start + 1);
+  removeEntryRange(lines, entry);
   writeTextAtomic(file, lines.join("\n"));
 }
 

@@ -24,6 +24,14 @@ export interface ActionableEntryRange {
   end: number;
 }
 
+/** Removes an entry's line range from `lines` in place: `start`/`end` are the range's 1-based
+ * bounds (start the heading line, end the last line before the next heading), so the 0-based
+ * splice starts at start-1 and runs end-start+1 lines — the one boundary translation shared
+ * by the cancel, release-move, retire and wait-close sites. */
+export function removeEntryRange(lines: string[], entry: ActionableEntryRange): void {
+  lines.splice(entry.start - 1, entry.end - entry.start + 1);
+}
+
 /** The entries under one `## <sectionTitle>` section with their 1-based line ranges, in file
  * order: the fence-aware walk sectionLines and parseEntryDetails share, carrying the line
  * numbers neither returns. An entry starts at a `### ` line and ends at the line before the

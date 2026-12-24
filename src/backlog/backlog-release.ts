@@ -4,7 +4,7 @@
  * `try…` core that refuses as data (the dashboard); entry lookup and the section's file
  * target are backlog-write.ts's. */
 import { backlogTarget, findEntry, readEntryLinesGuarded, withLocatedEntry } from "./backlog-write.js";
-import type { ActionableEntryRange } from "./backlog-index-data.js";
+import { removeEntryRange, type ActionableEntryRange } from "./backlog-index-data.js";
 import { needsReviewNote, refusalNote, withoutNeedsReviewNotes, withoutRefusalNotes } from "./backlog-eligibility.js";
 import { writeTextAtomic } from "../files/files.js";
 import { fail } from "../terminal.js";
@@ -172,7 +172,7 @@ function spliceEntryToTop(lines: string[], sectionTitle: string, entry: Actionab
   const atEof = lines.slice(entry.end).every((l) => l.trim() === "");
   const cut = lines.slice(entry.start - 1, entry.end);
   trimTrailingBlankLines(cut);
-  lines.splice(entry.start - 1, entry.end - entry.start + 1);
+  removeEntryRange(lines, entry);
   if (atEof) {
     trimTrailingBlankLines(lines);
     if (endsWithNewline) lines.push("");
@@ -215,7 +215,7 @@ function spliceEntryToBottom(lines: string[], sectionTitle: string, entry: Actio
   const endsWithNewline = lines[lines.length - 1] === "";
   const cut = lines.slice(entry.start - 1, entry.end);
   trimTrailingBlankLines(cut);
-  lines.splice(entry.start - 1, entry.end - entry.start + 1);
+  removeEntryRange(lines, entry);
   const last = findEntry(lines.join("\n"), sectionTitle, entryCount(lines.join("\n"), sectionTitle)) as ActionableEntryRange;
   if (lines.slice(last.end).every((l) => l.trim() === "")) {
     trimTrailingBlankLines(lines);

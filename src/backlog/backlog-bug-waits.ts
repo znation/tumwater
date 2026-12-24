@@ -31,7 +31,7 @@ import { errorFirstLine, trimLeadingBlankLines, trimTrailingBlankLines } from ".
 import { formatDate } from "../text/datetime.js";
 import { ageInDays, openBugEntries } from "./backlog.js";
 import { finishedArchiveOf, parseEntryDetails, type BacklogEntry } from "./backlog-md.js";
-import { actionableEntryRanges } from "./backlog-index-data.js";
+import { actionableEntryRanges, removeEntryRange } from "./backlog-index-data.js";
 import { archiveFinishedText, dirtyBacklogFilesReason, primaryOffBaseBranchReason } from "./backlog-archive.js";
 import { bugfixWaitDate, entryHoldAgainst } from "./backlog-eligibility.js";
 import { BUGFIX_WAIT_QUIET_DAYS } from "../roles/role-guidance.js";
@@ -95,7 +95,7 @@ export function closeQuietWaitsText(
   if (closing.length === 0) return null;
   const move = archiveFinishedText(["## Fixed", "", ...blocks, ""].join("\n"), archiveMd, finishedArchiveOf("BUGS.md"), { keep: 0 });
   if (move?.titles.length !== closing.length) return null;
-  for (const range of [...closing].sort((a, b) => b.start - a.start)) lines.splice(range.start - 1, range.end - range.start + 1);
+  for (const range of [...closing].sort((a, b) => b.start - a.start)) removeEntryRange(lines, range);
   return { bugs: lines.join("\n"), archive: move.archive, titles: closing.map((r) => r.title) };
 }
 

@@ -10,7 +10,7 @@ import { formatDate } from "../text/datetime.js";
 import { trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 import { fail } from "../terminal.js";
 import { sectionEntryLines, sectionSpan, stripEntryStamp } from "./backlog-md.js";
-import type { ActionableEntryRange } from "./backlog-index-data.js";
+import { removeEntryRange, type ActionableEntryRange } from "./backlog-index-data.js";
 import { backlogTarget, readEntryLinesGuarded, withLocatedEntry } from "./backlog-write.js";
 
 /** `tumwater plan --retire <n> [--reason <text>]`: move the nth `## Planned` entry to
@@ -152,8 +152,8 @@ function retireEntryAt(
   const bodyLines = lines.slice(entry.start, entry.end);
   trimLeadingBlankLines(bodyLines);
   trimTrailingBlankLines(bodyLines);
-  // Remove the entry from ## <fromSection> in place (the same range spliceOutEntry removes).
-  lines.splice(entry.start - 1, entry.end - entry.start + 1);
+  // Remove the entry from ## <fromSection> in place.
+  removeEntryRange(lines, entry);
   // Locate ## <toSection> fence-aware and drop its placeholder, then prepend the retired copy.
   const toSpan = sectionSpan(lines, toSection);
   if (toSpan === null) fail(`no ## ${toSection} section in ${fileName}`);
