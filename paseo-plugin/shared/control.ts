@@ -1,5 +1,6 @@
 /** The `tumwater.control` RPC contract (plans/paseo-plugin.md "Status at a glance", part 5b/13):
- * the team panel's pause, resume, wake, stop and test-notify rows run these actions over the CLI.
+ * the team panel's pause, resume, wake, stop, abort and test-notify rows run these actions
+ * over the CLI.
  * The action list mirrors `PASEO_CONTROL_ACTIONS` in src/paseo minus `"answer"` — the answer
  * control belongs to the question cards, not this panel — plus the panel's own `"test-notify"`,
  * which is `tumwater paseo test-notify`, not a control action. test/paseo-plugin.test.ts reads
@@ -14,6 +15,7 @@ export const TEAM_CONTROL_ACTIONS = [
   "resume",
   "wake",
   "stop",
+  "abort",
   "test-notify",
 ] as const;
 

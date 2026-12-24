@@ -23,8 +23,8 @@ and hands the team's repository to every other agent Paseo opens on it.
   into the agent's timeline.
 - Shows each team's state on its workspace row — `team running`, `team paused`, `team down`, or
   `N open questions` — and in a Usage card that reports the team's spend.
-- Adds a panel to the dashboard that pauses, resumes, wakes and stops the team; a posted
-  question carries an Answer button.
+- Adds a panel to the dashboard that pauses, resumes, wakes and stops the team — and aborts
+  every running role's current run; a posted question carries an Answer button.
 - Appends the team's activity to an agent's timeline while the agent is closed, so the next open
   catches up on what ran, merged, went wrong and got asked.
 - Sends a notification when the team posts a question, crosses a budget limit, pauses a role,

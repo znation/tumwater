@@ -8,10 +8,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo, makeRepo } from "./fixtures/repo-fixtures.js";
-import { pausedPath } from "../src/paths.js";
+import { defaultConfig } from "../src/config/config.js";
+import { abortRequestPath, configPath, orchestratorStatePath, pausedPath, STATE_DIR } from "../src/paths.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
+
+/** Seed a live team for a control action: orchestrator info naming this very process (the
+ * CLI child's liveness check reads it) and a config whose enabled runners are exactly qa
+ * and plan — abort's N is then 2, seeded, not derived. */
+function seedLiveTeam(root: string): void {
+  fs.mkdirSync(path.join(root, STATE_DIR, "state"), { recursive: true });
+  fs.writeFileSync(
+    orchestratorStatePath(root),
+    JSON.stringify({ pid: process.pid, startedAt: Date.now(), roles: ["qa", "plan"] }),
+  );
+  const cfg = defaultConfig();
+  for (const id of Object.keys(cfg.roles)) cfg.roles[id]!.enabled = false;
+  cfg.roles["qa"] = { enabled: true };
+  cfg.roles["plan"] = { enabled: true };
+  fs.writeFileSync(configPath(root), JSON.stringify(cfg));
+}
 
 test("status answers exactly one JSON value: the handshake with no --cwd", async () => {
   const res = await cli(tmpdir("paseo-handshake-"), "paseo", "status", "--contract", "1");
@@ -102,6 +120,29 @@ test("control prints exactly one JSON value and writes the paused marker", async
   assert.ok(fs.existsSync(pausedPath(root)));
 });
 
+test("control --action abort over a live team prints requestAbortAll's sentence and drops each marker", async () => {
+  const root = await initializedRepo();
+  seedLiveTeam(root);
+  const res = await cli(
+    tmpdir("paseo-ctl-abort-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "abort",
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.deepEqual(Object.keys(value).sort(), ["contract", "message", "ok"]);
+  assert.equal(value.ok, true);
+  assert.equal(value.message, "abort requested for 2 roles — the running team applies each within ~2s");
+  assert.ok(fs.existsSync(abortRequestPath(root, "qa")), "qa's abort marker stands");
+  assert.ok(fs.existsSync(abortRequestPath(root, "plan")), "plan's abort marker stands");
+});
+
 test("a missing or bad --action exits 2 with the usage error document", async () => {
   const root = await initializedRepo();
   const missing = await cli(tmpdir("paseo-ctl-noaction-"), "paseo", "control", "--contract", "1", "--cwd", root);
@@ -123,6 +164,11 @@ test("a missing or bad --action exits 2 with the usage error document", async ()
   );
   assert.equal(bad.code, 2);
   assert.equal(JSON.parse(bad.stdout).error, "usage");
+  // The usage message names the full action list — abort rides with the rest.
+  assert.equal(
+    JSON.parse(bad.stdout).message,
+    "unknown --action: destroy — try one of pause, resume, wake, stop, abort, answer",
+  );
 });
 
 test("control --contract 2 exits 2 with the contract error document", async () => {
@@ -359,6 +405,25 @@ test("--question/--expect-title outside --action answer exits 2 with the only-ap
   );
   assert.equal(title.code, 2);
   assert.equal(JSON.parse(title.stdout).message, "--question, --decision and --expect-title only apply to --action answer");
+  // The refusal is the parser's else arm for every non-answer action, abort included.
+  const aborted = await cli(
+    tmpdir("paseo-ctl-abortq-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "abort",
+    "--question",
+    "1",
+  );
+  assert.equal(aborted.code, 2);
+  assert.equal(
+    JSON.parse(aborted.stdout).message,
+    "--question, --decision and --expect-title only apply to --action answer",
+  );
 });
 
 test("control answer refuses a flag-shaped --expect-title value with the usage error", async () => {

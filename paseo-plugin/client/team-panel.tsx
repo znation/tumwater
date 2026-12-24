@@ -37,6 +37,11 @@ const CONTROL_ROWS: Record<TeamControlAction, { label: string; hint: string; but
   resume: { label: "Resume the team", hint: "Roles pick up work again.", button: "Resume" },
   wake: { label: "Wake all roles", hint: "Start every role's next run now instead of waiting.", button: "Wake" },
   stop: { label: "Stop the team", hint: "Finish current work, then stop — the same path as Ctrl+C.", button: "Stop…" },
+  abort: {
+    label: "Abort the team's runs",
+    hint: "Cancels every running role's current run — the team keeps running.",
+    button: "Abort",
+  },
   "test-notify": {
     label: "Test notification",
     hint: "Send one notification through Paseo to check they reach you.",

@@ -305,7 +305,7 @@ test("the control rows follow the row's state", { skip: pluginSchemaSkip }, () =
   const runningRows = allOfType(running, clientFixture.markers.settingsAction).map((el) => el.props.label);
   assert.deepEqual(
     runningRows,
-    ["Pause the team", "Wake all roles", "Stop the team", "Test notification"],
+    ["Pause the team", "Wake all roles", "Stop the team", "Abort the team's runs", "Test notification"],
     "a running team's controls in menu order",
   );
   const pause = at(allOfType(running, clientFixture.markers.settingsAction), 0, "the pause row");
@@ -315,7 +315,7 @@ test("the control rows follow the row's state", { skip: pluginSchemaSkip }, () =
   const paused = renderPanel({ data: { rows: [statusRow({ paused: true })] } }).root;
   assert.deepEqual(
     allOfType(paused, clientFixture.markers.settingsAction).map((el) => el.props.label),
-    ["Resume the team", "Wake all roles", "Stop the team", "Test notification"],
+    ["Resume the team", "Wake all roles", "Stop the team", "Abort the team's runs", "Test notification"],
     "a paused team offers Resume in Pause's place",
   );
 

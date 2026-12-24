@@ -1,10 +1,11 @@
 /** The actions half of `tumwater paseo control` (plans/paseo-plugin.md part 1b/13): the
- * pause, resume, wake, stop and answer controls the Command Center and question cards run,
- * served as `{ contract, ok, message }` over the contract part 1a/13 opened. Every action
- * runs the same non-exiting core the dashboard and `tumwater questions answer` use
- * (`pauseTeam`, `resumeTeam`, `requestWakeOutcome`, `stopTeamNow`, `tryAnswerQuestion` +
- * `wakeQuestionAsker`) and answers with the same sentences the CLI prints — no core here
- * exits the process, so a refusal comes back as `ok: false` with its wording as data. */
+ * pause, resume, wake, stop, abort and answer controls the Command Center and question
+ * cards run, served as `{ contract, ok, message }` over the contract part 1a/13 opened.
+ * Every action runs the same non-exiting core the dashboard and `tumwater questions answer`
+ * use (`pauseTeam`, `resumeTeam`, `requestWakeOutcome`, `requestAbortAll`, `stopTeamNow`,
+ * `tryAnswerQuestion` + `wakeQuestionAsker`) and answers with the same sentences the CLI
+ * prints — no core here exits the process, so a refusal comes back as `ok: false` with its
+ * wording as data. */
 
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { answerRefusalMessage, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
@@ -12,6 +13,7 @@ import { loadConfig } from "../config/config.js";
 import {
   markerApplyNote,
   NO_HARNESS_ERROR,
+  requestAbortAll,
   requestWakeOutcome,
   stopTeamNow,
   wakeQuestionAsker,
@@ -22,7 +24,7 @@ import { agree, teamResumePhrase } from "../text/phrases.js";
 import { errorMessage } from "../text/text.js";
 
 /** The actions `tumwater paseo control --action <a>` runs. */
-export type PaseoControlAction = "pause" | "resume" | "wake" | "stop" | "answer";
+export type PaseoControlAction = "pause" | "resume" | "wake" | "stop" | "abort" | "answer";
 
 /** Every action name the CLI parser accepts (the CLI checks against this list). */
 export const PASEO_CONTROL_ACTIONS: readonly string[] = [
@@ -30,6 +32,7 @@ export const PASEO_CONTROL_ACTIONS: readonly string[] = [
   "resume",
   "wake",
   "stop",
+  "abort",
   "answer",
 ];
 
@@ -66,6 +69,8 @@ export async function runPaseoControlAction(
         return wakeResult(root);
       case "stop":
         return stopResult(root);
+      case "abort":
+        return abortResult(root);
       case "answer":
         return await answerResult(root, question ?? 0, decision ?? "", expectedTitle);
     }
@@ -124,6 +129,15 @@ function stopResult(root: string): PaseoControlResult {
   if (stopped === "gone")
     return { ok: false, message: "the orchestrator exited before the stop signal arrived — nothing is running" };
   return { ok: false, message: NO_HARNESS_ERROR };
+}
+
+/** `abort`: the team-wide twin of `tumwater abort --all` — `requestAbortAll`'s own
+ * confirmation over a live team, or its two refusals (nothing running, no enabled roles)
+ * as `ok: false` data, never a throw. */
+function abortResult(root: string): PaseoControlResult {
+  const outcome = requestAbortAll(root);
+  if (!outcome.ok) return { ok: false, message: outcome.error };
+  return { ok: true, message: outcome.message };
 }
 
 /** `answer`: record the decision on the nth open question, commit QUESTIONS.md the way

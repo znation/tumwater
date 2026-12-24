@@ -202,9 +202,11 @@ export function teamHeadline(row: TeamRowLike): TeamHeadline {
 /** The team controls the panel offers for a state, in display order. A paused team offers
  * Resume in Pause's place; a stopped team can still take a test notification; a team that
  * runs elsewhere, a restarting one and a checkout with no team offer nothing. */
-export function panelActions(row: TeamRowLike): Array<"pause" | "resume" | "wake" | "stop" | "test-notify"> {
+export function panelActions(row: TeamRowLike): Array<"pause" | "resume" | "wake" | "stop" | "abort" | "test-notify"> {
   if (row.state === "running") {
-    return row.paused ? ["resume", "wake", "stop", "test-notify"] : ["pause", "wake", "stop", "test-notify"];
+    return row.paused
+      ? ["resume", "wake", "stop", "abort", "test-notify"]
+      : ["pause", "wake", "stop", "abort", "test-notify"];
   }
   if (row.state === "down") return ["test-notify"];
   return [];

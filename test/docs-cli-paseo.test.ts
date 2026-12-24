@@ -426,13 +426,13 @@ test("docs-cli-paseo: the row's contract-error claim: a missing or unsupported `
   assert.match(source, /contractErrorDocument\(asked\)/, "an unsupported contract names what was asked");
 });
 
-test("docs-cli-paseo: the row's five control actions are the parser's action list", async () => {
+test("docs-cli-paseo: the row's six control actions are the parser's action list", async () => {
   assert.match(
     answerRow(),
-    /--action pause\|resume\|wake\|stop\|answer \[--question <n> --decision <text> --expect-title <title>\]/,
-    "the row must name the five actions and the answer flag pair plus its guard",
+    /--action pause\|resume\|wake\|stop\|abort\|answer \[--question <n> --decision <text> --expect-title <title>\]/,
+    "the row must name the six actions and the answer flag pair plus its guard",
   );
-  assert.deepEqual(PASEO_CONTROL_ACTIONS, ["pause", "resume", "wake", "stop", "answer"]);
+  assert.deepEqual(PASEO_CONTROL_ACTIONS, ["pause", "resume", "wake", "stop", "abort", "answer"]);
 });
 
 test("docs-cli-paseo: the row's pause sentence is the sentence `tumwater pause` prints", async () => {

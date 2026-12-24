@@ -152,8 +152,8 @@ test("an elsewhere row without its checkout info falls back to the generic detai
 });
 
 test("the panel offers only the controls the state allows", () => {
-  assert.deepEqual(panelActions({ state: "running", paused: false }), ["pause", "wake", "stop", "test-notify"]);
-  assert.deepEqual(panelActions({ state: "running", paused: true }), ["resume", "wake", "stop", "test-notify"]);
+  assert.deepEqual(panelActions({ state: "running", paused: false }), ["pause", "wake", "stop", "abort", "test-notify"]);
+  assert.deepEqual(panelActions({ state: "running", paused: true }), ["resume", "wake", "stop", "abort", "test-notify"]);
   assert.deepEqual(panelActions({ state: "down", paused: false }), ["test-notify"]);
   for (const state of ["restarting", "elsewhere", "uninitialized", "none"]) {
     assert.deepEqual(panelActions({ state, paused: false }), [], state);

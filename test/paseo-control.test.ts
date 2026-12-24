@@ -1,18 +1,19 @@
 /** test/paseo-control.test.ts — the action core behind `tumwater paseo control`
  * (plans/paseo-plugin.md part 1b/13): each action changes the same marker or request file its
  * CLI command writes and answers `ok: true`; the refusals (`answer` on a missing question,
- * `stop` with no team running) answer `ok: false` with the core's sentence — no action may
- * exit the process. These run `runPaseoControlAction` in-process; the CLI surface (one JSON
- * value, usage refusals) is test/cli-paseo.test.ts. */
+ * `stop` or `abort` with no team running) answer `ok: false` with the core's sentence — no
+ * action may exit the process. These run `runPaseoControlAction` in-process; the CLI surface
+ * (one JSON value, usage refusals) is test/cli-paseo.test.ts. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
+import { defaultConfig } from "../src/config/config.js";
 import { NO_HARNESS_ERROR } from "../src/operator/operator-intent.js";
 import { runPaseoControlAction } from "../src/paseo/paseo-control.js";
-import { pausedPath } from "../src/paths.js";
+import { abortRequestPath, configPath, orchestratorStatePath, pausedPath, STATE_DIR } from "../src/paths.js";
 import { isTeamPaused } from "../src/team/team-state.js";
 import { makeRepo, sh } from "./fixtures/repo-fixtures.js";
 
@@ -134,4 +135,48 @@ test("answer on a failing commit rolls QUESTIONS.md back and answers ok: false, 
     clean.trimEnd(),
     "the file rolled back to HEAD: the question stays open",
   );
+});
+
+/** A repo with a live team: orchestrator info naming this very process (pidAlive is trivially
+ * true, nothing spawns) and a config whose enabled runners are exactly qa and plan — abort's
+ * N is then 2, seeded here, not the default roster's count. */
+async function liveRepo(): Promise<string> {
+  const root = await repo();
+  fs.mkdirSync(path.join(root, STATE_DIR, "state"), { recursive: true });
+  fs.writeFileSync(
+    orchestratorStatePath(root),
+    JSON.stringify({ pid: process.pid, startedAt: Date.now(), roles: ["qa", "plan"] }),
+  );
+  const cfg = defaultConfig();
+  for (const id of Object.keys(cfg.roles)) cfg.roles[id]!.enabled = false;
+  cfg.roles["qa"] = { enabled: true };
+  cfg.roles["plan"] = { enabled: true };
+  fs.writeFileSync(configPath(root), JSON.stringify(cfg));
+  return root;
+}
+
+test("abort drops one marker per enabled runner and answers requestAbortAll's own sentence", async () => {
+  const root = await liveRepo();
+  const res = await runPaseoControlAction(root, "abort", null, null);
+  assert.equal(res.ok, true);
+  assert.equal(res.message, "abort requested for 2 roles — the running team applies each within ~2s");
+  assert.ok(fs.existsSync(abortRequestPath(root, "qa")), "qa's abort marker stands");
+  assert.ok(fs.existsSync(abortRequestPath(root, "plan")), "plan's abort marker stands");
+});
+
+test("abort with no team running answers ok: false with NO_HARNESS_ERROR", async () => {
+  const root = await repo();
+  const res = await runPaseoControlAction(root, "abort", null, null);
+  assert.equal(res.ok, false);
+  assert.equal(res.message, NO_HARNESS_ERROR);
+});
+
+test("abort over a team with no enabled roles answers ok: false with the no-roles sentence", async () => {
+  const root = await liveRepo();
+  const cfg = defaultConfig();
+  for (const id of Object.keys(cfg.roles)) cfg.roles[id]!.enabled = false;
+  fs.writeFileSync(configPath(root), JSON.stringify(cfg));
+  const res = await runPaseoControlAction(root, "abort", null, null);
+  assert.equal(res.ok, false);
+  assert.equal(res.message, "no roles are enabled to abort");
 });

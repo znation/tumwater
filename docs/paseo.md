@@ -43,7 +43,7 @@ The plugin builds on the provider entry above: it registers the same `tumwater` 
 message is a prompt and the slash commands work, and adds the team's surfaces to Paseo itself —
 
 - a badge on each team's workspace row: the team's state, open questions waiting;
-- a "Tumwater team" panel on the dashboard that pauses, resumes, wakes and stops the team;
+- a "Tumwater team" panel on the dashboard that pauses, resumes, wakes and stops the team, and aborts every running role's current run;
 - a Usage card with the team's spend;
 - the team's activity appended to an agent's timeline while the agent is closed — the next open
   catches up on what ran, merged, went wrong and got asked;

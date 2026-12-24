@@ -11,7 +11,7 @@
  * structural: index.server.ts passes the shared contract's action into these functions, so the
  * plugin's own typecheck fails if the two lists drift, and the suite's text check pins the
  * shared list to the CLI's. */
-export type TeamControlAction = "pause" | "resume" | "wake" | "stop" | "test-notify";
+export type TeamControlAction = "pause" | "resume" | "wake" | "stop" | "abort" | "test-notify";
 
 /** A CLI answer, structurally what `runTumwaterPaseo` resolves to: the parsed JSON value, or
  * the sentence to show the user when there is none. */
