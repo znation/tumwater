@@ -873,6 +873,16 @@ test("/inbox bottom feature 1 sends the head prompt to the back and topping it b
   files = queuedFiles(root, "feature");
   assert.ok(fs.readFileSync(files[0]!, "utf8").endsWith("first"));
   assert.ok(fs.readFileSync(files[1]!, "utf8").endsWith("second"));
+  // The build note's corrected reading of criterion (1): on the flipped queue [second, first]
+  // position 1 is *second*, so /inbox bottom feature 1 answers moved to the back: second —
+  // the preview names the moved prompt, not the position.
+  const flipped = await runAcpCommand("/inbox bottom feature 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(flipped, "moved to the back: first");
+  const flippedBottom = await runAcpCommand("/inbox bottom feature 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(flippedBottom, "moved to the back: second");
+  files = queuedFiles(root, "feature");
+  assert.ok(fs.readFileSync(files[0]!, "utf8").endsWith("first"));
+  assert.ok(fs.readFileSync(files[1]!, "utf8").endsWith("second"));
 });
 
 test("/inbox top and bottom answer the cores' no-op and miss throws with every queue file unchanged", async (t) => {
