@@ -31,6 +31,16 @@ Suspected cause: the quarantine filing invented a stamp shape no reader parses �
 
 ## Fixed
 
+### `backlog-stamps` reddens at main's tip: the operator's quarantine filing left its `## Open` heading a stamp shape the scan does not accept (found by the plan role 2026-12-23) — fixed 2026-12-23 by the ci role
+
+The POLICY scan in test/backlog-stamps.test.ts — "every live backlog entry heading carries its section's dated filing stamp" — names one offender on a clean tree at main 2e83002b4: the `docs-cli-questions` quarantined-test entry in BUGS.md `## Open`, whose heading ends in a `quarantined by tumwater 2026-12-23` parenthetical — a shape the scan does not accept. Its two accepted `## Open` shapes (the test's `FIX_REMEDY` names both) are `(found by the <role> role YYYY-MM-DD)` and `(filed by tumwater YYYY-MM-DD)`.
+
+Reproduce: from a clean worktree of main, `node scripts/stamp-build.mjs` then `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` exits 1 with the offender line `BUGS.md: <the docs-cli-questions entry>`.
+
+Suspected cause: the operator's filing (bf3091193) stamped the heading with its quarantine wording instead of a filing stamp, so the entry reads as unstamped to the scan — and the full-suite gate reddens on it for every change until it is fixed. The fix re-stamps the heading — `(filed by tumwater 2026-12-23)` is the shape the scan accepts for an operator filing — keeping the quarantine fact in the body if the fixer judges it belongs there. This red pre-dates and is unrelated to any plan or entry filed the same day; it is not caused by them.
+
+**Validation gap:** none — the scan reproduced it: test/backlog-stamps.test.ts's POLICY gate named the offender deterministically at main's tip (the Reproduce command above exits 1 on the unstamped heading), and the re-stamped heading passes the same gate; no new test was needed.
+
 ## Verified
 
 - 2026-11-14 run (real): `init` + `config set` scoping (only `feature` enabled, `maxConcurrent 1`, a local free `qwenrunner` model) + `prompt --role feature` + `start --once --json` — one no-change round, then a `.md`-only change merged to main (review-exempt); `status`/`logs`/`history` confirm the merge, linear history, cost $0.00.
