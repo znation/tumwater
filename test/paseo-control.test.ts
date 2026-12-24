@@ -103,10 +103,14 @@ test("answer records the decision, moves the block and wakes the asker", async (
   );
   const res = await runPaseoControlAction(root, "answer", 1, "yes");
   assert.equal(res.ok, true);
-  assert.ok(res.message.startsWith("answered question 1: Ship X? (asked by plan 2026-10-12)"));
-  assert.ok(res.message.includes("moved to ## Answered"));
-  // The asker clause names a known role, so the wake sentence rides the confirmation.
-  assert.ok(res.message.includes(" — "));
+  // The asker clause names a known role, so the wake sentence rides the confirmation —
+  // pinned in full: a vacuous " — " needle also passes when no wake clause rides at all,
+  // or when the null guard is gone and " — null" tacks on.
+  assert.equal(
+    res.message,
+    "answered question 1: Ship X? (asked by plan 2026-10-12) — moved to ## Answered — " +
+      "wake requested for plan — takes effect on the next `tumwater start` (tumwater is not running)",
+  );
   const md = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
   assert.ok(md.includes("## Answered"));
   assert.ok(md.includes("Ship X?"));
