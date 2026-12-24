@@ -3840,8 +3840,8 @@ image-carrying prompt submitted with notBeforeMs is queued deferred" (image path
 
 ## Backlog release and reorder: a release lifts one hold from one entry, and a refused write leaves the file as it was
 
-`src/backlog/backlog-release.ts` holds the writers behind `tumwater plan|bug --release <n>` and
-`--top <n>`, and the non-exiting `try…` twins the dashboard calls.
+`src/backlog/backlog-release.ts` holds the writers behind `tumwater plan|bug --release <n>`,
+`--top <n>` and `--bottom <n>`, and the non-exiting `try…` twins the dashboard calls.
 
 ### INV-AT1: a release lifts every Refused or Needs-review note, Refused first, from the addressed entry only
 

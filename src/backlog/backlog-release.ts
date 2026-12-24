@@ -1,9 +1,8 @@
-/** The hold-lifting and reordering writes of `tumwater bug|plan --release <n>` and `--top <n>`:
- * lift an entry's Refused or Needs-review note, or move
- * it to the head of its open
- * section. Each comes as an exiting writer (the CLI) and a non-exiting `try…` core that refuses as
- * data (the dashboard); entry lookup and the section's file target are
- * backlog-write.ts's. */
+/** The hold-lifting and reordering writes of `tumwater bug|plan --release <n>`, `--top <n>`
+ * and `--bottom <n>`: lift an entry's Refused or Needs-review note, or move it to the head
+ * or tail of its open section. Each comes as an exiting writer (the CLI) and a non-exiting
+ * `try…` core that refuses as data (the dashboard); entry lookup and the section's file
+ * target are backlog-write.ts's. */
 import { backlogTarget, findEntry, readEntryLinesGuarded, withLocatedEntry } from "./backlog-write.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
 import { needsReviewNote, refusalNote, withoutNeedsReviewNotes, withoutRefusalNotes } from "./backlog-eligibility.js";
