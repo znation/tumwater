@@ -14,11 +14,10 @@ import { followView, type FollowViewSeams } from "../follow.js";
 import { sayJsonOrRender, say, sayJson, fail } from "../terminal.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { parseGrepFlag, parseRoleListScope, parseStatusFlag, peelExpectFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { readPostReviews, type PostReview } from "../review/post-merge-review.js";
+import { readAnnotatedPostReviews, readPostReviews, type PostReview } from "../review/post-merge-review.js";
 import { acceptPostReview, type AcceptPostReviewOutcome } from "../review/post-merge-review-accept.js";
 import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
 import { loadConfigSafe } from "../config/config.js";
-import { reviewingRuns } from "../runner/runner-state-load.js";
 import { currentBranch, targetBranch } from "../git/git.js";
 import {
   POST_REVIEW_STATES,
@@ -106,15 +105,11 @@ export async function cmdReviews(root: string, args: string[], seams: FollowView
   // the scope text share one clock read and each follow frame re-reads the queue file.
   const readScoped = (): { entries: PostReview[]; scope: { roles: readonly string[]; positions: readonly number[]; total: number; filter?: string } | undefined } => {
     // The `reviewing` state rides the runners' state, not the queue file (plans/review-as-run.md
-    // part 4/5): each entry a runner is reviewing right now carries `reviewingBy` — the runner's
-    // id and the run's start stamp — from the same whole-team scan the status payload reads,
-    // so `--status reviewing` filters to it, the list's label names the runner and the elapsed,
-    // and the JSON rows carry the annotation — under every read, scoped or not.
-    const reviewing = reviewingRuns(root);
-    const whole = readPostReviews(root).map((e) => {
-      const run = reviewing.get(e.commit);
-      return run === undefined ? e : { ...e, reviewingBy: run };
-    });
+    // part 4/5): readAnnotatedPostReviews attaches `reviewingBy` to each entry a runner is
+    // reviewing right now, so `--status reviewing` filters to it, the list's label names the
+    // runner and the elapsed, and the JSON rows carry the annotation — under every read, scoped
+    // or not.
+    const whole = readAnnotatedPostReviews(root);
     // The active clauses in the fixed order the header prints: --role, --status, --grep.
     const filterText = [
       roles ? `--role ${roles.join(",")}` : "",

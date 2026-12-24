@@ -35,9 +35,8 @@ import {
   type AnswerOutcome,
 } from "../backlog/backlog-question-answer.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
-import { readPostReviews } from "../review/post-merge-review.js";
+import { readAnnotatedPostReviews, readPostReviews } from "../review/post-merge-review.js";
 import { renderPostReviews, renderPostReviewDetail } from "../review/post-merge-review-render.js";
-import { reviewingRuns } from "../runner/runner-state-load.js";
 import { renderWholeInbox } from "../inbox/prompt-commands.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
 import { promptPreview } from "../inbox/inbox.js";
@@ -184,16 +183,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
     wakeAsker: wakeQuestionAsker,
     commitOperatorEdit: commitOperatorBacklogEdit,
-    listPostReviews: (root) => {
-      // The annotation cmdReviews' unscoped read applies: each entry a runner is reviewing
-      // right now carries reviewingBy from the same whole-team scan the status payload reads.
-      const reviewing = reviewingRuns(root);
-      const whole = readPostReviews(root).map((e) => {
-        const run = reviewing.get(e.commit);
-        return run === undefined ? e : { ...e, reviewingBy: run };
-      });
-      return renderPostReviews(whole, undefined, Date.now());
-    },
+    listPostReviews: (root) => renderPostReviews(readAnnotatedPostReviews(root), undefined, Date.now()),
     showPostReview: (root, n) => {
       const entries = readPostReviews(root);
       if (n > entries.length) return `No post-merge review at position ${n} — /reviews lists the numbers.`;

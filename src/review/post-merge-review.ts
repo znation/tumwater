@@ -19,6 +19,7 @@ import { readPrinciples } from "../prompt/principles.js";
 import { buildReviewPrompt } from "../prompt/gate-prompts.js";
 import { shortSha } from "../text/format.js";
 import type { ReviewingRun } from "../runner/runner-state-types.js";
+import { reviewingRuns } from "../runner/runner-state-load.js";
 import { DAY_MS } from "../text/datetime.js";
 import { collapseWhitespace, errorMessage } from "../text/text.js";
 import { revisionRoundOf } from "../run/commit-message.js";
@@ -212,6 +213,20 @@ export function readPostReviews(root: string): PostReview[] {
         })),
     ) ?? []
   );
+}
+
+/** The post-merge review queue annotated with the in-flight review state (plans/review-as-run.md
+ * part 4/5): each entry a runner is reviewing right now carries `reviewingBy` — the runner's id
+ * and the run's start stamp — from the same whole-team persisted-state scan (reviewingRuns in
+ * runner-state-load.ts) every observer reads, so the CLI's list, the status payload's postReviews
+ * field and the ACP `/reviews` reply name the same runner for the same entry. The annotation is
+ * attached at read time: the queue file never carries it and no write records it. */
+export function readAnnotatedPostReviews(root: string): PostReview[] {
+  const reviewing = reviewingRuns(root);
+  return readPostReviews(root).map((e) => {
+    const run = reviewing.get(e.commit);
+    return run === undefined ? e : { ...e, reviewingBy: run };
+  });
 }
 
 /** How many settled records (`rejected` or `fixed`) the queue keeps. Pending entries are never
