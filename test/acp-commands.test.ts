@@ -165,6 +165,16 @@ test("/status appends the three newest merged events newest-first and cuts the o
   assert.ok(!reply.includes(`${oldest.slice(0, 8)} — first`), "the oldest-logged merge is cut");
 });
 
+test("/status reads a summary-less merged event as ?, never undefined", async () => {
+  const root = tmpdir();
+  const commit = "e5" + "0".repeat(38);
+  logEvent(root, { source: "feature", type: "merged", commit });
+  const { deps } = fakeDeps();
+  const reply = await runAcpCommand("/status", ctx({ root }), deps);
+  const tail = reply.split("\n").slice(-2).join("\n");
+  assert.equal(tail, ["Last merges:", `${commit.slice(0, 8)} — ?`].join("\n"));
+});
+
 test("statusText keeps the down, capless, free and singular shapes distinct", () => {
   assert.match(statusText(snapshotFixture({ running: false })), /Tumwater team: not running\./);
   assert.match(statusText(snapshotFixture({ budget: { spentUsd: 2, capUsd: 0, capHitAt: null, free: false, fallback: null } })),

@@ -58,6 +58,7 @@ import { INSTANCE_ROLES } from "../roles/runner-ids.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
 import { shortSha } from "../text/format.js";
+import { textOr } from "../text/text.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
 import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
@@ -349,8 +350,10 @@ function lastMergesSection(root: string): string {
     .slice(0, 3);
   if (merges.length === 0) return "Last merges: none yet.";
   const lines = ["Last merges:"];
-  // The Failures view's merged-row shape: the 8-character abbreviation, then the summary.
-  for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${ev.summary}`);
+  // The Failures view's merged-row shape: the 8-character abbreviation, then the summary —
+  // textOr, the event feed's one home for a torn or hand-edited field: a missing summary is read
+  // as "?", never String(undefined), on this operator-facing line, as the tool's merged rows do.
+  for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${textOr(ev.summary)}`);
   return lines.join("\n");
 }
 
