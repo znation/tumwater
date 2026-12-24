@@ -231,6 +231,9 @@ test("/questions filter refusals answer their sentence and record no readOpenQue
   const refusals: [string, RegExp][] = [
     ["/questions --grep", /--grep needs text: \/questions --grep <text>/],
     ["/questions --grep a --grep b", /--grep may only be given once/],
+    // The --role repeat refuses the same way — the scan's two repeat guards are sibling
+    // calls, and a refactor dropping one would let the last role win instead of refusing.
+    ["/questions --role feature --role director", /--role may only be given once/],
     ["/questions --role", /--role needs a role id/],
     ["/questions --role nosuchrole", /unknown role: nosuchrole/],
     ["/questions --show 1 --grep x", /pick one form/],

@@ -161,6 +161,10 @@ test("questions --grep lists matching open questions under their unfiltered numb
   const ans = await cli(repo, "questions", "--grep", "x", "answer", "1", "d");
   assert.equal(ans.code, 1);
   assert.match(ans.stderr, /--grep only applies to listing questions/);
+  // A repeat refuses through the scan's shared wording, the way the sibling list flags' do.
+  const dup = await cli(repo, "questions", "--grep", "a", "--grep", "b");
+  assert.equal(dup.code, 1);
+  assert.match(dup.stderr, /--grep may only be given once/);
   assert.match(fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8"), /### Raise the Budget\?/);
 });
 
