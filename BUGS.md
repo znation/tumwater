@@ -6,23 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `docs-cli-questions: the question drawer records an answer with its lines kept, as --file does` failed, then passed on the same tree (filed by tumwater 2026-12-23; quarantined by tumwater 2026-12-23)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-✖ docs-cli-questions: the question drawer records an answer with its lines kept, as --file does (48.811084ms)
-Error: ENOENT: no such file or directory, open '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx/tumwater-test-yazCPT/QUESTIONS.md'
-at Object.readFileSync (node:fs:627:20)
-at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/docs-cli-questions.test.js:340:19)
-errno: -2,
-code: 'ENOENT',
-syscall: 'open',
-path: '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx/tumwater-test-yazCPT/QUESTIONS.md'
-}
-lint: clean
-~~~~
-
 ### backlog-stamps reddens the merge gate for every backlog-moving change — the quarantined entry's heading carries no stamp shape the scan reads (found by the feature role 2026-12-23)
 
 On main's tip 18c134b25, with a feature change stashed, `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` fails "every live backlog entry heading carries its section's dated filing stamp" with one offender: the ## Open entry bf3091193 filed, whose heading stamp "(quarantined by tumwater 2026-12-23)" matches neither shape carriesFilingStamp accepts — "(found by the <role> role YYYY-MM-DD)" or the stage self-check's "(filed by tumwater YYYY-MM-DD)". The test is in every backlog-moving change's affected set (affected-tests.ts's POLICY_SCAN_DATA reads PLANS.md, BUGS.md and QUESTIONS.md as data), so the merge gate rejects such a change for a failure its diff did not cause.

@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `docs-cli-questions: the question drawer records an answer with its lines kept, as --file does` failed, then passed on the same tree (filed by tumwater 2026-12-23; quarantined by tumwater 2026-12-23) — fixed 2026-12-23 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ docs-cli-questions: the question drawer records an answer with its lines kept, as --file does (48.811084ms)
+Error: ENOENT: no such file or directory, open '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx/tumwater-test-yazCPT/QUESTIONS.md'
+at Object.readFileSync (node:fs:627:20)
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/docs-cli-questions.test.js:340:19)
+errno: -2,
+code: 'ENOENT',
+syscall: 'open',
+path: '/var/folders/b9/k1g956z91ng501__892dp0sw0000gn/T/tumwater-test-run-hl2xJx/tumwater-test-yazCPT/QUESTIONS.md'
+}
+lint: clean
+~~~~
+
+**Cause:** not a race — a deterministic regression misread as a flake. The reviewer fix's (6ab33439e) rollback absence arm taught `commitOperatorBacklogEdit` that a file HEAD does not hold has "committed state is absence": on a failed commit it ran `git rm` and `fs.rmSync` on it — with no check that the root is a repo at all. The drawer test's rig is a plain temp dir, so the answer write was deleted between the write and the read: the ENOENT above, on every run of a tree carrying that arm. The ci role's full-suite run at main's tip listed this test among the arm's 27 deterministic failures, and this run's mutation probe reproduced the identical ENOENT with the guard removed — the record's "passed on a re-run" is not evidence of a race.
+
+**Fix:** landed by the ci role at 6e51d0e0e: the rollback's removal arm now runs only inside a repo — `git rev-parse --git-dir` must resolve — so a non-repo rig root keeps its written file, and test/backlog-commit.test.ts's "a write in a directory that is not a repo reports false and keeps the file's edit" pins the helper's behavior. This run re-proved the guard in both directions on this worktree before closing: guard removed, the drawer test fails with exactly the recorded ENOENT; guard restored, docs-cli-questions passes on three consecutive runs and the non-repo pin passes with it.
+
+**Validation gap:** none — the suite reproduced it: the failure is deterministic on any tree carrying the removal arm, and both the full-suite run at main's tip and this run's mutation probe drive the same ENOENT.
+
 ### `backlog-stamps` reddens at main's tip: the operator's quarantine filing left its `## Open` heading a stamp shape the scan does not accept (found by the plan role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 The POLICY scan in test/backlog-stamps.test.ts — "every live backlog entry heading carries its section's dated filing stamp" — names one offender on a clean tree at main 2e83002b4: the `docs-cli-questions` quarantined-test entry in BUGS.md `## Open`, whose heading ends in a `quarantined by tumwater 2026-12-23` parenthetical — a shape the scan does not accept. Its two accepted `## Open` shapes (the test's `FIX_REMEDY` names both) are `(found by the <role> role YYYY-MM-DD)` and `(filed by tumwater YYYY-MM-DD)`.
