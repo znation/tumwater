@@ -35,6 +35,9 @@ import {
   type AnswerOutcome,
 } from "../backlog/backlog-question-answer.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
+import { readPostReviews } from "../review/post-merge-review.js";
+import { renderPostReviews, renderPostReviewDetail } from "../review/post-merge-review-render.js";
+import { reviewingRuns } from "../runner/runner-state-load.js";
 import { renderWholeInbox } from "../inbox/prompt-commands.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
 import { promptPreview } from "../inbox/inbox.js";
@@ -135,6 +138,14 @@ export interface TeamControlDeps {
   /** Commits one operator backlog write on main (commitOperatorBacklogEdit; never throws);
    * false when the commit failed and the file rolled back to HEAD. */
   commitOperatorEdit: (root: string, file: string, subject: string) => Promise<boolean>;
+  /** The CLI's `tumwater reviews` one-shot list prose: the whole queue annotated with the
+   * runners' reviewing state and rendered through renderPostReviews — the empty-queue line
+   * included — the reply `/reviews` gives. */
+  listPostReviews: (root: string) => string;
+  /** The CLI's `tumwater reviews --show <n>` prose over the queue's nth entry —
+   * renderPostReviewDetail's text, the ACP family's past-the-end sentence included — the reply
+   * `/reviews --show <n>` gives. */
+  showPostReview: (root: string, n: number) => string;
 }
 
 /** The production cores: the product's own reads and marker writers. */
@@ -173,6 +184,21 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
     wakeAsker: wakeQuestionAsker,
     commitOperatorEdit: commitOperatorBacklogEdit,
+    listPostReviews: (root) => {
+      // The annotation cmdReviews' unscoped read applies: each entry a runner is reviewing
+      // right now carries reviewingBy from the same whole-team scan the status payload reads.
+      const reviewing = reviewingRuns(root);
+      const whole = readPostReviews(root).map((e) => {
+        const run = reviewing.get(e.commit);
+        return run === undefined ? e : { ...e, reviewingBy: run };
+      });
+      return renderPostReviews(whole, undefined, Date.now());
+    },
+    showPostReview: (root, n) => {
+      const entries = readPostReviews(root);
+      if (n > entries.length) return `No post-merge review at position ${n} — /reviews lists the numbers.`;
+      return renderPostReviewDetail(entries[n - 1]!, n, Date.now());
+    },
   };
 }
 
@@ -224,6 +250,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
+  { name: "reviews", inputHint: "[--show <n>]", description: "list the post-merge review queue, or show one entry in full" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -657,6 +684,23 @@ const answerHandler: CommandHandler = async (rest, ctx, deps) => {
   return `That question moved since the list was read — run /questions again, then /answer <n> <decision>.`;
 };
 
+/** `/reviews`: the post-merge review queue as the CLI's one-shot list prints it, or — with
+ * `--show <n>` — the nth entry in full, over the same queue read the CLI and the dashboard
+ * render; each answer is the core's prose verbatim. Any other rest refuses with the usage
+ * sentence naming the two forms, reading and recording nothing: the CLI's --role/--status/--grep
+ * filters, --accept, -f/--follow and --json stay in the CLI and the dashboard, which already
+ * carry them. */
+const reviewsHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length === 0) return deps.listPostReviews(ctx.root);
+  if (rest[0] === "--show") {
+    const number = positionFromWord(rest[1]);
+    if (rest.length !== 2 || number === null)
+      throw new Error("reviews --show takes a review number: /reviews --show <n>");
+    return deps.showPostReview(ctx.root, number);
+  }
+  throw new Error("reviews takes --show <n> or nothing — /reviews lists the queue, /reviews --show <n> shows one entry in full");
+};
+
 /** `/init <brief>` / `--adopt` / `--copy` (D10): initializes the checkout — the new brief,
  * the adoption of an existing codebase, or the main checkout's tumwater.json copied in —
  * flips the session to initialized, then starts the team the way session/open does. An
@@ -755,6 +799,7 @@ const HANDLERS: Record<string, CommandHandler> = {
   bug: fileBacklogHandler("bug"),
   questions: questionsHandler,
   answer: answerHandler,
+  reviews: reviewsHandler,
 };
 
 /** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad

@@ -91,6 +91,8 @@ function fakeDeps(over?: {
       calls.push(`commitOperatorEdit:${file}:${subject}`);
       return over?.committed ?? true;
     },
+    listPostReviews: () => { calls.push("listPostReviews"); return "post-merge review queue empty"; },
+    showPostReview: (_root, n) => { calls.push(`showPostReview:${n}`); return "shown review"; },
   };
   return { deps, calls };
 }

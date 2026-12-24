@@ -114,6 +114,7 @@ Paseo's composer:
 | `/bug [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
 | `/questions [--show <n> \| --grep <text> \| --role <id>[,<id>...]]` | list the open questions (the two filters compose and keep the unfiltered numbers), or show one in full |
 | `/answer <n> <decision>` | answer the nth open question |
+| `/reviews [--show <n>]` | list the post-merge review queue, or show one entry in full |
 
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
 initialized one offers everything but `/init`, and `/start` only while the team is down.

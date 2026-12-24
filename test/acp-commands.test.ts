@@ -25,7 +25,7 @@ import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
-import { scheduledWakeDir, configPath, roleInboxDir, pausedRolesPath } from "../src/paths.js";
+import { scheduledWakeDir, configPath, roleInboxDir, pausedRolesPath, postReviewPath } from "../src/paths.js";
 import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { expectOkAsync as expectOk } from "./helpers/exit-capture.js";
@@ -90,6 +90,8 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     },
     wakeAsker: (_root, title) => { calls.push(`wakeAsker:${title}`); return "woken the asker"; },
     commitOperatorEdit: async (_root, file, subject) => { calls.push(`commitOperatorEdit:${file}:${subject}`); return true; },
+    listPostReviews: (root) => { calls.push(`listPostReviews:${root}`); return "post-merge review queue empty"; },
+    showPostReview: (root, n) => { calls.push(`showPostReview:${root}:${n}`); return "shown review"; },
     ...overrides,
   };
   return { deps, calls };
@@ -557,9 +559,11 @@ test("the offer set: uninitialized offers help/init/status, /start only while do
   const down = fakeDeps();
   assert.ok(availableCommandNames(ctx(), down.deps).includes("start"));
   assert.ok(availableCommandNames(ctx(), down.deps).includes("inbox"), "/inbox rides the queue files, not the team's liveness");
+  assert.ok(availableCommandNames(ctx(), down.deps).includes("reviews"), "/reviews rides the queue file, not the team's liveness");
   const up = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 1 }) });
   assert.ok(!availableCommandNames(ctx(), up.deps).includes("start"));
   assert.ok(availableCommandNames(ctx(), up.deps).includes("inbox"));
+  assert.ok(availableCommandNames(ctx(), up.deps).includes("reviews"));
   assert.ok(availableCommands(ctx(), up.deps).every((c) => c.name !== "init"));
 });
 
@@ -576,6 +580,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration>\]/);
   assert.match(text, /\/inbox \[cancel <role> <n>\] — list the prompts queued for every role, or cancel one/);
+  assert.match(text, /\/reviews \[--show <n>\] — list the post-merge review queue, or show one entry in full/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
@@ -616,6 +621,105 @@ test("/inbox renders the whole team's queue as the CLI's prompt --list prints it
 test("/inbox answers the CLI's whole-inbox empty line on an empty queue", async () => {
   const reply = await runAcpCommand("/inbox", ctx({ root: queueRoot() }), defaultTeamControlDeps());
   assert.equal(reply, "every inbox is empty");
+});
+
+// The `/reviews` queue view: the CLI's post-merge review prose through the same read the CLI
+// and the dashboard render — the one-shot list, the one-entry detail and the past-the-end
+// sentence — with every other word refusing before any read runs.
+
+/** A tmpdir root whose queue file holds the two entries the /reviews pins read: one rejected
+ * (role feature, one recorded reason) and one waiting (role qa), neither dated. */
+function reviewQueueRoot(reason: string): string {
+  const root = tmpdir();
+  writeJsonFile(postReviewPath(root), {
+    pending: [
+      { commit: "aaaaaaaa11111111111111111111111111111111", role: "feature", summary: "ship the fix", rejected: [reason] },
+      { commit: "bbbbbbbb22222222222222222222222222222222", role: "qa", summary: "wait for the drain" },
+    ],
+  });
+  return root;
+}
+
+test("/reviews answers the CLI's unscoped list shape over the real queue read", async () => {
+  const root = reviewQueueRoot("the gate failed");
+  const lines = (await runAcpCommand("/reviews", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[0], "post-merge review queue (2 entries):");
+  assert.equal(lines[1], "  1. feature aaaaaaaa · ship the fix · [rejected — the gate failed]");
+  assert.equal(lines[2], "  2. qa bbbbbbbb · wait for the drain");
+});
+
+test("/reviews answers the empty-queue line exactly for a missing or empty queue file", async () => {
+  const missing = tmpdir();
+  assert.equal(
+    await runAcpCommand("/reviews", ctx({ root: missing }), defaultTeamControlDeps()),
+    "post-merge review queue empty",
+  );
+  const empty = tmpdir();
+  writeJsonFile(postReviewPath(empty), { pending: [] });
+  assert.equal(
+    await runAcpCommand("/reviews", ctx({ root: empty }), defaultTeamControlDeps()),
+    "post-merge review queue empty",
+  );
+});
+
+test("/reviews --show answers the nth entry in full over the real queue read", async () => {
+  const root = reviewQueueRoot("the gate failed on the merge check");
+  const shown = await runAcpCommand("/reviews --show 1", ctx({ root }), defaultTeamControlDeps());
+  const lines = shown.split("\n");
+  assert.equal(lines[0], "post-merge review 1: feature aaaaaaaa — ship the fix");
+  assert.ok(!shown.includes("· queued"), "an undated entry carries no queued line");
+  assert.equal(lines[1], "Rejection reasons:");
+  assert.equal(lines[2], "- the gate failed on the merge check");
+  assert.equal(
+    await runAcpCommand("/reviews --show 2", ctx({ root }), defaultTeamControlDeps()),
+    "post-merge review 2: qa bbbbbbbb — wait for the drain",
+  );
+  assert.equal(
+    await runAcpCommand("/reviews --show 3", ctx({ root }), defaultTeamControlDeps()),
+    "No post-merge review at position 3 — /reviews lists the numbers.",
+  );
+});
+
+test("/reviews answers each core's prose verbatim, the calls carrying the root", async () => {
+  const list = fakeDeps();
+  assert.equal(await runAcpCommand("/reviews", ctx(), list.deps), "post-merge review queue empty");
+  assert.deepEqual(list.calls, ["listPostReviews:/repo"]);
+  const show = fakeDeps();
+  assert.equal(await runAcpCommand("/reviews --show 2", ctx(), show.deps), "shown review");
+  assert.deepEqual(show.calls, ["showPostReview:/repo:2"]);
+});
+
+test("/reviews --show with a rest that is not exactly --show <n> refuses without reading", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of [
+    "/reviews --show",
+    "/reviews --show 0",
+    "/reviews --show x",
+    "/reviews --show 1 extra",
+  ]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /reviews --show takes a review number: \/reviews --show <n>/,
+    );
+  }
+  assert.deepEqual(calls, [], "every refusal reads nothing");
+});
+
+test("/reviews refuses every other word with the usage sentence, reading nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of [
+    "/reviews --json",
+    "/reviews --grep stale",
+    "/reviews --accept 1",
+    "/reviews -f",
+    "/reviews whatever",
+  ]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx(), deps),
+      /reviews takes --show <n> or nothing — \/reviews lists the queue, \/reviews --show <n> shows one entry in full/,
+    );
+  }
+  assert.deepEqual(calls, [], "every refusal reads nothing");
 });
 
 test("/inbox cancel <role> <n> resolves the role and answers the core's outcome prose", async () => {
@@ -776,7 +880,7 @@ test("session/new offers the initialized command list without /start while the t
     (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update");
   const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
     .map((c) => c.name);
-  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "questions", "answer"]);
+  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "questions", "answer", "reviews"]);
 });
 
 test("the default copyMainConfig copies byte-identically and a mid-copy kill leaves no truncated config", async () => {
