@@ -110,8 +110,8 @@ Paseo's composer:
 | `/abort <role…> \| all` | abort the named roles' runs, or every role's |
 | `/prompt <role> <text>` | queue a prompt for one role |
 | `/inbox [cancel <role> <n> \| top <role> <n> \| bottom <role> <n>]` | list the prompts queued for every role, or cancel one, or move one to the front or back |
-| `/plan [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a plan under PLANS.md ## Planned, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
-| `/bug [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
+| `/plan [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n> \| --retire <n> [--reason <text>]] \| <title> + body lines` | file a plan under PLANS.md ## Planned, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full, or --retire one as closed without being built |
+| `/bug [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n> \| --retire <n> [--reason <text>]] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full, or --retire one as closed without being fixed |
 | `/questions [--show <n> \| --grep <text> \| --role <id>[,<id>...] \| --answered]` | list the open questions (the two filters compose and keep the unfiltered numbers), or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full) |
 | `/answer <n> <decision>` | answer the nth open question |
 | `/reviews [--show <n>] \| --accept <n> [--expect-commit <sha>]` | list the post-merge review queue, show one entry in full, or accept one unreviewed |

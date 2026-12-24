@@ -88,6 +88,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     },
     listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
     showBacklog: (_root, kind, n) => { calls.push(`showBacklog:${kind}:${n}`); return "shown entry"; },
+    retireBacklog: async (_root, kind, n, reason) => { calls.push(`retireBacklog:${kind}:${n}:${reason ?? ""}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
     listAnsweredQuestions: (root) => { calls.push(`listAnsweredQuestions:${root}`); return "answered list"; },
     showAnsweredQuestion: (root, n) => { calls.push(`showAnsweredQuestion:${root}:${n}`); return "answered question"; },

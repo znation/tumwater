@@ -43,6 +43,7 @@ import {
   type AnswerOutcome,
 } from "../backlog/backlog-question-answer.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
+import { retireBug, retirePlan } from "../backlog/backlog-write-retire.js";
 import { readAnnotatedPostReviews, readPostReviews } from "../review/post-merge-review.js";
 import { acceptPostReview as acceptQueuedPostReview } from "../review/post-merge-review-accept.js";
 import { renderPostReviews, renderPostReviewDetail } from "../review/post-merge-review-render.js";
@@ -150,6 +151,13 @@ export interface TeamControlDeps {
    * read and renderer); the `/plan --show <n>` and `/bug --show <n>` replies answer it, the
    * not-found sentence for a past-the-end position included. */
   showBacklog: (root: string, kind: "bug" | "plan", n: number) => string;
+  /** The CLI's `plan --retire <n> [--reason <text>]` / `bug --retire <n>` write without its
+   * `--expect-title` guard: retirePlan/retireBug (src/backlog/backlog-write-retire.ts) move the
+   * nth entry to the kind's closed section as a retired record, then the file commits on main
+   * under `tumwater(operator): Retire <kind>: <title>` — `committed` false when the commit
+   * failed and the file rolled back. An out-of-range position throws the core's locateEntry
+   * refusal. */
+  retireBacklog: (root: string, kind: "bug" | "plan", n: number, reason: string | undefined) => Promise<{ file: string; title: string; committed: boolean }>;
   /** The open-questions list `/questions` renders and `/answer` checks its number against
    * (questionListPayload); the optional pattern and role scope narrow the list through the
    * payload's own filterOpen, kept rows keeping their unfiltered file-order numbers. */
@@ -223,6 +231,15 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     fileBacklogEntry,
     listBacklog: renderActiveListText,
     showBacklog: renderShownBacklogText,
+    retireBacklog: async (root, kind, n, reason) => {
+      const retired = kind === "plan" ? retirePlan(root, n, reason) : retireBug(root, n, reason);
+      const committed = await commitOperatorBacklogEdit(
+        root,
+        retired.file,
+        stampedSubject("operator", `Retire ${kind}: ${retired.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
+      );
+      return { file: retired.file, title: retired.title, committed };
+    },
     readOpenQuestions: questionListPayload,
     listAnsweredQuestions: (root) => answeredQuestionList(root, answeredQuestionCount(root)),
     showAnsweredQuestion: (root, n) => {
@@ -303,8 +320,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
-  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
-  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
@@ -641,7 +658,10 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
  * `--ready`, `--held`, `--older-than`); `--done`, `--json`, `-f/--follow` and leftover words
  * refuse with the scan's or the seam's sentence. `/plan --show <n>` and
  * `/bug --show <n>` answer the CLI's show prose for the nth active entry instead — read-only
- * like `--list` — and any rest that is not exactly `--show <n>` refuses with the usage sentence. */
+ * like `--list` — and any rest that is not exactly `--show <n>` refuses with the usage sentence.
+ * `/plan --retire <n> [--reason <text>]` and the bug twin move the nth active entry to the
+ * kind's closed section as a retired record over the CLI's retire write, committing the file on
+ * main; any other rest carrying `--retire` refuses with the usage sentence, recording nothing. */
 const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
     if (rest[0] === "--list") {
@@ -652,6 +672,19 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
       if (number === null || rest.length !== 2)
         throw new Error(`${kind} --show takes a position: /${kind} --show <n>`);
       return deps.showBacklog(ctx.root, kind, number);
+    }
+    if (rest[0] === "--retire") {
+      const number = positionFromWord(rest[1]);
+      const withReason = rest.length >= 4 && rest[2] === "--reason";
+      const reason = withReason ? rest.slice(3).join(" ") : undefined;
+      if (number === null || !(rest.length === 2 || withReason))
+        throw new Error(`${kind} --retire takes a position: /${kind} --retire <n> [--reason <text>]`);
+      return withCliWording(ctx.root, async () => {
+        const retired = await deps.retireBacklog(ctx.root, kind, number, reason);
+        if (!retired.committed)
+          return `Retire rolled back — the commit failed, so ${retired.file} is back at HEAD and the entry stands in its section; redo it with /${kind} --retire <n>.`;
+        return `retired ${kind} in ${retired.file}: ${retired.title}`;
+      });
     }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;

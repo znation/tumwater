@@ -29,7 +29,7 @@ import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
 import { requestWake } from "../src/operator/operator-intent.js";
 import { scheduledWakeDir } from "../src/paths.js";
 import { readJson } from "./helpers/json-read.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { tmpdir, gitRunner } from "./fixtures/repo-fixtures.js";
 
 /** The fake core set: every call lands in `calls` with its arguments; the backlog cores answer
  * from the fixture fields the test overrides, so a test asserts the reply and what (and with
@@ -40,6 +40,8 @@ function fakeDeps(over?: {
   /** Drive the real renderActiveListText instead of the fake prose; records no call. */
   realList?: boolean;
   show?: string;
+  /** Override the retire member's answer (file, title, committed); default retires "Beta". */
+  retire?: { file: string; title: string; committed: boolean };
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   /** Override the `--answered` list prose; default is the fake's own line. */
   answeredList?: string;
@@ -87,6 +89,10 @@ function fakeDeps(over?: {
     showBacklog: (root, kind, n) => {
       calls.push(`showBacklog:${root}:${kind}:${n}`);
       return over?.show ?? "shown entry";
+    },
+    retireBacklog: async (root, kind, n, reason) => {
+      calls.push(`retireBacklog:${root}:${kind}:${n}:${reason ?? ""}`);
+      return over?.retire ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true };
     },
     readOpenQuestions: (_root, pattern, roles) => {
       const scope = pattern === undefined && roles === undefined ? "" : `:${pattern ?? ""}:${(roles ?? []).join(",")}`;
@@ -450,6 +456,23 @@ test("/help shows the questions row with the answered form appended", () => {
   );
 });
 
+test("/help shows the plan and bug rows with the retire form appended", () => {
+  const { deps } = fakeDeps();
+  const text = helpText(ctx(), deps);
+  assert.ok(
+    text.includes(
+      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built",
+    ),
+    "/help's plan row must carry the retire form",
+  );
+  assert.ok(
+    text.includes(
+      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>]] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed",
+    ),
+    "/help's bug row must carry the retire form",
+  );
+});
+
 test("/answer records the decision against the listed title, commits QUESTIONS.md and wakes the asker", async () => {
   const { deps, calls } = fakeDeps({
     questions: [{ position: 1, title: "Which runner owns retries?", body: "body", askedBy: "qa" }],
@@ -665,6 +688,168 @@ test("/plan --show and /bug --show with a rest that is not exactly --show <n> re
     }
     assert.deepEqual(calls, []);
   }
+});
+
+// The `--retire <n> [--reason <text>]` closing mode: the reply is the CLI's retired line for
+// the kind's nth active entry (the fake supplies the record), the call record carries
+// retireBacklog and nothing else — no filing, no commit through the edit member, no wake — a
+// `committed: false` answer rolls the sentence back, and a rest that is not one of the two
+// forms refuses with the usage sentence without reading.
+
+test("/plan --retire 2 answers the retired line and records the member call with no reason", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/plan --retire 2", ctx(), deps);
+  assert.equal(reply, "retired plan in PLANS.md: Beta");
+  assert.deepEqual(calls, ["retireBacklog:/repo:plan:2:"]);
+});
+
+test("/bug --retire 1 --reason keeps every word after --reason as the reason", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/bug --retire 1 --reason duplicate of the other", ctx(), deps);
+  assert.equal(reply, "retired bug in BUGS.md: Beta");
+  assert.deepEqual(calls, ["retireBacklog:/repo:bug:1:duplicate of the other"]);
+});
+
+test("/plan --retire answers the rolled-back sentence when the commit did not land", async () => {
+  const { deps, calls } = fakeDeps({ retire: { file: "PLANS.md", title: "Beta", committed: false } });
+  const reply = await runAcpCommand("/plan --retire 1", ctx(), deps);
+  assert.equal(
+    reply,
+    "Retire rolled back — the commit failed, so PLANS.md is back at HEAD and the entry stands in its section; redo it with /plan --retire <n>.",
+  );
+  assert.deepEqual(calls, ["retireBacklog:/repo:plan:1:"]);
+});
+
+test("/plan --retire with body lines below the command line still retires, the arm ignoring them", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/plan --retire 2\nbody line below the command", ctx(), deps);
+  assert.equal(reply, "retired plan in PLANS.md: Beta");
+  assert.deepEqual(calls, ["retireBacklog:/repo:plan:2:"]);
+});
+
+test("/plan --retire and /bug --retire with a rest that is not one of the two forms refuse without reading", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    const { deps, calls } = fakeDeps();
+    for (const text of [
+      `/${kind} --retire`,
+      `/${kind} --retire x`,
+      `/${kind} --retire 0`,
+      `/${kind} --retire 1 extra`,
+      `/${kind} --retire 1 --json`,
+      `/${kind} --retire 1 --reason`,
+      `/${kind} --retire 1 --retire 2`,
+    ]) {
+      await assert.rejects(
+        () => runAcpCommand(text, ctx(), deps),
+        new RegExp(`${kind} --retire takes a position: /${kind} --retire <n> \\[--reason <text>\\]`),
+      );
+    }
+    assert.deepEqual(calls, []);
+  }
+});
+
+// The real-core arm: defaultTeamControlDeps' retireBacklog over a git-backed seed — the nth
+// entry moves to the kind's closed section as a retired record, the file commits on main under
+// the operator's Retire subject, and a past-the-end position answers the core's locateEntry
+// refusal writing nothing.
+
+/** A git-backed tmpdir root on the base branch for the real-core retire pins: PLANS.md holds two
+ * ## Planned entries and a ## Done placeholder, BUGS.md one ## Open entry and a ## Fixed
+ * placeholder — the commit arm needs the repo, seeded the way the session tests' git helper
+ * does (git init -b main plus a seed commit). */
+function retireSeedRoot(): string {
+  const root = tmpdir("acp-retire-");
+  fs.writeFileSync(
+    path.join(root, "PLANS.md"),
+    [
+      "# Plans",
+      "",
+      "## Planned",
+      "",
+      "### Keep the first (planned 2026-12-20 by the plan role)",
+      "",
+      "body one",
+      "",
+      "### Drop the second (planned 2026-12-21 by the plan role)",
+      "",
+      "body two",
+      "",
+      "## Done",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(root, "BUGS.md"),
+    [
+      "# Bugs",
+      "",
+      "## Open",
+      "",
+      "### Doctor hangs on empty input (found by the qa role 2026-12-20)",
+      "",
+      "body",
+      "",
+      "## Fixed",
+      "",
+      "_None yet._",
+      "",
+    ].join("\n"),
+  );
+  const git = gitRunner(root);
+  git("init", "-b", "main");
+  git("add", "-A");
+  git("commit", "-m", "seed");
+  return root;
+}
+
+test("/plan --retire 2 retires the second planned entry on main, answering the CLI's retired line", async () => {
+  const root = retireSeedRoot();
+  const reply = await runAcpCommand("/plan --retire 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "retired plan in PLANS.md: Drop the second");
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  // The first entry keeps ## Planned; the retired copy lands under ## Done with the stamp and
+  // audit line, the placeholder dropped (the cores' pinned record shape).
+  assert.match(md, /## Planned\n\n### Keep the first \(planned 2026-12-20 by the plan role\)\n\nbody one\n\n## Done\n\n### Drop the second \(planned 2026-12-21 by the plan role, retired \d{4}-\d{2}-\d{2} by the user\)\n\n\*\*Retired \d{4}-\d{2}-\d{2} by the user\*\*\n\nbody two\n/);
+  assert.ok(!md.includes("_None yet._"), "the Done placeholder is dropped");
+  assert.equal(
+    gitRunner(root)("log", "-1", "--format=%s"),
+    "tumwater(operator): Retire plan: Drop the second",
+  );
+});
+
+test("/bug --retire 1 --reason retires the open bug with the reason in the audit line", async () => {
+  const root = retireSeedRoot();
+  const reply = await runAcpCommand("/bug --retire 1 --reason duplicate of the other", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "retired bug in BUGS.md: Doctor hangs on empty input");
+  const md = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.match(
+    md,
+    /## Fixed\n\n### Doctor hangs on empty input \(found by the qa role 2026-12-20, retired \d{4}-\d{2}-\d{2} by the user\)\n\n\*\*Retired \d{4}-\d{2}-\d{2} by the user: duplicate of the other\*\*\n\nbody\n/,
+  );
+  assert.equal(
+    gitRunner(root)("log", "-1", "--format=%s"),
+    "tumwater(operator): Retire bug: Doctor hangs on empty input",
+  );
+});
+
+test("/plan --retire and /bug --retire past the end answer the locateEntry refusal writing nothing", async () => {
+  const root = retireSeedRoot();
+  const head = gitRunner(root)("rev-parse", "HEAD");
+  await assert.rejects(
+    () => runAcpCommand("/plan --retire 3", ctx({ root }), defaultTeamControlDeps()),
+    /no planned feature at position 3 \(2 in PLANS\.md\) — valid: 1-2/,
+  );
+  await assert.rejects(
+    () => runAcpCommand("/bug --retire 2", ctx({ root }), defaultTeamControlDeps()),
+    /no open bug at position 2 \(1 in BUGS\.md\) — valid: 1/,
+  );
+  assert.equal(gitRunner(root)("rev-parse", "HEAD"), head, "no commit landed");
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.match(plans, /### Drop the second \(planned 2026-12-21 by the plan role\)\n\nbody two\n\n## Done\n\n_None yet\._/);
+  const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.match(bugs, /## Open\n\n### Doctor hangs on empty input \(found by the qa role 2026-12-20\)/);
 });
 
 test("/plan --anything-else still files an entry titled --anything-else", async () => {
