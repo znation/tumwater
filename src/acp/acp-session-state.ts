@@ -53,6 +53,16 @@ function isLevel(value: unknown): value is FeedLevel {
   return value === "quiet" || value === "merges" || value === "all";
 }
 
+/** True when a pending prompt's role is a plain role id the inbox join can hold: the writer
+ * only ever stores a resolved role id, so a hand-edited file carrying a separator, a NUL, or a
+ * `.`/`..` segment is the traversal the session-id screen exists to refuse — the catch-up read
+ * would otherwise join it onto the inbox dir (roleInboxDir) and readdir another directory's
+ * queue files. Same shape rule as the queue-file-name guard, minus the extension. */
+function isPlainRole(value: string): boolean {
+  if (value === "" || value.includes("/") || value.includes("\\") || value.includes("\0")) return false;
+  return value !== "." && value !== "..";
+}
+
 /** True when a cursor field carries a byte offset or epoch-millisecond stamp the readers can
  * actually use: a non-negative safe integer. A bare `typeof number` lets a hand-edited file
  * plant negatives, fractions or `1e999` (which JSON reads as Infinity), and the reattach gap
@@ -90,11 +100,14 @@ export function loadSessionState(root: string, sessionId: string): AcpSessionSta
     // Every pending entry must carry the three strings the reattach catch-up reads off it
     // (acp-catch-up.ts's pendingLine): an entry missing one would crash the catch-up read
     // (a non-string role reaches path.join) or word "undefined" into the message, so a
-    // malformed entry untrusts the whole file like a missing field does.
+    // malformed entry untrusts the whole file like a missing field does. The role must also be
+    // a plain id (isPlainRole): a string role carrying a separator or `..` would join out of
+    // the inbox dir and the catch-up read another directory's queue files.
     !pending.every((p) =>
       typeof p === "object" && p !== null &&
       typeof (p as AcpPendingPrompt).promptId === "string" &&
       typeof (p as AcpPendingPrompt).role === "string" &&
+      isPlainRole((p as AcpPendingPrompt).role) &&
       typeof (p as AcpPendingPrompt).preview === "string")
   ) {
     return null;

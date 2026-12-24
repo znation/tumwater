@@ -284,6 +284,15 @@ test("a state file with a malformed pending prompt reads as an unknown session",
   // …an entry whose role is not a string (it would reach path.join and throw)…
   write([{}]);
   assert.equal(loadSessionState(dir, sessionId), null);
+  // …an entry whose role is a string but carries a traversal segment or a separator: the
+  // catch-up read would join it onto the inbox dir (roleInboxDir) and readdir another
+  // directory's queue files, so the file is untrusted whole, like every malformed field.
+  write([{ promptId: "p1", role: "../../elsewhere", preview: "fix the tests" }]);
+  assert.equal(loadSessionState(dir, sessionId), null);
+  write([{ promptId: "p1", role: ".", preview: "fix the tests" }]);
+  assert.equal(loadSessionState(dir, sessionId), null);
+  write([{ promptId: "p1", role: "", preview: "fix the tests" }]);
+  assert.equal(loadSessionState(dir, sessionId), null);
   // …and an entry that is not an object at all.
   write(["stale"]);
   assert.equal(loadSessionState(dir, sessionId), null);
