@@ -233,9 +233,9 @@ test("docs-cli-questions: the row names the answer form's --json data reply and 
     /the wake rides a landed commit in every output mode, and a rolled-back answer wakes no role/,
   );
   // The reply is sayAnswered's json branch — the three fields the row names, plus the
-  // conditional `committed: false` the row's rolled-back clause names.
+  // rollback clause the row names, through terminal.ts's committedAck helper.
   const cli = fileUnder(ROOT, "src/cli/cli-question-commands.ts");
-  assert.match(cli, /sayJson\(\{ answered: position, question: title, decision, \.\.\.\(committed \? \{\} : \{ committed: false \}\) \}\)/);
+  assert.match(cli, /sayJson\(\{ answered: position, question: title, decision, \.\.\.committedAck\(committed\) \}\)/);
   // The wake call rides the landed commit alone; only the confirmation line is gated on
   // prose mode.
   assert.match(cli, /if \(committed\) wakeAsker\(root, title, jsonFlag\)/);

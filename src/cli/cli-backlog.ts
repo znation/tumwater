@@ -6,7 +6,7 @@
  * surgery and the locked read-modify-write live in backlog-write.ts. The wake of the role that
  * should act stays in cli.ts beside the other command bodies. */
 
-import { fail, say, sayJson, warnIfUncommitted } from "../terminal.js";
+import { committedAck, fail, say, sayJson, warnIfUncommitted } from "../terminal.js";
 import { parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { promptFileValue, readPromptFileArg } from "./cli-prompt-file.js";
 import { plannedPlanEntries } from "../backlog/backlog.js";
@@ -272,7 +272,7 @@ export async function cancelAndAnnounce(
   const workingOn = claims.get(entryKey(removed.title)) ?? null;
   const committed = await commitBacklogEditOnMain(root, command, "Cancel", removed);
   const released = command === "plan" ? plansReleasedBy(plannedPlanEntries(root), removed.title) : [];
-  if (json) sayJson({ file: removed.file, title: removed.title, ...(workingOn === null ? {} : { workingOn }), ...(released.length === 0 ? {} : { released }), ...(committed ? {} : { committed: false }) });
+  if (json) sayJson({ file: removed.file, title: removed.title, ...(workingOn === null ? {} : { workingOn }), ...(released.length === 0 ? {} : { released }), ...committedAck(committed) });
   else {
     say(`cancelled ${command} in ${removed.file}: ${removed.title}`);
     if (workingOn !== null) say(cancelledClaimNote(workingOn));
@@ -306,7 +306,7 @@ export async function retireAndAnnounce(
   const retired = retire(position, reason ?? undefined, expectTitle ?? undefined);
   const committed = await commitBacklogEditOnMain(root, command, "Retire", retired);
   if (json)
-    sayJson({ file: retired.file, title: retired.title, retiredOn: retired.retiredOn, ...(reason === null ? {} : { reason }), ...(committed ? {} : { committed: false }) });
+    sayJson({ file: retired.file, title: retired.title, retiredOn: retired.retiredOn, ...(reason === null ? {} : { reason }), ...committedAck(committed) });
   else say(`retired ${command} in ${retired.file}: ${retired.title}`);
 }
 
@@ -332,7 +332,7 @@ export async function releaseAndAnnounce(
   const committed = await commitBacklogEditOnMain(root, command, "Release", released);
   const hold = holdAt(root, command, position);
   const wake = hold === null ? requestWake(root, [role]) : "";
-  if (json) sayJson({ file: released.file, title: released.title, lifted: released.lifted, ...(hold === null ? {} : { hold }), ...(committed ? {} : { committed: false }) });
+  if (json) sayJson({ file: released.file, title: released.title, lifted: released.lifted, ...(hold === null ? {} : { hold }), ...committedAck(committed) });
   else {
     say(`released ${command} in ${released.file}: ${released.title} (lifted ${liftedNotePhrase(released.lifted)})`);
     say(hold === null ? wake : stillHeldNote(hold));
@@ -357,7 +357,7 @@ export async function topAndAnnounce(
   const moved = top(position, expectTitle ?? undefined);
   const committed = await commitBacklogEditOnMain(root, command, "Prioritize", moved);
   const hold = holdAt(root, command, 1);
-  if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }), ...(committed ? {} : { committed: false }) });
+  if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }), ...committedAck(committed) });
   else {
     say(`moved ${command} to the top of ${moved.file}: ${moved.title}`);
     if (hold !== null) say(stillHeldNote(hold));
@@ -378,7 +378,7 @@ export async function bottomAndAnnounce(
   const { json, position, expectTitle } = await parsePositionAndGate(root, command, args, "--bottom");
   const moved = bottom(position, expectTitle ?? undefined);
   const committed = await commitBacklogEditOnMain(root, command, "Defer", moved);
-  if (json) sayJson({ file: moved.file, title: moved.title, ...(committed ? {} : { committed: false }) });
+  if (json) sayJson({ file: moved.file, title: moved.title, ...committedAck(committed) });
   else say(`moved ${command} to the bottom of ${moved.file}: ${moved.title}`);
 }
 
@@ -505,7 +505,7 @@ async function announceEdited(
 ): Promise<void> {
   const committed = await commitBacklogEditOnMain(root, command, "Edit", edited);
   const hold = holdAt(root, command, position);
-  if (json) sayJson({ file: edited.file, title: edited.title, ...(hold === null ? {} : { hold }), ...(committed ? {} : { committed: false }) });
+  if (json) sayJson({ file: edited.file, title: edited.title, ...(hold === null ? {} : { hold }), ...committedAck(committed) });
   else {
     say(`edited ${command} in ${edited.file}: ${edited.title}`);
     if (hold !== null) say(stillHeldNote(hold));
@@ -518,7 +518,7 @@ async function announceEdited(
  * naming the command, the file, and the entry title. Private to this module — cli.ts reaches
  * it through fileAndAnnounce, the shared shell both file commands' CLI cases run through. */
 function sayFiled(command: string, filed: FiledEntry, json: boolean, committed: boolean): void {
-  if (json) sayJson({ file: filed.file, title: filed.title, stamp: filed.stamp, ...(committed ? {} : { committed: false }) });
+  if (json) sayJson({ file: filed.file, title: filed.title, stamp: filed.stamp, ...committedAck(committed) });
   else say(`filed ${command} in ${filed.file}: ${filed.title}`);
 }
 

@@ -93,6 +93,14 @@ export function warnIfUncommitted(committed: boolean, file: string): void {
   else process.stderr.write(line);
 }
 
+/** The `committed: false` key a CLI `--json` backlog-write ack adds when its commit failed and
+ * the write rolled back — the machine twin of warnIfUncommitted's stderr warning. Spreads to
+ * `{}` when the commit landed, so a landed ack keeps its no-extra-key shape; one home for the
+ * acks' rollback clause, so a contract change lands here and not at every sayJson site. */
+export function committedAck(committed: boolean): { committed?: false } {
+  return committed ? {} : { committed: false };
+}
+
 /** Print a value as pretty-printed (2-space) JSON — the `--json` output every CLI query
  * command (status, history, report, config) renders through: the pretty-print spelling
  * (indent 2) decided once so the machine-readable surface cannot drift per command. Writes
