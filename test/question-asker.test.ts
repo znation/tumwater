@@ -10,6 +10,7 @@ import { questionAsker } from "../src/backlog/backlog-question-answer.js";
 import { wakeQuestionAsker } from "../src/operator/operator-intent.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { wakeRequestPath } from "../src/paths.js";
+import { dateOf } from "./helpers/oracles.js";
 
 // Answering a question wakes the role named in the heading's `(asked by <role> …)` clause.
 
@@ -101,4 +102,31 @@ test("a rolled-back answer wakes no asker", async () => {
     "the json answer and the question rolled back to HEAD",
   );
   assert.ok(!fs.existsSync(wakeRequestPath(repo)), "a rolled-back --json answer wakes no asker");
+});
+
+test("questions answer records and commits an unknown asker's answer, waking no role", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "unknown asker wake");
+  // A question whose `(asked by …)` clause names a role the team does not know — a hand-filed
+  // question, or one asked by a role since dropped from the catalog.
+  fs.writeFileSync(
+    path.join(repo, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Ship X? (asked by nobody 2026-10-12)\n\nbody\n\n## Answered\n\n_None yet._\n",
+  );
+  const r = await cli(repo, "questions", "answer", "1", "yes");
+  assert.equal(r.code, 0, r.stderr);
+  // The answer still records and the commit lands: the dated operator paragraph is in the file —
+  // a rolled-back write would leave QUESTIONS.md at HEAD, without it.
+  const md = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");
+  const stamp = dateOf(new Date());
+  assert.ok(md.includes(`**Answered ${stamp} by the user:** yes`), md);
+  // The asker is not a known role, so the wake resolves to no one: no marker is queued, and the
+  // prose stdout is only the answered line — no wake confirmation follows it.
+  assert.ok(!fs.existsSync(wakeRequestPath(repo)), "an unknown asker queues no wake marker");
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(
+    lines[0],
+    "answered question 1: Ship X? (asked by nobody 2026-10-12) — moved to ## Answered",
+  );
+  assert.equal(lines.length, 1, "an unknown asker prints no wake line");
 });
