@@ -433,12 +433,32 @@ function renderActiveList(
  * the CLI specs pass (`bug`: BUGS.md under `Open`; `plan`: PLANS.md under `Planned`) and driven
  * through the same private phases, unfiltered. The one seam the ACP `/plan --list` and
  * `/bug --list` replies render through, so they cannot drift from the CLI's on numbering, hold
- * marks, claim marks, age suffixes or blocked-series grouping. */
-export function renderActiveListText(root: string, command: "bug" | "plan"): string {
+ * marks, claim marks, age suffixes or blocked-series grouping.
+ *
+ * The optional `flags` argument is the ACP `--list` arm's route — the only caller that passes
+ * it: with flags, the file's own `parseListArgs` scan runs first (the CLI shells' scan, so
+ * every value and repeat refusal keeps the CLI's wording), then the forms a one-shot prose
+ * reply cannot honour refuse (`--done`, whose finished entries render through a separate
+ * builder, and `--json` and `-f/--follow`, each naming the snapshot), then leftover words with
+ * a usage sentence naming the four read-only filters. An absent or empty `flags` keeps today's
+ * unfiltered render byte-identical. */
+export function renderActiveListText(root: string, command: "bug" | "plan", flags: readonly string[] = []): string {
   const fileName = command === "bug" ? "BUGS.md" : "PLANS.md";
   const sectionTitle = command === "bug" ? "Open" : "Planned";
   const bugSection = sectionTitle === "Open";
-  const view = activeListView(root, bugSection, sectionTitle, null, null, false, false);
+  if (flags.length === 0) {
+    const view = activeListView(root, bugSection, sectionTitle, null, null, false, false);
+    return activeListEmptyLine(view, command) ?? activeListProse(view, fileName, command, bugSection);
+  }
+  const parsed = parseListArgs([...flags], command);
+  if (parsed.done) fail(`--done lists the finished entries — ${command} --list answers the active queue`);
+  refuseListDoneRivals(parsed);
+  refuseListHoldRival(parsed);
+  if (parsed.json) fail("--json answers a data document — the ACP list reply is one prose snapshot");
+  if (parsed.follow) fail("-f/--follow repaints a live view — the ACP list reply is one prose snapshot");
+  if (parsed.rest.length > 0)
+    fail(`--list takes --grep <text>, --ready, --held and --older-than <days> — file with /${command} <title> + body lines`);
+  const view = activeListView(root, bugSection, sectionTitle, parsed.grep, parsed.olderThan, parsed.ready, parsed.held);
   return activeListEmptyLine(view, command) ?? activeListProse(view, fileName, command, bugSection);
 }
 

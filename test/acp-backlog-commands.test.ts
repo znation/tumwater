@@ -15,6 +15,7 @@ import {
 } from "../src/acp/acp-commands.js";
 import { UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../src/backlog/backlog-question-answer.js";
 import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
+import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
 
 /** The fake core set: every call lands in `calls` with its arguments; the backlog cores answer
  * from the fixture fields the test overrides, so a test asserts the reply and what (and with
@@ -22,6 +23,8 @@ import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
 function fakeDeps(over?: {
   file?: FileEntryOutcome;
   list?: string;
+  /** Drive the real renderActiveListText instead of the fake prose; records no call. */
+  realList?: boolean;
   show?: string;
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   answer?: AnswerOutcome;
@@ -53,8 +56,9 @@ function fakeDeps(over?: {
       calls.push(`fileBacklogEntry:${root}:${kind}:${title}:${body}`);
       return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: true };
     },
-    listBacklog: (root, kind) => {
-      calls.push(`listBacklog:${root}:${kind}`);
+    listBacklog: (root, kind, flags) => {
+      if (over?.realList === true) return renderActiveListText(root, kind, flags);
+      calls.push(`listBacklog:${root}:${kind}:${flags.join(" ")}`);
       return over?.list ?? "no open bugs";
     },
     showBacklog: (root, kind, n) => {
@@ -315,26 +319,53 @@ test("/plan --list answers the queue prose verbatim without filing, committing o
   const prose = "planned features in PLANS.md:\n1. add retry backoff (planned 2026-12-20) [working on it: feature #2]";
   const { deps, calls } = fakeDeps({ list: prose });
   assert.equal(await runAcpCommand("/plan --list", ctx(), deps), prose);
-  assert.deepEqual(calls, ["listBacklog:/repo:plan"]);
+  assert.deepEqual(calls, ["listBacklog:/repo:plan:"]);
 });
 
 test("/bug --list answers the bug queue the same way", async () => {
   const prose = "open bugs in BUGS.md:\n1. doctor hangs (reported by the operator 2026-12-20)";
   const { deps, calls } = fakeDeps({ list: prose });
   assert.equal(await runAcpCommand("/bug --list", ctx(), deps), prose);
-  assert.deepEqual(calls, ["listBacklog:/repo:bug"]);
+  assert.deepEqual(calls, ["listBacklog:/repo:bug:"]);
 });
 
-test("/plan --list with a word after it refuses without listing or filing", async () => {
-  const { deps, calls } = fakeDeps();
-  await assert.rejects(() => runAcpCommand("/plan --list extra", ctx(), deps), /plan --list takes no arguments/);
+test("/plan --list passes the flag tokens through to the list core and answers its prose", async () => {
+  const prose = "planned features in PLANS.md:\n2. stale export plan (planned 2026-10-01)";
+  const { deps, calls } = fakeDeps({ list: prose });
+  assert.equal(await runAcpCommand("/plan --list --grep stale", ctx(), deps), prose);
+  assert.deepEqual(calls, ["listBacklog:/repo:plan:--grep stale"]);
+});
+
+test("/plan --list with a leftover word refuses with the usage sentence without listing or filing", async () => {
+  const { deps, calls } = fakeDeps({ realList: true });
+  await assert.rejects(
+    () => runAcpCommand("/plan --list extra", ctx(), deps),
+    /--list takes --grep <text>, --ready, --held and --older-than <days> — file with \/plan <title> \+ body lines/,
+  );
+  assert.deepEqual(calls, [], "the refusal reads no queue, files nothing, commits nothing, wakes no role");
+});
+
+test("/bug --list with a leftover word refuses the same way", async () => {
+  const { deps, calls } = fakeDeps({ realList: true });
+  await assert.rejects(
+    () => runAcpCommand("/bug --list extra", ctx(), deps),
+    /--list takes --grep <text>, --ready, --held and --older-than <days> — file with \/bug <title> \+ body lines/,
+  );
   assert.deepEqual(calls, []);
 });
 
-test("/bug --list with a word after it refuses without listing or filing", async () => {
-  const { deps, calls } = fakeDeps();
-  await assert.rejects(() => runAcpCommand("/bug --list extra", ctx(), deps), /bug --list takes no arguments/);
-  assert.deepEqual(calls, []);
+test("/plan --list's real-seam refusals answer the CLI's or the seam's sentence", async () => {
+  const { deps, calls } = fakeDeps({ realList: true });
+  const refusals: [string, RegExp][] = [
+    ["/plan --list --grep", /--grep needs text \(usage: tumwater plan --list --grep <text>\)/],
+    ["/plan --list --done", /--done lists the finished entries — plan --list answers the active queue/],
+    ["/plan --list --json", /--json answers a data document — the ACP list reply is one prose snapshot/],
+    ["/plan --list -f", /-f\/--follow repaints a live view — the ACP list reply is one prose snapshot/],
+  ];
+  for (const [text, re] of refusals) {
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), re, text);
+  }
+  assert.deepEqual(calls, [], "no refusal reaches the filing, commit or wake cores");
 });
 
 // The `--show <n>` viewing mode: the reply is the CLI's show prose for the same nth active

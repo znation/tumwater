@@ -110,8 +110,8 @@ Paseo's composer:
 | `/abort <role…> \| all` | abort the named roles' runs, or every role's |
 | `/prompt <role> <text>` | queue a prompt for one role |
 | `/inbox [cancel <role> <n>]` | list the prompts queued for every role, or cancel one |
-| `/plan [--list \| --show <n>] \| <title> + body lines` | file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full |
-| `/bug [--list \| --show <n>] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, or --show one in full |
+| `/plan [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a plan under PLANS.md ## Planned, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
+| `/bug [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n>] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full |
 | `/questions [--show <n>]` | list the open questions, or show one in full |
 | `/answer <n> <decision>` | answer the nth open question |
 

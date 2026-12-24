@@ -11,6 +11,7 @@ import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { expectFailAsync } from "./helpers/exit-capture.js";
 import { oneLine, utcDaysAgoKey } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
@@ -798,6 +799,94 @@ test("renderActiveListText answers the CLI's empty lines for a missing or empty 
     ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", "_None yet._", ""].join("\n"),
   );
   assert.equal(renderActiveListText(repo, "plan"), "no planned features");
+});
+
+// The ACP arm's filter route: renderActiveListText's optional flags argument runs the CLI's own
+// list scan, so a filtered reply keeps the CLI's numbering, marks and age suffixes (pinned
+// against the CLI's stdout for the same args), and the refusals keep the CLI's wording or the
+// seam's own sentences for the forms a one-shot prose reply cannot honour.
+
+test("renderActiveListText's --grep keeps matching rows under unfiltered numbers, as the CLI does", async () => {
+  const repo = makeRepo();
+  const staleKey = utcDaysAgoKey(60);
+  fs.writeFileSync(path.join(repo, "PLANS.md"), [
+    "# Plans", "", "## Planned", "",
+    "### fresh doctor plan (planned 2026-12-01)", "", "body one", "",
+    `### stale export plan (planned ${staleKey})`, "", "body two", "",
+    "## Done", "", "_None yet._", "",
+  ].join("\n"));
+  const stale = `stale export plan (planned ${staleKey})`;
+  // The match is the second entry, so the printed number proves the unfiltered numbering.
+  const expected = [
+    "planned features in PLANS.md:",
+    `2. ${stale}${entryAgeSuffix(stale)}`,
+  ].join("\n");
+  assert.equal(renderActiveListText(repo, "plan", ["--grep", "stale"]), expected);
+  assert.equal((await cli(repo, "plan", "--list", "--grep", "stale")).stdout, `${expected}\n`);
+});
+
+test("renderActiveListText's --older-than keeps the aged and the undated, as the CLI does", async () => {
+  const repo = makeRepo();
+  const oldKey = utcDaysAgoKey(30);
+  const todayKey = utcDaysAgoKey(0);
+  fs.writeFileSync(path.join(repo, "BUGS.md"), [
+    "# Bugs", "", "## Open", "",
+    `### old reported bug (reported by the operator ${oldKey})`, "", "body one", "",
+    `### today reported bug (reported by the operator ${todayKey})`, "", "body two", "",
+    "### undated open bug", "", "body three", "",
+    "## Fixed", "", "_None yet._", "",
+  ].join("\n"));
+  const old = `old reported bug (reported by the operator ${oldKey})`;
+  const expected = [
+    "open bugs in BUGS.md:",
+    `1. ${old}${entryAgeSuffix(old)}`,
+    "3. undated open bug",
+  ].join("\n");
+  assert.equal(renderActiveListText(repo, "bug", ["--older-than", "14"]), expected);
+  assert.equal((await cli(repo, "bug", "--list", "--older-than", "14")).stdout, `${expected}\n`);
+});
+
+test("renderActiveListText's --ready and --held keep the eligible and held rows", () => {
+  const repo = makeRepo();
+  const heldKey = utcDaysAgoKey(30);
+  fs.writeFileSync(path.join(repo, "PLANS.md"), [
+    "# Plans", "", "## Planned", "",
+    `### held stale plan (planned ${heldKey})`, "",
+    "**Refused 2026-12-01 by feature: not reproducible.**", "",
+    "### eligible fresh plan (planned 2026-12-01)", "", "body two", "",
+    "## Done", "", "_None yet._", "",
+  ].join("\n"));
+  const held = `held stale plan (planned ${heldKey})`;
+  const eligible = "eligible fresh plan (planned 2026-12-01)";
+  assert.equal(renderActiveListText(repo, "plan", ["--ready"]), [
+    "planned features in PLANS.md:",
+    `2. ${eligible}${entryAgeSuffix(eligible)}`,
+    "(1 held entry hidden; run `tumwater plan --list` to see them)",
+  ].join("\n"));
+  assert.equal(renderActiveListText(repo, "plan", ["--held"]), [
+    "planned features in PLANS.md:",
+    `1. ${held} [blocked: refused]${entryAgeSuffix(held)}`,
+    "(1 unheld entry hidden; run `tumwater plan --list` to see them)",
+  ].join("\n"));
+});
+
+test("renderActiveListText's flag refusals keep the CLI's wording and the seam's sentences", async () => {
+  const repo = makeRepo();
+  const refusals: [string[], RegExp][] = [
+    [["--grep"], /--grep needs text \(usage: tumwater plan --list --grep <text>\)/],
+    [["--grep", "a", "--grep", "b"], /--grep may only be given once/],
+    [["-n", "5"], /-n needs --done \(it limits the finished entries listed\)/],
+    [["--ready", "--held"], /--ready and --held are mutually exclusive: each keeps the entries the other hides/],
+    [["--done"], /--done lists the finished entries — plan --list answers the active queue/],
+    [["--done", "-n", "5"], /--done lists the finished entries — plan --list answers the active queue/],
+    [["--json"], /--json answers a data document — the ACP list reply is one prose snapshot/],
+    [["-f"], /-f\/--follow repaints a live view — the ACP list reply is one prose snapshot/],
+    [["extra"], /--list takes --grep <text>, --ready, --held and --older-than <days> — file with \/plan <title> \+ body lines/],
+  ];
+  for (const [flags, re] of refusals) {
+    const stderr = await expectFailAsync(async () => renderActiveListText(repo, "plan", flags));
+    assert.match(stderr, re, flags.join(" "));
+  }
 });
 
 // The `--show` seam: renderShownBacklogText answers the CLI's own show lines for the same

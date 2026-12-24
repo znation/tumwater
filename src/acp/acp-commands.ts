@@ -112,9 +112,10 @@ export interface TeamControlDeps {
    * problem sentence when a check stops it (src/backlog/backlog-file-entry.ts). */
   fileBacklogEntry: (root: string, kind: "bug" | "plan", title: string, body: string) => Promise<FileEntryOutcome>;
   /** The CLI's active-list prose for one kind's queue — the text `tumwater bug --list` and
-   * `tumwater plan --list` print (src/cli/cli-backlog-view.ts renderActiveListText); the
-   * `/plan --list` and `/bug --list` replies answer it verbatim. */
-  listBacklog: (root: string, kind: "bug" | "plan") => string;
+   * `tumwater plan --list` print (src/cli/cli-backlog-view.ts renderActiveListText, over the
+   * CLI's own list scan); the `/plan --list` and `/bug --list` replies answer it verbatim,
+   * `flags` the words after `--list` that scan narrows the queue with. */
+  listBacklog: (root: string, kind: "bug" | "plan", flags: readonly string[]) => string;
   /** The CLI's `--show` prose for one kind's nth active entry — the text `tumwater plan --show
    * <n>` prints (src/cli/cli-backlog-view.ts renderShownBacklogText, over the CLI's own show
    * read and renderer); the `/plan --show <n>` and `/bug --show <n>` replies answer it, the
@@ -218,8 +219,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n>]", description: "list the prompts queued for every role, or cancel one" },
-  { name: "plan", inputHint: "[--list | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
-  { name: "bug", inputHint: "[--list | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full" },
   { name: "questions", inputHint: "[--show <n>]", description: "list the open questions, or show one in full" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
 ];
@@ -534,15 +535,15 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
  * commit failed and the core rolled the file back — answers the rolled-back sentence instead
  * of the Filed reply. `/plan --list` and
  * `/bug --list` answer the CLI's active-list prose for the queue instead — read-only, no
- * filing — and any word after `--list` refuses with the usage sentence. `/plan --show <n>` and
+ * filing — and the words after `--list` go through the CLI's own list scan (`--grep`,
+ * `--ready`, `--held`, `--older-than`); `--done`, `--json`, `-f/--follow` and leftover words
+ * refuse with the scan's or the seam's sentence. `/plan --show <n>` and
  * `/bug --show <n>` answer the CLI's show prose for the nth active entry instead — read-only
  * like `--list` — and any rest that is not exactly `--show <n>` refuses with the usage sentence. */
 const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
     if (rest[0] === "--list") {
-      if (rest.length > 1)
-        throw new Error(`${kind} --list takes no arguments — file with /${kind} <title> + body lines`);
-      return deps.listBacklog(ctx.root, kind);
+      return withCliWording(ctx.root, () => deps.listBacklog(ctx.root, kind, rest.slice(1)));
     }
     if (rest[0] === "--show") {
       const number = positionFromWord(rest[1]);
