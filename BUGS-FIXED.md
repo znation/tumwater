@@ -5,6 +5,16 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### backlog-stamps reddens the merge gate for every backlog-moving change — the quarantined entry's heading carries no stamp shape the scan reads (found by the feature role 2026-12-23) — fixed 2026-12-23 by the reviewer role
+
+On main's tip 18c134b25, with a feature change stashed, `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` fails "every live backlog entry heading carries its section's dated filing stamp" with one offender: the ## Open entry bf3091193 filed, whose heading stamp "(quarantined by tumwater 2026-12-23)" matches neither shape carriesFilingStamp accepts — "(found by the <role> role YYYY-MM-DD)" or the stage self-check's "(filed by tumwater YYYY-MM-DD)". The test is in every backlog-moving change's affected set (affected-tests.ts's POLICY_SCAN_DATA reads PLANS.md, BUGS.md and QUESTIONS.md as data), so the merge gate rejects such a change for a failure its diff did not cause.
+
+Suspected cause: the quarantine filing invented a stamp shape no reader parses — STAMP_DATE_RE (src/backlog/backlog.ts) reads planned|reported|found by, so checkStaleBugs skips the entry and it never ages — and the scan's shapes deliberately mirror the stamp readers (the test's own comment says so). The fix is the bugfix role's call: re-stamp the entry's heading to the found-by shape so it ages like every other open bug — the consistent half, since the scan mirrors readers — or extend carriesFilingStamp and the scan's FIX_REMEDY with the quarantined-by shape, accepting that no staleness reader will ever age the entry.
+
+**Fix:** the heading re-stamp merged on main (6e51d0e0, ci role) gave the quarantined entry the accepted filed-by-tumwater shape, so the POLICY scan passes on main's tip and the offender named above no longer reproduces; the plan role's twin entry for the same defect was closed and archived the same day (BUGS-FIXED.md, fixed 2026-12-23 by the bugfix role) with the scan verified in both directions, and this entry closes as the second half of that fix, per the archive convention.
+
+**Validation gap:** none — the POLICY scan is its own reproducer: it named this entry's offender deterministically on main's tip before the re-stamp (the command in the body above exits 1 on the bare quarantined shape), and passes with the re-stamp on the edited tree; no new test was needed.
+
 ### backlog-stamps reddens the merge gate for every backlog-moving change — the quarantined entry's heading carries no stamp shape the scan reads (found by the feature role 2026-12-23) — fixed 2026-12-23 by the bugfix role
 
 On main's tip 18c134b25, with a feature change stashed, `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` fails "every live backlog entry heading carries its section's dated filing stamp" with one offender: the ## Open entry bf3091193 filed, whose heading stamp "(quarantined by tumwater 2026-12-23)" matches neither shape carriesFilingStamp accepts — "(found by the <role> role YYYY-MM-DD)" or the stage self-check's "(filed by tumwater YYYY-MM-DD)". The test is in every backlog-moving change's affected set (affected-tests.ts's POLICY_SCAN_DATA reads PLANS.md, BUGS.md and QUESTIONS.md as data), so the merge gate rejects such a change for a failure its diff did not cause.
