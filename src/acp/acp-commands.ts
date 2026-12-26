@@ -90,6 +90,7 @@ import { reviewsHandler } from "./acp-review-commands.js";
 import {
   bottomInboxAt,
   cancelInboxAt,
+  editInboxAt,
   inboxHandler,
   topInboxAt,
 } from "./acp-inbox-commands.js";
@@ -158,6 +159,10 @@ export interface TeamControlDeps {
    * the outcome prose — `moved to the back: <preview>` or the gone sentence — and throws the
    * CLI's own already-last and out-of-range sentences (movePromptToBottom, same module). */
   bottomInboxAt: (root: string, role: string, position: number) => string;
+  /** The CLI's role-scoped `prompt --edit <n> <text...> --role <id>` without `--expect-id`:
+   * answers the outcome prose — `edited: <preview>` or the gone sentence — and throws the
+   * CLI's own out-of-range and over-cap sentences (editRolePrompt, src/inbox/inbox-edit.ts). */
+  editInboxAt: (root: string, role: string, position: number, text: string) => string;
   /** initProject (it throws, never exits; the message is the reply on failure). */
   initialize: (root: string, briefText: string, opts: { adopt?: boolean }) => Promise<InitResult>;
   /** The role ids a `--role`-shaped argument accepts (built-ins plus the config's). */
@@ -289,6 +294,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     cancelInboxAt,
     topInboxAt,
     bottomInboxAt,
+    editInboxAt,
     initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
     knownRoleIds: (root) => knownRoleIdsCached(root) ?? allRoleIds(),
     mainConfigPath: defaultMainConfigPath,
@@ -396,7 +402,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "wake", inputHint: "[--list | --cancel [<n>]] [--role <id>[,<id>...]] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
-  { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
+  { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n> | edit <role> <n> <text...>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back, or edit one's text in place" },
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },

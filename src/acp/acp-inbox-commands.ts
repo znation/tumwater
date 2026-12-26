@@ -1,8 +1,9 @@
 /** The `/prompt` parser and the `/inbox` ACP command: the queue list and its role-scoped
- * cancel, top and bottom verbs. */
+ * cancel, top, bottom and edit verbs. */
 
 import { roleLabel } from "../roles/role-labels.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
+import { editRolePrompt } from "../inbox/inbox-edit.js";
 import { movePromptToBottom, movePromptToTop } from "../inbox/inbox-top.js";
 import { promptPreview } from "../inbox/inbox.js";
 import type { TeamControlDeps } from "./acp-commands.js";
@@ -87,22 +88,47 @@ export function bottomInboxAt(root: string, role: string, position: number): str
   throw new Error("the bottom core answered moved without an --expect-id guard");
 }
 
+/** `/inbox edit <role> <n> <text...>`'s core: the CLI's role-scoped `prompt --edit <n>
+ * <text...> --role <id>` without `--expect-id` — the list strips prompt ids by design — mapped
+ * to the CLI's own prose: a resolved edit answers sayPromptOutcome's `edited: <preview>` line
+ * with the core's own preview, the dequeue race's gone outcome answers the shared gone line,
+ * and the core's out-of-range and over-cap throws propagate as the session's error wording. */
+export function editInboxAt(root: string, role: string, position: number, text: string): string {
+  const outcome = editRolePrompt(root, role, position, text);
+  if (outcome.status === "edited") return `edited: ${promptPreview(outcome.newText)}`;
+  if (outcome.status === "gone") return inboxGoneLine(position, role);
+  // Unreachable: `moved` arises only under the CLI's --expect-id guard, which this surface
+  // does not carry. Throw rather than misreport the outcome.
+  throw new Error("the edit core answered moved without an --expect-id guard");
+}
+
 /** `/inbox`'s reply: the core's prose verbatim — the rendered whole-team queue, the CLI's
  * empty-inbox line included — so the handler adds no wording of its own and the ACP view
- * cannot drift from `tumwater prompt --list`. Three position verbs follow, each addressed by
+ * cannot drift from `tumwater prompt --list`. Four position verbs follow, each addressed by
  * the per-role numbering the listing prints: `cancel <role> <n>` retracts one queued prompt,
  * `top <role> <n>` moves one to the head of its role's queue and `bottom <role> <n>` to its
- * back, each over the CLI's own role-scoped core; the role word resolves through the CLI's
- * resolver first (an unknown id answers its wording and moves nothing), and any other rest
- * refuses with the usage sentence before any core runs. */
-export const inboxHandler: CommandHandler = async (rest, ctx, deps) => {
+ * back, each over the CLI's own role-scoped core; `edit <role> <n> <text...>` rewrites one
+ * in place, taking the text from the inline words plus any later lines (body lines alone when
+ * the inline words are empty). The role word resolves through the CLI's resolver first (an
+ * unknown id answers its wording and touches nothing), and any other rest or an empty
+ * replacement refuses with the usage sentence before any core runs. */
+export const inboxHandler: CommandHandler = async (rest, ctx, deps, bodyLines) => {
   if (rest.length === 0) return deps.listInbox(ctx.root);
   const [verb = "", word = "", rawPosition = ""] = rest;
   const position = positionFromWord(rawPosition);
+  const usage =
+    "/inbox takes cancel, top, bottom or edit: /inbox cancel <role> <n>, /inbox top <role> <n>, /inbox bottom <role> <n> or /inbox edit <role> <n> <text...>";
+  if (verb === "edit") {
+    if (rest.length < 3 || position === null) throw new Error(usage);
+    const inline = rest.slice(3).join(" ").trim();
+    const body = bodyLines.join("\n");
+    const text = inline && body ? `${inline}\n${body}` : inline || body;
+    if (text.trim() === "") throw new Error(usage);
+    const role = await resolveRoleWord(ctx.root, word, deps);
+    return deps.editInboxAt(ctx.root, role, position, text);
+  }
   if (rest.length !== 3 || position === null || (verb !== "cancel" && verb !== "top" && verb !== "bottom"))
-    throw new Error(
-      "/inbox takes cancel, top or bottom: /inbox cancel <role> <n>, /inbox top <role> <n> or /inbox bottom <role> <n>",
-    );
+    throw new Error(usage);
   const role = await resolveRoleWord(ctx.root, word, deps);
   if (verb === "cancel") return deps.cancelInboxAt(ctx.root, role, position);
   if (verb === "top") return deps.topInboxAt(ctx.root, role, position);

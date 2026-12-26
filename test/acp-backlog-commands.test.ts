@@ -93,6 +93,7 @@ function fakeDeps(over?: {
     cancelInboxAt: (_root, role, position) => { calls.push(`cancelInboxAt:${role}:${position}`); return "cancelled: one"; },
     topInboxAt: () => { calls.push("topInboxAt"); throw new Error("unused"); },
     bottomInboxAt: () => { calls.push("bottomInboxAt"); throw new Error("unused"); },
+    editInboxAt: () => { calls.push("editInboxAt"); throw new Error("unused"); },
     initialize: async () => { calls.push("initialize"); throw new Error("unused"); },
     knownRoleIds: () => ["director", "feature", "bugfix"],
     mainConfigPath: async () => null,

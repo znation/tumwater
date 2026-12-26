@@ -30,6 +30,7 @@ import { scheduleStop, scheduledStopAt } from "../src/team/team-state.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
 import { scheduledWakeDir, configPath, roleInboxDir, pausedRolesPath, postReviewPath } from "../src/paths.js";
 import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
+import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { expectOkAsync as expectOk } from "./helpers/exit-capture.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
@@ -89,6 +90,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     cancelInboxAt: (_root, role, position) => { calls.push(`cancelInboxAt:${role}:${position}`); return "cancelled: the queued prompt"; },
     topInboxAt: (_root, role, position) => { calls.push(`topInboxAt:${role}:${position}`); return "topped: the queued prompt"; },
     bottomInboxAt: (_root, role, position) => { calls.push(`bottomInboxAt:${role}:${position}`); return "moved to the back: the queued prompt"; },
+    editInboxAt: (_root, role, position, text) => { calls.push(`editInboxAt:${role}:${position}:${text}`); return "edited: the queued prompt"; },
     initialize: async (_root, brief, opts) => {
       calls.push(`initialize:${brief}:${opts.adopt === true ? "adopt" : "brief"}`);
       return { adopted: opts.adopt === true } as InitResult;
@@ -801,7 +803,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
   assert.match(text, /\/wake \[--list \| --cancel \[<n>\]\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role/);
-  assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
+  assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n> \| edit <role> <n> <text\.\.\.>\] — list the prompts queued for every role, or cancel one, or move one to the front or back, or edit one's text in place/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
@@ -1157,7 +1159,7 @@ test("/inbox cancel <role> <n> resolves the role and answers the core's outcome 
   assert.deepEqual(calls, ["cancelInboxAt:feature:2"], "the cancel commits and wakes nothing");
 });
 
-test("/inbox refuses every rest but `cancel`, `top` or `bottom <role> <n>`", async () => {
+test("/inbox refuses every rest but `cancel`, `top`, `bottom` or `edit`", async () => {
   const refusals = [
     "/inbox cancel",
     "/inbox cancel feature",
@@ -1172,13 +1174,19 @@ test("/inbox refuses every rest but `cancel`, `top` or `bottom <role> <n>`", asy
     "/inbox top feature x",
     "/inbox bottom",
     "/inbox bottom feature 2 extra",
+    "/inbox edit",
+    "/inbox edit feature",
+    "/inbox edit feature x text",
+    "/inbox edit feature 0 text",
+    "/inbox edit feature 2",
+    "/inbox edit feature 2   ",
     "/inbox bogus",
   ];
   for (const text of refusals) {
     const { deps, calls } = fakeDeps();
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /\/inbox takes cancel, top or bottom: \/inbox cancel <role> <n>, \/inbox top <role> <n> or \/inbox bottom <role> <n>/,
+      /\/inbox takes cancel, top, bottom or edit: \/inbox cancel <role> <n>, \/inbox top <role> <n>, \/inbox bottom <role> <n> or \/inbox edit <role> <n> <text\.\.\.>/,
       text,
     );
     assert.deepEqual(calls, [], `${text} records no call`);
@@ -1189,7 +1197,7 @@ test("/inbox cancel refuses a position that overflows Number.isInteger as the us
   const { deps, calls } = fakeDeps();
   await assert.rejects(
     () => runAcpCommand(`/inbox cancel feature ${"9".repeat(400)}`, ctx(), deps),
-    /\/inbox takes cancel, top or bottom: \/inbox cancel <role> <n>, \/inbox top <role> <n> or \/inbox bottom <role> <n>/,
+    /\/inbox takes cancel, top, bottom or edit: \/inbox cancel <role> <n>, \/inbox top <role> <n>, \/inbox bottom <role> <n> or \/inbox edit <role> <n> <text\.\.\.>/,
   );
   assert.deepEqual(calls, [], "the overflow position never reaches the cancel core");
 });
@@ -1351,6 +1359,129 @@ test("/inbox top with an unknown role answers the CLI's wording and moves nothin
   const { deps, calls } = fakeDeps();
   await assert.rejects(() => runAcpCommand("/inbox top nope 1", ctx(), deps), /unknown role: nope/);
   assert.deepEqual(calls, []);
+});
+
+test("/inbox edit <role> <n> <text...> resolves the role and answers the deps' outcome prose", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/inbox edit feature 2 new text", ctx(), deps), "edited: the queued prompt");
+  assert.deepEqual(calls, ["editInboxAt:feature:2:new text"]);
+});
+
+test("/inbox edit joins inline words and body lines, and takes body lines alone when inline is empty", async () => {
+  const { deps, calls } = fakeDeps();
+  await runAcpCommand("/inbox edit feature 2\nline one\nline two", ctx(), deps);
+  await runAcpCommand("/inbox edit feature 1 inline words\nline one", ctx(), deps);
+  assert.deepEqual(calls, ["editInboxAt:feature:2:line one\nline two", "editInboxAt:feature:1:inline words\nline one"]);
+});
+
+test("/inbox edit with an unknown role answers the CLI's wording and edits nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/inbox edit nope 1 text", ctx(), deps), /unknown role: nope/);
+  assert.deepEqual(calls, []);
+});
+
+test("/inbox edit refusals touch no queue file", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  const file = queuedFiles(root, "feature")[0]!;
+  const before = fs.readFileSync(file, "utf8");
+  for (const text of [
+    "/inbox edit",
+    "/inbox edit feature",
+    "/inbox edit feature x text",
+    "/inbox edit feature 0 text",
+    "/inbox edit feature 2",
+    "/inbox edit feature 2   ",
+  ]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()),
+      /\/inbox takes cancel, top, bottom or edit: \/inbox cancel <role> <n>, \/inbox top <role> <n>, \/inbox bottom <role> <n> or \/inbox edit <role> <n> <text\.\.\.>/,
+      text,
+    );
+    assert.equal(fs.readFileSync(file, "utf8"), before, `${text} changes no file`);
+  }
+});
+
+test("/inbox edit feature 2 rewrites the second queued prompt in place over the CLI's own core", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first for feature");
+  enqueueRolePrompt(root, "feature", "second for feature");
+  const before = queuedFiles(root, "feature");
+  const reply = await runAcpCommand("/inbox edit feature 2 rewritten text", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "edited: rewritten text");
+  const after = queuedFiles(root, "feature");
+  assert.deepEqual(after, before, "the queue file keeps its name and position");
+  assert.ok(fs.readFileSync(after[1]!, "utf8").endsWith("rewritten text"));
+  // The one-core contract: the same queue state through the CLI's scoped --edit prints the
+  // same line.
+  const cliRoot = queueRoot();
+  enqueueRolePrompt(cliRoot, "feature", "first for feature");
+  enqueueRolePrompt(cliRoot, "feature", "second for feature");
+  const r = await expectOk(() => cmdPrompt(cliRoot, ["--edit", "2", "rewritten text", "--role", "feature"]));
+  assert.equal(r.stdout, "edited: rewritten text\n");
+});
+
+test("/inbox edit writes body lines as the replacement text and answers the core's preview", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  const reply = await runAcpCommand("/inbox edit feature 1\nfirst line\nsecond line", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "edited: first line\nsecond line");
+  assert.ok(fs.readFileSync(queuedFiles(root, "feature")[0]!, "utf8").endsWith("first line\nsecond line"));
+});
+
+test("/inbox edit keeps a deferred prompt's marker and image reference beside the new text", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  const dueMs = Date.now() + 60 * 60_000;
+  const file = enqueueRolePrompt(root, "feature", "old text\n[image attached: /tmp/shot.png]", dueMs);
+  const reply = await runAcpCommand("/inbox edit feature 1 corrected text", ctx({ root }), defaultTeamControlDeps());
+  assert.match(reply, /^edited: corrected text/);
+  const raw = fs.readFileSync(file, "utf8");
+  assert.ok(raw.includes("tumwater:not-before "), "the deferral marker rides onto the rewrite");
+  assert.match(raw, /corrected text/);
+  assert.ok(raw.includes("[image attached: /tmp/shot.png]"), "the image reference line survives the edit");
+});
+
+test("/inbox edit past the role's queue answers the CLI's own miss sentence", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first for feature");
+  enqueueRolePrompt(root, "feature", "second for feature");
+  await assert.rejects(
+    () => runAcpCommand("/inbox edit feature 3 new text", ctx({ root }), defaultTeamControlDeps()),
+    /no prompt at position 3 for feature \(2 in the inbox\) — valid: 1-2/,
+  );
+  assert.equal(queuedFiles(root, "feature").length, 2, "a miss changes no file");
+});
+
+test("/inbox edit answers the gone sentence when the role took the prompt first", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const files = queuedFiles(root, "feature");
+  fs.rmSync(files[1]!);
+  fs.symlinkSync(path.join(roleInboxDir(root, "feature"), "vanished-target.md"), files[1]!);
+  const reply = await runAcpCommand("/inbox edit feature 2 new text", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "prompt 2 is no longer in the inbox — feature already took it");
+  assert.ok(fs.lstatSync(files[1]!).isSymbolicLink(), "the gone outcome removes nothing");
+});
+
+test("/inbox edit refuses an over-cap replacement with the CLI's length sentence", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, "feature", "first");
+  const file = queuedFiles(root, "feature")[0]!;
+  const before = fs.readFileSync(file, "utf8");
+  const overCap = "x".repeat(DIRECTOR_PROMPT_MAX_CHARS + 1);
+  await assert.rejects(
+    () => runAcpCommand(`/inbox edit feature 1 ${overCap}`, ctx({ root }), defaultTeamControlDeps()),
+    /shorten it to at most/,
+  );
+  assert.equal(fs.readFileSync(file, "utf8"), before, "an over-cap edit leaves the file unchanged");
 });
 
 test("session/set_mode maps stopped to stopNow, running to launch or resume, paused to pause", async () => {
