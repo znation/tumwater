@@ -189,24 +189,27 @@ export const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
 };
 
 /** The one usage sentence a `/wake` rest carrying `--list` or `--cancel` that is not a valid
- * `--list` or `--cancel <n>` (optionally with one `--role <id>[,<id>...]`) answers with:
+ * `--list` or `--cancel [<n>]` (optionally with one `--role <id>[,<id>...]`) answers with:
  * names the forms and the role/`all`/`in <duration>` forms they sit beside. */
 const WAKE_FORMS_SENTENCE =
-  "wake takes `--list` or `--cancel <n>` on its own, optionally narrowed by `--role <id>[,<id>...]` — the pending scheduled wakes — or role ids or `all`, with an optional `in <duration>`";
+  "wake takes `--list` or `--cancel [<n>]` on its own, optionally narrowed by `--role <id>[,<id>...]` — the pending scheduled wakes — or role ids or `all`, with an optional `in <duration>`";
 
 /** The sentence a `--role` with no value in a `/wake` `--list`/`--cancel` rest answers with. */
 const WAKE_ROLE_VALUE_SENTENCE = "--role needs role ids: `--role <id>[,<id>...]`";
 
-/** `/wake [--list | --cancel <n>] [--role <id>[,<id>...]] | <role…>|all [in <duration>]`: the
+/** `/wake [--list | --cancel [<n>]] [--role <id>[,<id>...]] | <role…>|all [in <duration>]`: the
  * resolved roles now, or scheduled when the argument list ends in `in <duration>` — a trailing
  * `in` token plus one duration token; a role id is never `in` and `all` is the whole-team
  * keyword, so the suffix is unambiguous. `all` stands alone and a trailing `in` always carries
  * its duration: a bare trailing `in` or role words beside `all` refuse with a usage sentence
  * and wake nothing. The duration parses and caps through the CLI's wording exactly as `/stop`'s
  * arm does; the scheduled answer is requestWakeOutcome's scheduled confirmation, verbatim.
- * `--list` and `--cancel <n>` optionally take one `--role <id>[,<id>...]` in either order —
- * the CLI's own scoped prose through the two deps — and any other rest carrying either refuses
- * with the usage sentence, reading and recording nothing. */
+ * `--list` and `--cancel [<n>]` optionally take one `--role <id>[,<id>...]` in either order —
+ * the CLI's own scoped prose through the deps. `--cancel`'s position token is claimed only
+ * when the next token exists and does not start with `-` (the CLI's optional-value rule): a
+ * claimed token that is not a positive integer refuses, while a bare `--cancel` or one followed
+ * by a flag drops all pending wakes (or the named roles' share). Any other rest carrying
+ * `--list` or `--cancel` refuses with the usage sentence, reading and recording nothing. */
 export const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.includes("--list") || rest.includes("--cancel")) {
     return withCliWording(ctx.root, () => {
@@ -223,10 +226,13 @@ export const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
         } else if (word === "--cancel") {
           if (list || cancel) throw new Error(WAKE_FORMS_SENTENCE);
           cancel = true;
-          const number = positionFromWord(rest[i + 1]);
-          if (number === null) throw new Error(WAKE_FORMS_SENTENCE);
-          position = number;
-          i++;
+          const next = rest[i + 1];
+          if (next !== undefined && !next.startsWith("-")) {
+            const number = positionFromWord(next);
+            if (number === null) throw new Error(WAKE_FORMS_SENTENCE);
+            position = number;
+            i++;
+          }
         } else if (word === "--role") {
           if (roles !== undefined) throw new Error(WAKE_FORMS_SENTENCE);
           const value = rest[i + 1];
@@ -239,7 +245,8 @@ export const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
       }
       if (leftover || (!list && !cancel)) throw new Error(WAKE_FORMS_SENTENCE);
       if (list) return deps.listScheduledWakes(ctx.root, roles);
-      return deps.cancelScheduledWake(ctx.root, position as number, roles);
+      if (position !== null) return deps.cancelScheduledWake(ctx.root, position, roles);
+      return deps.cancelAllScheduledWakes(ctx.root, roles);
     });
   }
   const timed = rest.length >= 2 && rest[rest.length - 2] === "in";

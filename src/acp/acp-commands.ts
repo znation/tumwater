@@ -15,6 +15,7 @@ import { writeBytesAtomic } from "../files/files.js";
 import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
 import {
   cancelWakeAt,
+  cancelWakes,
   listWakes,
   renderWakeList,
   cancelScheduledStopMessage,
@@ -131,6 +132,11 @@ export interface TeamControlDeps {
    * wake as the list numbers it, or the Nth wake naming `roles` when given, the hit and miss
    * sentences verbatim (cancelWakeAt, src/operator/operator-intent.ts). */
   cancelScheduledWake: (root: string, position: number, roles?: string[]) => string;
+  /** The CLI's bare `wake --cancel` or role-scoped `wake --cancel --role <ids>` confirmation:
+   * drops every pending scheduled wake, or only the named roles' share, returning the CLI's
+   * wording verbatim (cancelWakes, src/operator/operator-intent.ts) — the reply `/wake --cancel`
+   * gives. */
+  cancelAllScheduledWakes: (root: string, roles?: string[]) => string;
   /** requestAbort over one resolved role. */
   abortRole: (root: string, role: string) => RequestResult;
   /** requestAbortAll over the whole team — one abort marker per enabled runner. */
@@ -275,6 +281,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     wakeRoles: (root, roles, inMs) => requestWake(root, roles, inMs),
     listScheduledWakes: (root, roles) => wakeListText(root, roles),
     cancelScheduledWake: (root, position, roles) => cancelWakeAt(root, position, roles),
+    cancelAllScheduledWakes: (root, roles) => cancelWakes(root, roles),
     abortRole: requestAbort,
     abortAllRoles: requestAbortAll,
     readStatus: snapshot,
@@ -386,7 +393,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "stop", inputHint: "[in <duration> | --cancel]", description: "stop the team now, or at a time, or drop the scheduled stop" },
   { name: "pause", inputHint: "[<role…>] [for <duration>]", description: "pause the team or the named roles" },
   { name: "resume", inputHint: "[<role…>]", description: "resume the team or the named roles" },
-  { name: "wake", inputHint: "[--list | --cancel <n>] [--role <id>[,<id>...]] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one, narrowed by role" },
+  { name: "wake", inputHint: "[--list | --cancel [<n>]] [--role <id>[,<id>...]] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },

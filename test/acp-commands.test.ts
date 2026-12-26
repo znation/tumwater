@@ -78,6 +78,10 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       calls.push(`cancelScheduledWake:${position}:${roles ? roles.join(",") : "-"}`);
       return "cancelled the scheduled wake";
     },
+    cancelAllScheduledWakes: (_root, roles) => {
+      calls.push(`cancelAllScheduledWakes:${roles ? roles.join(",") : "-"}`);
+      return "cancelled all the scheduled wakes";
+    },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
@@ -554,6 +558,8 @@ test("/wake --list and --cancel <n> answer the cores' prose verbatim, the calls 
   assert.deepEqual(calls, ["listScheduledWakes:-"]);
   assert.equal(await runAcpCommand("/wake --cancel 2", ctx(), deps), "cancelled the scheduled wake");
   assert.deepEqual(calls, ["listScheduledWakes:-", "cancelScheduledWake:2:-"], "the cancel rides after the list");
+  assert.equal(await runAcpCommand("/wake --cancel", ctx(), deps), "cancelled all the scheduled wakes");
+  assert.deepEqual(calls, ["listScheduledWakes:-", "cancelScheduledWake:2:-", "cancelAllScheduledWakes:-"], "a bare --cancel drops all");
 });
 
 test("/wake --list and --cancel carry one optional --role scope to the cores in either order", async () => {
@@ -564,28 +570,32 @@ test("/wake --list and --cancel carry one optional --role scope to the cores in 
   assert.deepEqual(scoped.calls, ["listScheduledWakes:feature", "listScheduledWakes:feature"]);
   assert.equal(await runAcpCommand("/wake --cancel 2 --role feature,qa", ctx(), scoped.deps), "cancelled the scheduled wake");
   assert.equal(await runAcpCommand("/wake --role feature,qa --cancel 2", ctx(), scoped.deps), "cancelled the scheduled wake");
+  assert.equal(await runAcpCommand("/wake --cancel --role feature,qa", ctx(), scoped.deps), "cancelled all the scheduled wakes");
+  assert.equal(await runAcpCommand("/wake --role feature,qa --cancel", ctx(), scoped.deps), "cancelled all the scheduled wakes");
   assert.deepEqual(scoped.calls, [
     "listScheduledWakes:feature",
     "listScheduledWakes:feature",
     "cancelScheduledWake:2:feature,qa",
     "cancelScheduledWake:2:feature,qa",
+    "cancelAllScheduledWakes:feature,qa",
+    "cancelAllScheduledWakes:feature,qa",
   ]);
 });
 
 test("/wake refuses every rest carrying --list or --cancel that is not a valid list or cancel form", async () => {
   for (const text of [
     "/wake --list extra",
-    "/wake --cancel",
     "/wake --cancel x",
     "/wake --cancel 0",
     "/wake --cancel 1 2",
+    "/wake --cancel --list",
     "/wake feature --list",
     "/wake all --cancel",
   ]) {
     const { deps, calls } = fakeDeps();
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /wake takes `--list` or `--cancel <n>` on its own/,
+      /wake takes `--list` or `--cancel \[<n>\]` on its own/,
     );
     assert.deepEqual(calls, [], `${text} records no dep call`);
   }
@@ -598,13 +608,13 @@ test("/wake refuses every rest carrying --list or --cancel that is not a valid l
   const repeat = fakeDeps({ knownRoleIds: () => ["director", "feature", "review", "qa", "clean"] });
   await assert.rejects(
     () => runAcpCommand("/wake --list --role qa --role clean", ctx(), repeat.deps),
-    /wake takes `--list` or `--cancel <n>` on its own/,
+    /wake takes `--list` or `--cancel \[<n>\]` on its own/,
   );
   assert.deepEqual(repeat.calls, [], "a repeat --role records no dep call");
   const extra = fakeDeps({ knownRoleIds: () => ["director", "feature", "review", "qa"] });
   await assert.rejects(
     () => runAcpCommand("/wake --list --role qa extra", ctx(), extra.deps),
-    /wake takes `--list` or `--cancel <n>` on its own/,
+    /wake takes `--list` or `--cancel \[<n>\]` on its own/,
   );
   assert.deepEqual(extra.calls, [], "a leftover word records no dep call");
 });
@@ -790,7 +800,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
-  assert.match(text, /\/wake \[--list \| --cancel <n>\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one, narrowed by role/);
+  assert.match(text, /\/wake \[--list \| --cancel \[<n>\]\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);

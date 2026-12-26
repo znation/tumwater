@@ -82,6 +82,10 @@ function fakeDeps(over?: {
       calls.push(`cancelScheduledWake:${position}:${roles ? roles.join(",") : "-"}`);
       throw new Error("unused");
     },
+    cancelAllScheduledWakes: (_root, roles) => {
+      calls.push(`cancelAllScheduledWakes:${roles ? roles.join(",") : "-"}`);
+      throw new Error("unused");
+    },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async () => { calls.push("readStatus"); throw new Error("unused"); },
@@ -1056,6 +1060,45 @@ test("/wake --cancel <n> drops the nth pending wake over the real core; a miss a
     wakeFiles(root).map((f) => f.roles),
     [["director"]],
     "the miss removes nothing",
+  );
+});
+
+test("/wake --cancel drops every pending wake over the real core, or only the named roles' share", async () => {
+  const deps = defaultTeamControlDeps();
+  const root = tmpdir();
+  requestWake(root, ["feature"], 2 * 3600_000);
+  requestWake(root, ["director"], 4 * 3600_000);
+  requestWake(root, ["qa"], 6 * 3600_000);
+  assert.equal(
+    await runAcpCommand("/wake --cancel --role feature", ctx({ root }), deps),
+    "cancelled 1 scheduled wake for feature",
+  );
+  assert.deepEqual(
+    wakeFiles(root).map((f) => f.roles),
+    [["director"], ["qa"]],
+    "only feature's marker is gone",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --cancel --role feature,qa", ctx({ root }), deps),
+    "cancelled 1 scheduled wake for feature, qa",
+  );
+  assert.deepEqual(
+    wakeFiles(root).map((f) => f.roles),
+    [["director"]],
+    "qa's marker is gone too",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --cancel --role feature", ctx({ root }), deps),
+    "no scheduled wake pending for feature",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --cancel", ctx({ root }), deps),
+    "cancelled 1 scheduled wake",
+  );
+  assert.deepEqual(wakeFiles(root), [], "the bare cancel drops the last pending wake");
+  assert.equal(
+    await runAcpCommand("/wake --cancel", ctx({ root }), deps),
+    "no scheduled wake pending",
   );
 });
 
