@@ -71,6 +71,7 @@ import { knownRoleIdsCached } from "../config/config.js";
 import { allRoleIds } from "../roles/roles.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { INSTANCE_ROLES } from "../roles/runner-ids.js";
+import { formatClock } from "../text/datetime.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
 import { shortSha } from "../text/format.js";
@@ -320,7 +321,7 @@ interface AcpCommand {
  * `/answer`; part 8's `/prompt` lands after them — each a row plus one handler below. */
 const COMMANDS: readonly AcpCommand[] = [
   { name: "help", inputHint: "", description: "list the available commands" },
-  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, last merges" },
+  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, last merges" },
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "", description: "start the team when it is down" },
   { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
@@ -430,7 +431,8 @@ function startReply(outcome: DetachedStartOutcome): string {
 
 /** `/status`'s rendering of a snapshot: the liveness line (the elsewhere and restarting
  * sentences the header uses), the running-role count, spend against the cap, the inbox, the
- * open questions and the merge queue's depth. */
+ * open questions, the merge queue's depth and the pending scheduled wakes — the earliest
+ * wake's roles and clock, or the none-pending sentence. */
 export function statusText(s: StatusSnapshot): string {
   const lines: string[] = [];
   if (s.running) lines.push(`Tumwater team: running${s.pid === undefined ? "" : ` (pid ${s.pid})`}.`);
@@ -445,6 +447,13 @@ export function statusText(s: StatusSnapshot): string {
   lines.push(`Inbox: ${s.inbox} ${s.inbox === 1 ? "prompt" : "prompts"} queued.`);
   lines.push(`Open questions: ${s.questions}.`);
   lines.push(`Merge queue: ${s.mergeQueue.depth} ${s.mergeQueue.depth === 1 ? "change" : "changes"} waiting.`);
+  // The wakes line reads the snapshot's own `scheduledWakes` — earliest-first per
+  // status-types.ts's field doc, so the head is the earliest wake and the line needs no
+  // second field read. A non-instant stamp reads as the em dash per formatClock's contract.
+  const wakes = s.scheduledWakes ?? [];
+  const head = wakes[0];
+  if (head === undefined) lines.push("Scheduled wakes: none pending.");
+  else lines.push(`Scheduled wakes: ${wakes.length} pending — earliest ${head.roles.join(", ")} at ${formatClock(head.atMs)}.`);
   return lines.join("\n");
 }
 

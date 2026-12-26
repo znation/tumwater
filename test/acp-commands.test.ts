@@ -147,6 +147,7 @@ test("/status renders the snapshot's own figures", async () => {
       "Inbox: 2 prompts queued.",
       "Open questions: 1.",
       "Merge queue: 3 changes waiting.",
+      "Scheduled wakes: none pending.",
       "Last merges: none yet.",
     ].join("\n"),
   );
@@ -213,6 +214,35 @@ test("statusText keeps the down, capless, free and singular shapes distinct", ()
     /Today's spend: n\/a \(free models only\)\./);
   assert.match(statusText(snapshotFixture({ inbox: 1, mergeQueue: { depth: 1 } })),
     /Inbox: 1 prompt queued\.\nOpen questions: 1\.\nMerge queue: 1 change waiting\./);
+});
+
+test("statusText answers the scheduled wakes line from the snapshot's own earliest wake", () => {
+  // The clock the seeded instants render as: formatTime's pad2(getHours()):pad2(getMinutes())
+  // :pad2(getSeconds()) rule over the local Date — spelled here from the inputs, never
+  // computed by calling formatClock (the derivation test/datetime.test.ts's oracle holds).
+  const localClock = (ms: number) => {
+    const d = new Date(ms);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const t1 = new Date(2026, 11, 24, 9, 5, 3).getTime();
+  const t2 = new Date(2026, 11, 24, 14, 30, 0).getTime();
+  // The wakes line's fixed position: the line after `Merge queue:`, before the handler's
+  // appended Last merges section — statusText ends at it, so it is the reply's last line.
+  const wakesLine = (text: string) => {
+    const lines = text.split("\n");
+    assert.equal(lines[lines.length - 2], "Merge queue: 3 changes waiting.");
+    return lines[lines.length - 1];
+  };
+  const two = statusText(snapshotFixture({
+    scheduledWakes: [{ roles: ["feature"], atMs: t1 }, { roles: ["director", "qa"], atMs: t2 }],
+  }));
+  assert.equal(wakesLine(two), `Scheduled wakes: 2 pending — earliest feature at ${localClock(t1)}.`);
+  const one = statusText(snapshotFixture({ scheduledWakes: [{ roles: ["director", "qa"], atMs: t2 }] }));
+  assert.equal(wakesLine(one), `Scheduled wakes: 1 pending — earliest director, qa at ${localClock(t2)}.`);
+  assert.equal(wakesLine(statusText(snapshotFixture({ scheduledWakes: [] }))),
+    "Scheduled wakes: none pending.");
+  assert.equal(wakesLine(statusText(snapshotFixture())), "Scheduled wakes: none pending.");
 });
 
 test("/start launches once while the team is down and refuses while it runs", async () => {
@@ -624,7 +654,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one/);
-  assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, last merges/);
+  assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
 
