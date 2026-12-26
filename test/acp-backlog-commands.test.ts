@@ -67,8 +67,14 @@ function fakeDeps(over?: {
     resumeEveryone: () => { calls.push("resumeEveryone"); return true; },
     resumeOneRole: () => { calls.push("resumeOneRole"); return true; },
     wakeRoles: (_root, roles) => { calls.push(`wakeRoles:${roles.join(",")}`); return "woken"; },
-    listScheduledWakes: () => { calls.push("listScheduledWakes"); throw new Error("unused"); },
-    cancelScheduledWake: () => { calls.push("cancelScheduledWake"); throw new Error("unused"); },
+    listScheduledWakes: (_root, roles) => {
+      calls.push(`listScheduledWakes:${roles ? roles.join(",") : "-"}`);
+      throw new Error("unused");
+    },
+    cancelScheduledWake: (_root, position, roles) => {
+      calls.push(`cancelScheduledWake:${position}:${roles ? roles.join(",") : "-"}`);
+      throw new Error("unused");
+    },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async () => { calls.push("readStatus"); throw new Error("unused"); },
@@ -1031,6 +1037,70 @@ test("/wake --cancel <n> drops the nth pending wake over the real core; a miss a
     wakeFiles(root).map((f) => f.roles),
     [["director"]],
     "the miss removes nothing",
+  );
+});
+
+test("/wake --list --role lists only the wakes naming the roles, numbered within that scope", async () => {
+  const root = tmpdir();
+  requestWake(root, ["feature"], 2 * 3600_000);
+  requestWake(root, ["director"], 4 * 3600_000);
+  requestWake(root, ["qa"], 6 * 3600_000);
+  const deps = defaultTeamControlDeps();
+  assert.equal(await runAcpCommand("/wake --list --role feature", ctx({ root }), deps), "1. in 2h — feature");
+  assert.equal(await runAcpCommand("/wake --role feature --list", ctx({ root }), deps), "1. in 2h — feature");
+  assert.equal(await runAcpCommand("/wake --list --role qa", ctx({ root }), deps), "1. in 6h — qa");
+  assert.equal(
+    await runAcpCommand("/wake --list --role clean", ctx({ root }), deps),
+    "no scheduled wake pending for clean",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --list --role feature,qa", ctx({ root }), deps),
+    "1. in 2h — feature\n2. in 6h — qa",
+  );
+  assert.equal(
+    await runAcpCommand("/wake --list", ctx({ root }), deps),
+    "1. in 2h — feature\n2. in 4h — director\n3. in 6h — qa",
+  );
+});
+
+test("/wake --cancel <n> --role drops the nth wake of that scoped list; a scoped miss removes nothing", async () => {
+  const seeded = () => {
+    const root = tmpdir();
+    requestWake(root, ["feature"], 2 * 3600_000);
+    requestWake(root, ["director"], 4 * 3600_000);
+    requestWake(root, ["qa"], 6 * 3600_000);
+    return root;
+  };
+  const deps = defaultTeamControlDeps();
+  const directorRoot = seeded();
+  assert.equal(
+    await runAcpCommand("/wake --cancel 1 --role director", ctx({ root: directorRoot }), deps),
+    "cancelled scheduled wake 1 (in 4h — director)",
+  );
+  assert.deepEqual(
+    wakeFiles(directorRoot).map((f) => f.roles),
+    [["feature"], ["qa"]],
+    "director's marker is gone and feature's and qa's remain",
+  );
+  const missRoot = seeded();
+  assert.equal(
+    await runAcpCommand("/wake --cancel 2 --role qa", ctx({ root: missRoot }), deps),
+    "no scheduled wake at position 2 for qa (1 scheduled wake pending)",
+  );
+  assert.deepEqual(
+    wakeFiles(missRoot).map((f) => f.roles),
+    [["feature"], ["director"], ["qa"]],
+    "the scoped miss removes nothing",
+  );
+  const pairRoot = seeded();
+  assert.equal(
+    await runAcpCommand("/wake --cancel 2 --role feature,qa", ctx({ root: pairRoot }), deps),
+    "cancelled scheduled wake 2 (in 6h — qa)",
+  );
+  assert.deepEqual(
+    wakeFiles(pairRoot).map((f) => f.roles),
+    [["feature"], ["director"]],
+    "qa's marker is gone and feature's remains",
   );
 });
 

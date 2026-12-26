@@ -68,8 +68,14 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       calls.push(inMs === undefined ? `wakeRoles:${roles.join(",")}` : `wakeRoles:${roles.join(",")}:${inMs}`);
       return "woken";
     },
-    listScheduledWakes: (root) => { calls.push(`listScheduledWakes:${root}`); return "the pending scheduled wakes"; },
-    cancelScheduledWake: (_root, position) => { calls.push(`cancelScheduledWake:${position}`); return "cancelled the scheduled wake"; },
+    listScheduledWakes: (_root, roles) => {
+      calls.push(`listScheduledWakes:${roles ? roles.join(",") : "-"}`);
+      return "the pending scheduled wakes";
+    },
+    cancelScheduledWake: (_root, position, roles) => {
+      calls.push(`cancelScheduledWake:${position}:${roles ? roles.join(",") : "-"}`);
+      return "cancelled the scheduled wake";
+    },
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
@@ -540,12 +546,28 @@ test("/wake feature in 45m over the default core writes the scheduled marker 45 
 test("/wake --list and --cancel <n> answer the cores' prose verbatim, the calls carrying root and position", async () => {
   const { deps, calls } = fakeDeps();
   assert.equal(await runAcpCommand("/wake --list", ctx(), deps), "the pending scheduled wakes");
-  assert.deepEqual(calls, ["listScheduledWakes:/repo"]);
+  assert.deepEqual(calls, ["listScheduledWakes:-"]);
   assert.equal(await runAcpCommand("/wake --cancel 2", ctx(), deps), "cancelled the scheduled wake");
-  assert.deepEqual(calls, ["listScheduledWakes:/repo", "cancelScheduledWake:2"], "the cancel rides after the list");
+  assert.deepEqual(calls, ["listScheduledWakes:-", "cancelScheduledWake:2:-"], "the cancel rides after the list");
 });
 
-test("/wake refuses every rest carrying --list or --cancel that is not exactly one of the two forms", async () => {
+test("/wake --list and --cancel carry one optional --role scope to the cores in either order", async () => {
+  const scoped = fakeDeps({ knownRoleIds: () => ["director", "feature", "review", "qa"] });
+  assert.equal(await runAcpCommand("/wake --list --role feature", ctx(), scoped.deps), "the pending scheduled wakes");
+  assert.deepEqual(scoped.calls, ["listScheduledWakes:feature"]);
+  assert.equal(await runAcpCommand("/wake --role feature --list", ctx(), scoped.deps), "the pending scheduled wakes");
+  assert.deepEqual(scoped.calls, ["listScheduledWakes:feature", "listScheduledWakes:feature"]);
+  assert.equal(await runAcpCommand("/wake --cancel 2 --role feature,qa", ctx(), scoped.deps), "cancelled the scheduled wake");
+  assert.equal(await runAcpCommand("/wake --role feature,qa --cancel 2", ctx(), scoped.deps), "cancelled the scheduled wake");
+  assert.deepEqual(scoped.calls, [
+    "listScheduledWakes:feature",
+    "listScheduledWakes:feature",
+    "cancelScheduledWake:2:feature,qa",
+    "cancelScheduledWake:2:feature,qa",
+  ]);
+});
+
+test("/wake refuses every rest carrying --list or --cancel that is not a valid list or cancel form", async () => {
   for (const text of [
     "/wake --list extra",
     "/wake --cancel",
@@ -562,6 +584,33 @@ test("/wake refuses every rest carrying --list or --cancel that is not exactly o
     );
     assert.deepEqual(calls, [], `${text} records no dep call`);
   }
+  const missing = fakeDeps();
+  await assert.rejects(
+    () => runAcpCommand("/wake --list --role", ctx(), missing.deps),
+    /--role needs role ids: `--role <id>\[,<id>\.\.\.\]`/,
+  );
+  assert.deepEqual(missing.calls, [], "a missing --role value records no dep call");
+  const repeat = fakeDeps({ knownRoleIds: () => ["director", "feature", "review", "qa", "clean"] });
+  await assert.rejects(
+    () => runAcpCommand("/wake --list --role qa --role clean", ctx(), repeat.deps),
+    /wake takes `--list` or `--cancel <n>` on its own/,
+  );
+  assert.deepEqual(repeat.calls, [], "a repeat --role records no dep call");
+  const extra = fakeDeps({ knownRoleIds: () => ["director", "feature", "review", "qa"] });
+  await assert.rejects(
+    () => runAcpCommand("/wake --list --role qa extra", ctx(), extra.deps),
+    /wake takes `--list` or `--cancel <n>` on its own/,
+  );
+  assert.deepEqual(extra.calls, [], "a leftover word records no dep call");
+});
+
+test("/wake --list --role with an unknown id answers the CLI's wording and records nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(
+    () => runAcpCommand("/wake --list --role nope", ctx(), deps),
+    /unknown role: nope/,
+  );
+  assert.deepEqual(calls, []);
 });
 
 test("/abort aborts one role; a refused core's error is the reply", async () => {
@@ -736,7 +785,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
-  assert.match(text, /\/wake \[--list \| --cancel <n>\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one/);
+  assert.match(text, /\/wake \[--list \| --cancel <n>\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one, narrowed by role/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept/);

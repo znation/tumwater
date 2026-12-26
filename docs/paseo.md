@@ -106,7 +106,7 @@ Paseo's composer:
 | `/stop [in <duration> \| --cancel]` | stop the team now, or at a time, or drop the scheduled stop |
 | `/pause [<role…>] [for <duration>]` | pause the team or the named roles |
 | `/resume [<role…>]` | resume the team or the named roles |
-| `/wake [--list \| --cancel <n>] \| <role…> \| all [in <duration>]` | wake roles now, or at a time, or list the pending scheduled wakes or drop one |
+| `/wake [--list \| --cancel <n>] [--role <id>[,<id>...]] \| <role…> \| all [in <duration>]` | wake roles now, or at a time, or list the pending scheduled wakes or drop one, narrowed by role |
 | `/abort <role…> \| all` | abort the named roles' runs, or every role's |
 | `/prompt <role> <text>` | queue a prompt for one role |
 | `/inbox [cancel <role> <n> \| top <role> <n> \| bottom <role> <n>]` | list the prompts queued for every role, or cancel one, or move one to the front or back |
