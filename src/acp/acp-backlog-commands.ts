@@ -1,5 +1,5 @@
-/** The `/plan` and `/bug` ACP commands: filing, listing, showing, retiring, releasing,
- * cancelling and reordering backlog entries, plus the release/cancel/top/bottom cores the
+/** The `/plan` and `/bug` ACP commands: filing, listing, showing, editing, retiring, releasing,
+ * cancelling and reordering backlog entries, plus the release/cancel/top/bottom/edit cores the
  * default deps wire in. */
 
 import { rejectFlagLookingValue } from "../cli/cli-args.js";
@@ -10,6 +10,7 @@ import { plannedPlanEntries } from "../backlog/backlog.js";
 import { entryKey, plansReleasedBy, releasedPartsNote } from "../backlog/backlog-parts.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
+import { editBugFromText, editPlanFromText } from "../backlog/backlog-write-edit.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { requestWake } from "../operator/operator-intent.js";
 import { rolledBackSentence } from "../terminal.js";
@@ -34,8 +35,13 @@ import { positionFromWord, withCliWording } from "./acp-command-shared.js";
  * main; any other rest carrying `--retire` refuses with the usage sentence, recording nothing.
  * `/plan --release <n>` and `/bug --release <n>` lift the nth entry's hold instead — the dep's
  * released line, its still-held note or its wake — and every other rest carrying `--release`
- * refuses with the usage sentence, recording nothing. `/plan --cancel <n>` and the bug twin
- * delete the nth entry outright — the CLI's cancelled line, the claim note and the released
+ * refuses with the usage sentence, recording nothing. `/plan --edit <n> <title>` and the bug twin
+ * rewrite the nth active entry in place with optional body lines, keeping its position and stamp,
+ * committing the file on main and answering the edited line (plus the still-held note when the
+ * entry stays held, waking no role); an unchanged rewrite answers the unchanged line and commits
+ * nothing, a failed commit answers the rolled-back sentence, and every other rest carrying
+ * `--edit` refuses with the usage sentence, recording nothing. `/plan --cancel <n>` and the bug
+ * twin delete the nth entry outright — the CLI's cancelled line, the claim note and the released
  * parts note as further lines — and every other rest carrying `--cancel` refuses with the usage
  * sentence, recording nothing. `/plan --top <n>` and `/bug --top <n>` move the nth entry to the
  * head of its section and answer the CLI's moved line, appending the still-held note when the
@@ -52,6 +58,33 @@ export const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
       if (number === null || rest.length !== 2)
         throw new Error(`${kind} --show takes a position: /${kind} --show <n>`);
       return deps.showBacklog(ctx.root, kind, number);
+    }
+    if (rest.includes("--edit")) {
+      const number =
+        rest[0] === "--edit" && rest.length >= 3 && !rest.slice(2).some((w) => w.startsWith("--"))
+          ? positionFromWord(rest[1])
+          : null;
+      if (number === null)
+        throw new Error(`${kind} --edit takes a position and a new title: /${kind} --edit <n> <title>`);
+      return withCliWording(ctx.root, async () => {
+        const edited = await deps.editBacklog(
+          ctx.root,
+          kind,
+          number,
+          rest.slice(2).join(" "),
+          bodyLines.join("\n"),
+        );
+        if (edited.unchanged) return `unchanged ${kind} ${number}: ${edited.title}`;
+        if (!edited.committed)
+          return rolledBackSentence(
+            "Edit",
+            edited.file,
+            `the entry is back at its old text; redo it with /${kind} --edit <n> <title>.`,
+          );
+        const line = `edited ${kind} in ${edited.file}: ${edited.title}`;
+        const hold = holdAt(ctx.root, kind, number);
+        return hold === null ? line : [line, stillHeldNote(hold)].join("\n");
+      });
     }
     if (rest.includes("--retire")) {
       const number = positionFromWord(rest[1]);
@@ -219,4 +252,32 @@ export async function bottomBacklogOutcome(root: string, kind: "bug" | "plan", n
     stampedSubject("operator", `Defer ${kind}: ${moved.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
   );
   return { file: moved.file, title: moved.title, committed };
+}
+
+/** The `--edit <n> <title>` core the ACP surface injects: editPlanFromText/editBugFromText's
+ * splice — an out-of-range position `fail()`s with locateEntry's wording, which the caller's
+ * `withCliWording` wrapper turns into the refusal — keeping the entry's position and original
+ * stamp. A rewrite reproducing the entry byte-for-byte is `unchanged` and commits nothing;
+ * otherwise the file commits on main under `tumwater(operator): Edit <kind>: <title>`, waking
+ * no role, and `committed` is false when the commit failed and the file rolled back. */
+export async function editBacklogOutcome(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  title: string,
+  body: string,
+) {
+  const text = body === "" ? title : `${title}\n\n${body}`;
+  const edited =
+    kind === "plan"
+      ? editPlanFromText(root, n, text, 'tumwater plan "<title>" [body...]')
+      : editBugFromText(root, n, text, 'tumwater bug "<symptom>"');
+  if (edited.unchanged)
+    return { file: edited.file, title: edited.title, unchanged: true as const, committed: true };
+  const committed = await commitOperatorBacklogEdit(
+    root,
+    edited.file,
+    stampedSubject("operator", `Edit ${kind}: ${edited.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
+  );
+  return { file: edited.file, title: edited.title, committed };
 }

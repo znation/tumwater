@@ -79,6 +79,7 @@ import {
 import {
   bottomBacklogOutcome,
   cancelBacklogOutcome,
+  editBacklogOutcome,
   fileBacklogHandler,
   releaseBacklogText,
   topBacklogOutcome,
@@ -207,6 +208,20 @@ export interface TeamControlDeps {
    * the wake confirmation, the still-held note when the entry stays held (waking no one), or
    * the rolled-back sentence when the commit failed (waking no one). */
   releaseBacklog: (root: string, kind: "bug" | "plan", n: number) => Promise<string>;
+  /** The CLI's `plan|bug --edit <n> <title>` write without its `--file` or editor forms:
+   * editPlanFromText/editBugFromText (src/backlog/backlog-write-edit.ts) rewrite the nth active
+   * entry's title and body in place, keeping its position and original stamp, then the file
+   * commits on main under `tumwater(operator): Edit <kind>: <title>`, waking no role.
+   * `unchanged` is true when the rewrite reproduces the entry byte-for-byte (nothing committed);
+   * `committed` false when the commit failed and the file rolled back. An out-of-range position
+   * throws the core's locateEntry refusal. */
+  editBacklog: (
+    root: string,
+    kind: "bug" | "plan",
+    n: number,
+    title: string,
+    body: string,
+  ) => Promise<{ file: string; title: string; unchanged?: true; committed: boolean }>;
   /** The open-questions list `/questions` renders and `/answer` checks its number against
    * (questionListPayload); the optional pattern and role scope narrow the list through the
    * payload's own filterOpen, kept rows keeping their unfiltered file-order numbers. */
@@ -294,6 +309,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       return { file: retired.file, title: retired.title, committed };
     },
     releaseBacklog: releaseBacklogText,
+    editBacklog: editBacklogOutcome,
     readOpenQuestions: questionListPayload,
     listAnsweredQuestions: (root) => answeredQuestionList(root, answeredQuestionCount(root)),
     showAnsweredQuestion: (root, n) => {
@@ -374,8 +390,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
-  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section" },
-  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },

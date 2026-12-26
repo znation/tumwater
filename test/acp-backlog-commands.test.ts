@@ -49,6 +49,8 @@ function fakeDeps(over?: {
   top?: { file: string; title: string; committed: boolean };
   /** Override the bottom member's answer (file, title, committed); default defers "Beta". */
   bottom?: { file: string; title: string; committed: boolean };
+  /** Override the edit member's answer (file, title, unchanged, committed); default edits. */
+  edit?: { file: string; title: string; unchanged?: true; committed: boolean };
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   /** Override the `--answered` list prose; default is the fake's own line. */
   answeredList?: string;
@@ -121,6 +123,10 @@ function fakeDeps(over?: {
       return over?.retire ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true };
     },
     releaseBacklog: () => { calls.push("releaseBacklog"); throw new Error("unused"); },
+    editBacklog: async (root, kind, n, title, body) => {
+      calls.push(`editBacklog:${root}:${kind}:${n}:${title}:${body}`);
+      return over?.edit ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, committed: true };
+    },
     readOpenQuestions: (_root, pattern, roles) => {
       const scope = pattern === undefined && roles === undefined ? "" : `:${pattern ?? ""}:${(roles ?? []).join(",")}`;
       calls.push(`readOpenQuestions${scope}`);
@@ -500,13 +506,13 @@ test("/help shows the plan and bug rows with the retire, release, cancel and reo
   const text = helpText(ctx(), deps);
   assert.ok(
     text.includes(
-      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section",
+      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place",
     ),
     "/help's plan row must carry the retire, release, cancel and reorder forms",
   );
   assert.ok(
     text.includes(
-      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section",
+      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place",
     ),
     "/help's bug row must carry the retire, release, cancel and reorder forms",
   );
@@ -1558,4 +1564,172 @@ test("/plan --top and /bug --bottom fake-driven arms record the dep calls and an
   const bottom = fakeDeps();
   assert.equal(await runAcpCommand("/bug --bottom 1", ctx(), bottom.deps), "moved bug to the bottom of BUGS.md: Beta");
   assert.deepEqual(bottom.calls, ["bottomBacklog:/repo:bug:1"]);
+});
+
+// The `--edit <n> <title>` in-place rewrite over the real cores: defaultTeamControlDeps'
+// editBacklog calls editPlanFromText/editBugFromText and commits the file on main under the
+// CLI's Edit subject, keeping position and original stamp; a byte-identical rewrite answers
+// unchanged and commits nothing, a held entry appends stillHeldNote, and a failed commit rolls
+// the file back to HEAD. The expected lines come from the seed and the CLI's own prose contract,
+// never from calling the edit core or handler to compute them.
+
+const EDIT_ALPHA = "Alpha (planned 2026-12-20 by the plan role)";
+const EDIT_BETA = "Beta (planned 2026-12-20 by the plan role)";
+const EDIT_BUG = "Old symptom (found by the qa role 2026-12-23)";
+
+/** An acpRepo whose PLANS.md ## Planned holds Alpha (no body) and Beta (body "second body"),
+ * and whose BUGS.md ## Open holds one stamped bug, committed on main. */
+function editSeedRoot(): string {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${EDIT_ALPHA}\n\n### ${EDIT_BETA}\n\nsecond body` },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(root, "BUGS.md", [
+    { heading: "## Open", body: `### ${EDIT_BUG}\n\nbug body` },
+    { heading: "## Fixed" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  return root;
+}
+
+test("/plan --edit 2 rewrites the second planned entry in place, keeping its stamp and position, and commits Edit plan", async () => {
+  const root = editSeedRoot();
+  const reply = await runAcpCommand(
+    "/plan --edit 2 new title\nfresh body\nline two",
+    ctx({ root }),
+    defaultTeamControlDeps(),
+  );
+  assert.equal(reply, "edited plan in PLANS.md: new title");
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes("### new title (planned 2026-12-20 by the plan role)"), "the heading carries the new title and original stamp");
+  assert.ok(md.includes("fresh body\nline two"), "both body lines are kept");
+  assert.ok(md.includes(`### ${EDIT_ALPHA}`), "position 1 is untouched");
+  assert.ok(md.indexOf(`### ${EDIT_ALPHA}`) < md.indexOf("### new title"), "the edited entry keeps position 2");
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), "tumwater(operator): Edit plan: new title");
+  assert.equal(wakeMarkerRoles(root), null, "an edit wakes no role");
+});
+
+test("/bug --edit 1 rewrites the open bug in place, keeping its stamp, and commits Edit bug", async () => {
+  const root = editSeedRoot();
+  const reply = await runAcpCommand("/bug --edit 1 new symptom", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "edited bug in BUGS.md: new symptom");
+  const md = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(md.includes("### new symptom (found by the qa role 2026-12-23)"), "the heading carries the new symptom and original stamp");
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), "tumwater(operator): Edit bug: new symptom");
+  assert.equal(wakeMarkerRoles(root), null, "an edit wakes no role");
+});
+
+test("/plan --edit answers unchanged and leaves HEAD unchanged when the rewrite reproduces the entry", async () => {
+  const root = editSeedRoot();
+  const head = sh(root, "git", "rev-parse", "HEAD");
+  const first = await runAcpCommand(`/plan --edit 1 ${EDIT_ALPHA}`, ctx({ root }), defaultTeamControlDeps());
+  assert.equal(first, "unchanged plan 1: Alpha");
+  const second = await runAcpCommand(
+    `/plan --edit 2 ${EDIT_BETA}\nsecond body`,
+    ctx({ root }),
+    defaultTeamControlDeps(),
+  );
+  assert.equal(second, "unchanged plan 2: Beta");
+  assert.equal(sh(root, "git", "rev-parse", "HEAD"), head, "an unchanged rewrite commits nothing");
+  assert.equal(wakeMarkerRoles(root), null, "an unchanged rewrite wakes no role");
+});
+
+test("/plan --edit on a refused entry answers the edited line then the still-held note and wakes no one", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    {
+      heading: "## Planned",
+      body: `### Held (planned 2026-12-20 by the plan role)\n\n**Refused 2026-12-23 by feature: reason**`,
+    },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  const reply = await runAcpCommand(
+    "/plan --edit 1 new title\n**Refused 2026-12-23 by feature: reason**",
+    ctx({ root }),
+    defaultTeamControlDeps(),
+  );
+  assert.equal(
+    reply,
+    "edited plan in PLANS.md: new title\nstill held [blocked: refused]: no role takes it until that clears",
+  );
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes("### new title (planned 2026-12-20 by the plan role)"), "the edited heading keeps its stamp");
+  assert.ok(md.includes("**Refused 2026-12-23 by feature: reason**"), "the hold stays in the body");
+  assert.equal(wakeMarkerRoles(root), null, "a held edit wakes no role");
+});
+
+test("/plan --edit on a root whose branch is not the base branch answers the rolled-back sentence, leaves the file at HEAD and wakes no one", async () => {
+  const root = editSeedRoot();
+  sh(root, "git", "checkout", "-q", "-b", "side");
+  writeConfig(root, { baseBranch: "main" });
+  const reply = await runAcpCommand("/plan --edit 1 new title", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(
+    reply,
+    "Edit rolled back — the commit failed, so PLANS.md is back at HEAD and the entry is back at its old text; redo it with /plan --edit <n> <title>.",
+  );
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes(`### ${EDIT_ALPHA}`), "the file reads back at its committed state");
+  assert.ok(!md.includes("new title"), "the rolled-back edit leaves no new title");
+  assert.equal(wakeMarkerRoles(root), null, "a rolled-back edit wakes no one");
+});
+
+test("/plan --edit malformed forms refuse with the usage sentence and write nothing", async () => {
+  const root = editSeedRoot();
+  const before = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  for (const text of [
+    "/plan --edit",
+    "/plan --edit 2",
+    "/plan --edit x title",
+    "/plan --edit 0 title",
+    "/plan title --edit 2",
+    "/plan --edit 2 title --edit 3",
+    "/plan --edit 2 title --list",
+    "/plan --edit 2 title --cancel 1",
+    "/plan --edit 2 title --top 1",
+    "/plan --edit 2 title --bottom 1",
+  ]) {
+    await assert.rejects(
+      () => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()),
+      /plan --edit takes a position and a new title: \/plan --edit <n> <title>/,
+      text,
+    );
+  }
+  assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), before, "the refusals write nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusals wake no one");
+});
+
+test("/plan --edit 9 answers the core's locateEntry refusal and writes nothing", async () => {
+  const root = editSeedRoot();
+  const before = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  await assert.rejects(
+    () => runAcpCommand("/plan --edit 9 title", ctx({ root }), defaultTeamControlDeps()),
+    /no planned feature at position 9 \(2 in PLANS\.md\)/,
+  );
+  assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), before, "the refusal writes nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
+});
+
+test("/plan --edit fake-driven arms record the dep call, answer the fake's prose, and keep unchanged and rollback distinct", async () => {
+  const moved = fakeDeps();
+  const reply = await runAcpCommand(
+    "/plan --edit 2 new title\nfresh body\nline two",
+    ctx(),
+    moved.deps,
+  );
+  assert.equal(reply, "edited plan in PLANS.md: new title");
+  assert.deepEqual(moved.calls, ["editBacklog:/repo:plan:2:new title:fresh body\nline two"]);
+  const unchanged = fakeDeps({ edit: { file: "PLANS.md", title: "Beta", unchanged: true, committed: true } });
+  assert.equal(
+    await runAcpCommand("/plan --edit 2 new title", ctx(), unchanged.deps),
+    "unchanged plan 2: Beta",
+  );
+  assert.deepEqual(unchanged.calls, ["editBacklog:/repo:plan:2:new title:"]);
+  const rolled = fakeDeps({ edit: { file: "PLANS.md", title: "new title", committed: false } });
+  assert.equal(
+    await runAcpCommand("/plan --edit 2 new title", ctx(), rolled.deps),
+    "Edit rolled back — the commit failed, so PLANS.md is back at HEAD and the entry is back at its old text; redo it with /plan --edit <n> <title>.",
+  );
+  assert.deepEqual(rolled.calls, ["editBacklog:/repo:plan:2:new title:"]);
 });
