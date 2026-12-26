@@ -1654,6 +1654,21 @@ test("/plan --edit 2 rewrites the second planned entry in place, keeping its sta
   assert.equal(wakeMarkerRoles(root), null, "an edit wakes no role");
 });
 
+test("/plan --edit keeps -h and --help title words as prose like the CLI", async () => {
+  const root = editSeedRoot();
+  const reply = await runAcpCommand(
+    "/plan --edit 2 GUI mishandles -h and --help output",
+    ctx({ root }),
+    defaultTeamControlDeps(),
+  );
+  assert.equal(reply, "edited plan in PLANS.md: GUI mishandles -h and --help output");
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(
+    md.includes("### GUI mishandles -h and --help output (planned 2026-12-20 by the plan role)"),
+    "the edited heading keeps -h and --help as prose and keeps its stamp",
+  );
+});
+
 test("/bug --edit 1 rewrites the open bug in place, keeping its stamp, and commits Edit bug", async () => {
   const root = editSeedRoot();
   const reply = await runAcpCommand("/bug --edit 1 new symptom", ctx({ root }), defaultTeamControlDeps());
