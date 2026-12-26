@@ -60,8 +60,11 @@ export const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
       return deps.showBacklog(ctx.root, kind, number);
     }
     if (rest.includes("--edit")) {
+      // A dash-shaped title word is a slipped flag, refused like the CLI's scanProseFlags,
+      // except `-h`, which that scan keeps as prose.
+      const flagWord = rest.slice(2).some((w) => w.startsWith("-") && w !== "-h");
       const number =
-        rest[0] === "--edit" && rest.length >= 3 && !rest.slice(2).some((w) => w.startsWith("--"))
+        rest[0] === "--edit" && rest.length >= 3 && !flagWord
           ? positionFromWord(rest[1])
           : null;
       if (number === null)

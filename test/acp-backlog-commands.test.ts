@@ -1733,6 +1733,7 @@ test("/plan --edit malformed forms refuse with the usage sentence and write noth
     "/plan --edit 2 title --cancel 1",
     "/plan --edit 2 title --top 1",
     "/plan --edit 2 title --bottom 1",
+    "/plan --edit 2 -x title",
   ]) {
     await assert.rejects(
       () => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()),
