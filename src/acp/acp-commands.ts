@@ -13,7 +13,7 @@ import path from "node:path";
 import { git } from "../git/git-run.js";
 import { readEvents } from "../events/event-read.js";
 import { writeBytesAtomic } from "../files/files.js";
-import { parseDurationFlag, parseRoleFlag, parseRoleListFlag, rejectRepeatFlag, failOverDurationCap } from "../cli/cli-args.js";
+import { parseDurationFlag, parseRoleFlag, parseRoleListFlag, rejectFlagLookingValue, rejectRepeatFlag, failOverDurationCap } from "../cli/cli-args.js";
 import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
 import {
   PAUSE_FOR_MAX_MS,
@@ -912,7 +912,10 @@ const reviewsHandler: CommandHandler = async (rest, ctx, deps) => {
     const number = positionFromWord(rest[1]);
     if (rest.length === 2 && number !== null) return deps.acceptPostReview(ctx.root, number, undefined);
     if (rest.length === 4 && number !== null && rest[2] === "--expect-commit")
-      return deps.acceptPostReview(ctx.root, number, rest[3]);
+      return withCliWording(ctx.root, () => {
+        const expectCommit = rejectFlagLookingValue("--expect-commit", rest[3]) ?? undefined;
+        return deps.acceptPostReview(ctx.root, number, expectCommit);
+      });
   }
   throw new Error("reviews takes --show <n>, --accept <n> or nothing — /reviews lists the queue, /reviews --show <n> shows one entry in full, /reviews --accept <n> accepts one unreviewed");
 };

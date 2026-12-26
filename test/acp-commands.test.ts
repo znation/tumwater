@@ -916,6 +916,15 @@ test("/reviews --accept answers the fake's sentence and records the position and
   assert.deepEqual(guarded.calls, ["acceptPostReview:2:bbbbbbbb22222222222222222222222222222222"]);
 });
 
+test("/reviews --accept refuses a flag-shaped --expect-commit value with the CLI's wording", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(
+    () => runAcpCommand("/reviews --accept 1 --expect-commit --json", ctx(), deps),
+    /--expect-commit needs a value \(the next token "--json" is a flag, not a value\)/,
+  );
+  assert.deepEqual(calls, [], "the refusal reads and records nothing");
+});
+
 test("/reviews --accept retires the nth entry over the real accept core", async () => {
   const root = reviewQueueRoot("the gate failed");
   const reply = await runAcpCommand("/reviews --accept 1", ctx({ root }), defaultTeamControlDeps());
