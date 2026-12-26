@@ -61,6 +61,7 @@ function fakeDeps(over?: {
     startTeam: async () => { calls.push("startTeam"); return { status: "started", pid: 77, log: "" }; },
     stopNow: () => { calls.push("stopNow"); return "signalled"; },
     scheduleStop: (_root, ms) => { calls.push(`scheduleStop:${ms}`); return { ok: true, message: "scheduled" }; },
+    cancelScheduledStop: () => { calls.push("cancelScheduledStop"); throw new Error("unused"); },
     pauseEveryone: () => { calls.push("pauseEveryone"); return true; },
     pauseOneRole: () => { calls.push("pauseOneRole"); return true; },
     resumeEveryone: () => { calls.push("resumeEveryone"); return true; },

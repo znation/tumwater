@@ -24,6 +24,7 @@ import {
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
+import { scheduleStop, scheduledStopAt } from "../src/team/team-state.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
 import { scheduledWakeDir, configPath, roleInboxDir, pausedRolesPath, postReviewPath } from "../src/paths.js";
 import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
@@ -52,6 +53,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     startTeam: async () => { calls.push("startTeam"); return { status: "started", pid: 77, log: "" }; },
     stopNow: () => { calls.push("stopNow"); return "signalled"; },
     scheduleStop: (_root, ms) => { calls.push(`scheduleStop:${ms}`); return { ok: true, message: "scheduled" }; },
+    cancelScheduledStop: (root) => { calls.push(`cancelScheduledStop:${root}`); return "scheduled stop cancelled"; },
     pauseEveryone: (_root, untilMs) => {
       calls.push(untilMs === undefined ? "pauseEveryone" : `pauseEveryone:${untilMs}`);
       return true;
@@ -331,6 +333,21 @@ test("/stop answers each outcome and schedules `in <duration>`", async () => {
   assert.ok(ms >= 30 * 60_000 && ms <= 30 * 60_000 + 5_000 - (Date.now() - before), "30m scheduled");
 });
 
+test("/stop --cancel answers the cancel core's reply and records only the cancel call", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/stop --cancel", ctx(), deps), "scheduled stop cancelled");
+  assert.deepEqual(calls, ["cancelScheduledStop:/repo"]);
+});
+
+test("/stop --cancel over the default core drops the scheduled stop marker and needs no running team", async () => {
+  const root = tmpdir("acp-stop-cancel-");
+  scheduleStop(root, Date.now() + 60_000);
+  assert.ok(scheduledStopAt(root) !== undefined, "marker seeded");
+  assert.equal(await runAcpCommand("/stop --cancel", ctx({ root }), defaultTeamControlDeps()), "scheduled stop cancelled");
+  assert.equal(scheduledStopAt(root), undefined, "marker gone");
+  assert.equal(await runAcpCommand("/stop --cancel", ctx({ root }), defaultTeamControlDeps()), "no stop scheduled");
+});
+
 test("/stop with a bad duration answers the CLI's wording and schedules nothing", async () => {
   const { deps, calls } = fakeDeps();
   await assert.rejects(() => runAcpCommand("/stop in 999", ctx(), deps), /needs a duration like 45s/);
@@ -338,16 +355,34 @@ test("/stop with a bad duration answers the CLI's wording and schedules nothing"
 });
 
 test("/stop and /pause refuse malformed argument shapes with their usage sentences, changing nothing", async () => {
-  // /stop's only shapes are the bare form and `in <duration>` — a role word, a lone `in`, or
-  // words past the duration all refuse with the usage sentence and stop nothing.
-  for (const text of ["/stop feature", "/stop in", "/stop in 30m extra", "/stop feature in 30m"]) {
+  // /stop's only shapes are the bare form, `in <duration>` and `--cancel` alone — a role word,
+  // a lone `in`, words past the duration, or `--cancel` beside other words all refuse with the
+  // usage sentence and stop nothing.
+  for (const text of [
+    "/stop feature",
+    "/stop in",
+    "/stop in 30m extra",
+    "/stop feature in 30m",
+    "/stop --cancel 1",
+    "/stop --cancel extra",
+    "/stop --cancel in 30m",
+    "/stop in 30m --cancel",
+    "/stop feature --cancel",
+  ]) {
     const { deps, calls } = fakeDeps();
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /stop takes no arguments beyond `in <duration>`/,
+      /stop takes `in <duration>` or `--cancel` on its own/,
       text,
     );
     assert.deepEqual(calls, [], `${text} changed nothing`);
+  }
+  // Every malformed `--cancel` shape over the default core leaves a seeded marker in place.
+  for (const text of ["/stop --cancel 1", "/stop --cancel extra", "/stop --cancel in 30m", "/stop in 30m --cancel", "/stop feature --cancel"]) {
+    const root = tmpdir("acp-stop-bad-cancel-");
+    scheduleStop(root, Date.now() + 60_000);
+    await assert.rejects(() => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()), /stop takes `in <duration>` or `--cancel` on its own/, text);
+    assert.ok(scheduledStopAt(root) !== undefined, `${text} left the marker in place`);
   }
   // /pause's `for <duration>` may follow the roles once and only as the last pair — a `for`
   // with no duration after it, or words past the duration, refuse with the usage sentence.
@@ -700,7 +735,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const { deps } = fakeDeps();
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
-  assert.match(text, /\/stop \[in <duration>\]/);
+  assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
   assert.match(text, /\/wake \[--list \| --cancel <n>\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);

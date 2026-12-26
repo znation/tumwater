@@ -20,6 +20,7 @@ import {
   cancelWakeAt,
   listWakes,
   renderWakeList,
+  cancelScheduledStopMessage,
   requestAbort,
   requestAbortAll,
   requestScheduledStop,
@@ -97,6 +98,10 @@ export interface TeamControlDeps {
   stopNow: (root: string) => "signalled" | "gone" | "not running";
   /** The scheduled stop (operator-intent's requestScheduledStop). */
   scheduleStop: (root: string, inMs: number) => RequestResult;
+  /** The scheduled stop's cancel (operator-intent's cancelScheduledStopMessage, the CLI's
+   * `tumwater stop --cancel`, the dashboard's Cancel badge and the TUI's Ctrl+Q); needs no
+   * live team. */
+  cancelScheduledStop: (root: string) => string;
   /** pauseTeam with an optional deadline. */
   pauseEveryone: (root: string, untilMs?: number) => boolean;
   /** pauseRole with an optional deadline. */
@@ -224,6 +229,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     startTeam: (root) => startTeamDetached(root, []),
     stopNow: stopTeamNow,
     scheduleStop: requestScheduledStop,
+    cancelScheduledStop: cancelScheduledStopMessage,
     pauseEveryone: pauseTeam,
     pauseOneRole: pauseRole,
     resumeEveryone: resumeTeam,
@@ -336,7 +342,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges" },
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "", description: "start the team when it is down" },
-  { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
+  { name: "stop", inputHint: "[in <duration> | --cancel]", description: "stop the team now, or at a time, or drop the scheduled stop" },
   { name: "pause", inputHint: "[<role…>] [for <duration>]", description: "pause the team or the named roles" },
   { name: "resume", inputHint: "[<role…>]", description: "resume the team or the named roles" },
   { name: "wake", inputHint: "[--list | --cancel <n>] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one" },
@@ -570,16 +576,18 @@ const startHandler: CommandHandler = async (_rest, ctx, deps) => {
   return startReply(await deps.startTeam(ctx.root));
 };
 
-/** `/stop [in <duration>]`: the scheduled stop when timed (the CLI's duration wording and cap
- * carry over), the immediate SIGTERM otherwise. */
+/** `/stop [in <duration> | --cancel]`: the scheduled stop when timed (the CLI's duration
+ * wording and cap carry over), the immediate SIGTERM for the bare form, or the scheduled stop
+ * dropped when `--cancel` stands alone. */
 const stopHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.length === 0) return stopReply(await withCliWording(ctx.root, () => deps.stopNow(ctx.root)));
+  if (rest.length === 1 && rest[0] === "--cancel") return deps.cancelScheduledStop(ctx.root);
   if (rest.length === 2 && rest[0] === "in") {
     const ms = await parseCappedDurationMs(ctx.root, "stop --in", rest[1]);
     const result = deps.scheduleStop(ctx.root, ms);
     return result.ok ? result.message : result.error;
   }
-  throw new Error("stop takes no arguments beyond `in <duration>`");
+  throw new Error("stop takes `in <duration>` or `--cancel` on its own");
 };
 
 /** `/pause [<role…>] [for <duration>]` and `/resume [<role…>]`: the team or the named roles,
