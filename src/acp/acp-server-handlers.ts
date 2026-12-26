@@ -42,12 +42,11 @@ import {
   applyAcpMode,
   availableCommandNames,
   availableCommands,
-  parsePromptCommand,
-  resolveAcpPromptRole,
   runAcpCommand,
   type CommandContext,
   type TeamControlDeps,
 } from "./acp-commands.js";
+import { parsePromptCommand, resolveAcpPromptRole } from "./acp-inbox-commands.js";
 import {
   initialState,
   isAcpSessionId,

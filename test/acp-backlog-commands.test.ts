@@ -1,5 +1,6 @@
-/** Part 7's ACP backlog commands (src/acp/acp-commands.ts) driven with injected cores, the
- * same harness shape as test/acp-commands.test.ts: `/plan` and `/bug` hand the shared
+/** Part 7's ACP backlog commands (src/acp/acp-backlog-commands.ts and
+ * src/acp/acp-question-commands.ts) driven with injected cores, the same harness shape as
+ * test/acp-commands.test.ts: `/plan` and `/bug` hand the shared
  * backlog-file core the first line's title and the later lines' body and answer the filed
  * heading and stamp or the core's problem sentence; `/questions` renders the open list numbered
  * from 1, `--show <n>` shows one in full, `--answered` lists the answered newest-first, and

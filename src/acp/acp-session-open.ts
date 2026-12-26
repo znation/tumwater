@@ -151,7 +151,7 @@ export function elsewhereError(l: TeamLiveness): RpcError {
 }
 
 /** The one `Today's spend:` wording both ACP surfaces show — this file's greeting (factsLines)
- * and `/status` (acp-commands.ts's statusText): n/a on free models, spend against the cap when
+ * and `/status` (acp-team-commands.ts's statusText): n/a on free models, spend against the cap when
  * one is set, spend alone without one. One home so the two cannot drift on the sentence; `free`
  * is optional because the greeting's spend facts carry no free flag. */
 export function todaySpendLine(budget: { free?: boolean; spentUsd: number; capUsd: number }): string {

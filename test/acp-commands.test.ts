@@ -1,5 +1,7 @@
-/** Part 6's command table (src/acp/acp-commands.ts) driven with injected cores: every command
- * calls its core with the parsed arguments and answers once; bad arguments answer with the
+/** Part 6's command table and dispatch (src/acp/acp-commands.ts) with the handlers in
+ * src/acp/acp-team-commands.ts, src/acp/acp-inbox-commands.ts and src/acp/acp-review-commands.ts
+ * driven with injected cores: every command calls its core with the parsed arguments and answers
+ * once; bad arguments answer with the
  * CLI's wording and change nothing; the offer set follows the checkout's state; and the mode
  * picker maps stopped/running/paused onto stopTeamNow, the launch and the pause marker. The
  * last two tests drive the server itself (session/set_mode and the session/new command list)
