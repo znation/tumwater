@@ -721,10 +721,16 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
     if (rest.includes("--retire")) {
       const number = positionFromWord(rest[1]);
       const withReason = rest.length >= 4 && rest[2] === "--reason";
-      const reason = withReason ? rest.slice(3).join(" ") : undefined;
       if (number === null || !(rest.length === 2 || withReason))
         throw new Error(`${kind} --retire takes a position: /${kind} --retire <n> [--reason <text>]`);
       return withCliWording(ctx.root, async () => {
+        // A flag-shaped first reason word is a slipped flag, not prose — refuse it with the
+        // CLI's peelValuedFlag wording; every word after it still joins as the reason.
+        let reason: string | undefined;
+        if (withReason) {
+          rejectFlagLookingValue(`${kind} --retire --reason`, rest[3]);
+          reason = rest.slice(3).join(" ");
+        }
         const retired = await deps.retireBacklog(ctx.root, kind, number, reason);
         if (!retired.committed)
           return rolledBackSentence(

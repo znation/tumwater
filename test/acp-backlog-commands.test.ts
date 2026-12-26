@@ -717,6 +717,17 @@ test("/bug --retire 1 --reason keeps every word after --reason as the reason", a
   assert.deepEqual(calls, ["retireBacklog:/repo:bug:1:duplicate of the other"]);
 });
 
+test("/plan --retire 1 --reason --json refuses with the CLI's flag-slot wording without reading", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(
+      () => runAcpCommand(`/${kind} --retire 1 --reason --json`, ctx(), deps),
+      new RegExp(`${kind} --retire --reason needs a value \\(the next token "--json" is a flag, not a value\\)`),
+    );
+    assert.deepEqual(calls, []);
+  }
+});
+
 test("/plan --retire answers the rolled-back sentence when the commit did not land", async () => {
   const { deps, calls } = fakeDeps({ retire: { file: "PLANS.md", title: "Beta", committed: false } });
   const reply = await runAcpCommand("/plan --retire 1", ctx(), deps);
