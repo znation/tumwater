@@ -32,8 +32,11 @@ import {
 } from "../operator/operator-intent.js";
 import { fileBacklogEntry, type FileEntryOutcome } from "../backlog/backlog-file-entry.js";
 import { releaseEntry, liftedNotePhrase } from "../backlog/backlog-release.js";
-import { holdAt, stillHeldNote } from "../backlog/backlog-eligibility.js";
-import { OPERATOR_FILE_KINDS } from "../backlog/backlog-write.js";
+import { cancelledClaimNote, holdAt, stillHeldNote } from "../backlog/backlog-eligibility.js";
+import { OPERATOR_FILE_KINDS, cancelBug, cancelPlan } from "../backlog/backlog-write.js";
+import { plannedPlanEntries } from "../backlog/backlog.js";
+import { entryKey, plansReleasedBy, releasedPartsNote } from "../backlog/backlog-parts.js";
+import { allLiveClaims } from "../runner/runner-state-load.js";
 import {
   answeredQuestionAt,
   answeredQuestionCount,
@@ -156,6 +159,14 @@ export interface TeamControlDeps {
    * read and renderer); the `/plan --show <n>` and `/bug --show <n>` replies answer it, the
    * not-found sentence for a past-the-end position included. */
   showBacklog: (root: string, kind: "bug" | "plan", n: number) => string;
+  /** The CLI's `plan --cancel <n>` / `bug --cancel <n>` write without its `--expect-title`
+   * guard: cancelPlan/cancelBug (src/backlog/backlog-write.ts) remove the nth entry from the
+   * file outright — no record kept — then the file commits on main under
+   * `tumwater(operator): Cancel <kind>: <title>`, waking no role. `workingOn` names the role a
+   * live claim holds the entry for (snapshotted before the removal), `released` the planned parts
+   * the removal freed (computed after it). An out-of-range position throws the core's locateEntry
+   * refusal. */
+  cancelBacklog: (root: string, kind: "bug" | "plan", n: number) => Promise<{ file: string; title: string; committed: boolean; workingOn: string | null; released: { position: number; title: string }[] }>;
   /** The CLI's `plan --retire <n> [--reason <text>]` / `bug --retire <n>` write without its
    * `--expect-title` guard: retirePlan/retireBug (src/backlog/backlog-write-retire.ts) move the
    * nth entry to the kind's closed section as a retired record, then the file commits on main
@@ -242,6 +253,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     fileBacklogEntry,
     listBacklog: renderActiveListText,
     showBacklog: renderShownBacklogText,
+    cancelBacklog: cancelBacklogOutcome,
     retireBacklog: async (root, kind, n, reason) => {
       const retired = kind === "plan" ? retirePlan(root, n, reason) : retireBug(root, n, reason);
       const committed = await commitOperatorBacklogEdit(
@@ -332,8 +344,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
-  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one" },
-  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
@@ -692,7 +704,10 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
  * main; any other rest carrying `--retire` refuses with the usage sentence, recording nothing.
  * `/plan --release <n>` and `/bug --release <n>` lift the nth entry's hold instead — the dep's
  * released line, its still-held note or its wake — and every other rest carrying `--release`
- * refuses with the usage sentence, recording nothing. */
+ * refuses with the usage sentence, recording nothing. `/plan --cancel <n>` and the bug twin
+ * delete the nth entry outright — the CLI's cancelled line, the claim note and the released
+ * parts note as further lines — and every other rest carrying `--cancel` refuses with the usage
+ * sentence, recording nothing. */
 const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
     if (rest[0] === "--list") {
@@ -727,6 +742,22 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
         throw new Error(`${kind} --release takes a position on its own — the held entry it lifts: /${kind} --release <n>`);
       return withCliWording(ctx.root, () => deps.releaseBacklog(ctx.root, kind, number));
     }
+    if (rest.includes("--cancel")) {
+      const number = rest.length === 2 && rest[0] === "--cancel" ? positionFromWord(rest[1]) : null;
+      if (number === null)
+        throw new Error(`${kind} --cancel takes a position: /${kind} --cancel <n>`);
+      return withCliWording(ctx.root, async () => {
+        const cancelled = await deps.cancelBacklog(ctx.root, kind, number);
+        if (!cancelled.committed)
+          return `Cancel rolled back — the commit failed, so ${cancelled.file} is back at HEAD and the entry stands in its section; redo it with /${kind} --cancel <n>.`;
+        const lines = [`cancelled ${kind} in ${cancelled.file}: ${cancelled.title}`];
+        const claim = cancelledClaimNote(cancelled.workingOn);
+        if (claim !== "") lines.push(claim);
+        const freed = releasedPartsNote(cancelled.released);
+        if (freed !== "") lines.push(freed);
+        return lines.join("\n");
+      });
+    }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;
     if (!outcome.committed)
@@ -759,6 +790,31 @@ async function releaseBacklogText(root: string, kind: "bug" | "plan", n: number)
   const hold = holdAt(root, kind, n);
   if (hold !== null) return [releasedLine, stillHeldNote(hold)].join("\n");
   return [releasedLine, requestWake(root, [OPERATOR_FILE_KINDS[kind].role])].join("\n");
+}
+
+/** The `--cancel <n>` core the ACP surface injects: cancelPlan/cancelBug's removal — an
+ * out-of-range position `fail()`s with locateEntry's sentence, which the caller's
+ * `withCliWording` wrapper turns into the refusal — then the file committed on main under the
+ * CLI's own `Cancel <kind>: <title>` subject, waking no role. The claims snapshot precedes the
+ * removal and the released parts follow it, as cancelAndAnnounce orders them: the orchestrator
+ * may release the claim once the heading leaves. */
+async function cancelBacklogOutcome(root: string, kind: "bug" | "plan", n: number) {
+  // Snapshot the claims first: the orchestrator may release the claim once the heading leaves.
+  const claims = allLiveClaims(root);
+  const removed = kind === "plan" ? cancelPlan(root, n) : cancelBug(root, n);
+  const committed = await commitOperatorBacklogEdit(
+    root,
+    removed.file,
+    stampedSubject("operator", `Cancel ${kind}: ${removed.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
+  );
+  const released = kind === "plan" ? plansReleasedBy(plannedPlanEntries(root), removed.title) : [];
+  return {
+    file: removed.file,
+    title: removed.title,
+    committed,
+    workingOn: claims.get(entryKey(removed.title)) ?? null,
+    released,
+  };
 }
 
 /** The one usage sentence a `/questions` rest that is none of the three forms answers with:

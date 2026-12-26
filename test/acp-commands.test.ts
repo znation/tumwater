@@ -88,6 +88,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     },
     listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
     showBacklog: (_root, kind, n) => { calls.push(`showBacklog:${kind}:${n}`); return "shown entry"; },
+    cancelBacklog: async (root, kind, n) => { calls.push(`cancelBacklog:${root}:${kind}:${n}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true, workingOn: null, released: [] }; },
     retireBacklog: async (_root, kind, n, reason) => { calls.push(`retireBacklog:${kind}:${n}:${reason ?? ""}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
     releaseBacklog: async (root, kind, n) => { calls.push(`releaseBacklog:${root}:${kind}:${n}`); return "released entry"; },
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
@@ -703,8 +704,8 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/wake \[--list \| --cancel <n>\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
-  assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one/);
-  assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one/);
+  assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept/);
+  assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });

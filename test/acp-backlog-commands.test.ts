@@ -42,6 +42,8 @@ function fakeDeps(over?: {
   show?: string;
   /** Override the retire member's answer (file, title, committed); default retires "Beta". */
   retire?: { file: string; title: string; committed: boolean };
+  /** Override the cancel member's answer; default cancels "Beta" with no claim and no parts. */
+  cancel?: { file: string; title: string; committed: boolean; workingOn: string | null; released: { position: number; title: string }[] };
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   /** Override the `--answered` list prose; default is the fake's own line. */
   answeredList?: string;
@@ -89,6 +91,10 @@ function fakeDeps(over?: {
     showBacklog: (root, kind, n) => {
       calls.push(`showBacklog:${root}:${kind}:${n}`);
       return over?.show ?? "shown entry";
+    },
+    cancelBacklog: async (root, kind, n) => {
+      calls.push(`cancelBacklog:${root}:${kind}:${n}`);
+      return over?.cancel ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true, workingOn: null, released: [] };
     },
     retireBacklog: async (root, kind, n, reason) => {
       calls.push(`retireBacklog:${root}:${kind}:${n}:${reason ?? ""}`);
@@ -457,20 +463,20 @@ test("/help shows the questions row with the answered form appended", () => {
   );
 });
 
-test("/help shows the plan and bug rows with the retire and release forms appended", () => {
+test("/help shows the plan and bug rows with the retire, release and cancel forms appended", () => {
   const { deps } = fakeDeps();
   const text = helpText(ctx(), deps);
   assert.ok(
     text.includes(
-      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one",
+      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept",
     ),
-    "/help's plan row must carry the retire and release forms",
+    "/help's plan row must carry the retire, release and cancel forms",
   );
   assert.ok(
     text.includes(
-      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one",
+      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept",
     ),
-    "/help's bug row must carry the retire and release forms",
+    "/help's bug row must carry the retire, release and cancel forms",
   );
 });
 
@@ -747,6 +753,87 @@ test("/plan --retire and /bug --retire with a rest that is not one of the two fo
       await assert.rejects(
         () => runAcpCommand(text, ctx(), deps),
         new RegExp(`${kind} --retire takes a position: /${kind} --retire <n> \\[--reason <text>\\]`),
+      );
+    }
+    assert.deepEqual(calls, []);
+  }
+});
+
+// The `--cancel <n>` deleting mode: the reply is the CLI's cancelled line for the kind's nth
+// active entry (the fake supplies the record), the claim note and the released-parts note as
+// further lines when the record carries them, the call record carries cancelBacklog and nothing
+// else — no filing, no commit through the edit member, no wake — a `committed: false` answer
+// rolls the sentence back, and every rest carrying `--cancel` that is not exactly `--cancel <n>`
+// refuses with the usage sentence without reading.
+
+test("/plan --cancel 2 answers the cancelled line and records the member call", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/plan --cancel 2", ctx(), deps);
+  assert.equal(reply, "cancelled plan in PLANS.md: Beta");
+  assert.deepEqual(calls, ["cancelBacklog:/repo:plan:2"]);
+});
+
+test("/bug --cancel 1 answers the bug twin's cancelled line the same way", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/bug --cancel 1", ctx(), deps);
+  assert.equal(reply, "cancelled bug in BUGS.md: Beta");
+  assert.deepEqual(calls, ["cancelBacklog:/repo:bug:1"]);
+});
+
+test("/plan --cancel answers the claim note after the cancelled line when the record names a live claim", async () => {
+  const { deps } = fakeDeps({
+    cancel: { file: "PLANS.md", title: "Beta", committed: true, workingOn: "feature", released: [] },
+  });
+  const reply = await runAcpCommand("/plan --cancel 1", ctx(), deps);
+  assert.equal(
+    reply,
+    "cancelled plan in PLANS.md: Beta\nfeature is still working on it — its run goes on; `tumwater abort --role feature` stops it",
+  );
+});
+
+test("/plan --cancel appends the released-parts note when the record carries released parts", async () => {
+  const { deps } = fakeDeps({
+    cancel: {
+      file: "PLANS.md",
+      title: "S, part 1/3: a",
+      committed: true,
+      workingOn: null,
+      released: [{ position: 1, title: "S, part 2/3: b" }],
+    },
+  });
+  const reply = await runAcpCommand("/plan --cancel 1", ctx(), deps);
+  assert.equal(
+    reply,
+    "cancelled plan in PLANS.md: S, part 1/3: a\nplan #1 required it and no longer waits on it: S, part 2/3: b — cancel what cannot stand alone with `tumwater plan --cancel <n>`",
+  );
+});
+
+test("/plan --cancel answers the rolled-back sentence when the commit did not land", async () => {
+  const { deps, calls } = fakeDeps({
+    cancel: { file: "PLANS.md", title: "Beta", committed: false, workingOn: null, released: [] },
+  });
+  const reply = await runAcpCommand("/plan --cancel 1", ctx(), deps);
+  assert.equal(
+    reply,
+    "Cancel rolled back — the commit failed, so PLANS.md is back at HEAD and the entry stands in its section; redo it with /plan --cancel <n>.",
+  );
+  assert.deepEqual(calls, ["cancelBacklog:/repo:plan:1"]);
+});
+
+test("/plan --cancel and /bug --cancel with a rest that is not exactly --cancel <n> refuse without reading", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    const { deps, calls } = fakeDeps();
+    for (const text of [
+      `/${kind} --cancel`,
+      `/${kind} --cancel x`,
+      `/${kind} --cancel 0`,
+      `/${kind} --cancel 1 extra`,
+      `/${kind} --cancel extra 1`,
+      `/${kind} --cancel 1 --cancel 2`,
+    ]) {
+      await assert.rejects(
+        () => runAcpCommand(text, ctx(), deps),
+        new RegExp(`${kind} --cancel takes a position: /${kind} --cancel <n>`),
       );
     }
     assert.deepEqual(calls, []);
@@ -1048,5 +1135,110 @@ test("/plan --release 1 over an entry carrying neither note answers the core's n
   );
   const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
   assert.ok(plans.includes(`### ${PLAIN_PLAN}`), "the refusal writes nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
+});
+
+// The `--cancel <n>` deleting mode over the real cores: defaultTeamControlDeps' cancelBacklog
+// over a git-backed seed — the nth entry leaves the file outright, no record in ## Done, the
+// file commits on main under the operator's Cancel subject and no role wakes. The roots are git
+// repos because commitOperatorBacklogEdit rolls a root whose branch is not the base branch back
+// to HEAD; the expected lines come from the seed and the CLI's own prose contract, never from
+// calling the cancel core or the handler to compute them.
+
+const CANCEL_KEEP = "Keep the first (planned 2026-12-23 by the plan role)";
+const CANCEL_DROP = "Drop the second (planned 2026-12-23 by the plan role)";
+const CANCEL_BUG = "Doctor hangs on empty input (found by the qa role 2026-12-23)";
+const SERIES_PART_ONE = "S, part 1/3: a (planned 2026-12-23 by the plan role)";
+const SERIES_PART_TWO = "S, part 2/3: b (planned 2026-12-23 by the plan role; requires part 1/3 landed)";
+
+/** An acpRepo whose PLANS.md ## Planned holds the two plain entries at positions 1 and 2 and
+ * whose BUGS.md ## Open holds one entry, committed on main so the cancel's commit lands. */
+function cancelSeedRoot(): string {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${CANCEL_KEEP}\n\nbody one\n\n### ${CANCEL_DROP}` },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(root, "BUGS.md", [
+    { heading: "## Open", body: `### ${CANCEL_BUG}` },
+    { heading: "## Fixed" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  return root;
+}
+
+test("/plan --cancel 2 deletes the second planned entry outright, answering the CLI's cancelled line alone", async () => {
+  const root = cancelSeedRoot();
+  const reply = await runAcpCommand("/plan --cancel 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, `cancelled plan in PLANS.md: ${CANCEL_DROP}`);
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes(`### ${CANCEL_KEEP}`), "the first entry keeps ## Planned");
+  assert.ok(!md.includes("Drop the second"), "the cancelled entry leaves no trace");
+  assert.match(md, /## Done\n\n_None yet\._\n/, "## Done gains no record");
+  assert.equal(
+    sh(root, "git", "log", "-1", "--format=%s"),
+    `tumwater(operator): Cancel plan: ${CANCEL_DROP}`,
+  );
+  assert.equal(wakeMarkerRoles(root), null, "a cancel wakes no role");
+});
+
+test("/bug --cancel 1 deletes the open bug outright, answering the bug twin's cancelled line", async () => {
+  const root = cancelSeedRoot();
+  const reply = await runAcpCommand("/bug --cancel 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, `cancelled bug in BUGS.md: ${CANCEL_BUG}`);
+  const md = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(!md.includes("Doctor hangs"), "the cancelled bug leaves no trace");
+  assert.equal(
+    sh(root, "git", "log", "-1", "--format=%s"),
+    `tumwater(operator): Cancel bug: ${CANCEL_BUG}`,
+  );
+  assert.equal(wakeMarkerRoles(root), null, "a cancel wakes no role");
+});
+
+test("/plan --cancel 1 of a required part answers the cancelled line then releasedPartsNote's sentence at the post-removal position", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${SERIES_PART_ONE}\n\nbody one\n\n### ${SERIES_PART_TWO}` },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  const lines = (await runAcpCommand("/plan --cancel 1", ctx({ root }), defaultTeamControlDeps())).split("\n");
+  assert.equal(lines[0], `cancelled plan in PLANS.md: ${SERIES_PART_ONE}`);
+  assert.equal(
+    lines[1],
+    "plan #1 required it and no longer waits on it: S, part 2/3: b — cancel what cannot stand alone with `tumwater plan --cancel <n>`",
+  );
+  assert.equal(lines.length, 2, "the reply is the cancelled line and the released-parts sentence");
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes(`### ${SERIES_PART_TWO}`), "the dependent keeps ## Planned");
+});
+
+test("/plan --cancel 1 on a root whose branch is not the base branch answers the rolled-back sentence, leaves the file at HEAD and wakes no one", async () => {
+  const root = cancelSeedRoot();
+  sh(root, "git", "checkout", "-q", "-b", "side");
+  writeConfig(root, { baseBranch: "main" });
+  const reply = await runAcpCommand("/plan --cancel 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(
+    reply,
+    "Cancel rolled back — the commit failed, so PLANS.md is back at HEAD and the entry stands in its section; redo it with /plan --cancel <n>.",
+  );
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes(`### ${CANCEL_KEEP}`), "the file reads back at its committed state");
+  assert.equal(wakeMarkerRoles(root), null, "a rolled-back cancel wakes no one");
+});
+
+test("/plan --cancel 9 over the one-entry file answers the locateEntry refusal writing nothing", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: `### ${CANCEL_KEEP}` },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  await assert.rejects(
+    () => runAcpCommand("/plan --cancel 9", ctx({ root }), defaultTeamControlDeps()),
+    /no planned feature at position 9 \(1 in PLANS\.md\) — valid: 1-1/,
+  );
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(md.includes(`### ${CANCEL_KEEP}`), "the refusal writes nothing");
   assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
 });
