@@ -153,6 +153,57 @@ test("/status renders the snapshot's own figures", async () => {
   );
 });
 
+test("/status renders the run-stop deadline in the slot after Scheduled wakes", async () => {
+  const { deps } = fakeDeps();
+  const ahead = await runAcpCommand("/status", ctx(), fakeDeps({ readStatus: async () => snapshotFixture({ runStopsAt: Date.now() + 2 * 60 * 60 * 1000 }) }).deps);
+  assert.equal(
+    ahead,
+    [
+      "Tumwater team: running (pid 4242).",
+      "Roles: 1 of 3 running.",
+      "Today's spend: $1.50 of the $5.00 daily cap.",
+      "Inbox: 2 prompts queued.",
+      "Open questions: 1.",
+      "Merge queue: 3 changes waiting.",
+      "Scheduled wakes: none pending.",
+      "Stops in 2h.",
+      "Last merges: none yet.",
+    ].join("\n"),
+  );
+  const passed = await runAcpCommand("/status", ctx(), fakeDeps({ readStatus: async () => snapshotFixture({ runStopsAt: Date.now() - 60_000 }) }).deps);
+  assert.equal(
+    passed,
+    [
+      "Tumwater team: running (pid 4242).",
+      "Roles: 1 of 3 running.",
+      "Today's spend: $1.50 of the $5.00 daily cap.",
+      "Inbox: 2 prompts queued.",
+      "Open questions: 1.",
+      "Merge queue: 3 changes waiting.",
+      "Scheduled wakes: none pending.",
+      "Stopping.",
+      "Last merges: none yet.",
+    ].join("\n"),
+  );
+  const stopped = await runAcpCommand("/status", ctx(), fakeDeps({ readStatus: async () => snapshotFixture({ running: false }) }).deps);
+  assert.equal(
+    stopped,
+    [
+      "Tumwater team: not running.",
+      "Roles: 1 of 3 running.",
+      "Today's spend: $1.50 of the $5.00 daily cap.",
+      "Inbox: 2 prompts queued.",
+      "Open questions: 1.",
+      "Merge queue: 3 changes waiting.",
+      "Scheduled wakes: none pending.",
+      "Last merges: none yet.",
+    ].join("\n"),
+  );
+  const noDeadline = await runAcpCommand("/status", ctx(), deps);
+  assert.ok(!noDeadline.includes("Stops in"), "no deadline renders no stop line");
+  assert.ok(!noDeadline.includes("Stopping."), "no deadline renders no stopping line");
+});
+
 test("/status appends the three newest merged events newest-first and cuts the oldest", async () => {
   const root = tmpdir();
   // Four 40-hex shas and their summaries, logged in a known order (the log's file order is
@@ -654,7 +705,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one/);
-  assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, last merges/);
+  assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
 

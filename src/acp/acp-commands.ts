@@ -74,6 +74,7 @@ import { INSTANCE_ROLES } from "../roles/runner-ids.js";
 import { formatClock } from "../text/datetime.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
+import { humanUntil } from "../text/datetime.js";
 import { shortSha } from "../text/format.js";
 import { parsePositiveInt, textOr } from "../text/text.js";
 import { listChangedSentence, validPositionRange } from "../text/phrases.js";
@@ -321,7 +322,7 @@ interface AcpCommand {
  * `/answer`; part 8's `/prompt` lands after them — each a row plus one handler below. */
 const COMMANDS: readonly AcpCommand[] = [
   { name: "help", inputHint: "", description: "list the available commands" },
-  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, last merges" },
+  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges" },
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "", description: "start the team when it is down" },
   { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
@@ -431,8 +432,9 @@ function startReply(outcome: DetachedStartOutcome): string {
 
 /** `/status`'s rendering of a snapshot: the liveness line (the elsewhere and restarting
  * sentences the header uses), the running-role count, spend against the cap, the inbox, the
- * open questions, the merge queue's depth and the pending scheduled wakes — the earliest
- * wake's roles and clock, or the none-pending sentence. */
+ * open questions, the merge queue's depth, the pending scheduled wakes — the earliest
+ * wake's roles and clock, or the none-pending sentence — and the run-stop deadline (ahead or
+ * passed). */
 export function statusText(s: StatusSnapshot): string {
   const lines: string[] = [];
   if (s.running) lines.push(`Tumwater team: running${s.pid === undefined ? "" : ` (pid ${s.pid})`}.`);
@@ -454,6 +456,10 @@ export function statusText(s: StatusSnapshot): string {
   const head = wakes[0];
   if (head === undefined) lines.push("Scheduled wakes: none pending.");
   else lines.push(`Scheduled wakes: ${wakes.length} pending — earliest ${head.roles.join(", ")} at ${formatClock(head.atMs)}.`);
+  if (s.runStopsAt !== undefined) {
+    const now = Date.now();
+    lines.push(s.runStopsAt > now ? `Stops in ${humanUntil(s.runStopsAt, now)}.` : "Stopping.");
+  }
   return lines.join("\n");
 }
 
