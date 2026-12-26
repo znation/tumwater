@@ -885,8 +885,9 @@ function carriesQuestionFlag(rest: readonly string[], flag: string): boolean {
 const QUESTIONS_FORMS_SENTENCE =
   "/questions takes --show <n>, --grep <text> or --role <id>[,<id>...] — the two filters compose";
 
-/** The one usage sentence a `/questions` rest carrying `--answered` that is not exactly one of
- * the two answered forms answers with: names the list form and the one-in-full form. */
+/** The one usage sentence a `/questions` rest carrying `--answered` as a flag — not as a
+ * `--grep`/`--role` value — that is not exactly one of the two answered forms answers with:
+ * names the list form and the one-in-full form. */
 const QUESTIONS_ANSWERED_USAGE_SENTENCE =
   "questions --answered takes no other words: /questions --answered lists the answered questions newest-first, /questions --show <n> --answered shows one in full";
 
@@ -912,12 +913,12 @@ function questionListFrame(
  * renderer (renderShownQuestion), resolving the same questions[n - 1] row `/answer` consumes;
  * `--grep <text>` and `--role <id>[,<id>...]` narrow the list through the payload's own filter
  * (kept rows keep their unfiltered numbers, and the two compose); any other rest refuses with
- * the usage sentence, reading and recording nothing. A rest carrying `--answered` takes the
- * answered arm ahead of every open form — exactly `--answered` the CLI's answered-list prose,
- * exactly `--show <n> --answered` the nth newest answered question in full (the past-the-end
- * sentence when the position is past the end), any other such rest the answered usage sentence;
- * the answered positions are a separate newest-first numbering, so the open forms never see a
- * rest carrying `--answered`. */
+ * the usage sentence, reading and recording nothing. A rest carrying `--answered` as a flag
+ * (outside a `--grep`/`--role` value slot) takes the answered arm ahead of every open form —
+ * exactly `--answered` the CLI's answered-list prose, exactly `--show <n> --answered` the nth
+ * newest answered question in full (the past-the-end sentence when the position is past the
+ * end), any other such rest the answered usage sentence; the answered positions are a separate
+ * newest-first numbering, so the open forms never see a rest carrying `--answered` as a flag. */
 const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
   if (carriesQuestionFlag(rest, "--answered")) {
     if (rest.length === 1) return deps.listAnsweredQuestions(ctx.root);
