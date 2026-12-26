@@ -762,7 +762,11 @@ const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
       return withCliWording(ctx.root, async () => {
         const cancelled = await deps.cancelBacklog(ctx.root, kind, number);
         if (!cancelled.committed)
-          return `Cancel rolled back — the commit failed, so ${cancelled.file} is back at HEAD and the entry stands in its section; redo it with /${kind} --cancel <n>.`;
+          return rolledBackSentence(
+            "Cancel",
+            cancelled.file,
+            `the entry stands in its section; redo it with /${kind} --cancel <n>.`,
+          );
         const lines = [`cancelled ${kind} in ${cancelled.file}: ${cancelled.title}`];
         const claim = cancelledClaimNote(cancelled.workingOn);
         if (claim !== "") lines.push(claim);
