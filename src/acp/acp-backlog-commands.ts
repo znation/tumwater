@@ -1,8 +1,9 @@
-/** The `/plan` and `/bug` ACP commands: filing, listing, showing, retiring, releasing and
- * cancelling backlog entries, plus the release/cancel cores the default deps wire in. */
+/** The `/plan` and `/bug` ACP commands: filing, listing, showing, retiring, releasing,
+ * cancelling and reordering backlog entries, plus the release/cancel/top/bottom cores the
+ * default deps wire in. */
 
 import { rejectFlagLookingValue } from "../cli/cli-args.js";
-import { liftedNotePhrase, releaseEntry } from "../backlog/backlog-release.js";
+import { liftedNotePhrase, moveEntryToBottom, moveEntryToTop, releaseEntry } from "../backlog/backlog-release.js";
 import { cancelledClaimNote, holdAt, stillHeldNote } from "../backlog/backlog-eligibility.js";
 import { OPERATOR_FILE_KINDS, cancelBug, cancelPlan } from "../backlog/backlog-write.js";
 import { plannedPlanEntries } from "../backlog/backlog.js";
@@ -36,7 +37,11 @@ import { positionFromWord, withCliWording } from "./acp-command-shared.js";
  * refuses with the usage sentence, recording nothing. `/plan --cancel <n>` and the bug twin
  * delete the nth entry outright — the CLI's cancelled line, the claim note and the released
  * parts note as further lines — and every other rest carrying `--cancel` refuses with the usage
- * sentence, recording nothing. */
+ * sentence, recording nothing. `/plan --top <n>` and `/bug --top <n>` move the nth entry to the
+ * head of its section and answer the CLI's moved line, appending the still-held note when the
+ * entry now at position 1 is held; `/plan --bottom <n>` and the bug twin move it to the end and
+ * answer only the moved line; a failed commit answers the rolled-back sentence, and every other
+ * rest carrying `--top` or `--bottom` refuses with the usage sentence, recording nothing. */
 export const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
   async (rest, ctx, deps, bodyLines) => {
     if (rest[0] === "--list") {
@@ -97,6 +102,38 @@ export const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
         return lines.join("\n");
       });
     }
+    if (rest.includes("--top")) {
+      const number = rest.length === 2 && rest[0] === "--top" ? positionFromWord(rest[1]) : null;
+      if (number === null)
+        throw new Error(`${kind} --top takes a position: /${kind} --top <n>`);
+      return withCliWording(ctx.root, async () => {
+        const moved = await deps.topBacklog(ctx.root, kind, number);
+        if (!moved.committed)
+          return rolledBackSentence(
+            "Prioritize",
+            moved.file,
+            `the entry stands in its section; redo it with /${kind} --top <n>.`,
+          );
+        const line = `moved ${kind} to the top of ${moved.file}: ${moved.title}`;
+        const hold = holdAt(ctx.root, kind, 1);
+        return hold === null ? line : [line, stillHeldNote(hold)].join("\n");
+      });
+    }
+    if (rest.includes("--bottom")) {
+      const number = rest.length === 2 && rest[0] === "--bottom" ? positionFromWord(rest[1]) : null;
+      if (number === null)
+        throw new Error(`${kind} --bottom takes a position: /${kind} --bottom <n>`);
+      return withCliWording(ctx.root, async () => {
+        const moved = await deps.bottomBacklog(ctx.root, kind, number);
+        if (!moved.committed)
+          return rolledBackSentence(
+            "Defer",
+            moved.file,
+            `the entry stands in its section; redo it with /${kind} --bottom <n>.`,
+          );
+        return `moved ${kind} to the bottom of ${moved.file}: ${moved.title}`;
+      });
+    }
     const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
     if (outcome.status === "problem") return outcome.problem;
     if (!outcome.committed)
@@ -154,4 +191,32 @@ export async function cancelBacklogOutcome(root: string, kind: "bug" | "plan", n
     workingOn: claims.get(entryKey(removed.title)) ?? null,
     released,
   };
+}
+
+/** The `--top <n>` core the ACP surface injects: moveEntryToTop's splice — position 1
+ * `fail()`s with "is already first" and an out-of-range one with locateEntry's wording, which
+ * the caller's `withCliWording` wrapper turns into the refusal — then the file committed on
+ * main under the CLI's own `Prioritize <kind>: <title>` subject, waking no role. */
+export async function topBacklogOutcome(root: string, kind: "bug" | "plan", n: number) {
+  const moved = moveEntryToTop(root, kind, n);
+  const committed = await commitOperatorBacklogEdit(
+    root,
+    moved.file,
+    stampedSubject("operator", `Prioritize ${kind}: ${moved.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
+  );
+  return { file: moved.file, title: moved.title, committed };
+}
+
+/** The `--bottom <n>` core the ACP surface injects: moveEntryToBottom's splice — the last
+ * position `fail()`s with "is already last" and an out-of-range one with locateEntry's
+ * wording, which the caller's `withCliWording` wrapper turns into the refusal — then the file
+ * committed on main under the CLI's own `Defer <kind>: <title>` subject, waking no role. */
+export async function bottomBacklogOutcome(root: string, kind: "bug" | "plan", n: number) {
+  const moved = moveEntryToBottom(root, kind, n);
+  const committed = await commitOperatorBacklogEdit(
+    root,
+    moved.file,
+    stampedSubject("operator", `Defer ${kind}: ${moved.title}`), // vocabulary-ok: the commit prefix stays tumwater(operator):
+  );
+  return { file: moved.file, title: moved.title, committed };
 }

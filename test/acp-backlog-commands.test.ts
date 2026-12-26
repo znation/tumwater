@@ -45,6 +45,10 @@ function fakeDeps(over?: {
   retire?: { file: string; title: string; committed: boolean };
   /** Override the cancel member's answer; default cancels "Beta" with no claim and no parts. */
   cancel?: { file: string; title: string; committed: boolean; workingOn: string | null; released: { position: number; title: string }[] };
+  /** Override the top member's answer (file, title, committed); default tops "Beta". */
+  top?: { file: string; title: string; committed: boolean };
+  /** Override the bottom member's answer (file, title, committed); default defers "Beta". */
+  bottom?: { file: string; title: string; committed: boolean };
   questions?: { position: number; title: string; body: string; askedBy: string | null }[];
   /** Override the `--answered` list prose; default is the fake's own line. */
   answeredList?: string;
@@ -103,6 +107,14 @@ function fakeDeps(over?: {
     cancelBacklog: async (root, kind, n) => {
       calls.push(`cancelBacklog:${root}:${kind}:${n}`);
       return over?.cancel ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true, workingOn: null, released: [] };
+    },
+    topBacklog: async (root, kind, n) => {
+      calls.push(`topBacklog:${root}:${kind}:${n}`);
+      return over?.top ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true };
+    },
+    bottomBacklog: async (root, kind, n) => {
+      calls.push(`bottomBacklog:${root}:${kind}:${n}`);
+      return over?.bottom ?? { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true };
     },
     retireBacklog: async (root, kind, n, reason) => {
       calls.push(`retireBacklog:${root}:${kind}:${n}:${reason ?? ""}`);
@@ -483,20 +495,20 @@ test("/help shows the questions row with the answered form appended", () => {
   );
 });
 
-test("/help shows the plan and bug rows with the retire, release and cancel forms appended", () => {
+test("/help shows the plan and bug rows with the retire, release, cancel and reorder forms appended", () => {
   const { deps } = fakeDeps();
   const text = helpText(ctx(), deps);
   assert.ok(
     text.includes(
-      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept",
+      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section",
     ),
-    "/help's plan row must carry the retire, release and cancel forms",
+    "/help's plan row must carry the retire, release, cancel and reorder forms",
   );
   assert.ok(
     text.includes(
-      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept",
+      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section",
     ),
-    "/help's bug row must carry the retire, release and cancel forms",
+    "/help's bug row must carry the retire, release, cancel and reorder forms",
   );
 });
 
@@ -1336,4 +1348,214 @@ test("/plan --cancel 9 over the one-entry file answers the locateEntry refusal w
   const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
   assert.ok(md.includes(`### ${CANCEL_KEEP}`), "the refusal writes nothing");
   assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
+});
+
+// The `--top <n>` / `--bottom <n>` reorder modes over the real cores: defaultTeamControlDeps'
+// topBacklog/bottomBacklog call moveEntryToTop/moveEntryToBottom and commit the file on main
+// under the CLI's Prioritize/Defer subjects, waking no one; the reply is the moved line (plus
+// the still-held note for a committed top when the entry now at position 1 is held), the core's
+// already-first, already-last and locateEntry refusals write nothing, and a failed commit rolls
+// the file back to HEAD. The roots are git repos because commitOperatorBacklogEdit rolls a root
+// whose branch is not the base branch back to HEAD.
+
+const REORDER_FIRST = "First";
+const REORDER_SECOND = "Second";
+const REORDER_THIRD = "Third";
+const REORDER_BUG_ONE = "Doctor hangs on empty input (found by the qa role 2026-12-23)";
+const REORDER_BUG_TWO = "Doctor crashes on long input (found by the qa role 2026-12-23)";
+const REORDER_PLAN_STAMP = "(planned 2026-12-23 by the plan role)";
+
+/** An acpRepo whose PLANS.md ## Planned holds First, Second and Third (each carrying a planned
+ * stamp in its body) and whose BUGS.md ## Open holds the two bug entries, committed on main. */
+function reorderSeedRoot(): string {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    {
+      heading: "## Planned",
+      body: `### ${REORDER_FIRST}\n\n${REORDER_PLAN_STAMP}\n\n### ${REORDER_SECOND}\n\n${REORDER_PLAN_STAMP}\n\n### ${REORDER_THIRD}\n\n${REORDER_PLAN_STAMP}`,
+    },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(root, "BUGS.md", [
+    { heading: "## Open", body: `### ${REORDER_BUG_ONE}\n\nbody one\n\n### ${REORDER_BUG_TWO}\n\nbody two` },
+    { heading: "## Fixed" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  return root;
+}
+
+test("/plan --top 3 moves Third to the head of PLANS.md, commits Prioritize plan and wakes no one", async () => {
+  const root = reorderSeedRoot();
+  const reply = await runAcpCommand("/plan --top 3", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "moved plan to the top of PLANS.md: Third");
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(
+    md.indexOf(`### ${REORDER_THIRD}`) < md.indexOf(`### ${REORDER_FIRST}`) &&
+      md.indexOf(`### ${REORDER_FIRST}`) < md.indexOf(`### ${REORDER_SECOND}`),
+    "## Planned order becomes Third, First, Second",
+  );
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), "tumwater(operator): Prioritize plan: Third");
+  assert.equal(wakeMarkerRoles(root), null, "a top move wakes no role");
+});
+
+test("/bug --top 2 moves the second open bug to the head of BUGS.md, commits Prioritize bug and wakes no one", async () => {
+  const root = reorderSeedRoot();
+  const reply = await runAcpCommand("/bug --top 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, `moved bug to the top of BUGS.md: ${REORDER_BUG_TWO}`);
+  const md = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(
+    md.indexOf(`### ${REORDER_BUG_TWO}`) < md.indexOf(`### ${REORDER_BUG_ONE}`),
+    "## Open order puts the second bug first",
+  );
+  assert.equal(
+    sh(root, "git", "log", "-1", "--format=%s"),
+    `tumwater(operator): Prioritize bug: ${REORDER_BUG_TWO}`,
+  );
+  assert.equal(wakeMarkerRoles(root), null, "a top move wakes no role");
+});
+
+test("/plan --bottom 1 moves First to the end of PLANS.md, commits Defer plan and wakes no one", async () => {
+  const root = reorderSeedRoot();
+  const reply = await runAcpCommand("/plan --bottom 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "moved plan to the bottom of PLANS.md: First");
+  const md = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(
+    md.indexOf(`### ${REORDER_SECOND}`) < md.indexOf(`### ${REORDER_THIRD}`) &&
+      md.indexOf(`### ${REORDER_THIRD}`) < md.indexOf(`### ${REORDER_FIRST}`),
+    "## Planned order becomes Second, Third, First",
+  );
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), "tumwater(operator): Defer plan: First");
+  assert.equal(wakeMarkerRoles(root), null, "a bottom move wakes no role");
+});
+
+test("/bug --bottom 1 moves the first open bug to the end of BUGS.md, commits Defer bug and wakes no one", async () => {
+  const root = reorderSeedRoot();
+  const reply = await runAcpCommand("/bug --bottom 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, `moved bug to the bottom of BUGS.md: ${REORDER_BUG_ONE}`);
+  const md = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(
+    md.indexOf(`### ${REORDER_BUG_TWO}`) < md.indexOf(`### ${REORDER_BUG_ONE}`),
+    "## Open order puts the first bug last",
+  );
+  assert.equal(
+    sh(root, "git", "log", "-1", "--format=%s"),
+    `tumwater(operator): Defer bug: ${REORDER_BUG_ONE}`,
+  );
+  assert.equal(wakeMarkerRoles(root), null, "a bottom move wakes no role");
+});
+
+test("/plan --top appends the still-held note when the entry now at position 1 is refused; --bottom prints only the moved line", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    {
+      heading: "## Planned",
+      body: `### ${REORDER_FIRST}\n\n${REORDER_PLAN_STAMP}\n\n### Held second\n\n**Refused 2026-12-23 by feature: reason**\n\nbody two`,
+    },
+    { heading: "## Done" },
+  ]);
+  commitIn(root, "seed backlog entries");
+  const reply = await runAcpCommand("/plan --top 2", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(
+    reply,
+    "moved plan to the top of PLANS.md: Held second\nstill held [blocked: refused]: no role takes it until that clears",
+  );
+  const bottom = await runAcpCommand("/plan --bottom 1", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(bottom, "moved plan to the bottom of PLANS.md: Held second");
+});
+
+test("/plan --top 1, /plan --bottom 3 and /plan --top 9 refuse with the cores' wording and write nothing", async () => {
+  const root = reorderSeedRoot();
+  const before = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  await assert.rejects(
+    () => runAcpCommand("/plan --top 1", ctx({ root }), defaultTeamControlDeps()),
+    /plan #1 "First" is already first/,
+  );
+  await assert.rejects(
+    () => runAcpCommand("/plan --bottom 3", ctx({ root }), defaultTeamControlDeps()),
+    /plan #3 "Third" is already last/,
+  );
+  await assert.rejects(
+    () => runAcpCommand("/plan --top 9", ctx({ root }), defaultTeamControlDeps()),
+    /no planned feature at position 9 \(3 in PLANS\.md\)/,
+  );
+  assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), before, "the refusals write nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusals wake no one");
+});
+
+test("/bug --top 9 refuses with locateEntry's bug wording and writes nothing", async () => {
+  const root = reorderSeedRoot();
+  const before = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  await assert.rejects(
+    () => runAcpCommand("/bug --top 9", ctx({ root }), defaultTeamControlDeps()),
+    /no open bug at position 9 \(2 in BUGS\.md\)/,
+  );
+  assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), before, "the refusal writes nothing");
+  assert.equal(wakeMarkerRoles(root), null, "the refusal wakes no one");
+});
+
+test("/plan and /bug --top/--bottom malformed forms refuse with the usage sentence and write nothing", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    const file = kind === "plan" ? "PLANS.md" : "BUGS.md";
+    for (const flag of ["--top", "--bottom"] as const) {
+      const root = reorderSeedRoot();
+      const before = fs.readFileSync(path.join(root, file), "utf8");
+      for (const text of [
+        `/${kind} ${flag}`,
+        `/${kind} ${flag} x`,
+        `/${kind} ${flag} 0`,
+        `/${kind} ${flag} 1 extra`,
+        `/${kind} ${flag} extra 1`,
+        `/${kind} ${flag} 1 ${flag} 2`,
+      ]) {
+        await assert.rejects(
+          () => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()),
+          new RegExp(`${kind} ${flag} takes a position: /${kind} ${flag} <n>`),
+          text,
+        );
+      }
+      assert.equal(fs.readFileSync(path.join(root, file), "utf8"), before, `${kind} ${flag} writes nothing`);
+      assert.equal(wakeMarkerRoles(root), null, `${kind} ${flag} wakes no one`);
+    }
+  }
+});
+
+test("/plan --top and --bottom on a root whose branch is not the base branch answer the rolled-back sentence, leave the file at HEAD and wake no one", async () => {
+  const topRoot = reorderSeedRoot();
+  sh(topRoot, "git", "checkout", "-q", "-b", "side");
+  writeConfig(topRoot, { baseBranch: "main" });
+  const topReply = await runAcpCommand("/plan --top 2", ctx({ root: topRoot }), defaultTeamControlDeps());
+  assert.equal(
+    topReply,
+    "Prioritize rolled back — the commit failed, so PLANS.md is back at HEAD and the entry stands in its section; redo it with /plan --top <n>.",
+  );
+  const topMd = fs.readFileSync(path.join(topRoot, "PLANS.md"), "utf8");
+  assert.ok(
+    topMd.indexOf(`### ${REORDER_FIRST}`) < topMd.indexOf(`### ${REORDER_SECOND}`),
+    "the file reads back at HEAD order",
+  );
+  assert.equal(wakeMarkerRoles(topRoot), null, "a rolled-back top wakes no one");
+
+  const bottomRoot = reorderSeedRoot();
+  sh(bottomRoot, "git", "checkout", "-q", "-b", "side");
+  writeConfig(bottomRoot, { baseBranch: "main" });
+  const bottomReply = await runAcpCommand("/plan --bottom 1", ctx({ root: bottomRoot }), defaultTeamControlDeps());
+  assert.equal(
+    bottomReply,
+    "Defer rolled back — the commit failed, so PLANS.md is back at HEAD and the entry stands in its section; redo it with /plan --bottom <n>.",
+  );
+  const bottomMd = fs.readFileSync(path.join(bottomRoot, "PLANS.md"), "utf8");
+  assert.ok(
+    bottomMd.indexOf(`### ${REORDER_FIRST}`) < bottomMd.indexOf(`### ${REORDER_SECOND}`),
+    "the file reads back at HEAD order",
+  );
+  assert.equal(wakeMarkerRoles(bottomRoot), null, "a rolled-back bottom wakes no one");
+});
+
+test("/plan --top and /bug --bottom fake-driven arms record the dep calls and answer the moved line", async () => {
+  const top = fakeDeps();
+  assert.equal(await runAcpCommand("/plan --top 2", ctx(), top.deps), "moved plan to the top of PLANS.md: Beta");
+  assert.deepEqual(top.calls, ["topBacklog:/repo:plan:2"]);
+  const bottom = fakeDeps();
+  assert.equal(await runAcpCommand("/bug --bottom 1", ctx(), bottom.deps), "moved bug to the bottom of BUGS.md: Beta");
+  assert.deepEqual(bottom.calls, ["bottomBacklog:/repo:bug:1"]);
 });

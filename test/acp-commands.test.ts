@@ -99,6 +99,8 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
     showBacklog: (_root, kind, n) => { calls.push(`showBacklog:${kind}:${n}`); return "shown entry"; },
     cancelBacklog: async (root, kind, n) => { calls.push(`cancelBacklog:${root}:${kind}:${n}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true, workingOn: null, released: [] }; },
+    topBacklog: async (root, kind, n) => { calls.push(`topBacklog:${root}:${kind}:${n}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
+    bottomBacklog: async (root, kind, n) => { calls.push(`bottomBacklog:${root}:${kind}:${n}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
     retireBacklog: async (_root, kind, n, reason) => { calls.push(`retireBacklog:${kind}:${n}:${reason ?? ""}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
     releaseBacklog: async (root, kind, n) => { calls.push(`releaseBacklog:${root}:${kind}:${n}`); return "released entry"; },
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
@@ -790,8 +792,8 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/wake \[--list \| --cancel <n>\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one, narrowed by role/);
   assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n>\] — list the prompts queued for every role, or cancel one, or move one to the front or back/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
-  assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept/);
-  assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept/);
+  assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section/);
+  assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
@@ -825,6 +827,62 @@ test("/plan --release and /bug --release with a rest that is not exactly --relea
       );
     }
     assert.deepEqual(calls, [], "the refusal records no dep call");
+  }
+});
+
+// The `--top <n>` / `--bottom <n>` reorder arms of /plan and /bug, fake-driven: the call
+// record carries root, kind and n, the reply is the moved line, a `committed: false` answer is
+// the rolled-back sentence, and every rest carrying a flag that is not exactly `<flag> <n>`
+// refuses with the usage sentence recording no dep call.
+
+test("/plan --top 2 records topBacklog and answers the moved line; /bug --bottom 1 records bottomBacklog", async () => {
+  const top = fakeDeps();
+  assert.equal(await runAcpCommand("/plan --top 2", ctx(), top.deps), "moved plan to the top of PLANS.md: Beta");
+  assert.deepEqual(top.calls, ["topBacklog:/repo:plan:2"]);
+  const bottom = fakeDeps();
+  assert.equal(await runAcpCommand("/bug --bottom 1", ctx(), bottom.deps), "moved bug to the bottom of BUGS.md: Beta");
+  assert.deepEqual(bottom.calls, ["bottomBacklog:/repo:bug:1"]);
+});
+
+test("/plan --top and /bug --bottom answer the rolled-back sentence when the commit did not land", async () => {
+  const top = fakeDeps({
+    topBacklog: async (root, kind, n) => { top.calls.push(`topBacklog:${root}:${kind}:${n}`); return { file: "PLANS.md", title: "Beta", committed: false }; },
+  });
+  assert.equal(
+    await runAcpCommand("/plan --top 1", ctx(), top.deps),
+    "Prioritize rolled back — the commit failed, so PLANS.md is back at HEAD and the entry stands in its section; redo it with /plan --top <n>.",
+  );
+  assert.deepEqual(top.calls, ["topBacklog:/repo:plan:1"]);
+  const bottom = fakeDeps({
+    bottomBacklog: async (root, kind, n) => { bottom.calls.push(`bottomBacklog:${root}:${kind}:${n}`); return { file: "BUGS.md", title: "Beta", committed: false }; },
+  });
+  assert.equal(
+    await runAcpCommand("/bug --bottom 1", ctx(), bottom.deps),
+    "Defer rolled back — the commit failed, so BUGS.md is back at HEAD and the entry stands in its section; redo it with /bug --bottom <n>.",
+  );
+  assert.deepEqual(bottom.calls, ["bottomBacklog:/repo:bug:1"]);
+});
+
+test("/plan and /bug --top/--bottom with a rest that is not exactly <flag> <n> refuse without calling the core", async () => {
+  for (const kind of ["plan", "bug"] as const) {
+    for (const flag of ["--top", "--bottom"] as const) {
+      const { deps, calls } = fakeDeps();
+      for (const text of [
+        `/${kind} ${flag}`,
+        `/${kind} ${flag} x`,
+        `/${kind} ${flag} 0`,
+        `/${kind} ${flag} 1 extra`,
+        `/${kind} ${flag} extra 1`,
+        `/${kind} ${flag} 1 ${flag} 2`,
+      ]) {
+        await assert.rejects(
+          () => runAcpCommand(text, ctx(), deps),
+          new RegExp(`${kind} ${flag} takes a position: /${kind} ${flag} <n>`),
+          text,
+        );
+      }
+      assert.deepEqual(calls, [], `${kind} ${flag} refuses with no dep call`);
+    }
   }
 });
 

@@ -77,9 +77,11 @@ import {
   wakeHandler,
 } from "./acp-team-commands.js";
 import {
+  bottomBacklogOutcome,
   cancelBacklogOutcome,
   fileBacklogHandler,
   releaseBacklogText,
+  topBacklogOutcome,
 } from "./acp-backlog-commands.js";
 import { answerHandler, questionsHandler } from "./acp-question-commands.js";
 import { reviewsHandler } from "./acp-review-commands.js";
@@ -178,6 +180,20 @@ export interface TeamControlDeps {
    * the removal freed (computed after it). An out-of-range position throws the core's locateEntry
    * refusal. */
   cancelBacklog: (root: string, kind: "bug" | "plan", n: number) => Promise<{ file: string; title: string; committed: boolean; workingOn: string | null; released: { position: number; title: string }[] }>;
+  /** The CLI's `plan --top <n>` / `bug --top <n>` reorder without its `--expect-title` guard:
+   * moveEntryToTop (src/backlog/backlog-release.ts) moves the nth entry to the head of its
+   * section, then the file commits on main under `tumwater(operator): Prioritize <kind>:
+   * <title>`, waking no role — `committed` false when the commit failed and the file rolled
+   * back. Position 1 throws "is already first" and an out-of-range one throws locateEntry's
+   * refusal. */
+  topBacklog: (root: string, kind: "bug" | "plan", n: number) => Promise<{ file: string; title: string; committed: boolean }>;
+  /** The CLI's `plan --bottom <n>` / `bug --bottom <n>` reorder without its `--expect-title`
+   * guard: moveEntryToBottom (src/backlog/backlog-release.ts) moves the nth entry to the end
+   * of its section, then the file commits on main under `tumwater(operator): Defer <kind>:
+   * <title>`, waking no role — `committed` false when the commit failed and the file rolled
+   * back. The last position throws "is already last" and an out-of-range one throws
+   * locateEntry's refusal. */
+  bottomBacklog: (root: string, kind: "bug" | "plan", n: number) => Promise<{ file: string; title: string; committed: boolean }>;
   /** The CLI's `plan --retire <n> [--reason <text>]` / `bug --retire <n>` write without its
    * `--expect-title` guard: retirePlan/retireBug (src/backlog/backlog-write-retire.ts) move the
    * nth entry to the kind's closed section as a retired record, then the file commits on main
@@ -266,6 +282,8 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     listBacklog: renderActiveListText,
     showBacklog: renderShownBacklogText,
     cancelBacklog: cancelBacklogOutcome,
+    topBacklog: topBacklogOutcome,
+    bottomBacklog: bottomBacklogOutcome,
     retireBacklog: async (root, kind, n, reason) => {
       const retired = kind === "plan" ? retirePlan(root, n, reason) : retireBug(root, n, reason);
       const committed = await commitOperatorBacklogEdit(
@@ -356,8 +374,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back" },
-  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept" },
-  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
