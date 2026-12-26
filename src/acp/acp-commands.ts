@@ -834,6 +834,22 @@ async function cancelBacklogOutcome(root: string, kind: "bug" | "plan", n: numbe
   };
 }
 
+/** Whether a `/questions` rest carries `flag` as a token rather than as the value a `--grep`
+ * or `--role` slot consumed — the value-scored-filter rule: `--grep --show` filters for the
+ * literal "--show" instead of entering the show mode, and `--grep --answered` likewise lists
+ * the filtered open questions instead of the answered arm. */
+function carriesQuestionFlag(rest: readonly string[], flag: string): boolean {
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i] as string;
+    if (word === "--grep" || word === "--role") {
+      i++;
+      continue;
+    }
+    if (word === flag) return true;
+  }
+  return false;
+}
+
 /** The one usage sentence a `/questions` rest that is none of the three forms answers with:
  * names the three forms and the composing rule, from both the leftover-word arm and the
  * filter scan's leftover arm. */
@@ -874,7 +890,7 @@ function questionListFrame(
  * the answered positions are a separate newest-first numbering, so the open forms never see a
  * rest carrying `--answered`. */
 const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
-  if (rest.includes("--answered")) {
+  if (carriesQuestionFlag(rest, "--answered")) {
     if (rest.length === 1) return deps.listAnsweredQuestions(ctx.root);
     if (rest.length === 3 && rest[0] === "--show" && rest[2] === "--answered") {
       const number = positionFromWord(rest[1]);
@@ -887,7 +903,7 @@ const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
     throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
   }
   if (rest.includes("--grep") || rest.includes("--role")) {
-    if (rest.includes("--show"))
+    if (carriesQuestionFlag(rest, "--show"))
       throw new Error("--show answers one question in full — --grep and --role narrow the list; pick one form");
     // The scan runs inside withCliWording so a bad value answers the CLI's sentence: a
     // flag-shaped --grep token stays filter text (the value-scored-filter rule, so

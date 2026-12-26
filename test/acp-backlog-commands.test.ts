@@ -257,6 +257,18 @@ test("/questions --grep keeping nothing answers the empty-filter sentence, the b
   assert.deepEqual(calls, ["readOpenQuestions"]);
 });
 
+test("/questions --grep keeps a flag-shaped token in its value slot as filter text, not a rival flag", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Q1?", body: "b", askedBy: null }],
+  });
+  for (const word of ["--show", "--answered"]) {
+    const reply = await runAcpCommand(`/questions --grep ${word}`, ctx(), deps);
+    assert.deepEqual(calls, [`readOpenQuestions:${word}:`], word);
+    assert.deepEqual(reply.split("\n"), ["Open questions:", "1. Q1?", "Answer one: /answer <n> <decision>"], word);
+    calls.length = 0;
+  }
+});
+
 test("/questions filter refusals answer their sentence and record no readOpenQuestions call", async () => {
   const { deps, calls } = fakeDeps();
   const forms = /\/questions takes --show <n>, --grep <text> or --role <id>\[,<id>\.\.\.\]/;
