@@ -1,7 +1,7 @@
 /** The `/prompt` parser and the `/inbox` ACP command: the queue list (optionally narrowed by
- * `--grep`) and its role-scoped cancel, top, bottom and edit verbs. */
+ * `--grep` or `--role`) and its role-scoped cancel, top, bottom and edit verbs. */
 
-import { parseGrepFlag, rejectRepeatFlag } from "../cli/cli-args.js";
+import { parseGrepFlag, parseRoleListFlag, rejectRepeatFlag } from "../cli/cli-args.js";
 import { PROMPT_GREP_VALUE_ERROR } from "../cli/cli-command-args.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
@@ -105,31 +105,43 @@ export function editInboxAt(root: string, role: string, position: number, text: 
 }
 
 /** `/inbox`'s reply: the core's prose verbatim — the rendered whole-team queue, the CLI's
- * empty-inbox and no-match lines included — so the handler adds no wording of its own and the
- * ACP view cannot drift from `tumwater prompt --list`. A rest starting `--grep` narrows the
- * list through `parseGrepFlag` with the CLI's missing/empty wording (a flag-shaped value stays
- * the literal pattern), refuses a repeated `--grep` through `rejectRepeatFlag`, and refuses any
- * other remainder with the usage sentence before the core runs. Four position verbs follow,
- * each addressed by the per-role numbering the listing prints: `cancel <role> <n>` retracts one
- * queued prompt, `top <role> <n>` moves one to the head of its role's queue and `bottom <role>
- * <n>` to its back, each over the CLI's own role-scoped core; `edit <role> <n> <text...>`
- * rewrites one in place, taking the text from the inline words plus any later lines (body
- * lines alone when the inline words are empty). The role word resolves through the CLI's
- * resolver first (an unknown id answers its wording and touches nothing), and any other rest
- * or an empty replacement refuses with the usage sentence before any core runs. */
+ * empty-inbox, empty-scope and no-match lines included — so the handler adds no wording of its
+ * own and the ACP view cannot drift from `tumwater prompt --list`. A rest starting `--grep`
+ * or `--role` narrows the list: `parseGrepFlag` gives the pattern with the CLI's missing/empty
+ * wording (a flag-shaped value stays the literal pattern), then the remaining tokens are walked
+ * for `--role <id>[,<id>...]` in any order, each parsed through `parseRoleListFlag` so a
+ * missing, empty, unknown or flag-shaped value answers the CLI's `--role` wording; repeated
+ * `--grep` or `--role` refuses through `rejectRepeatFlag` and any other token refuses with the
+ * usage sentence before the core runs. Four position verbs follow, each addressed by the
+ * per-role numbering the listing prints: `cancel <role> <n>` retracts one queued prompt, `top
+ * <role> <n>` moves one to the head of its role's queue and `bottom <role> <n>` to its back,
+ * each over the CLI's own role-scoped core; `edit <role> <n> <text...>` rewrites one in place,
+ * taking the text from the inline words plus any later lines (body lines alone when the inline
+ * words are empty). The role word resolves through the CLI's resolver first (an unknown id
+ * answers its wording and touches nothing), and any other rest or an empty replacement refuses
+ * with the usage sentence before any core runs. */
 export const inboxHandler: CommandHandler = async (rest, ctx, deps, bodyLines) => {
   const usage =
-    "/inbox takes --grep <text>, cancel <role> <n>, top <role> <n>, bottom <role> <n> or edit <role> <n> <text...>";
-  if (rest[0] === "--grep") {
+    "/inbox takes --grep <text>, --role <id>[,<id>...], cancel <role> <n>, top <role> <n>, bottom <role> <n> or edit <role> <n> <text...>";
+  if (rest[0] === "--grep" || rest[0] === "--role") {
     return withCliWording(ctx.root, () => {
       const { rest: remainder, pattern } = parseGrepFlag(rest, PROMPT_GREP_VALUE_ERROR);
       const trailing = [...remainder];
       // parseGrepFlag leaves the parsed flag token in rest; drop that occurrence so only a
       // second --grep counts as a repeat and any other token is a leftover.
-      trailing.splice(trailing.indexOf("--grep"), 1);
+      const grepAt = trailing.indexOf("--grep");
+      if (grepAt >= 0) trailing.splice(grepAt, 1);
       rejectRepeatFlag(trailing.includes("--grep"), "--grep");
-      if (trailing.length > 0) throw new Error(usage);
-      return deps.listInbox(ctx.root, pattern ?? undefined);
+      let roles: string[] | undefined;
+      for (let i = 0; i < trailing.length; i++) {
+        const word = trailing[i] as string;
+        if (word !== "--role") throw new Error(usage);
+        rejectRepeatFlag(roles !== undefined, "--role");
+        const value = trailing[i + 1];
+        roles = parseRoleListFlag(["--role", value ?? ""], deps.knownRoleIds(ctx.root)) ?? undefined;
+        i++;
+      }
+      return deps.listInbox(ctx.root, pattern ?? undefined, roles);
     });
   }
   if (rest.length === 0) return deps.listInbox(ctx.root);

@@ -236,15 +236,14 @@ function scopedListRows(rows: QueuedListRow[], listRoles: string[] | null): Queu
   return listRoles === null ? rows : rows.filter((row) => roleInScope(row.role, listRoles));
 }
 
-/** `--list`'s one frame: filter the list-wide rows by `--role a,b` and `--grep`, then render
- * the prose list or one of the empty/no-match lines, reading the clock per frame so positions
- * and ages match what a fresh `prompt --list` would print. `--role a,b` filters the list-wide
- * rows, so section order and each section's own numbering stay what `--cancel <n> --role
- * <id>` takes. One payload, two shapes: the prose render and the --json output both come from
- * the same array, so the per-role positions --cancel consumes can never disagree with the
- * data a script reads. */
-function promptListFrame(root: string, args: string[], grep: string | null, validIds: string[]): string {
-  const listRoles = parseRoleListFlag(args, validIds);
+/** `--list`'s one frame: filter the list-wide rows by the already-parsed `--role a,b` scope
+ * and `--grep`, then render the prose list or one of the empty/no-match lines, reading the
+ * clock per frame so positions and ages match what a fresh `prompt --list` would print.
+ * `--role a,b` filters the list-wide rows, so section order and each section's own numbering
+ * stay what `--cancel <n> --role <id>` takes. One payload, two shapes: the prose render and
+ * the --json output both come from the same array, so the per-role positions --cancel
+ * consumes can never disagree with the data a script reads. */
+function promptListFrame(root: string, listRoles: string[] | null, grep: string | null, validIds: string[]): string {
   const scoped = scopedListRows(queuedListRows(root, null, validIds), listRoles);
   const prompts = queuedRowsMatching(scoped, grep ?? null);
   if (prompts.length === 0 && scoped.length > 0) {
@@ -260,15 +259,16 @@ function promptListFrame(root: string, args: string[], grep: string | null, vali
   return renderQueuedList(prompts, Date.now(), DIRECTOR_PROMPT_MAX_CHARS);
 }
 
-/** The whole-inbox view: the CLI's unscoped `prompt --list` path over the cached,
- * never-throwing id set, so a transiently broken tumwater.json cannot take it down — no
- * `--role`, and an optional `--grep` pattern narrowing the list-wide rows while keeping their
- * unfiltered positions and sections (the same no-match and empty-inbox lines the CLI prints).
- * One renderer and one empty string, so a surface answering this (the ACP session's `/inbox`)
- * cannot drift from the CLI's on order, numbering, the age/countdown wording or the size
- * bracket. */
-export function renderWholeInbox(root: string, pattern: string | null = null): string {
-  return promptListFrame(root, [], pattern, knownRoleIdsCached(root));
+/** The whole-inbox view: the CLI's `prompt --list` path over the cached, never-throwing id
+ * set, so a transiently broken tumwater.json cannot take it down — an optional `--role` scope
+ * (a base id includes its instances), and an optional `--grep` pattern, both narrowing the
+ * list-wide rows while keeping their unfiltered positions and sections (the same no-match and
+ * empty-scope lines the CLI prints, including `qa's inbox is empty` and `every listed inbox is
+ * empty (feature, qa)`). One renderer and one empty string, so a surface answering this (the
+ * ACP session's `/inbox`) cannot drift from the CLI's on order, numbering, the age/countdown
+ * wording or the size bracket. */
+export function renderWholeInbox(root: string, pattern: string | null = null, roles: readonly string[] | null = null): string {
+  return promptListFrame(root, roles === null ? null : [...roles], pattern, knownRoleIdsCached(root));
 }
 
 /** `--list` mode — the list-mode dispatcher: `-f/--follow` repaints the same view every
@@ -280,17 +280,17 @@ function runPromptList(root: string, args: string[], json: boolean, grep: string
   if (follow && json) {
     failFollowJsonRival("prompt --json");
   }
+  const listRoles = parseRoleListFlag(args, validIds);
   if (follow) {
-    return followView(() => promptListFrame(root, args, grep, validIds), seams);
+    return followView(() => promptListFrame(root, listRoles, grep, validIds), seams);
   }
   if (json) {
     // An empty queue still prints the document, the history --json empty-rows precedent.
-    const listRoles = parseRoleListFlag(args, validIds);
     const scoped = scopedListRows(queuedListRows(root, null, validIds), listRoles);
     sayJson({ prompts: queuedRowsMatching(scoped, grep ?? null) });
     return;
   }
-  say(promptListFrame(root, args, grep, validIds));
+  say(promptListFrame(root, listRoles, grep, validIds));
 }
 
 /** `--cancel <n>` mode — remove a queued prompt by position, list-wide or `--role`-scoped. One
