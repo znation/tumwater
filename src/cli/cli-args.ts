@@ -129,6 +129,14 @@ export function rejectRepeatFlag(seen: boolean, flag: string): void {
   if (seen) fail(`${flag} may only be given once`);
 }
 
+/** The "each flag at most once" rule over a whole token list rather than a fold: refuse when
+ * `flag` appears more than once among `words`, with rejectRepeatFlag's wording. Used where a
+ * site has the full argument list in hand and no per-occurrence accumulator (`/init`'s words,
+ * `diff`'s args, the free-form pre-scan in cli-command-args.ts). */
+export function rejectRepeatWord(words: readonly string[], flag: string): void {
+  rejectRepeatFlag(words.filter((word) => word === flag).length > 1, flag);
+}
+
 /** Refuse a `--`-token in a valued flag's position — `--result --last` must not treat `--last`
  * as its value. Both `history` forms used to swallow the following `--` token in the value
  * slot: the trail's `--result`/`--model` then failed downstream with a misleading "--result

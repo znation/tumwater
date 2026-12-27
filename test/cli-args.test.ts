@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flagValue, parseBranchFlag, parseCountFlag, parseDurationFlag, parseGrepFlag, parsePortFlag, parsePositionFlag, parseRoleFlag, parseRoleListFlag, rejectFlagLookingValue, scanPositionArgs, tokenValueProblem, TOKEN_VALUE_ERROR } from "../src/cli/cli-args.js";
+import { flagValue, parseBranchFlag, parseCountFlag, parseDurationFlag, parseGrepFlag, parsePortFlag, parsePositionFlag, parseRoleFlag, parseRoleListFlag, rejectFlagLookingValue, rejectRepeatWord, scanPositionArgs, tokenValueProblem, TOKEN_VALUE_ERROR } from "../src/cli/cli-args.js";
 import { durationLabel, parseDurationMs, spanLabel } from "../src/text/duration.js";
 import {
   rejectUnknownArgs,
@@ -721,4 +721,15 @@ test("scanPositionArgs composes parsePositionFlag's value rule: valueless, flag-
   const bad = expectFail(() => scanPositionArgs(["--cancel", "x"], "--cancel", "--cancel 2"));
   assert.equal(bad.code, 1);
   assert.match(bad.stderr, /--cancel needs a positive integer \(got "x"\)/);
+});
+
+test("rejectRepeatWord refuses a second occurrence of one flag among a token list, by flag name", () => {
+  // Expected values come from the contract: one occurrence passes, a second of the same flag
+  // fails with "<flag> may only be given once", and other tokens never count as repeats.
+  expectOk(() => rejectRepeatWord(["--path", "a", "--json"], "--path"));
+  expectOk(() => rejectRepeatWord(["--path", "--json", "--path-x", "--json"], "--path"));
+  const repeated = expectFail(() => rejectRepeatWord(["--copy", "x", "--copy"], "--copy"));
+  assert.match(repeated.stderr, /--copy may only be given once/);
+  // A repeat of a different flag in the same list is that flag's own refusal, not this one's.
+  expectOk(() => rejectRepeatWord(["--adopt", "--copy"], "--copy"));
 });

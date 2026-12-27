@@ -8,6 +8,7 @@ import {
   parseRoleListValue,
   rejectFlagLookingValue,
   rejectRepeatFlag,
+  rejectRepeatWord,
 } from "../cli/cli-args.js";
 import { REASON_VALUE_ERROR } from "../cli/cli-flag-specs.js";
 import { PAUSE_FOR_MAX_MS } from "../operator/operator-intent.js";
@@ -111,8 +112,8 @@ function parseForDuration(root: string, raw: string | undefined): Promise<{ ms: 
 /** `/init`'s argument split: exactly one of a brief, `--adopt` or `--copy`, nothing else. */
 function parseInitWords(root: string, rest: string[]): Promise<{ brief: string | null; adopt: boolean; copy: boolean }> {
   return withCliWording(root, () => {
-    rejectRepeatFlag(rest.filter((w) => w === "--adopt").length > 1, "--adopt");
-    rejectRepeatFlag(rest.filter((w) => w === "--copy").length > 1, "--copy");
+    rejectRepeatWord(rest, "--adopt");
+    rejectRepeatWord(rest, "--copy");
     const adopt = rest.includes("--adopt");
     const copy = rest.includes("--copy");
     const briefWords = rest.filter((w) => w !== "--adopt" && w !== "--copy");

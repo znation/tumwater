@@ -11,7 +11,7 @@
  * generic peelPositionals, doctor's parseDoctorChecks and history's historyTrailForm — sit with
  * the command bodies they serve, so this module keeps only the two free-form parsers it names. */
 
-import { failOverDurationCap, parseBranchFlag, parseDurationFlag, parseGrepFlag, parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag } from "./cli-args.js";
+import { failOverDurationCap, parseBranchFlag, parseDurationFlag, parseGrepFlag, parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag, rejectRepeatWord } from "./cli-args.js";
 import { promptFileValue, readPromptFileArg, readPromptFileChecked } from "./cli-prompt-file.js";
 import { PAUSE_FOR_MAX_MS } from "../operator/pause-cap.js";
 import {
@@ -73,7 +73,7 @@ const LIST_TEMPLATES_PROMPT_ERROR =
  * sites: assertInitFlags (over every known flag) and scanPromptFlags (over every prompt flag
  * but the repeatable --attach and the follow pair, whose repeat parsePromptFollow refuses). */
 function rejectDuplicateFlags(args: readonly string[], flags: readonly string[]): void {
-  for (const flag of flags) rejectRepeatFlag(args.filter((a) => a === flag).length > 1, flag);
+  for (const flag of flags) rejectRepeatWord(args, flag);
 }
 
 /** The fields `parseInitArgs` resolves for `tumwater init`, returned to the caller as one

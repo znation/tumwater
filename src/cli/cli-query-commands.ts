@@ -6,7 +6,7 @@
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
-import { flagValue, parseCountFlag, parseGrepFlag, parseRoleListScope, peelExpectFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { flagValue, parseCountFlag, parseGrepFlag, parseRoleListScope, peelExpectFlag, rejectFlagLookingValue, rejectRepeatWord, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { type FlagSpec, CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, N_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, grepValueError, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { BACKLOG_MAX_LISTED } from "./cli-backlog-view.js";
@@ -91,7 +91,7 @@ export async function cmdDiff(root: string, args: string[], seams: FollowViewSea
   // report's rationale.
   rejectUnknownArgs("diff", args, [ROLE_FLAG, JSON_FLAG, STAT_FLAG, OVERLAPS_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG]);
   await requireReadyRepo(root);
-  rejectRepeatFlag(args.filter((a) => a === "--path").length > 1, "--path");
+  rejectRepeatWord(args, "--path");
   const follow = parseFollowFlag(args, "diff --json");
   if (args.includes("--overlaps")) {
     if (args.includes("--stat")) fail("diff --overlaps prints paths, not patches; drop --stat");
