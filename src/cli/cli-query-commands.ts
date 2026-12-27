@@ -184,12 +184,67 @@ async function runBacklogDone(
   seams: FollowViewSeams,
 ): Promise<void> {
   const count = nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw, BACKLOG_MAX_LISTED);
-  const build = (): string | object => {
-    const donePlans = renderFinishedSection(donePlanEntries(root), "PLANS-DONE.md", "done plans", DONE_DATE_RE, grep, count, json);
-    const fixedBugs = renderFinishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
-    return json ? { donePlans, fixedBugs } : `${donePlans}\n\n${fixedBugs}`;
-  };
-  await emitListFrame(build, follow, seams);
+  await emitListFrame(() => backlogDoneDocument(root, grep, count, json), follow, seams);
+}
+
+/** The finished view's document: the two archives' newest entries as prose (the two labeled
+ * sections joined by a blank line) or, with `json`, the `{ donePlans, fixedBugs }` object.
+ * runBacklogDone's frame and the ACP `/backlog --done` reply both render through it. */
+function backlogDoneDocument(root: string, grep: string | null, count: number | null, json: boolean): string | object {
+  const donePlans = renderFinishedSection(donePlanEntries(root), "PLANS-DONE.md", "done plans", DONE_DATE_RE, grep, count, json);
+  const fixedBugs = renderFinishedSection(fixedBugEntries(root), "BUGS-FIXED.md", "fixed bugs", FIXED_DATE_RE, grep, count, json);
+  return json ? { donePlans, fixedBugs } : `${donePlans}\n\n${fixedBugs}`;
+}
+
+/** The active view `tumwater backlog` renders: the positioned entries, narrowed by `--grep`
+ * and then by `--ready` or `--held`, with `hidden` counting the entries the filter dropped. */
+interface BacklogRead { view: BacklogView<PositionedEntry>; hidden: number }
+
+function readBacklogView(root: string, pattern: string | null, ready: boolean, held: boolean): BacklogRead {
+  const view = positionBacklog({ ...backlogPayload(root), holds: backlogHolds(root), inProgress: backlogInProgress(root) });
+  const filtered = pattern === null ? view : grepBacklog(view, pattern);
+  if (!ready && !held) return { view: filtered, hidden: 0 };
+  const kept = ready ? readyBacklog(filtered) : heldBacklog(filtered);
+  return { view: kept, hidden: filtered.plans.length + filtered.bugs.length - kept.plans.length - kept.bugs.length };
+}
+
+/** The Markdown view plus the hidden-entries note `tumwater backlog` prints under
+ * --ready/--held. */
+function renderBacklogText(r: BacklogRead, held: boolean): string {
+  return renderBacklogMarkdown(r.view) + (r.hidden > 0
+    ? `\n\n_(${r.hidden} ${held ? "unheld" : "held"} ${agree(r.hidden, "entry", "entries")} hidden; run \`tumwater backlog\` to see them)_` : "");
+}
+
+/** The flag rivals `tumwater backlog` and the ACP `/backlog` share, in the sibling list shells'
+ * order: `-n` only limits the finished entries listed, `--ready`/`--held` are active-list filters
+ * (the finished entries carry no holds), and `--ready`/`--held` keep opposite entry sets. */
+function refuseBacklogRivals(nRaw: string | null | undefined, ready: boolean, held: boolean, done: boolean): void {
+  if (nRaw !== null && !done) fail("-n needs --done (it limits the finished entries listed)");
+  if (ready && done) fail("--ready needs the active list (finished entries carry no holds)");
+  if (held && done) fail("--held needs the active list (finished entries carry no holds)");
+  if (ready && held) fail("--ready and --held are mutually exclusive: each keeps the entries the other hides");
+}
+
+/** The ACP `/backlog [flags]` reply: the CLI's `tumwater backlog` prose for the same flags, as one
+ * string with no trailing newline. The flags are the words after `/backlog`, parsed with the CLI's
+ * own grep and `-n` readers and gated by the same rival sentences. `--json` and `-f/--follow`
+ * refuse (a reply is one prose snapshot), and any leftover word refuses with the usage sentence.
+ * Unlike cmdBacklog it skips refuseTeamWorkspace, which the ACP caller already gated. */
+export function renderBacklogOverviewText(root: string, flags: readonly string[]): string {
+  const { rest, pattern } = parseGrepFlag([...flags], grepValueError("backlog"));
+  const ready = rest.includes("--ready");
+  const held = rest.includes("--held");
+  const done = rest.includes("--done");
+  const nRaw = flagValue(rest, "-n");
+  refuseBacklogRivals(nRaw, ready, held, done);
+  if (rest.includes("--json")) fail("--json answers a data document — the ACP backlog reply is one prose snapshot");
+  if (hasFollowFlag(rest)) fail("-f/--follow repaints a live view — the ACP backlog reply is one prose snapshot");
+  // parseGrepFlag strips the pattern but leaves its `--grep` token in rest, so it is known too.
+  const known = ["--ready", "--held", "--done", "--grep", "-n"];
+  if (rest.some((word, i) => !known.includes(word) && rest[i - 1] !== "-n"))
+    fail("/backlog takes --grep <text>, --ready, --held, or --done [-n <count>]");
+  if (done) return backlogDoneDocument(root, pattern, nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw, BACKLOG_MAX_LISTED), false) as string;
+  return renderBacklogText(readBacklogView(root, pattern, ready, held), held);
 }
 
 /** `tumwater backlog`: the planned/open entries as Markdown or as the GUI's JSON payload, or
@@ -219,10 +274,7 @@ export async function cmdBacklog(root: string, args: string[], seams: FollowView
   const nRaw = flagValue(rest, "-n");
   // The --done rivals: -n only limits the finished entries listed, and --ready/--held are
   // active-list filters (the finished entries carry no holds).
-  if (nRaw !== null && !done) fail("-n needs --done (it limits the finished entries listed)");
-  if (ready && done) fail("--ready needs the active list (finished entries carry no holds)");
-  if (held && done) fail("--held needs the active list (finished entries carry no holds)");
-  if (ready && held) fail("--ready and --held are mutually exclusive: each keeps the entries the other hides");
+  refuseBacklogRivals(nRaw, ready, held, done);
   const follow = parseFollowFlag(rest, "backlog --json");
   if (done) {
     await runBacklogDone(root, pattern, nRaw, rest.includes("--json"), follow, seams);
@@ -243,22 +295,12 @@ export async function cmdBacklog(root: string, args: string[], seams: FollowView
   // answer <n>` take — before the filters run, so a kept row keeps its unfiltered position in
   // the --json document (the filters pick their survivors by index); the Markdown renderer
   // ignores the extra field, so the text output is unchanged.
-  const readBacklog = (): { view: BacklogView<PositionedEntry>; hidden: number } => {
-    const view = positionBacklog({ ...backlogPayload(root), holds: backlogHolds(root), inProgress: backlogInProgress(root) });
-    const filtered = pattern === null ? view : grepBacklog(view, pattern);
-    if (!ready && !held) return { view: filtered, hidden: 0 };
-    const kept = ready ? readyBacklog(filtered) : heldBacklog(filtered);
-    return { view: kept, hidden: filtered.plans.length + filtered.bugs.length - kept.plans.length - kept.bugs.length };
-  };
-  const renderBacklogText = (r: { view: BacklogView<PositionedEntry>; hidden: number }): string =>
-    renderBacklogMarkdown(r.view) + (r.hidden > 0
-      ? `\n\n_(${r.hidden} ${held ? "unheld" : "held"} ${agree(r.hidden, "entry", "entries")} hidden; run \`tumwater backlog\` to see them)_` : "");
   if (follow) {
-    await followView(() => renderBacklogText(readBacklog()), seams);
+    await followView(() => renderBacklogText(readBacklogView(root, pattern, ready, held), held), seams);
     return;
   }
-  const result = readBacklog();
-  sayJsonOrRender(rest, result.view, () => renderBacklogText(result));
+  const result = readBacklogView(root, pattern, ready, held);
+  sayJsonOrRender(rest, result.view, () => renderBacklogText(result, held));
 }
 
 /** `tumwater quarantine [-f/--follow] [--release <n>] [--json]` — the view of the review

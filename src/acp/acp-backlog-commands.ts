@@ -287,3 +287,11 @@ export async function editBacklogOutcome(
   );
   return { file: edited.file, title: edited.title, committed };
 }
+
+/** `/backlog [--grep <text>] [--ready | --held] | --done [-n <count>] [--grep <text>]`: the CLI's
+ * `tumwater backlog` prose for the same flags — the planned features, open bugs and open
+ * questions in one view, or the finished plans and bugs with `--done` — answered through the
+ * `backlogOverview` seam (src/cli/cli-query-commands.ts renderBacklogOverviewText). Read-only:
+ * it files nothing, commits nothing and wakes no role. */
+export const backlogHandler: CommandHandler = async (rest, ctx, deps) =>
+  withCliWording(ctx.root, () => deps.backlogOverview(ctx.root, rest));

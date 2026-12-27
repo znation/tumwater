@@ -113,6 +113,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       return { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
     },
     listBacklog: (_root, kind) => { calls.push(`listBacklog:${kind}`); return "no open bugs"; },
+    backlogOverview: (_root, flags) => { calls.push(`backlogOverview:${flags.join(" ")}`); return "backlog overview"; },
     showBacklog: (_root, kind, n) => { calls.push(`showBacklog:${kind}:${n}`); return "shown entry"; },
     cancelBacklog: async (root, kind, n) => { calls.push(`cancelBacklog:${root}:${kind}:${n}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true, workingOn: null, released: [] }; },
     topBacklog: async (root, kind, n) => { calls.push(`topBacklog:${root}:${kind}:${n}`); return { file: kind === "plan" ? "PLANS.md" : "BUGS.md", title: "Beta", committed: true }; },
@@ -1115,6 +1116,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] \| \[--role <id>\[,\<id\>\.\.\.\]\] \[--status <state>\[,\<state\>\.\.\.\]\] \[--grep <text>\] — list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days> \| --done \[-n <count>\]\] \| --show <n> \[--done\] \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue \(its finished entries with --done\), or --show one in full \(--show <n> --done for a finished one\), or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days> \| --done \[-n <count>\]\] \| --show <n> \[--done\] \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue \(its finished entries with --done\), or --show one in full \(--show <n> --done for a finished one\), or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
+  assert.match(text, /\/backlog \[--grep <text>\] \[--ready \| --held\] \| --done \[-n <count>\] \[--grep <text>\] — show the planned features, open bugs and open questions in one view/);
   assert.match(text, /\/pause \[<role…>\] \[for <duration>\] \[--reason <text>\] — pause the team or the named roles, with --reason <text> stating why the whole team is paused/);
   assert.match(text, /\/status \[--role <id>\[,\<id>\.\.\.\]\] — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges — narrowed by --role to the listed roles' count and states/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
@@ -2188,7 +2190,7 @@ test("session/new offers the initialized command list without /start while the t
     (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update");
   const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
     .map((c) => c.name);
-  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "questions", "answer", "reviews"]);
+  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "backlog", "questions", "answer", "reviews"]);
 });
 
 test("the default copyMainConfig copies byte-identically and a mid-copy kill leaves no truncated config", async () => {

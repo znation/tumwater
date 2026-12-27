@@ -60,6 +60,8 @@ function fakeDeps(over?: {
   wake?: string | null;
   wakeFailure?: string | null;
   committed?: boolean;
+  backlog?: string;
+  backlogThrows?: string;
 }): { deps: TeamControlDeps; calls: string[] } {
   const calls: string[] = [];
   const deps: TeamControlDeps = {
@@ -101,6 +103,11 @@ function fakeDeps(over?: {
     fileBacklogEntry: async (root, kind, title, body) => {
       calls.push(`fileBacklogEntry:${root}:${kind}:${title}:${body}`);
       return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: true };
+    },
+    backlogOverview: (root, flags) => {
+      calls.push(`backlogOverview:${root}:${flags.join(" ")}`);
+      if (over?.backlogThrows) throw new Error(over.backlogThrows);
+      return over?.backlog ?? "backlog overview";
     },
     listBacklog: (root, kind, flags) => {
       if (over?.realList === true) return renderBacklogListText(root, kind, flags);
@@ -2098,4 +2105,17 @@ test("/plan --edit fake-driven arms record the dep call, answer the fake's prose
     "Edit rolled back — the commit failed, so PLANS.md is back at HEAD and the entry is back at its old text; redo it with /plan --edit <n> <title>.",
   );
   assert.deepEqual(rolled.calls, ["editBacklog:/repo:plan:2:new title:"]);
+});
+
+test("/backlog answers the backlogOverview seam's text with the words after it and records nothing", async () => {
+  const { deps, calls } = fakeDeps({ backlog: "one view" });
+  assert.equal(await runAcpCommand("/backlog", ctx(), deps), "one view");
+  assert.equal(await runAcpCommand("/backlog --ready --grep budget", ctx(), deps), "one view");
+  assert.deepEqual(calls, ["backlogOverview:/repo:", "backlogOverview:/repo:--ready --grep budget"]);
+});
+
+test("/backlog surfaces a seam refusal as the reply's error and files nothing", async () => {
+  const { deps, calls } = fakeDeps({ backlogThrows: "backlog refused here" });
+  await assert.rejects(() => runAcpCommand("/backlog", ctx(), deps), /backlog refused here/);
+  assert.deepEqual(calls, ["backlogOverview:/repo:"]);
 });
