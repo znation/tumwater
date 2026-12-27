@@ -301,7 +301,7 @@ export function checkMainDiffRules(root: string): CheckOutcome {
 /** The exact prefix the post-merge review code logs when it drops a review at
  * POST_REVIEW_FAILURE_LIMIT. Three drops write it, across two modules: the settle module
  * (src/review/post-merge-review-settle.ts) after failed review runs, and the merge drain's
- * reviewer-fix landing (src/merge/merge-drain.ts countFixFailure, called from
+ * reviewer-fix landing (src/merge/merge-review-fix.ts countFixFailure, called from
  * settleReviewFixOutcome) after withheld fix runs and after failed fix merges — both drops ride
  * the one countFixFailure warn, told apart by the `why` tail it is handed. Each drop logs its
  * own tail — "it stays on main unreviewed" after
@@ -317,7 +317,7 @@ const DROPPED_REVIEW_MARKER = "dropping the post-merge review of";
 const DROPPED_REVIEW_WINDOW_MS = DAY_MS;
 /** The doctor's `dropped post-merge reviews` row: a `warning` the post-merge-review settle
  * module (src/review/post-merge-review-settle.ts) or the merge drain's reviewer-fix landing
- * (src/merge/merge-drain.ts) wrote when it dropped a review at
+ * (src/merge/merge-review-fix.ts) wrote when it dropped a review at
  * POST_REVIEW_FAILURE_LIMIT — after failed review runs or withheld fix runs its commit stays on
  * main unreviewed, and after failed fix merges the fix ref is deleted (main unmoved) so the
  * commit stays unreviewed; either way the review is gone and no longer in the queue the

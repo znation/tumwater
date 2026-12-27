@@ -5671,7 +5671,7 @@ settled one (BUGS.md 2026-11-22). The digest clusters the withheld event under i
 `reviewer fix withheld:` line naming the finding, and the event feed renders it as a withheld fix
 whose review stays open, never as `review rejected`.
 
-**Binds.** `src/merge/merge-drain.ts` (`settleReviewFixOutcome`'s withheld arm and
+**Binds.** `src/merge/merge-review-fix.ts` (`settleReviewFixOutcome`'s withheld arm and
 `checkReviewFixMergedTree`'s reject callback), `src/merge/merge-core.ts` (`reviewPinnedChange`'s
 discardPin over the request's `pinRef`, `applyGateVerdictBookkeeping` and the resolution recheck
 skipping the revision bookkeeping for a reviewer-fix pin), `src/review/post-merge-review.ts`
@@ -5752,7 +5752,7 @@ see.
 
 **Binds.** `src/merge/merge-to-main.ts` (`MergeContext.verifyMergedTree` and `tryMerge`'s gate
 between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-core.ts`
-(`MergerContext.verifyMergedTree`, `mergeApprovedChangeIn`'s forward), `src/merge/merge-drain.ts`
+(`MergerContext.verifyMergedTree`, `mergeApprovedChangeIn`'s forward), `src/merge/merge-review-fix.ts`
 (`checkReviewFixMergedTree`, the task's `MergedTreeHeld` holding, `settleReviewFixOutcome`'s
 tree-rejected arm).
 
