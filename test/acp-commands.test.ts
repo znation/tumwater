@@ -145,6 +145,10 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       calls.push(`usageReport:${root}:${days}:${roles === null ? "-" : roles.join(",")}:${failures}`);
       return "usage report";
     },
+    usageReportSince: (root, sinceMs, untilMs, roles, failures) => {
+      calls.push(`usageReportSince:${root}:${sinceMs}:${untilMs === null ? "-" : untilMs}:${roles === null ? "-" : roles.join(",")}:${failures}`);
+      return "usage report";
+    },
     doctorReport: async () => "doctor report",
     historyReport: () => "history report",
     ...overrides,
@@ -1116,7 +1120,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   const { deps } = fakeDeps();
   const text = helpText(ctx(), deps);
   assert.match(text, /^Commands:/);
-  assert.ok(text.includes("/report [--days <n>] [--role <id>[,<id>...]] [--failures] — the usage report"), "/report lists its argument shape");
+  assert.ok(text.includes("/report [--days <n> | --since <duration> [--until <duration>]] [--role <id>[,<id>...]] [--failures] — the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, or a trailing window with --since/--until, narrowed by --role, or the failure digest with --failures"), "/report lists its argument shape");
   assert.ok(text.includes("/doctor [<check>...] [--problems] — the health report"), "/doctor lists its argument shape");
   assert.ok(text.includes("/history [--role <id>[,<id>...]] [-n <count>] [--since <duration> [--until <duration>]] [--grep <text>] [--result <class>[,<class>...]] [--model <selector>[,...]] [--summary] [--by role|model] — completed runs, newest first"), "/history lists its argument shape");
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);

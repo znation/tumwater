@@ -99,8 +99,10 @@ import { historyHandler } from "./acp-history-command.js";
 import type { DoctorCheckName } from "../doctor/doctor-check-names.js";
 import { renderHistoryText } from "../history/history.js";
 import { collectReport } from "../report/report-data.js";
+import { collectReportSince } from "../report/report-since-data.js";
 import { renderReportMarkdown } from "../report/report-render.js";
-import { collectFailureReport } from "../failure/failure-data.js";
+import { renderSinceReportMarkdown } from "../report/report-since-render.js";
+import { collectFailureReport, collectFailureReportSince } from "../failure/failure-data.js";
 import { renderFailureMarkdown } from "../failure/failure-render.js";
 import {
   bottomInboxAt,
@@ -305,6 +307,18 @@ export interface TeamControlDeps {
    * set, else renderReportMarkdown over collectReport — the same calls dayReportShape makes.
    * The reply `/report` gives. */
   usageReport: (root: string, days: number, roles: readonly string[] | null, failures: boolean) => string;
+  /** The CLI's `tumwater report --since <duration> [--until <duration>]` Markdown over the
+   * trailing window, narrowed to the listed base roles when given and bounded above by
+   * `untilMs` when non-null: renderFailureMarkdown over collectFailureReportSince when
+   * `failures` is set, else renderSinceReportMarkdown over collectReportSince — the same
+   * calls sinceReportShape makes. The reply `/report --since` gives. */
+  usageReportSince: (
+    root: string,
+    sinceMs: number,
+    untilMs: number | null,
+    roles: readonly string[] | null,
+    failures: boolean,
+  ) => string;
   /** The CLI's `tumwater doctor [<check>...] [--problems]` text: runDoctor over the named checks
    * (every check when `only` is undefined), rendered through renderDoctorProblems when
    * `problems` is set, else renderDoctor — the calls runDoctorOnce makes. The reply `/doctor`
@@ -407,6 +421,10 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       failures
         ? renderFailureMarkdown(collectFailureReport(root, days, roles ?? undefined))
         : renderReportMarkdown(collectReport(root, days, roles ?? undefined)),
+    usageReportSince: (root, sinceMs, untilMs, roles, failures) =>
+      failures
+        ? renderFailureMarkdown(collectFailureReportSince(root, sinceMs, roles ?? undefined, untilMs ?? undefined))
+        : renderSinceReportMarkdown(collectReportSince(root, sinceMs, roles ?? undefined, untilMs ?? undefined)),
     doctorReport: async (root, only, problems) => {
       const { renderDoctor, renderDoctorProblems } = await import("../doctor/doctor-render.js");
       const { runDoctor } = await import("../doctor/doctor.js");
@@ -475,7 +493,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision> + later lines", description: "answer the nth open question, keeping the lines of a multi-line decision" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },
-  { name: "report", inputHint: "[--days <n>] [--role <id>[,<id>...]] [--failures]", description: "the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, narrowed by --role, or the failure digest with --failures" },
+  { name: "report", inputHint: "[--days <n> | --since <duration> [--until <duration>]] [--role <id>[,<id>...]] [--failures]", description: "the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, or a trailing window with --since/--until, narrowed by --role, or the failure digest with --failures" },
   { name: "doctor", inputHint: "[<check>...] [--problems]", description: "the health report — every check, or only the named ones, with the routing table and verdict, or only the warn and fail rows with --problems" },
   { name: "history", inputHint: "[--role <id>[,<id>...]] [-n <count>] [--since <duration> [--until <duration>]] [--grep <text>] [--result <class>[,<class>...]] [--model <selector>[,...]] [--summary] [--by role|model]", description: "completed runs, newest first — one row per run with outcome, tokens/cost and summary, narrowed by role, count, trailing window, text, result class or model, or a per-role or per-model tally with --summary" },
 ];
