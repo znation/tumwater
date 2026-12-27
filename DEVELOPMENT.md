@@ -297,7 +297,7 @@ A test catches only the bugs its expected values are independent of. A value com
 code under test, or pasted from what it printed, passes whatever that code does, so the test
 pins the very bug it should catch. A 2026-11-02 sample of the suite found such an assertion in
 about one test in eleven, from every author at about the same rate. The team's prompts carry the
-same rule (`TEST_ORACLE_RULE` in `src/prompt/prompt.ts`, review check 3 in
+same rule (`TEST_ORACLE_RULE` in `src/prompt/prompt-rules.ts`, review check 3 in
 `src/prompt/gate-prompts.ts`), and operator sessions should follow it too:
 
 - Work each expected value out from the inputs or the contract: a number computed by hand, an

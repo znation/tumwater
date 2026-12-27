@@ -4,7 +4,7 @@
  * prints a `deny` decision with the refusal as its reason — the model reads only the reason —
  * and prints nothing to let the command run, exiting 0 either way. Any failure of its own (bad
  * JSON, a throw) prints nothing, so a broken hook lets the command run; the run prompt's
- * kill-by-PID rule (KILL_BY_PID_RULE, src/prompt/prompt.ts) and the run's process-group sweep
+ * kill-by-PID rule (KILL_BY_PID_RULE, src/prompt/prompt-rules.ts) and the run's process-group sweep
  * stay as the backstops. The stdin read and the deny-decision printing are runGuardHook's
  * (src/agent/write-guard.ts), shared with the write guards; only the refusal computation
  * differs, and this rule reads only the command, so the hook takes no argument. */

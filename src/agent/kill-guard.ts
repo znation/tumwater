@@ -4,8 +4,9 @@
  * refusal. The rule alone — no pi or claude types — the same staging as the write guard's rule
  * (src/agent/write-guard.ts) reaching pi, claude and codex from one home.
  *
- * The run prompt already forbids pattern kills (KILL_BY_PID_RULE, src/prompt/prompt.ts): "Never
- * kill processes by name or pattern; stop only a process you started, by its PID (`kill $!`)".
+ * The run prompt already forbids pattern kills (KILL_BY_PID_RULE, src/prompt/prompt-rules.ts):
+ * "Never kill processes by name or pattern; stop only a process you started, by its PID
+ * (`kill $!`)".
  * But that rule is words, and BUGS.md 2026-10-28 records one agent answering a timed-out test run
  * with `ps aux | grep test-runner | xargs kill` and a `for p in $(ps …) kill` loop, which reached
  * every process-table row the pattern matched — the team's own in-flight checks included — and

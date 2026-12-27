@@ -1,4 +1,4 @@
-import { contextBudgetRule } from "./prompt.js";
+import { contextBudgetRule } from "./prompt-rules.js";
 import { dialectFor } from "./dialect.js";
 import { collapseWhitespace } from "../text/text.js";
 import { NOTHING_TO_DO, REPLY_ENDINGS, SUMMARY_BLOCK } from "../verdict/reply-contract.js";

@@ -14,7 +14,7 @@ import {
 } from "../src/prompt/gate-prompts.js";
 import { parseVerdict } from "../src/review/review-verdict.js";
 import { NOTHING_TO_DO } from "../src/verdict/reply-contract.js";
-import { TEST_RUNNER_RULE } from "../src/prompt/prompt.js";
+import { TEST_RUNNER_RULE } from "../src/prompt/prompt-rules.js";
 import { FINISHED_ARCHIVES } from "../src/backlog/backlog-md.js";
 import { oneLine } from "./helpers/oracles.js";
 

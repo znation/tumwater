@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import {
   buildDirectorPrompt,
   buildRunPrompt,
-  contextBudgetRule,
   roleNotesInstruction,
 } from "../src/prompt/prompt.js";
+import { contextBudgetRule } from "../src/prompt/prompt-rules.js";
 import { buildResumePrompt } from "../src/prompt/prompt-followup.js";
 import { CLAUDE_DIALECT, CODEX_DIALECT, OPENCODE_DIALECT, PI_DIALECT, dialectFor } from "../src/prompt/dialect.js";
 import { roleById } from "../src/roles/roles.js";

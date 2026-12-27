@@ -15,7 +15,7 @@ import { rolePayload } from "../src/roles/role-view.js";
 import { renderRoleMarkdown } from "../src/roles/role-render.js";
 import { enqueueRolePrompt } from "../src/inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
-import { contextBudgetRule } from "../src/prompt/prompt.js";
+import { contextBudgetRule } from "../src/prompt/prompt-rules.js";
 import { PI_DIALECT } from "../src/prompt/dialect.js";
 import { pausedRolesPath, roleLessonsPath, roleNotesPath } from "../src/paths.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";

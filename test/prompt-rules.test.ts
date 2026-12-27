@@ -2,16 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ASSIGNED_CLAIMS_RULE, ASSIGNED_REPLY_ENDINGS, CLAIMS_RULE, REPLY_ENDINGS } from "../src/verdict/reply-contract.js";
 import {
-  KILL_BY_PID_RULE,
   ROOT_FROM_WORKTREE,
+  buildDirectorPrompt,
+  buildRunPrompt,
+  principleBullets,
+} from "../src/prompt/prompt.js";
+import {
+  KILL_BY_PID_RULE,
   SYNTHETIC_LOAD_RULE,
   TEST_ORACLE_RULE,
   TEST_RUNNER_RULE,
-  buildDirectorPrompt,
-  buildRunPrompt,
   contextBudgetRule,
-  principleBullets,
-} from "../src/prompt/prompt.js";
+} from "../src/prompt/prompt-rules.js";
 import { CLAUDE_DIALECT, CODEX_DIALECT, OPENCODE_DIALECT, PI_DIALECT } from "../src/prompt/dialect.js";
 import { oneLine } from "./helpers/oracles.js";
 import { ROLES, roleById } from "../src/roles/roles.js";

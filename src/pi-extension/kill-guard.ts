@@ -14,8 +14,8 @@
  * The guard fails open through the envelope the write guard shares (failOpenGuard in
  * tool-call-guard.ts): an unexpected failure lets the call through rather than stopping every
  * bash command of the run (a broken guard cannot block the team's own checks), and the run
- * prompt's kill-by-PID rule (KILL_BY_PID_RULE, src/prompt/prompt.ts) and its process-group sweep
- * stay as the backstops.
+ * prompt's kill-by-PID rule (KILL_BY_PID_RULE, src/prompt/prompt-rules.ts) and its
+ * process-group sweep stay as the backstops.
  */
 
 import { PATTERN_KILL_REFUSAL, patternKillRefusal } from "../agent/kill-guard.js";

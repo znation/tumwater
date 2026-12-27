@@ -9,13 +9,10 @@ import {
 import {
   DEFAULT_SCOPE,
   ROOT_FROM_WORKTREE,
-  TEST_ORACLE_RULE,
-  TEST_RUNNER_RULE,
-  KILL_BY_PID_RULE,
   buildDirectorPrompt,
   buildRunPrompt,
-  contextBudgetRule,
 } from "../src/prompt/prompt.js";
+import { KILL_BY_PID_RULE, TEST_ORACLE_RULE, TEST_RUNNER_RULE, contextBudgetRule } from "../src/prompt/prompt-rules.js";
 import {
   PRINCIPLES_MAX_CHARS,
   readPrinciples,
@@ -481,9 +478,9 @@ test("every role prompt carries the ask-don't-guess rule", () => {
 // the prose is hard-wrapped and formatting runs reflow it, so assertions match content, not
 // layout.
 
-// Context-ceiling handling (src/prompt/prompt.ts): half of all autonomous-era runs ended cut off
-// at
-// the window, almost all of it tool output from reading wholesale. The budget rule rides on
+// Context-ceiling handling (src/prompt/prompt-rules.ts, src/prompt/prompt.ts): half of all
+// autonomous-era runs ended cut off at the window, almost all of it tool output from reading
+// wholesale. The budget rule rides on
 // every run; the resume bridge names the real cause; a fresh run after cut-offs carries a note.
 
 test("every run carries the context-budget rule", () => {

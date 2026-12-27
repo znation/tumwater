@@ -1,6 +1,7 @@
 import { shortSha } from "../text/format.js";
 import { agree, plural } from "../text/phrases.js";
-import { KILL_BY_PID_RULE, OLDER_NAMES_SENTENCE, TEST_RUNNER_RULE, dateLine } from "./prompt.js";
+import { OLDER_NAMES_SENTENCE, dateLine } from "./prompt.js";
+import { KILL_BY_PID_RULE, TEST_RUNNER_RULE } from "./prompt-rules.js";
 import { describeCheck } from "../build/build-check-report.js";
 import type { BuildCheck } from "../build/build-check-detect.js";
 import type { ConflictedFile } from "../merge/merge-git.js";
