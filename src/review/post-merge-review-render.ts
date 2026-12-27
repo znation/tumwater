@@ -7,6 +7,7 @@
  * convention is reused for the empty case. */
 
 import { roleLabel } from "../roles/role-labels.js";
+import { roleInScope } from "../roles/runner-ids.js";
 import { shortSha } from "../text/format.js";
 import { squash } from "../text/text.js";
 import { filterKeepPositions } from "../collections.js";
@@ -146,6 +147,40 @@ export function scopePostReviews(
     entries: kept,
     scope: { roles, positions, total: entries.length, ...(filter !== undefined ? { filter } : {}) },
   };
+}
+
+/** Narrows a whole post-merge review list by the CLI's `--role`/`--status`/`--grep`
+ * filters and returns the `entries` plus the `scope` renderPostReviews takes: the unscoped fast
+ * path when no filter is active (`scope` undefined), the role-only path that lets the renderer
+ * synthesize `--role <ids>`, and — whenever a status or grep clause is active — a scoped read
+ * with the active clauses in the fixed header order `--role <ids>`, `--status <states>`,
+ * `--grep <text>` and `roles ?? []` so a grep-only read still keeps whole-queue positions.
+ * `roles`, `states` and `pattern` are each null when the filter is absent. Shared by
+ * `tumwater reviews` and ACP `/reviews` so the two surfaces filter and word identically. */
+export function scopePostReviewEntries(
+  entries: readonly PostReview[],
+  roles: readonly string[] | null,
+  states: readonly PostReviewState[] | null,
+  pattern: string | null,
+): { entries: PostReview[]; scope: { roles: readonly string[]; positions: number[]; total: number; filter?: string } | undefined } {
+  const filterText = [
+    roles ? `--role ${roles.join(",")}` : "",
+    states === null ? "" : `--status ${states.join(",")}`,
+    pattern === null ? "" : `--grep ${pattern}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const keep = (e: PostReview) =>
+    (!roles || roleInScope(e.role, roles)) &&
+    (states === null || states.includes(postReviewState(e))) &&
+    (pattern === null || postReviewMatchesGrep(e, pattern));
+  if (states === null && pattern === null) {
+    if (!roles) return { entries: [...entries], scope: undefined };
+    const scoped = scopePostReviews(entries, roles, keep);
+    return { entries: scoped.entries, scope: scoped.scope };
+  }
+  const scoped = scopePostReviews(entries, roles ?? [], keep, filterText);
+  return { entries: scoped.entries, scope: scoped.scope };
 }
 
 /** The text `tumwater reviews` prints. A totally empty queue renders `post-merge review queue

@@ -114,7 +114,7 @@ Paseo's composer:
 | `/bug [--list [--grep <text> \| --ready \| --held \| --older-than <days>] \| --show <n> \| --retire <n> [--reason <text>] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>] \| <title> + body lines` | file a bug under BUGS.md ## Open, or --list the queue, taking --grep, --ready, --held and --older-than, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place |
 | `/questions [--show <n>] \| [--grep <text>] [--role <id>[,<id>...]] \| --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]` | list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full) |
 | `/answer <n> <decision>` | answer the nth open question |
-| `/reviews [--show <n>] \| --accept <n> [--expect-commit <sha>]` | list the post-merge review queue, show one entry in full, or accept one unreviewed |
+| `/reviews [--show <n>] \| --accept <n> [--expect-commit <sha>] \| [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]` | list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed |
 
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
 initialized one offers everything but `/init`, and `/start` only while the team is down.

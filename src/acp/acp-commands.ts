@@ -41,7 +41,12 @@ import {
 } from "../backlog/backlog-question-answer.js";
 import { readAnnotatedPostReviews, readPostReviews } from "../review/post-merge-review.js";
 import { acceptPostReview as acceptQueuedPostReview } from "../review/post-merge-review-accept.js";
-import { renderPostReviews, renderPostReviewDetail } from "../review/post-merge-review-render.js";
+import {
+  renderPostReviews,
+  renderPostReviewDetail,
+  scopePostReviewEntries,
+  type PostReviewState,
+} from "../review/post-merge-review-render.js";
 import { renderWholeInbox } from "../inbox/prompt-commands.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
@@ -255,10 +260,16 @@ export interface TeamControlDeps {
   /** Commits one operator backlog write on main (commitOperatorBacklogEdit; never throws);
    * false when the commit failed and the file rolled back to HEAD. */
   commitOperatorEdit: (root: string, file: string, subject: string) => Promise<boolean>;
-  /** The CLI's `tumwater reviews` one-shot list prose: the whole queue annotated with the
-   * runners' reviewing state and rendered through renderPostReviews — the empty-queue line
-   * included — the reply `/reviews` gives. */
-  listPostReviews: (root: string) => string;
+  /** The CLI's `tumwater reviews` one-shot list prose: the queue annotated with the runners'
+   * reviewing state, optionally narrowed by the `--role`, `--status` and `--grep` filters
+   * (the CLI's scopePostReviewEntries), and rendered through renderPostReviews — the
+   * empty-queue line included — the reply `/reviews` gives. */
+  listPostReviews: (
+    root: string,
+    roles?: readonly string[],
+    states?: readonly PostReviewState[],
+    pattern?: string,
+  ) => string;
   /** The CLI's `tumwater reviews --show <n>` prose over the queue's nth entry —
    * renderPostReviewDetail's text, the ACP family's past-the-end sentence included — the reply
    * `/reviews --show <n>` gives. */
@@ -332,7 +343,15 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
     wakeAsker: wakeQuestionAskerGuarded,
     commitOperatorEdit: commitOperatorBacklogEdit,
-    listPostReviews: (root) => renderPostReviews(readAnnotatedPostReviews(root), undefined, Date.now()),
+    listPostReviews: (root, roles, states, pattern) => {
+      const { entries, scope } = scopePostReviewEntries(
+        readAnnotatedPostReviews(root),
+        roles ?? null,
+        states ?? null,
+        pattern ?? null,
+      );
+      return renderPostReviews(entries, scope, Date.now());
+    },
     showPostReview: (root, n) => {
       const entries = readPostReviews(root);
       if (n > entries.length) return `No post-merge review at position ${n} — /reviews lists the numbers.`;
@@ -407,7 +426,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
-  { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
+  { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is

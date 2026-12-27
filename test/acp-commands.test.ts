@@ -25,6 +25,7 @@ import {
 } from "../src/acp/acp-commands.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { inboxHandler } from "../src/acp/acp-inbox-commands.js";
+import { reviewsHandler } from "../src/acp/acp-review-commands.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { scheduleStop, scheduledStopAt, PAUSE_REASON_MAX } from "../src/team/team-state.js";
@@ -122,7 +123,12 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     },
     wakeAsker: (_root, title) => { calls.push(`wakeAsker:${title}`); return { wake: "woken the asker", failure: null }; },
     commitOperatorEdit: async (_root, file, subject) => { calls.push(`commitOperatorEdit:${file}:${subject}`); return true; },
-    listPostReviews: (root) => { calls.push(`listPostReviews:${root}`); return "post-merge review queue empty"; },
+    listPostReviews: (root, roles, states, pattern) => {
+      const filtered = roles !== undefined || states !== undefined || pattern !== undefined;
+      const tail = filtered ? `:${roles ? roles.join(",") : "-"}:${states ? states.join(",") : "-"}:${pattern ?? "-"}` : "";
+      calls.push(`listPostReviews:${root}${tail}`);
+      return "post-merge review queue empty";
+    },
     showPostReview: (root, n) => { calls.push(`showPostReview:${root}:${n}`); return "shown review"; },
     acceptPostReview: (_root, n, expectCommit) => {
       calls.push(expectCommit === undefined ? `acceptPostReview:${n}` : `acceptPostReview:${n}:${expectCommit}`);
@@ -958,7 +964,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
   assert.match(text, /\/wake \[--list \| --cancel \[<n>\]\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role/);
   assert.match(text, /\/inbox \[--grep <text> \| cancel <role> <n> \| top <role> <n> \| bottom <role> <n> \| edit <role> <n> <text\.\.\.>\] — list the prompts queued for every role — narrowed by --grep — or cancel one, or move one to the front or back, or edit one's text in place/);
-  assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
+  assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] \| \[--role <id>\[,\<id\>\.\.\.\]\] \[--status <state>\[,\<state\>\.\.\.\]\] \[--grep <text>\] — list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/pause \[<role…>\] \[for <duration>\] \[--reason <text>\] — pause the team or the named roles, with --reason <text> stating why the whole team is paused/);
@@ -1284,7 +1290,6 @@ test("/reviews refuses every other word with the usage sentence, reading nothing
   const { deps, calls } = fakeDeps();
   for (const text of [
     "/reviews --json",
-    "/reviews --grep stale",
     "/reviews -f",
     "/reviews whatever",
     "/reviews --accept",
@@ -1293,13 +1298,135 @@ test("/reviews refuses every other word with the usage sentence, reading nothing
     "/reviews --accept 1 extra",
     "/reviews --accept 1 --expect-commit",
     "/reviews --accept 1 --role feature",
+    "/reviews --role feature stray",
   ]) {
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /reviews takes --show <n>, --accept <n> or nothing — \/reviews lists the queue, \/reviews --show <n> shows one entry in full, \/reviews --accept <n> accepts one unreviewed/,
+      /reviews takes --show <n>, --accept <n> \[--expect-commit <sha>\], or the filters --role <id>\[,\<id\>\.\.\.\], --status <state>\[,\<state\>\.\.\.\] and --grep <text> — \/reviews lists the queue, \/reviews --show <n> shows one entry in full, \/reviews --accept <n> accepts one unreviewed/,
     );
   }
   assert.deepEqual(calls, [], "every refusal reads nothing");
+});
+
+test("/reviews refuses bad filter values and repeated flags with the CLI's wording, reading nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/reviews --role nope", ctx(), deps), /unknown role: nope/);
+  await assert.rejects(() => runAcpCommand("/reviews --status bogus", ctx(), deps), /waiting.*failing.*reviewing.*rejected.*fixed/);
+  await assert.rejects(() => runAcpCommand("/reviews --grep", ctx(), deps), /reviews --grep needs text \(usage: tumwater reviews --grep <text>\)/);
+  await assert.rejects(() => reviewsHandler(["--grep", ""], ctx(), deps, []), /reviews --grep needs text/);
+  await assert.rejects(() => runAcpCommand("/reviews --status", ctx(), deps), /reviews --status needs a value/);
+  await assert.rejects(() => reviewsHandler(["--status", ""], ctx(), deps, []), /reviews --status needs a value/);
+  await assert.rejects(() => runAcpCommand("/reviews --role", ctx(), deps), /--role needs a role id/);
+  await assert.rejects(() => reviewsHandler(["--role", ""], ctx(), deps, []), /--role needs a role id/);
+  await assert.rejects(() => runAcpCommand("/reviews --role feature --role qa", ctx(), deps), /--role may only be given once/);
+  await assert.rejects(() => runAcpCommand("/reviews --status rejected --status failing", ctx(), deps), /--status may only be given once/);
+  await assert.rejects(() => runAcpCommand("/reviews --grep a --grep b", ctx(), deps), /--grep may only be given once/);
+  await assert.rejects(() => runAcpCommand("/reviews --role --status", ctx(), deps), /--role needs a value \(the next token "--status" is a flag, not a value\)/);
+  await assert.rejects(
+    () => runAcpCommand("/reviews --role qa", ctx(), deps),
+    /unknown role: qa \(valid ids: director, feature, review\)/,
+    "roles validate against deps.knownRoleIds",
+  );
+  assert.deepEqual(calls, [], "every refusal reads nothing");
+});
+
+/** A tmpdir root whose queue holds the three entries the filter pins read: a rejected feature
+ * entry whose body matches "stale", a waiting qa entry, and a failing bugfix entry whose body
+ * mentions "crlf" but whose summary does not. */
+function filterQueueRoot(): string {
+  const root = tmpdir();
+  writeJsonFile(postReviewPath(root), {
+    pending: [
+      {
+        commit: "aaaaaaaa11111111111111111111111111111111",
+        role: "feature",
+        summary: "ship the fix",
+        body: "the stale gate cache",
+        rejected: ["the gate failed"],
+      },
+      { commit: "bbbbbbbb22222222222222222222222222222222", role: "qa", summary: "wait for the drain" },
+      {
+        commit: "cccccccc33333333333333333333333333333333",
+        role: "bugfix",
+        summary: "hold the merge",
+        body: "the crlf rule trips",
+        failures: 1,
+      },
+    ],
+  });
+  return root;
+}
+
+test("/reviews --role, --status and --grep filter the real queue under whole-queue positions", async () => {
+  const root = filterQueueRoot();
+  const deps = defaultTeamControlDeps();
+  const role = (await runAcpCommand("/reviews --role feature", ctx({ root }), deps)).split("\n");
+  assert.equal(role[0], "post-merge review queue (1 of 3, --role feature):");
+  assert.equal(role[1], "  1. feature aaaaaaaa · ship the fix · [rejected — the gate failed]");
+
+  const status = (await runAcpCommand("/reviews --status rejected", ctx({ root }), deps)).split("\n");
+  assert.equal(status[0], "post-merge review queue (1 of 3, --status rejected):");
+  assert.equal(status[1], "  1. feature aaaaaaaa · ship the fix · [rejected — the gate failed]");
+
+  const grep = (await runAcpCommand("/reviews --grep crlf", ctx({ root }), deps)).split("\n");
+  assert.equal(grep[0], "post-merge review queue (1 of 3, --grep crlf):");
+  assert.ok(grep[1]!.startsWith("  3. bugfix cccccccc · hold the merge"), "keeps its whole-queue number");
+  const upper = (await runAcpCommand("/reviews --grep CRLF", ctx({ root }), deps)).split("\n");
+  assert.equal(upper[0], "post-merge review queue (1 of 3, --grep CRLF):");
+  assert.equal(upper[1], grep[1], "grep matches case-insensitively");
+
+  const composed = await runAcpCommand("/reviews --grep stale --role feature --status rejected", ctx({ root }), deps);
+  assert.equal(
+    composed,
+    await runAcpCommand("/reviews --role feature --status rejected --grep stale", ctx({ root }), deps),
+    "the three filters compose in any order",
+  );
+  assert.match(composed, /^post-merge review queue \(1 of 3, --role feature --status rejected --grep stale\):/);
+});
+
+test("/reviews filter misses and empty-queue answers use the CLI's lines", async () => {
+  const root = filterQueueRoot();
+  const deps = defaultTeamControlDeps();
+  assert.equal(
+    await runAcpCommand("/reviews --role clean", ctx({ root }), deps),
+    "no post-merge reviews for clean (post-merge review queue holds 3)",
+  );
+  assert.equal(
+    await runAcpCommand("/reviews --grep zzz", ctx({ root }), deps),
+    "no post-merge reviews matching --grep zzz (post-merge review queue holds 3)",
+  );
+  assert.equal(
+    await runAcpCommand("/reviews --grep zzz --role feature --status rejected", ctx({ root }), deps),
+    "no post-merge reviews matching --role feature --status rejected --grep zzz (post-merge review queue holds 3)",
+  );
+  assert.equal(
+    await runAcpCommand("/reviews --role feature --status rejected", ctx({ root: tmpdir() }), deps),
+    "post-merge review queue empty",
+  );
+});
+
+test("/reviews --grep searches a flag-shaped value as literal text, not a rival flag", async () => {
+  const root = tmpdir();
+  writeJsonFile(postReviewPath(root), {
+    pending: [
+      { commit: "aaaaaaaa11111111111111111111111111111111", role: "feature", summary: "mention --role here" },
+      { commit: "bbbbbbbb22222222222222222222222222222222", role: "qa", summary: "wait for the drain" },
+    ],
+  });
+  const reply = await runAcpCommand("/reviews --grep --role", ctx({ root }), defaultTeamControlDeps());
+  const lines = reply.split("\n");
+  assert.equal(lines[0], "post-merge review queue (1 of 2, --grep --role):");
+  assert.ok(lines[1]!.startsWith("  1. feature aaaaaaaa"));
+});
+
+test("/reviews passes the parsed filters to listPostReviews in a fixed shape", async () => {
+  const { deps, calls } = fakeDeps();
+  await runAcpCommand("/reviews --grep stale --status rejected --role feature", ctx(), deps);
+  await runAcpCommand("/reviews --role feature", ctx(), deps);
+  assert.deepEqual(calls, [
+    "listPostReviews:/repo:feature:rejected:stale",
+    "listPostReviews:/repo:feature:-:-",
+  ]);
 });
 
 test("/reviews --accept answers the fake's sentence and records the position and the guard", async () => {

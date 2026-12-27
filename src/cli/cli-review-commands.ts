@@ -21,14 +21,11 @@ import { loadConfigSafe } from "../config/config.js";
 import { currentBranch, targetBranch } from "../git/git.js";
 import {
   POST_REVIEW_STATES,
-  postReviewMatchesGrep,
-  postReviewState,
   renderPostReviewDetail,
   renderPostReviews,
-  scopePostReviews,
+  scopePostReviewEntries,
   type PostReviewState,
 } from "../review/post-merge-review-render.js";
-import { roleInScope } from "../roles/runner-ids.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { shortSha } from "../text/format.js";
 import { listChangedSentence, validPositionRange } from "../text/phrases.js";
@@ -36,7 +33,7 @@ import { parseOneOfList } from "../text/suggest.js";
 
 /** The missing-value wording of `reviews --status` (shared by the gate's statusFlagSpec and
  * parseStatusFlag's own fail, so the two cannot drift). */
-const REVIEWS_STATUS_VALUE_ERROR = "reviews --status needs a value";
+export const REVIEWS_STATUS_VALUE_ERROR = "reviews --status needs a value";
 
 /** The missing-value wording of `reviews --grep` (shared by the gate's grepFlagSpec and
  * parseGrepFlag's own fail, so the two cannot drift). */
@@ -45,7 +42,7 @@ const REVIEWS_GREP_VALUE_ERROR = grepValueError("reviews");
 /** Parse a `--status` value: a comma list of post-merge review states, deduplicated in
  * first-seen order, accepting only `POST_REVIEW_STATES` members. The first unknown piece fails
  * naming the accepted states, mirroring parseHistoryResultList's gotSuffix/typoSuffix shape. */
-function parseReviewStatusList(raw: string): PostReviewState[] {
+export function parseReviewStatusList(raw: string): PostReviewState[] {
   if (raw === "") fail(REVIEWS_STATUS_VALUE_ERROR);
   const parsed = parseOneOfList(
     raw,
@@ -108,33 +105,8 @@ export async function cmdReviews(root: string, args: string[], seams: FollowView
     // part 4/5): readAnnotatedPostReviews attaches `reviewingBy` to each entry a runner is
     // reviewing right now, so `--status reviewing` filters to it, the list's label names the
     // runner and the elapsed, and the JSON rows carry the annotation — under every read, scoped
-    // or not.
-    const whole = readAnnotatedPostReviews(root);
-    // The active clauses in the fixed order the header prints: --role, --status, --grep.
-    const filterText = [
-      roles ? `--role ${roles.join(",")}` : "",
-      states === null ? "" : `--status ${states.join(",")}`,
-      pattern === null ? "" : `--grep ${pattern}`,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    const keep = (e: PostReview) =>
-      (!roles || roleInScope(e.role, roles)) &&
-      (states === null || states.includes(postReviewState(e))) &&
-      (pattern === null || postReviewMatchesGrep(e, pattern));
-    if (states === null && pattern === null) {
-      // No status or grep clause: the pre-grep shape stays byte-identical — --role alone passes
-      // no filter text (the renderer synthesizes `--role <ids>` itself), and an unscoped read
-      // renders whole.
-      if (!roles) return { entries: whole, scope: undefined };
-      const scoped = scopePostReviews(whole, roles, keep);
-      return { entries: scoped.entries, scope: scoped.scope };
-    }
-    // A status or grep clause is active: scope even a grep-only read (roles=[]) so the kept
-    // entries keep their whole-queue numbers and the renderer's filtered header and no-match
-    // line work unchanged, naming every active clause in the filter text.
-    const scoped = scopePostReviews(whole, roles ?? [], keep, filterText);
-    return { entries: scoped.entries, scope: scoped.scope };
+    // or not. The filtering core is shared with ACP `/reviews` (scopePostReviewEntries).
+    return scopePostReviewEntries(readAnnotatedPostReviews(root), roles, states, pattern);
   };
   if (follow) {
     // Each frame re-reads the queue file and reads the clock once, so an entry that appears,
