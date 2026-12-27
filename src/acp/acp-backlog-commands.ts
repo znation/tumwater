@@ -26,10 +26,12 @@ import { positionFromWord, withCliWording } from "./acp-command-shared.js";
  * of the Filed reply. `/plan --list` and
  * `/bug --list` answer the CLI's active-list prose for the queue instead — read-only, no
  * filing — and the words after `--list` go through the CLI's own list scan (`--grep`,
- * `--ready`, `--held`, `--older-than`); `--done`, `--json`, `-f/--follow` and leftover words
- * refuse with the scan's or the seam's sentence. `/plan --show <n>` and
- * `/bug --show <n>` answer the CLI's show prose for the nth active entry instead — read-only
- * like `--list` — and any rest that is not exactly `--show <n>` refuses with the usage sentence.
+ * `--ready`, `--held`, `--older-than`, `--done`); `--json`, `-f/--follow` and leftover words
+ * refuse with the scan's or the seam's sentence. `--list --done` answers the finished list
+ * (PLANS.md ## Done or BUGS.md ## Fixed). `/plan --show <n>` and `/bug --show <n>` answer the
+ * CLI's show prose for the nth active entry instead, and `--show <n> --done` the nth finished
+ * entry — read-only like `--list` — and any other rest that is not `--show <n>` (optionally
+ * followed by `--done`) refuses with the usage sentence.
  * `/plan --retire <n> [--reason <text>]` and the bug twin move the nth active entry to the
  * kind's closed section as a retired record over the CLI's retire write, committing the file on
  * main; any other rest carrying `--retire` refuses with the usage sentence, recording nothing.
@@ -55,9 +57,10 @@ export const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
     }
     if (rest[0] === "--show") {
       const number = positionFromWord(rest[1]);
-      if (number === null || rest.length !== 2)
-        throw new Error(`${kind} --show takes a position: /${kind} --show <n>`);
-      return deps.showBacklog(ctx.root, kind, number);
+      const done = rest.length === 3 && rest[2] === "--done";
+      if (number === null || (rest.length !== 2 && !done))
+        throw new Error(`${kind} --show takes a position: /${kind} --show <n> [--done]`);
+      return deps.showBacklog(ctx.root, kind, number, done);
     }
     if (rest.includes("--edit")) {
       // A dash-shaped title word is a slipped flag, refused like the CLI's scanProseFlags,

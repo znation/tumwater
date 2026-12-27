@@ -5,7 +5,7 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { entryKey } from "../src/backlog/backlog-parts.js";
 import { openBugs, plannedPlans, entryAgeSuffix } from "../src/backlog/backlog.js";
-import { renderActiveListText, renderShownBacklogText } from "../src/cli/cli-backlog-view.js";
+import { renderBacklogListText, renderShownBacklogText } from "../src/cli/cli-backlog-view.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -747,11 +747,11 @@ test("bug --list names the recurrence wait's days left, and --json carries waitC
 });
 
 // The ACP `/plan --list`/`/bug --list` and `/plan --show <n>`/`/bug --show <n>` seams:
-// renderActiveListText and renderShownBacklogText are the exports the ACP handler answers
+// renderBacklogListText and renderShownBacklogText are the exports the ACP handler answers
 // through, so their text must equal what `tumwater plan/bug --list`/`--show` print for the
 // same fixture — the one-renderer contract — marks, tails and stamps and all.
 
-test("renderActiveListText prints the plan queue with hold and claim marks, as the CLI does", async () => {
+test("renderBacklogListText prints the plan queue with hold and claim marks, as the CLI does", async () => {
   const repo = makeRepo();
   fs.writeFileSync(path.join(repo, "PLANS.md"), seededPlansForList());
   const p1 = "Export series, part 1/2: add export (planned 2026-10-01)";
@@ -765,11 +765,11 @@ test("renderActiveListText prints the plan queue with hold and claim marks, as t
     `1. ${p1} [working on it: feature #2]${entryAgeSuffix(p1)}`,
     `2. ${p2} [blocked: requires Export series 1/2]${entryAgeSuffix(p2)}`,
   ].join("\n");
-  assert.equal(renderActiveListText(repo, "plan"), expected);
+  assert.equal(renderBacklogListText(repo, "plan"), expected);
   assert.equal((await cli(repo, "plan", "--list")).stdout, `${expected}\n`);
 });
 
-test("renderActiveListText prints the bug queue with the recurrence-wait tail, as the CLI does", async () => {
+test("renderBacklogListText prints the bug queue with the recurrence-wait tail, as the CLI does", async () => {
   const repo = makeRepo();
   fs.writeFileSync(path.join(repo, "BUGS.md"), [
     "# Bugs", "", "## Open", "",
@@ -786,27 +786,27 @@ test("renderActiveListText prints the bug queue with the recurrence-wait tail, a
     `1. ${b1} [blocked: waiting for a recurrence] (closes in 1 d unless it recurs)${entryAgeSuffix(b1)}`,
     `2. ${b2}${entryAgeSuffix(b2)}`,
   ].join("\n");
-  assert.equal(renderActiveListText(repo, "bug"), expected);
+  assert.equal(renderBacklogListText(repo, "bug"), expected);
   assert.equal((await cli(repo, "bug", "--list")).stdout, `${expected}\n`);
 });
 
-test("renderActiveListText answers the CLI's empty lines for a missing or empty section", () => {
+test("renderBacklogListText answers the CLI's empty lines for a missing or empty section", () => {
   const repo = makeRepo();
-  assert.equal(renderActiveListText(repo, "plan"), "no planned features");
-  assert.equal(renderActiveListText(repo, "bug"), "no open bugs");
+  assert.equal(renderBacklogListText(repo, "plan"), "no planned features");
+  assert.equal(renderBacklogListText(repo, "bug"), "no open bugs");
   fs.writeFileSync(
     path.join(repo, "PLANS.md"),
     ["# Plans", "", "## Planned", "", "_None yet._", "", "## Done", "", "_None yet._", ""].join("\n"),
   );
-  assert.equal(renderActiveListText(repo, "plan"), "no planned features");
+  assert.equal(renderBacklogListText(repo, "plan"), "no planned features");
 });
 
-// The ACP arm's filter route: renderActiveListText's optional flags argument runs the CLI's own
+// The ACP arm's filter route: renderBacklogListText's optional flags argument runs the CLI's own
 // list scan, so a filtered reply keeps the CLI's numbering, marks and age suffixes (pinned
 // against the CLI's stdout for the same args), and the refusals keep the CLI's wording or the
 // seam's own sentences for the forms a one-shot prose reply cannot honour.
 
-test("renderActiveListText's --grep keeps matching rows under unfiltered numbers, as the CLI does", async () => {
+test("renderBacklogListText's --grep keeps matching rows under unfiltered numbers, as the CLI does", async () => {
   const repo = makeRepo();
   const staleKey = utcDaysAgoKey(60);
   fs.writeFileSync(path.join(repo, "PLANS.md"), [
@@ -821,11 +821,11 @@ test("renderActiveListText's --grep keeps matching rows under unfiltered numbers
     "planned features in PLANS.md:",
     `2. ${stale}${entryAgeSuffix(stale)}`,
   ].join("\n");
-  assert.equal(renderActiveListText(repo, "plan", ["--grep", "stale"]), expected);
+  assert.equal(renderBacklogListText(repo, "plan", ["--grep", "stale"]), expected);
   assert.equal((await cli(repo, "plan", "--list", "--grep", "stale")).stdout, `${expected}\n`);
 });
 
-test("renderActiveListText's --older-than keeps the aged and the undated, as the CLI does", async () => {
+test("renderBacklogListText's --older-than keeps the aged and the undated, as the CLI does", async () => {
   const repo = makeRepo();
   const oldKey = utcDaysAgoKey(30);
   const todayKey = utcDaysAgoKey(0);
@@ -842,11 +842,11 @@ test("renderActiveListText's --older-than keeps the aged and the undated, as the
     `1. ${old}${entryAgeSuffix(old)}`,
     "3. undated open bug",
   ].join("\n");
-  assert.equal(renderActiveListText(repo, "bug", ["--older-than", "14"]), expected);
+  assert.equal(renderBacklogListText(repo, "bug", ["--older-than", "14"]), expected);
   assert.equal((await cli(repo, "bug", "--list", "--older-than", "14")).stdout, `${expected}\n`);
 });
 
-test("renderActiveListText's --ready and --held keep the eligible and held rows", () => {
+test("renderBacklogListText's --ready and --held keep the eligible and held rows", () => {
   const repo = makeRepo();
   const heldKey = utcDaysAgoKey(30);
   fs.writeFileSync(path.join(repo, "PLANS.md"), [
@@ -858,33 +858,33 @@ test("renderActiveListText's --ready and --held keep the eligible and held rows"
   ].join("\n"));
   const held = `held stale plan (planned ${heldKey})`;
   const eligible = "eligible fresh plan (planned 2026-12-01)";
-  assert.equal(renderActiveListText(repo, "plan", ["--ready"]), [
+  assert.equal(renderBacklogListText(repo, "plan", ["--ready"]), [
     "planned features in PLANS.md:",
     `2. ${eligible}${entryAgeSuffix(eligible)}`,
     "(1 held entry hidden; run `tumwater plan --list` to see them)",
   ].join("\n"));
-  assert.equal(renderActiveListText(repo, "plan", ["--held"]), [
+  assert.equal(renderBacklogListText(repo, "plan", ["--held"]), [
     "planned features in PLANS.md:",
     `1. ${held} [blocked: refused]${entryAgeSuffix(held)}`,
     "(1 unheld entry hidden; run `tumwater plan --list` to see them)",
   ].join("\n"));
 });
 
-test("renderActiveListText's flag refusals keep the CLI's wording and the seam's sentences", async () => {
+test("renderBacklogListText's flag refusals keep the CLI's wording and the seam's sentences", async () => {
   const repo = makeRepo();
   const refusals: [string[], RegExp][] = [
     [["--grep"], /--grep needs text \(usage: tumwater plan --list --grep <text>\)/],
     [["--grep", "a", "--grep", "b"], /--grep may only be given once/],
     [["-n", "5"], /-n needs --done \(it limits the finished entries listed\)/],
     [["--ready", "--held"], /--ready and --held are mutually exclusive: each keeps the entries the other hides/],
-    [["--done"], /--done lists the finished entries — plan --list answers the active queue/],
-    [["--done", "-n", "5"], /--done lists the finished entries — plan --list answers the active queue/],
+    [["--done", "--ready"], /--ready needs the active list \(finished entries carry no holds\)/],
+    [["--done", "--older-than", "3"], /--older-than needs the active list \(finished entries carry no waiting age\)/],
     [["--json"], /--json answers a data document — the ACP list reply is one prose snapshot/],
     [["-f"], /-f\/--follow repaints a live view — the ACP list reply is one prose snapshot/],
-    [["extra"], /--list takes --grep <text>, --ready, --held and --older-than <days> — file with \/plan <title> \+ body lines/],
+    [["extra"], /--list takes --grep <text>, --ready, --held, --older-than <days> or --done \[-n <count>\] — file with \/plan <title> \+ body lines/],
   ];
   for (const [flags, re] of refusals) {
-    const stderr = await expectFailAsync(async () => renderActiveListText(repo, "plan", flags));
+    const stderr = await expectFailAsync(async () => renderBacklogListText(repo, "plan", flags));
     assert.match(stderr, re, flags.join(" "));
   }
 });
@@ -905,6 +905,21 @@ test("renderShownBacklogText prints the nth entry as the CLI's --show does — h
   const first = "Export series, part 1/2: add export\n\nbody one";
   assert.equal(renderShownBacklogText(repo, "plan", 1), first);
   assert.equal((await cli(repo, "plan", "--show", "1")).stdout, `${first}\n`);
+});
+
+test("renderBacklogListText --done and renderShownBacklogText done answer the CLI's finished prose", async () => {
+  const repo = makeRepo();
+  const done = Array.from({ length: 3 }, (_, i) => `### Done ${i + 1} (done 2026-10-0${i + 1})\n\nbody ${i + 1}\n`);
+  fs.writeFileSync(path.join(repo, "PLANS.md"), `# Plans\n\n## Planned\n\n### Still planned\n\n## Done\n\n${done.join("\n")}`);
+  const listed = (await cli(repo, "plan", "--list", "--done", "-n", "2")).stdout;
+  assert.equal(renderBacklogListText(repo, "plan", ["--done", "-n", "2"]), listed.trimEnd());
+  assert.equal(listed.split("\n")[0], "done plans in PLANS.md, newest first:");
+  assert.equal(listed.split("\n")[1], "1. Done 1 (done 2026-10-01)");
+  assert.equal(listed.split("\n").at(-2), "(1 older; -n 3 shows more)");
+  const shown = (await cli(repo, "plan", "--show", "2", "--done")).stdout;
+  assert.equal(renderShownBacklogText(repo, "plan", 2, true), shown.trimEnd());
+  assert.equal(shown, "Done 2 (done 2026-10-02)\n\nbody 2\n");
+  assert.equal(renderShownBacklogText(repo, "plan", 9, true), "No done plan at position 9 — /plan --list --done lists the numbers.");
 });
 
 test("renderShownBacklogText prints the bug queue's entries the same way", async () => {
@@ -950,10 +965,10 @@ test("renderShownBacklogText answers the not-found sentence past the active list
   );
 });
 
-test("renderShownBacklogText's position is the number renderActiveListText's prose carries by title", () => {
+test("renderShownBacklogText's position is the number renderBacklogListText's prose carries by title", () => {
   const repo = makeRepo();
   fs.writeFileSync(path.join(repo, "PLANS.md"), seededPlansForList());
-  const listed = renderActiveListText(repo, "plan").split("\n");
+  const listed = renderBacklogListText(repo, "plan").split("\n");
   const shownTitle = renderShownBacklogText(repo, "plan", 2).split("\n")[0]!;
   assert.ok(listed[2]!.startsWith("2. "));
   assert.ok(listed[2]!.includes(shownTitle));

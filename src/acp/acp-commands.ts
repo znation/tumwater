@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../git/git-run.js";
 import { writeBytesAtomic } from "../files/files.js";
-import { renderActiveListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
+import { renderBacklogListText, renderShownBacklogText } from "../cli/cli-backlog-view.js";
 import {
   cancelWakeAt,
   cancelWakes,
@@ -180,16 +180,18 @@ export interface TeamControlDeps {
   /** The backlog-file core (`/plan`, `/bug`): file, commit on main and wake, answering the
    * problem sentence when a check stops it (src/backlog/backlog-file-entry.ts). */
   fileBacklogEntry: (root: string, kind: "bug" | "plan", title: string, body: string) => Promise<FileEntryOutcome>;
-  /** The CLI's active-list prose for one kind's queue — the text `tumwater bug --list` and
-   * `tumwater plan --list` print (src/cli/cli-backlog-view.ts renderActiveListText, over the
-   * CLI's own list scan); the `/plan --list` and `/bug --list` replies answer it verbatim,
-   * `flags` the words after `--list` that scan narrows the queue with. */
+  /** The CLI's list prose for one kind's queue — the active list, or the finished list under
+   * `--done` — the text `tumwater bug --list` and `tumwater plan --list` print
+   * (src/cli/cli-backlog-view.ts renderBacklogListText, over the CLI's own list scan); the
+   * `/plan --list` and `/bug --list` replies answer it verbatim, `flags` the words after
+   * `--list` that scan narrows the queue with. */
   listBacklog: (root: string, kind: "bug" | "plan", flags: readonly string[]) => string;
-  /** The CLI's `--show` prose for one kind's nth active entry — the text `tumwater plan --show
-   * <n>` prints (src/cli/cli-backlog-view.ts renderShownBacklogText, over the CLI's own show
-   * read and renderer); the `/plan --show <n>` and `/bug --show <n>` replies answer it, the
-   * not-found sentence for a past-the-end position included. */
-  showBacklog: (root: string, kind: "bug" | "plan", n: number) => string;
+  /** The CLI's `--show` prose for one kind's nth active entry — or, with `done`, its nth
+   * finished entry — the text `tumwater plan --show <n>` prints (src/cli/cli-backlog-view.ts
+   * renderShownBacklogText, over the CLI's own show read and renderer); the `/plan --show <n>`
+   * and `/bug --show <n>` replies answer it, the not-found sentence for a past-the-end position
+   * included. */
+  showBacklog: (root: string, kind: "bug" | "plan", n: number, done?: boolean) => string;
   /** The CLI's `plan --cancel <n>` / `bug --cancel <n>` write without its `--expect-title`
    * guard: cancelPlan/cancelBug (src/backlog/backlog-write.ts) remove the nth entry from the
    * file outright — no record kept — then the file commits on main under
@@ -319,7 +321,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       writeBytesAtomic(path.join(root, "tumwater.json"), fs.readFileSync(src));
     },
     fileBacklogEntry,
-    listBacklog: renderActiveListText,
+    listBacklog: renderBacklogListText,
     showBacklog: renderShownBacklogText,
     cancelBacklog: cancelBacklogOutcome,
     topBacklog: topBacklogOutcome,
@@ -423,8 +425,8 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
   { name: "inbox", inputHint: "[--grep <text>] [--role <id>[,<id>...]] | cancel <role> <n> | top <role> <n> | bottom <role> <n> | edit <role> <n> <text...>", description: "list the prompts queued for every role — narrowed by --grep or --role — or cancel one, or move one to the front or back, or edit one's text in place" },
-  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
-  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
+  { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days> | --done [-n <count>]] | --show <n> [--done] | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue (its finished entries with --done), or --show one in full (--show <n> --done for a finished one), or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
+  { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days> | --done [-n <count>]] | --show <n> [--done] | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue (its finished entries with --done), or --show one in full (--show <n> --done for a finished one), or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },

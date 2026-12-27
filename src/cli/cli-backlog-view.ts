@@ -446,11 +446,12 @@ function renderActiveList(
  * The optional `flags` argument is the ACP `--list` arm's route — the only caller that passes
  * it: with flags, the file's own `parseListArgs` scan runs first (the CLI shells' scan, so
  * every value and repeat refusal keeps the CLI's wording), then the forms a one-shot prose
- * reply cannot honour refuse (`--done`, whose finished entries render through a separate
- * builder, and `--json` and `-f/--follow`, each naming the snapshot), then leftover words with
- * a usage sentence naming the four read-only filters. An absent or empty `flags` keeps today's
- * unfiltered render byte-identical. */
-export function renderActiveListText(root: string, command: "bug" | "plan", flags: readonly string[] = []): string {
+ * reply cannot honour refuse (`--json` and `-f/--follow`, each naming the snapshot), then
+ * leftover words with a usage sentence naming the read-only filters. `--done` answers the
+ * finished list (renderFinishedList, the CLI's own `--list --done` prose); otherwise the
+ * active list renders. An absent or empty `flags` keeps today's unfiltered render
+ * byte-identical. */
+export function renderBacklogListText(root: string, command: "bug" | "plan", flags: readonly string[] = []): string {
   const fileName = command === "bug" ? "BUGS.md" : "PLANS.md";
   const sectionTitle = command === "bug" ? "Open" : "Planned";
   const bugSection = sectionTitle === "Open";
@@ -459,13 +460,13 @@ export function renderActiveListText(root: string, command: "bug" | "plan", flag
     return activeListEmptyLine(view, command) ?? activeListProse(view, fileName, command, bugSection);
   }
   const parsed = parseListArgs([...flags], command);
-  if (parsed.done) fail(`--done lists the finished entries — ${command} --list answers the active queue`);
   refuseListDoneRivals(parsed);
   refuseListHoldRival(parsed);
   if (parsed.json) fail("--json answers a data document — the ACP list reply is one prose snapshot");
   if (parsed.follow) fail("-f/--follow repaints a live view — the ACP list reply is one prose snapshot");
   if (parsed.rest.length > 0)
-    fail(`--list takes --grep <text>, --ready, --held and --older-than <days> — file with /${command} <title> + body lines`);
+    fail(`--list takes --grep <text>, --ready, --held, --older-than <days> or --done [-n <count>] — file with /${command} <title> + body lines`);
+  if (parsed.done) return renderFinishedList(root, fileName, bugSection, parsed.grep, parsed.count, false) as string;
   const view = activeListView(root, bugSection, sectionTitle, parsed.grep, parsed.olderThan, parsed.ready, parsed.held);
   return activeListEmptyLine(view, command) ?? activeListProse(view, fileName, command, bugSection);
 }
@@ -632,12 +633,21 @@ export function renderShownEntry(shown: { title: string; body: string }): string
 
 /** The ACP `/plan --show <n>` and `/bug --show <n>` seam: the CLI's own `--show` lines for the
  * nth active entry of the command's queue — the stamp-stripped heading, a blank line, the whole
- * body — or the not-found sentence for a position past the active list. Pre-checks the position
+ * body — or the not-found sentence for a position past the active list. `done` reads the
+ * finished entries (PLANS.md ## Done or BUGS.md ## Fixed) the same way, its miss sentence
+ * naming `--list --done`. Pre-checks the position
  * with the non-exiting findEntry: showEntry's locateEntry answers an out-of-range position
  * through terminal.ts's fail(), which ends the process, and a session process must never reach
  * it. One renderer, so the ACP reply cannot drift from the CLI's on numbering or stamps. */
-export function renderShownBacklogText(root: string, command: "bug" | "plan", n: number): string {
+export function renderShownBacklogText(root: string, command: "bug" | "plan", n: number, done = false): string {
   const fileName = command === "bug" ? "BUGS.md" : "PLANS.md";
+  if (done) {
+    const all = command === "bug" ? fixedBugEntries(root) : donePlanEntries(root);
+    const entry = all[n - 1];
+    if (entry === undefined)
+      return `No ${command === "bug" ? "fixed bug" : "done plan"} at position ${n} — /${command} --list --done lists the numbers.`;
+    return renderShownEntry({ title: entry.title, body: entry.body });
+  }
   const sectionTitle = command === "bug" ? "Open" : "Planned";
   const md = readTextIfExists(path.join(root, fileName)) ?? "";
   if (findEntry(md, sectionTitle, n) === undefined)

@@ -26,7 +26,7 @@ import {
   type AnswerOutcome,
 } from "../src/backlog/backlog-question-answer.js";
 import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
-import { renderActiveListText } from "../src/cli/cli-backlog-view.js";
+import { renderBacklogListText } from "../src/cli/cli-backlog-view.js";
 import { requestWake } from "../src/operator/operator-intent.js";
 import { scheduledWakeDir, wakeRequestPath } from "../src/paths.js";
 import { readJson } from "./helpers/json-read.js";
@@ -38,7 +38,7 @@ import { acpRepo, commitIn, gitRunner, sh, tmpdir, writeBacklogFile, writeConfig
 function fakeDeps(over?: {
   file?: FileEntryOutcome;
   list?: string;
-  /** Drive the real renderActiveListText instead of the fake prose; records no call. */
+  /** Drive the real renderBacklogListText instead of the fake prose; records no call. */
   realList?: boolean;
   show?: string;
   /** Override the retire member's answer (file, title, committed); default retires "Beta". */
@@ -103,12 +103,12 @@ function fakeDeps(over?: {
       return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: true };
     },
     listBacklog: (root, kind, flags) => {
-      if (over?.realList === true) return renderActiveListText(root, kind, flags);
+      if (over?.realList === true) return renderBacklogListText(root, kind, flags);
       calls.push(`listBacklog:${root}:${kind}:${flags.join(" ")}`);
       return over?.list ?? "no open bugs";
     },
-    showBacklog: (root, kind, n) => {
-      calls.push(`showBacklog:${root}:${kind}:${n}`);
+    showBacklog: (root, kind, n, done) => {
+      calls.push(`showBacklog:${root}:${kind}:${n}${done === true ? ":done" : ""}`);
       return over?.show ?? "shown entry";
     },
     cancelBacklog: async (root, kind, n) => {
@@ -670,13 +670,13 @@ test("/help shows the plan and bug rows with the retire, release, cancel and reo
   const text = helpText(ctx(), deps);
   assert.ok(
     text.includes(
-      "/plan [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place",
+      "/plan [--list [--grep <text> | --ready | --held | --older-than <days> | --done [-n <count>]] | --show <n> [--done] | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines — file a plan under PLANS.md ## Planned, or --list the queue (its finished entries with --done), or --show one in full (--show <n> --done for a finished one), or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place",
     ),
     "/help's plan row must carry the retire, release, cancel and reorder forms",
   );
   assert.ok(
     text.includes(
-      "/bug [--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place",
+      "/bug [--list [--grep <text> | --ready | --held | --older-than <days> | --done [-n <count>]] | --show <n> [--done] | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines — file a bug under BUGS.md ## Open, or --list the queue (its finished entries with --done), or --show one in full (--show <n> --done for a finished one), or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place",
     ),
     "/help's bug row must carry the retire, release, cancel and reorder forms",
   );
@@ -820,7 +820,7 @@ test("/plan --list with a leftover word refuses with the usage sentence without 
   const { deps, calls } = fakeDeps({ realList: true });
   await assert.rejects(
     () => runAcpCommand("/plan --list extra", ctx(), deps),
-    /--list takes --grep <text>, --ready, --held and --older-than <days> — file with \/plan <title> \+ body lines/,
+    /--list takes --grep <text>, --ready, --held, --older-than <days> or --done \[-n <count>\] — file with \/plan <title> \+ body lines/,
   );
   assert.deepEqual(calls, [], "the refusal reads no queue, files nothing, commits nothing, wakes no role");
 });
@@ -829,7 +829,7 @@ test("/bug --list with a leftover word refuses the same way", async () => {
   const { deps, calls } = fakeDeps({ realList: true });
   await assert.rejects(
     () => runAcpCommand("/bug --list extra", ctx(), deps),
-    /--list takes --grep <text>, --ready, --held and --older-than <days> — file with \/bug <title> \+ body lines/,
+    /--list takes --grep <text>, --ready, --held, --older-than <days> or --done \[-n <count>\] — file with \/bug <title> \+ body lines/,
   );
   assert.deepEqual(calls, []);
 });
@@ -838,7 +838,6 @@ test("/plan --list's real-seam refusals answer the CLI's or the seam's sentence"
   const { deps, calls } = fakeDeps({ realList: true });
   const refusals: [string, RegExp][] = [
     ["/plan --list --grep", /--grep needs text \(usage: tumwater plan --list --grep <text>\)/],
-    ["/plan --list --done", /--done lists the finished entries — plan --list answers the active queue/],
     ["/plan --list --json", /--json answers a data document — the ACP list reply is one prose snapshot/],
     ["/plan --list -f", /-f\/--follow repaints a live view — the ACP list reply is one prose snapshot/],
     // The seam's two rival delegations: the CLI shells pin these sentences through their own
@@ -851,6 +850,60 @@ test("/plan --list's real-seam refusals answer the CLI's or the seam's sentence"
     await assert.rejects(() => runAcpCommand(text, ctx(), deps), re, text);
   }
   assert.deepEqual(calls, [], "no refusal reaches the filing, commit or wake cores");
+});
+
+test("/plan --show 2 --done answers the finished entry's call with done set, and /bug --show 1 --done the same way", async () => {
+  const shown = "Older plan (done 2026-12-10)\n\nolder body";
+  const { deps, calls } = fakeDeps({ show: shown });
+  assert.equal(await runAcpCommand("/plan --show 2 --done", ctx(), deps), shown);
+  assert.equal(await runAcpCommand("/bug --show 1 --done", ctx(), deps), shown);
+  assert.deepEqual(calls, ["showBacklog:/repo:plan:2:done", "showBacklog:/repo:bug:1:done"]);
+});
+
+test("/plan --list --done and --show <n> --done answer the finished entries over the real core, refusing the active-only rivals", async () => {
+  const root = acpRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: "_None yet._" },
+    { heading: "## Done", body: "### Newer plan (done 2026-12-20)\n\nnewer body\n\n### Older plan (done 2026-12-10)\n\nolder body" },
+  ]);
+  writeBacklogFile(root, "BUGS.md", [
+    { heading: "## Open", body: "_None yet._" },
+    { heading: "## Fixed", body: "### Fixed bug (fixed 2026-12-15)\n\nbug body" },
+  ]);
+  commitIn(root, "seed finished entries");
+  const deps = defaultTeamControlDeps();
+  assert.equal(
+    await runAcpCommand("/plan --list --done", ctx({ root }), deps),
+    "done plans in PLANS.md, newest first:\n1. Newer plan (done 2026-12-20)\n2. Older plan (done 2026-12-10)",
+  );
+  assert.equal(
+    await runAcpCommand("/plan --list --done -n 1", ctx({ root }), deps),
+    "done plans in PLANS.md, newest first:\n1. Newer plan (done 2026-12-20)\n(1 older; -n 2 shows more)",
+  );
+  assert.equal(
+    await runAcpCommand("/plan --list --done --grep zzz", ctx({ root }), deps),
+    'no done plans match "zzz"',
+  );
+  assert.equal(
+    await runAcpCommand("/bug --list --done", ctx({ root }), deps),
+    "fixed bugs in BUGS.md, newest first:\n1. Fixed bug (fixed 2026-12-15)",
+  );
+  assert.equal(
+    await runAcpCommand("/plan --show 2 --done", ctx({ root }), deps),
+    "Older plan (done 2026-12-10)\n\nolder body",
+  );
+  assert.equal(
+    await runAcpCommand("/plan --show 9 --done", ctx({ root }), deps),
+    "No done plan at position 9 — /plan --list --done lists the numbers.",
+  );
+  await assert.rejects(
+    () => runAcpCommand("/plan --list --done --ready", ctx({ root }), deps),
+    /--ready needs the active list \(finished entries carry no holds\)/,
+  );
+  await assert.rejects(
+    () => runAcpCommand("/plan --list --done --older-than 3", ctx({ root }), deps),
+    /--older-than needs the active list \(finished entries carry no waiting age\)/,
+  );
 });
 
 // The `--show <n>` viewing mode: the reply is the CLI's show prose for the same nth active
@@ -889,10 +942,13 @@ test("/plan --show and /bug --show with a rest that is not exactly --show <n> re
       `/${kind} --show -1`,
       `/${kind} --show 1 extra`,
       `/${kind} --show 1 --show 1`,
+      `/${kind} --show 1 --done extra`,
+      `/${kind} --show --done`,
+      `/${kind} --show 1 --done --done`,
     ]) {
       await assert.rejects(
         () => runAcpCommand(text, ctx(), deps),
-        new RegExp(`${kind} --show takes a position: /${kind} --show <n>`),
+        new RegExp(`${kind} --show takes a position: /${kind} --show <n> \\[--done\\]`),
       );
     }
     assert.deepEqual(calls, []);
