@@ -577,12 +577,13 @@ test("a prompt run stamps the claim it staged itself, but not an assigned claim 
   // A run started by a queued prompt that staged its own claim (source "staged") must put the
   // Claim trailer on its commit, or the queued change never releases that claim.
   const staged = await setup();
-  const stagedClaim = { file: "PLANS.md" as const, key: "alpha", title: "Alpha (planned 2026-01-01 by operator)", at: 5 };
+  const stagedClaim = { file: "PLANS.md" as const, key: "alpha", title: "Alpha (planned 2026-01-01 by operator)", at: 2_000 };
   const stagedState: RunnerState = { ...freshRunnerState("feature-2"), claim: { ...stagedClaim, source: "staged" as const } };
   const { ctx: stagedCtx } = makeCtx(staged.root, staged.wt, stagedState, {
     role: "feature-2",
     userPrompt: "fix alpha",
     finalText: "SUMMARY: implement alpha\n",
+    piStartedAt: 1_000,
   });
   assert.equal((await stageRunMerge(stagedCtx)).result, "queued");
   assert.deepEqual(claimOf(sh(staged.wt, "git", "log", "-1", "--format=%B")), {
@@ -590,6 +591,21 @@ test("a prompt run stamps the claim it staged itself, but not an assigned claim 
     key: "alpha",
     title: stagedClaim.title,
   });
+
+  // A staged claim left over from an earlier run (staged before this run's pi started), and an
+  // assigned claim the prompt run carries, are entries this run did not work: no Claim line.
+  for (const [source, at] of [["staged", 500], ["assigned", 2_000]] as const) {
+    const other = await setup();
+    const otherState: RunnerState = { ...freshRunnerState("feature-2"), claim: { ...stagedClaim, at, source } };
+    const { ctx: otherCtx } = makeCtx(other.root, other.wt, otherState, {
+      role: "feature-2",
+      userPrompt: "rename the flag",
+      finalText: "SUMMARY: rename the flag\n",
+      piStartedAt: 1_000,
+    });
+    assert.equal((await stageRunMerge(otherCtx)).result, "queued");
+    assert.equal(claimOf(sh(other.wt, "git", "log", "-1", "--format=%B")), undefined, `${source} claim at ${at}`);
+  }
 });
 
 test("a missing SUMMARY is recovered with one follow-up turn", async () => {

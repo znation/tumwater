@@ -35,7 +35,7 @@ As a test: a log with long waits, then a `max_concurrent_changed` event that rai
 
 **Cause.** `stageRunMerge` (src/run/run-stage.ts) stamped the Claim trailer only when `userPrompt === null`, so a prompt run's commit carried no trailer even when `recordStagedClaims` had staged the claim itself. `releaseClaims` (src/scheduling/scope.ts) needs that trailer to release the claim as `queued`.
 
-**Fix:** `stageRunMerge` stamps the trailer when the run's claim is staged (`source: "staged"`) as well as for a fresh run. A prompt run that carries an assigned claim still stamps none. The `withdrawn` release and `staleClaimEntries` parts stay open in their own entry.
+**Fix:** `stageRunMerge` stamps the trailer when this run staged the claim (`source: "staged"`, staged no earlier than the run's pi start) as well as for a fresh run. A prompt run that carries an assigned claim, or a staged claim left over from an earlier run, still stamps none. The `withdrawn` release and `staleClaimEntries` parts stay open in their own entry.
 
 **Validation gap:** none — the existing run-stage fixtures reproduced it: a new test with a staged claim on a prompt run failed before the fix (no trailer) and passes after; no fake was missing.
 
