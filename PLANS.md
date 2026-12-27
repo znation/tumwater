@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo model picker, part 2/3: a pick in Paseo's own model picker is saved to `tumwater.json`, with the choices from Paseo's model lists (requires part 1/3 landed) (reported by the user 2026-12-26)
 
+**Needs review 2026-12-27 by feature: too large for one run.** It bundles at least four separate changes: the `tumwater paseo set-model` subcommand (contract, config lock, validator refusals, round-trip tests); the plugin's model-list fetch, handle and `paseo provider models` fallback, and the backend mapping; the ACP `discover`/`config`/`configure` transformer with the pre-`config` re-send guard and the `thought_level` option; and the docs. Each needs its own tests, and the plugin side cannot be checked against the SDK without `npm run paseo-plugin:check` installing it over the network. Split it into a CLI-writer part and a plugin-picker part before claiming.
+
 **Goal.** With the plugin installed, the model picker of a Tumwater agent lists the models Paseo knows for the backends tumwater can run, and a pick sets the team's default tier in `tumwater.json`. The running team applies it through the normal live reload.
 
 **Decisions (from the user, 2026-12-26).** Paseo's backend and model lists are the source of the choices; tumwater builds no list of its own. The picker sets `model.default`; `small`, `strong` and per-role overrides keep their values (part 3/3 edits those).
