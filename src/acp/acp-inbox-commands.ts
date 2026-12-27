@@ -43,7 +43,7 @@ export function resolveAcpPromptRole(root: string, word: string, deps: TeamContr
   return resolveRoleWord(root, word, deps);
 }
 
-/** The dequeue race's one line, shared by the three `/inbox` verbs' gone mappings: a
+/** The dequeue race's one line, shared by the four `/inbox` verbs' gone mappings: a
  * concurrent dequeue is a normal race, not an error, so the reply names the role that took
  * the prompt — sayPromptGone's sentence, verbatim. */
 function inboxGoneLine(position: number, role: string): string {
