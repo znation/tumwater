@@ -15,7 +15,7 @@
  * modules; this file owns the shared sequence, including each row's flag rejection and its
  * ready-repo gate. An error escaping main() funnels through its catch to fail(errorMessage(err)),
  * the CLI's one error path. */
-import { historyTrailForm, parseCountFlag, parseGrepFlag, parseModelFlag, parseResultFlag, peelPositionals } from "./cli/cli-args.js";
+import { historyTrailForm, parseCountFlag, parseGrepFlag, parseModelFlag, parseResultFlag, peelPositionals, withoutGrepToken } from "./cli/cli-args.js";
 import { hasFollowFlag } from "./cli/cli-flag-specs.js";
 import type { LiftableHold } from "./backlog/backlog-release.js";
 import type { FiledEntry } from "./backlog/backlog-write.js";
@@ -478,9 +478,7 @@ async function cmdHelpCase(args: string[]): Promise<void> {
     // the --grep flag token itself, so a leftover is any other token still in `rest`.
     const { rest, pattern } = parseGrepFlag(args, HELP_GREP_VALUE_ERROR);
     if (pattern === null) fail(HELP_GREP_VALUE_ERROR); // unreachable: parseGrepFlag fails valueless
-    const leftover = [...rest];
-    const flagIndex = leftover.indexOf("--grep");
-    if (flagIndex >= 0) leftover.splice(flagIndex, 1); // Drop the parsed flag, not a repeated one.
+    const leftover = withoutGrepToken(rest);
     if (leftover.length > 0) fail(`help --grep takes only its search text (usage: tumwater help --grep <text>)`);
     const matches = searchHelp(pattern);
     if (matches.length === 0) {

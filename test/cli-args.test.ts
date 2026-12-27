@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flagValue, parseBranchFlag, parseCountFlag, parseDurationFlag, parseGrepFlag, parsePortFlag, parsePositionFlag, parseRoleFlag, parseRoleListFlag, rejectFlagLookingValue, rejectRepeatWord, scanPositionArgs, tokenValueProblem, TOKEN_VALUE_ERROR } from "../src/cli/cli-args.js";
+import { flagValue, parseBranchFlag, parseCountFlag, parseDurationFlag, parseGrepFlag, parsePortFlag, parsePositionFlag, parseRoleFlag, parseRoleListFlag, rejectFlagLookingValue, rejectRepeatWord, withoutGrepToken, scanPositionArgs, tokenValueProblem, TOKEN_VALUE_ERROR } from "../src/cli/cli-args.js";
 import { durationLabel, parseDurationMs, spanLabel } from "../src/text/duration.js";
 import {
   rejectUnknownArgs,
@@ -127,6 +127,13 @@ test("parseGrepFlag keeps a flag-shaped or single-dash token as the pattern text
   assert.deepEqual(flag, { rest: ["--grep"], pattern: "--since" });
   const dash = expectOk(() => parseGrepFlag(["--grep", "-f"], err));
   assert.deepEqual(dash, { rest: ["--grep"], pattern: "-f" });
+});
+
+test("withoutGrepToken drops only the first --grep, so a second one is still left to refuse", () => {
+  // parseGrepFlag's rest keeps its own flag token; the helper removes that first token only.
+  assert.deepEqual(withoutGrepToken(["--grep", "--grep", "-n"]), ["--grep", "-n"]);
+  assert.deepEqual(withoutGrepToken(["--grep"]), []);
+  assert.deepEqual(withoutGrepToken(["-n"]), ["-n"]);
 });
 
 test("parseGrepFlag returns null and leaves rest unchanged when the flag is absent", () => {

@@ -1,7 +1,7 @@
 /** The `/prompt` parser and the `/inbox` ACP command: the queue list (optionally narrowed by
  * `--grep` or `--role`) and its role-scoped cancel, top, bottom and edit verbs. */
 
-import { parseGrepFlag, parseRoleListValue, rejectRepeatFlag } from "../cli/cli-args.js";
+import { parseGrepFlag, parseRoleListValue, rejectRepeatFlag, withoutGrepToken } from "../cli/cli-args.js";
 import { PROMPT_GREP_VALUE_ERROR } from "../cli/cli-command-args.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
@@ -126,11 +126,7 @@ export const inboxHandler: CommandHandler = async (rest, ctx, deps, bodyLines) =
   if (rest[0] === "--grep" || rest[0] === "--role") {
     return withCliWording(ctx.root, () => {
       const { rest: remainder, pattern } = parseGrepFlag(rest, PROMPT_GREP_VALUE_ERROR);
-      const trailing = [...remainder];
-      // parseGrepFlag leaves the parsed flag token in rest; drop that occurrence so only a
-      // second --grep counts as a repeat and any other token is a leftover.
-      const grepAt = trailing.indexOf("--grep");
-      if (grepAt >= 0) trailing.splice(grepAt, 1);
+      const trailing = withoutGrepToken(remainder);
       rejectRepeatFlag(trailing.includes("--grep"), "--grep");
       let roles: string[] | undefined;
       for (let i = 0; i < trailing.length; i++) {

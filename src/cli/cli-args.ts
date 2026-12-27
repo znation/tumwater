@@ -188,6 +188,17 @@ export function parseGrepFlag(args: string[], missingValueError: string): { rest
   return { rest, pattern: value };
 }
 
+/** The `rest` a parseGrepFlag caller checks for a second `--grep` or a leftover token. That
+ * parser removes the pattern's value token but keeps the `--grep` flag token itself, so this
+ * drops that one occurrence (the first); anything still in the list is a repeat or a leftover.
+ * Shared by `help --grep` and `/inbox --grep`, which each refuse whatever remains. */
+export function withoutGrepToken(rest: readonly string[]): string[] {
+  const out = [...rest];
+  const at = out.indexOf("--grep");
+  if (at >= 0) out.splice(at, 1);
+  return out;
+}
+
 /** Parse an optional `--type <eventType>` exact-type filter flag for the event feed view
  * (logs): the exact type id, or null when absent, returned alongside `rest` — the args with
  * the flag's value token removed, exactly like parseGrepFlag. It mirrors that parser and not
