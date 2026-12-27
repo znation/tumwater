@@ -87,6 +87,28 @@ As a test: two instances, one with a queued change for entry A and a claim on en
 
 **Fix direction.** Give "changed" with no `mergedCommit` its own arm in `settleReviewFixOutcome`: settle the entry as repaired by what main already holds, count no failure, log no "could not merge" warning, and do not record or print the unmerged sha as merged. There is no new commit, so queue no review of the fix. Test that the entry settles with no failure and no warning, and that an ordinary failed fix merge still counts one.
 
+### Opening a Tumwater agent in Paseo applies the mode Paseo remembered, so it can stop or pause a running team; a closed agent cannot be reopened at all, which hides most of this today (reported by the user 2026-12-26)
+
+**Symptom 1: a remembered mode changes the team.** The mode picker is the team's power switch (plans/paseo-acp.md D12), but Paseo treats a mode as an agent setting: it saves the mode and sends it again whenever the session opens. Tumwater obeys it as if the operator had just picked it. Seen 2026-12-26, with Paseo's published plugin adapter (`@getpaseo/plugin` 0.22.4) driving `tumwater acp` in a throwaway repository:
+
+| Session | Saved mode | Team before | Result |
+| --- | --- | --- | --- |
+| new agent, tumwater 0.22.0 | `stopped` | running | the team is stopped |
+| reopened, patched copy (below) | `stopped` | running | the team is stopped |
+| reopened, patched copy | `paused` | running | the team is paused |
+| reopened, patched copy | `paused` | stopped | the agent fails to open: "the team is stopped; pick running to start it" |
+
+So: stop the team in Paseo, start it later from the CLI, open the agent again, and the team stops. For new agents, Paseo's source shows the form filling in the last mode used with the provider; that step was read, not seen.
+
+**Symptom 2: a closed agent cannot be reopened.** With the plugin, `paseo agent reload <id>` and `paseo send <id> …` on a closed Tumwater agent both fail with `Provider does not support session.persistence` (seen with Paseo 0.22.4, tumwater 0.22.0, plugin 0.1.2). Paseo's plugin adapter only offers that when the agent advertises `loadSession`, and it reopens with `session/load`. `agentCapabilities()` in src/acp/acp-server-handlers.ts advertises `loadSession: false` and `sessionCapabilities.resume`, which that adapter never uses (v0.18.2 and v0.22.4). docs/paseo.md "Idle cleanup and catching up" promises a reconnect that does not happen.
+
+**Fix both together.** Fixing symptom 2 alone exposes every row of the table.
+1. Advertise `loadSession: true` and serve `session/load` through the `session/resume` handler; keep `session/resume` for other clients. The patched copy did exactly this, plus the `configId` fix, and reopening worked. Check that the catch-up message still shows once and that Paseo keeps the earlier timeline.
+2. Reopening also needs the open `configId` bug fixed: without it the reopen fails with `unknown config option: undefined`, because Paseo re-sends `feed` and `send to` first (seen).
+3. Ignore a re-sent mode. In the plugin, an ACP transformer can tell the two apart: every re-sent value reaches `configure` before the session's first `config` call, and a real pick comes after it (order seen with the 0.22.4 adapter). Answer the early ones `"handled"` and send nothing to tumwater; the agent then shows the team's actual mode. "Paseo model picker, part 2/3" needs the same rule for models, so build it once and share it.
+
+**Tests.** Opening or reopening with a saved `stopped`, `paused` or `running` leaves the team as it was, whether running, paused or stopped, and the reported mode is the team's own. A pick made after the open still works. `session/load` answers like `session/resume`. The early-or-real rule lives under paseo-plugin/shared/ so the root suite covers it.
+
 ## Fixed
 
 ## Verified
