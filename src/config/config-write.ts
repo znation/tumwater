@@ -35,7 +35,9 @@ import {
   without,
   preservingFileRoles,
   preserveFileRoles,
+  withEntryOrDropped,
   withSectionOrDropped,
+  withoutNestedField,
   type ConfigRecord,
 } from "./config-write-core.js";
 import { exponentRefusal } from "./config-write-exponent.js";
@@ -60,13 +62,9 @@ function dropNestedBackendField(
   backend: string,
   field: string,
 ): TumwaterConfig {
-  const record = next as unknown as { backends?: Record<string, Record<string, unknown>> };
-  const backends = { ...(record.backends ?? {}) };
-  const entry = { ...(backends[backend] ?? {}) };
-  delete entry[field];
-  if (Object.keys(entry).length === 0) delete backends[backend];
-  else backends[backend] = entry;
-  return { ...next, backends: backends };
+  const record = next as unknown as { backends?: Record<string, unknown> };
+  const backends = withoutNestedField(record.backends ?? {}, backend, field);
+  return { ...next, backends: backends as Record<string, Record<string, unknown>> };
 }
 
 // The result union the config-write verbs return: either the parsed value and the previous
@@ -427,11 +425,7 @@ function unsetBackendField(
   if (!Object.hasOwn(rawEntry, parsed.field)) return { cfg, oldValue: undefined }; // absent file field: a no-op success
   const oldValue = rawEntry[parsed.field];
   const record = cfg as unknown as ConfigRecord;
-  const backends = { ...(record.backends as Record<string, Record<string, unknown>> | undefined) };
-  const entry = { ...(backends[parsed.id] ?? {}) };
-  delete entry[parsed.field];
-  if (Object.keys(entry).length === 0) delete backends[parsed.id];
-  else backends[parsed.id] = entry;
+  const backends = withoutNestedField(objectOrEmpty(record.backends), parsed.id, parsed.field);
   return { cfg: withSectionOrDropped(root, cfg, "backends", backends), oldValue };
 }
 
@@ -451,10 +445,9 @@ function unsetRoleField(
   // write must not re-expand the operator's partial section to every built-in.
   const record = cfg as unknown as ConfigRecord;
   const nextEntry = without(rawEntry, parsed.field); // the file's own entry (its field was present, checked above)
-  if (Object.keys(nextEntry).length > 0)
-    return { cfg: { ...cfg, roles: { ...rawRoles, [parsed.id]: nextEntry } } as unknown as TumwaterConfig, oldValue };
-  // The entry emptied: drop it, and the whole `roles` section when it was the last one.
-  const nextRoles = without(rawRoles, parsed.id);
+  // The entry empties when its last field goes: drop it, and the whole `roles` section when it
+  // was the last one.
+  const nextRoles = withEntryOrDropped(rawRoles, parsed.id, nextEntry);
   if (Object.keys(nextRoles).length === 0) return { cfg: without(record, "roles") as unknown as TumwaterConfig, oldValue };
   return { cfg: { ...cfg, roles: nextRoles } as unknown as TumwaterConfig, oldValue };
 }

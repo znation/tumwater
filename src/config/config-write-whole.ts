@@ -15,7 +15,7 @@ import type { SeamModelOverrides, TumwaterConfig } from "./config-schema.js";
 import { validateConfig } from "./config-validation.js";
 import { collapseBackendAliases, overlayDefaults, defaultConfig, knownRoleIdsCached } from "./config.js";
 import { checkDailyBudgetUsd } from "./config-keys.js";
-import { fail, rawConfigObject, withConfigLockResult, preserveFileRoles, without, writeConfigMutation } from "./config-write-core.js";
+import { fail, rawConfigObject, withConfigLockResult, preserveFileRoles, withEntryOrDropped, without, writeConfigMutation } from "./config-write-core.js";
 import { unknownRoleMessage } from "../roles/roles.js";
 
 /** Set the daily cost budget cap in tumwater.json through the shared writer idiom (see
@@ -92,13 +92,11 @@ export function setRoleModelFields(
       unchanged = true;
       return cfg; // writeConfigMutation skips the write — file bytes identical
     }
-    const nextRoles = { ...rawRoles };
     // Clearing the entry's last override empties it — never leave an empty `roles.<base>: {}`
     // (the file-wide no-empty-object invariant unsetConfigKey's `without` keeps); an emptied
     // entry falls back to the catalog's defaults at load. When the section empties entirely,
     // drop the `roles` key too, exactly as unsetConfigKey's role branch does.
-    if (Object.keys(nextEntry).length === 0) delete nextRoles[base];
-    else nextRoles[base] = nextEntry;
+    const nextRoles = withEntryOrDropped(rawRoles, base, nextEntry);
     if (Object.keys(nextRoles).length === 0)
       return without(cfg as unknown as Record<string, unknown>, "roles") as unknown as TumwaterConfig;
     return { ...cfg, roles: nextRoles } as unknown as TumwaterConfig;

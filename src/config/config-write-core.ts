@@ -138,6 +138,27 @@ export function without<T extends Record<string, unknown>>(obj: T, key: string):
   return copy;
 }
 
+/** Put `entry` at `section[key]`, or drop `section[key]` when `entry` is empty (the file's
+ * no-empty-object invariant); returns the new section. The caller drops the top-level section
+ * when the result itself is empty (withSectionOrDropped or without). */
+export function withEntryOrDropped(
+  section: Record<string, unknown>,
+  key: string,
+  entry: Record<string, unknown>,
+): Record<string, unknown> {
+  return Object.keys(entry).length === 0 ? without(section, key) : { ...section, [key]: entry };
+}
+
+/** Remove `field` from `section[key]` and drop the entry when it empties; returns the new
+ * section. */
+export function withoutNestedField(
+  section: Record<string, unknown>,
+  key: string,
+  field: string,
+): Record<string, unknown> {
+  return withEntryOrDropped(section, key, without(objectOrEmpty(section[key]), field));
+}
+
 /** The raw parsed tumwater.json as a plain object — the pre-defaults view `unsetConfigKey`'s
  * presence check needs, because the merged config always carries defaults a top-level key or a
  * `roles.<id>.<field>` (e.g. the seeded `minRunIntervalSeconds`) may never have been set to.
