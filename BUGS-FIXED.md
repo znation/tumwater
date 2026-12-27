@@ -5,6 +5,31 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A change rejected after its author was assigned the next entry loses its claim: the revision runs under the wrong entry and a sibling instance is handed the same work (reported by the user 2026-12-26) — fixed 2026-12-27 by the bugfix role
+
+**Symptom.** On 2026-12-26 feature-2 spent 27.5 minutes building the ACP `--top`/`--bottom` forms that feature was already revising, and the duplicate was dropped as withdrawn. The same thing happened on 2026-12-23 with the ACP `/questions --answered` view: feature's change was rejected at 21:19:38, feature-2 was assigned that entry at 21:19:40, and feature's own revision was the one dropped, at 21:55:48.
+
+**Reproduce.** From .tumwater/log/events.jsonl.1 (rotated 2026-12-26 22:01), 2026-12-26:
+
+- 08:33:10 feature queues the `--top`/`--bottom` change and its claim is released as queued.
+- 08:39:56 feature is assigned the next entry, `--edit`.
+- 09:33:25 the gate rejects the queued change, and feature starts the revision while its claim still names `--edit`.
+- 09:33:26 feature-2 is assigned `--top`/`--bottom`.
+- 09:40:39 feature's self-check reports "this run is assigned one backlog entry but moved a different one". The merged commit 5eaea68b1 carries `--edit` in its Claim trailer, and at 09:40:41 the `--edit` claim is released as queued although no change for it exists.
+- 11:20:55 feature-2's finished change is dropped as withdrawn.
+
+As a test: two instances, one with a queued change for entry A and a claim on entry B; reject A, poll, and check that no sibling is assigned A.
+
+**Cause.** While the change is queued, `collectClaimGroups` (src/scheduling/scope.ts) holds its entry through `queuedMergeClaims`. The rejection deletes the merge ref, so that hold ends. `recordRejectedChange` (src/merge/merge-core.ts) sets `state.revision` but does not touch `state.claim`, which now names a different entry. `heldKeys` (src/scheduling/claims.ts) reads only `state.claim`. The group hold in `releaseClaims` does not help, because it covers only a busy runner with no claim at all.
+
+**Possible further effect, from reading the code and not seen in the logs.** `recordRejectedChange` passes `state.claim` to `holdEntryAfterExhaustion`, so a revision chain that runs out in this state would put the hold on the wrong plan.
+
+**Fix direction.** When a rejection starts a revision, set the runner's claim back to the entry the rejected change moved, which the queued change's own claim record names. Release the newer claim, which has no work behind it yet, so a sibling can take it. If a run on the newer entry is already in flight when the rejection arrives, keep that claim and hold the rejected entry through the pending revision instead. Test both cases, and that the revision raises no `assignedMovedFinding`.
+
+**Fix:** `recordRejectedChange` (src/merge/merge-core.ts) takes the rejected change's claim, the queued merge's `claim`. An idle runner's claim moves to that entry, so the revision works it and the newer entry is free for a sibling. A runner with a run or a resume in flight keeps its claim. `queuedMergeClaimKeys` (src/scheduling/scope.ts) holds the rejected entry through a pending revision by reading the Claim trailer on the rejected ref's commit. The exhausted-chain hold now names the rejected claim too. A revision that starts after an in-flight run ends still runs under that run's claim; this change does not re-point it.
+
+**Validation gap:** none — the suite reproduced it: with the restore call removed, the idle-runner test fails with the claim left on the newer entry, and the in-flight test fails with the hold removed.
+
 ### A revision run can commit the whole change under a message that describes only the revision, so main's history misnames the feature and the post-merge review rejects it (reported by the user 2026-12-26) — fixed 2026-12-27 by the bugfix role
 
 **Symptom.** Two features merged on 2026-12-26 with a placeholder deletion as their subject. c0e771856, "Remove stray `_None yet._` placeholder from PLANS.md `## Planned`", is the ACP `/questions --answered` narrowing: 8 files, 236 insertions. b5b13c0c8, "Delete stale `_None yet._` placeholder beside PLANS.md Planned entries", is the ACP `/reviews` filters: 8 files, 276 insertions. The post-merge review rejected c0e771856 only because the message did not match the diff, and said the code and tests "appear internally coherent". It rejected 5eaea68b1 for a related reason: the subject was right, but the WHY and the Objection 1 line claimed a placeholder deletion that the diff does not show.

@@ -18,7 +18,7 @@ import type { SkipReason } from "../runner/runner-state-types.js";
 import { MERGE_CONFLICT_LIMIT } from "../runner/runner-leftover.js";
 import { queuedMerges } from "../merge/merge-queue.js";
 import { logEventBestEffort, warnEventBestEffort } from "../events/events.js";
-import { commitExists, commitMessage, isMergedInto } from "../git/git.js";
+import { commitExists, commitMessage, isMergedInto, refSha } from "../git/git.js";
 import { mergePinSha } from "../merge/merge-pins.js";
 import { queuedMergeRoles } from "../merge/merge-queue.js";
 import { type EligibleEntry, eligibleEntries } from "../backlog/backlog-eligibility.js";
@@ -30,6 +30,7 @@ import {
   listedKeys,
   withdrawnWorkWarning,
   type ClaimReleaseReason,
+  type ClaimRunner,
 } from "./claims.js";
 import { deleteRef } from "../git/git.js";
 import { rejectedRefName } from "../paths.js";
@@ -179,7 +180,10 @@ export function noteSkip(root: string, runner: RoleRunner, reason: SkipReason | 
  * only its merge pin (part 3e/7), so a pin with no queue file is read back through its
  * commit's Claim trailer; a missing queue dir reads as nothing queued, like every reader in
  * merge-queue.ts. */
-async function queuedMergeClaimKeys(root: string, runners: readonly RoleRunner[]): Promise<Map<string, Set<string>>> {
+export async function queuedMergeClaimKeys(
+  root: string,
+  runners: readonly ClaimRunner[],
+): Promise<Map<string, Set<string>>> {
   const byBase = new Map<string, Set<string>>();
   const roleBases = new Map<string, string>();
   for (const r of runners) roleBases.set(r.role, baseRoleOf(r.role));
@@ -216,6 +220,18 @@ async function queuedMergeClaimKeys(root: string, runners: readonly RoleRunner[]
   );
   for (const hit of reads) {
     if (hit !== null) add(hit.role, hit.key);
+  }
+  // A pending revision holds the entry its rejected change moved: the rejected ref's commit
+  // carries that change's Claim trailer. The rejection moved the runner's claim only when no run
+  // was in flight, so a runner still working a newer entry keeps that claim and this hold keeps
+  // the rejected entry out of a sibling's hands until the revision runs.
+  for (const r of runners) {
+    if (r.state.revision === undefined) continue;
+    const sha = await refSha(root, rejectedRefName(r.role)).catch(() => null);
+    if (!sha) continue;
+    const message = await commitMessage(root, sha).catch(() => null);
+    const claim = message === null ? undefined : claimOf(message);
+    if (claim !== undefined) add(r.role, claim.key);
   }
   return byBase;
 }

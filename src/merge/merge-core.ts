@@ -279,7 +279,15 @@ async function applyGateVerdictBookkeeping(
     // persisted state. A reviewer-fix pin (pinRef set) skips this: the rejected bytes are the
     // reviewer's own repair, not the author's change to revise — the review entry's settle keeps
     // it open for a fresh review run instead (INV-BT8).
-    await recordRejectedChange(root, role, state, state.lastReview?.head ?? req.sha, req.revisionRound, req.priorReview?.counts);
+    await recordRejectedChange(
+      root,
+      role,
+      state,
+      state.lastReview?.head ?? req.sha,
+      req.revisionRound,
+      req.priorReview?.counts,
+      req.claim,
+    );
   }
   // Persist the verdict immediately, not at the run's end save: the gate's bookkeeping is
   // cross-run memory (a persisted "reject" injects a "your previous change was rejected"
@@ -399,6 +407,7 @@ export async function recordRejectedChange(
   rejectedHead: string,
   revisionRound?: number,
   priorCounts?: number[],
+  rejectedClaim?: MergeClaim,
 ): Promise<void> {
   if (role === DIRECTOR_ROLE) return;
   const nextRound = (revisionRound ?? 0) + 1;
@@ -426,12 +435,25 @@ export async function recordRejectedChange(
     // it must never make the already-terminal exhaustion throw (a BUGS.md claim is never held
     // — the convergence hold is PLANS.md-only by design: it parks the revised plan for the plan
     // role to clear, which resolves a bug's hold by splitting it rather than parking it).
-    await holdEntryAfterExhaustion(root, role, state.claim, reasons);
+    await holdEntryAfterExhaustion(root, role, rejectedClaim ?? state.claim, reasons);
     logEventBestEffort(root, { source: role, type: "revision", action: "exhausted", round: nextRound, sha: rejectedHead });
     return;
   }
   await setRef(root, rejectedRefName(role), rejectedHead);
+  if (rejectedClaim !== undefined) restoreRejectedClaim(state, rejectedClaim);
   state.revision = { sha: rejectedHead, round: nextRound, at: Date.now(), reasonCounts: counts };
+}
+
+/** Point the runner's claim at the entry its rejected change moved, so the revision works that
+ * entry (BUGS.md 2026-12-26). The runner's current claim may be a newer entry it took after the
+ * change was queued. An idle runner has no work behind that newer claim, so the rejected entry
+ * replaces it and a sibling may take the newer entry. A runner with a run or a resume in flight
+ * keeps its claim: the pending revision holds the rejected entry instead (queuedMergeClaimKeys
+ * reads it from the rejected ref). */
+function restoreRejectedClaim(state: RunnerState, rejected: MergeClaim): void {
+  if (state.running || state.resumePending === true) return;
+  if (state.claim?.key === rejected.key) return;
+  state.claim = { file: rejected.file, key: rejected.key, title: rejected.title, at: Date.now(), source: "assigned" };
 }
 
 /** Merge a head through the merge slot — the one way a change merges now (the batch/stack path
@@ -543,6 +565,7 @@ async function mergeApprovedChangeIn(ctx: MergerContext, req: MergeRequest): Pro
               ctx.state.lastReview?.head ?? req.sha,
               req.revisionRound,
               req.priorReview?.counts,
+              req.claim,
             );
           }
           saveRunnerStateBestEffort(ctx.root, ctx.state);

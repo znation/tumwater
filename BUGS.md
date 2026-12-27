@@ -24,27 +24,6 @@ Suggested: answer `session/new` without launching, then launch only once the ses
 
 **Tests.** `session/new` without `_meta`, followed by the client closing, never calls `launchTeam`. A real open launches exactly once, both with the plugin's `_meta` and without it. An already running team is attached to as today. The `elsewhere` refusal is unchanged.
 
-### A change rejected after its author was assigned the next entry loses its claim: the revision runs under the wrong entry and a sibling instance is handed the same work (reported by the user 2026-12-26)
-
-**Symptom.** On 2026-12-26 feature-2 spent 27.5 minutes building the ACP `--top`/`--bottom` forms that feature was already revising, and the duplicate was dropped as withdrawn. The same thing happened on 2026-12-23 with the ACP `/questions --answered` view: feature's change was rejected at 21:19:38, feature-2 was assigned that entry at 21:19:40, and feature's own revision was the one dropped, at 21:55:48.
-
-**Reproduce.** From .tumwater/log/events.jsonl.1 (rotated 2026-12-26 22:01), 2026-12-26:
-
-- 08:33:10 feature queues the `--top`/`--bottom` change and its claim is released as queued.
-- 08:39:56 feature is assigned the next entry, `--edit`.
-- 09:33:25 the gate rejects the queued change, and feature starts the revision while its claim still names `--edit`.
-- 09:33:26 feature-2 is assigned `--top`/`--bottom`.
-- 09:40:39 feature's self-check reports "this run is assigned one backlog entry but moved a different one". The merged commit 5eaea68b1 carries `--edit` in its Claim trailer, and at 09:40:41 the `--edit` claim is released as queued although no change for it exists.
-- 11:20:55 feature-2's finished change is dropped as withdrawn.
-
-As a test: two instances, one with a queued change for entry A and a claim on entry B; reject A, poll, and check that no sibling is assigned A.
-
-**Cause.** While the change is queued, `collectClaimGroups` (src/scheduling/scope.ts) holds its entry through `queuedMergeClaims`. The rejection deletes the merge ref, so that hold ends. `recordRejectedChange` (src/merge/merge-core.ts) sets `state.revision` but does not touch `state.claim`, which now names a different entry. `heldKeys` (src/scheduling/claims.ts) reads only `state.claim`. The group hold in `releaseClaims` does not help, because it covers only a busy runner with no claim at all.
-
-**Possible further effect, from reading the code and not seen in the logs.** `recordRejectedChange` passes `state.claim` to `holdEntryAfterExhaustion`, so a revision chain that runs out in this state would put the hold on the wrong plan.
-
-**Fix direction.** When a rejection starts a revision, set the runner's claim back to the entry the rejected change moved, which the queued change's own claim record names. Release the newer claim, which has no work behind it yet, so a sibling can take it. If a run on the newer entry is already in flight when the rejection arrives, keep that claim and hold the rejected entry through the pending revision instead. Test both cases, and that the revision raises no `assignedMovedFinding`.
-
 ### A post-merge fix whose content main already holds is counted as a failed merge: the log says it "could not merge (changed); the pin stays for the next poll", but the pin is gone and `tumwater reviews` says the fix merged (reported by the user 2026-12-26)
 
 **Symptom.** Two cases: the fix of fb479ce6 (2026-12-23 21:12) and the fix of ebe3f486 (2026-12-26 02:09). Each logged the warning above. Both entries in .tumwater/state/post-review.json now carry a counted failure with `lastFailure: "fix did not merge: changed"`, and a `fixed` sha that is not on main (756c7e217 and 43f0ff41e). `postReviewStatusLabel` prints such an entry as "fixed — the repair … already merged on main". No work was found lost: 43f0ff41e's BUGS.md edit is identical to 9dcf3f39c, which had already merged, and for fb479ce6 the bugfix role had merged its own fix of the same defect (688cec083) seven minutes earlier.

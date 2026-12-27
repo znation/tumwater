@@ -11,6 +11,8 @@ import {
 import { CONVERGENCE_HOLD_MARKER } from "../src/roles/role-guidance.js";
 import { buildRevisionNote, buildRejectedReviewNote } from "../src/prompt/gate-notes.js";
 import { mergeApprovedChange, recordRejectedChange } from "../src/merge/merge-core.js";
+import { queuedMergeClaimKeys } from "../src/scheduling/scope.js";
+import { assignedMovedFinding } from "../src/stage/stage-backlog-checks.js";
 import { refSha, isDirty, setRef } from "../src/git/git.js";
 import { rejectedRefName, mergeRefName } from "../src/paths.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
@@ -464,6 +466,38 @@ test("a chain whose objections never repeat ends at the backstop", async () => {
   assert.equal(state.revision, undefined, "no more rounds are recorded");
   assert.equal(state.lastReview?.exhausted, true, "the next rejected note says it was final");
   assert.equal(await refSha(root, rejectedRefName(ROLE)), null, "the rejected ref is deleted");
+});
+
+// A queued change for entry TOP was rejected while its runner had moved on to entry EDIT. The
+// revision must work TOP, so the runner's claim follows the rejected change (BUGS.md 2026-12-26).
+const TOP = { file: "BUGS.md" as const, key: entryKey("Top forms"), title: "Top forms" };
+const EDIT = { file: "BUGS.md" as const, key: entryKey("Edit form"), title: "Edit form" };
+const claimTrailer = (c: typeof TOP): string => `Claim: ${JSON.stringify(c)}`;
+
+test("a rejection moves an idle runner's newer claim to the entry the rejected change moved", async () => {
+  const { root, sha } = commitOffMain("seed.txt", "x\n", `the rejected work\n\n${claimTrailer(TOP)}`);
+  const state = freshRunnerState("bugfix");
+  state.claim = { ...EDIT, at: Date.now(), source: "assigned" };
+  await recordRejectedChange(root, "bugfix", state, sha, undefined, undefined, TOP);
+  assert.ok(state.revision, "the revision is recorded");
+  assert.equal(state.claim?.key, TOP.key, "the revision works the rejected change's entry");
+  assert.equal(
+    assignedMovedFinding(state.claim.key, [{ key: TOP.key, title: TOP.title }]),
+    undefined,
+    "the revision moving the rejected entry raises no assigned-moved finding",
+  );
+});
+
+test("a rejection keeps a runner's newer claim while its run is in flight, and holds the rejected entry", async () => {
+  const { root, sha } = commitOffMain("seed.txt", "x\n", `the rejected work\n\n${claimTrailer(TOP)}`);
+  const state = freshRunnerState("bugfix");
+  state.claim = { ...EDIT, at: Date.now(), source: "assigned" };
+  state.running = true;
+  await recordRejectedChange(root, "bugfix", state, sha, undefined, undefined, TOP);
+  assert.ok(state.revision, "the revision is recorded");
+  assert.equal(state.claim?.key, EDIT.key, "the in-flight run keeps the claim it is working");
+  const held = await queuedMergeClaimKeys(root, [{ role: "bugfix", state }]);
+  assert.ok(held.get("bugfix")?.has(TOP.key), "the pending revision holds the rejected entry for the group");
 });
 
 test("exhausting a revision still records the outcome when the events feed is unwritable", async () => {
