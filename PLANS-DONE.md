@@ -52,7 +52,7 @@ only grows: search it with grep, or read one entry by its line range. Never read
 - `/help` lists `/status [--role <id>[,<id>...]]`, and the help pin is updated. docs/paseo.md's `/status` row names `--role`.
 - `/wake --list --role` keeps its existing replies after the sentence constant is renamed: the existing `/wake` tests pass unchanged.
 
-Build note: the refusal sentence reads `/status takes nothing, or `--role <id>[,<id>...]``, with a leading slash as `/inbox`'s usage does, and role lines are indented two spaces with the row's own id, as the entry above asks. The new tests' fixture carries the empty per-role gate lists the phase read takes, and its idle role reads `due`.
+Build note: the refusal sentence reads `/status takes nothing, or `--role <id>[,<id>...]``, with a leading slash as `/inbox`'s usage does, and role lines are indented two spaces with the row's own id, as the entry above asks. A row's state is not `roleRowCells(...).phase`: src/ui/ is off-limits to src/acp/ (test/layering.test.ts), so `roleStateLabel` in src/acp/acp-team-commands.ts derives a core label from the snapshot — `running`, `parked`, `paused` (team pause or the role's own pause), else `idle`. The new tests' fixture carries empty per-role gate lists, and its idle role reads `idle`.
 
 ### Paseo model picker, part 1/3: show the team's real model name in Paseo instead of "Default" (reported by the user 2026-12-26) — done 2026-12-27 by the feature role
 
