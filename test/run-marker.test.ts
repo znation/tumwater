@@ -22,6 +22,7 @@ import {
 import { parseEtime, sweepRunMarker } from "../src/process/run-marker-sweep.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { errnoError } from "./helpers/fs-faults.js";
+import { GUI_TOKEN_ENV } from "../src/cli/cli-args.js";
 
 // The TUMWATER_RUN markers runPi stamps on its process tree (src/process/run-marker.ts and
 // src/process/run-marker-sweep.ts): the mint/env/parsers in the former, the sweep that reaps
@@ -94,6 +95,19 @@ test("backendBaseEnv prepends a given binDir to PATH (the notes shim dir)", () =
   assert.equal(withBin.PATH, `/rt/.tumwater/bin${path.delimiter}/usr/bin:/bin`);
   // An undefined PATH becomes just the binDir.
   assert.equal(backendBaseEnv(marker, {}, "/rt/.tumwater/bin").PATH, "/rt/.tumwater/bin");
+});
+
+test("backendBaseEnv scrubs the dashboard gate token from every agent backend's environment", () => {
+  const marker = makeRunMarker(4242);
+  const env = backendBaseEnv(
+    marker,
+    { PATH: "/usr/bin:/bin", KEEP_ME: "yes", [GUI_TOKEN_ENV]: "s3cret" },
+    undefined,
+  );
+  assert.equal(env[GUI_TOKEN_ENV], undefined, "the gate token never reaches an agent run's env");
+  assert.equal(env.KEEP_ME, "yes", "other inherited variables still survive");
+  assert.equal(env.PATH, "/usr/bin:/bin");
+  assert.equal(env.TUMWATER_RUN, marker);
 });
 
 test("pidsMarkedInPs picks the marked rows only, never the scanner itself", () => {

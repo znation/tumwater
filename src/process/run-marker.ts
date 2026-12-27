@@ -21,6 +21,13 @@ import { withoutLaunchServicesCheckIn } from "./process.js";
  * a group whose leader is not pi and the group sweep's kill(-pi.pid) never reaches it. */
 const RUN_MARKER_VAR = "TUMWATER_RUN";
 
+/** The harness secrets an agent run's environment must never inherit. TUMWATER_GUI_TOKEN is the
+ * dashboard gate token (GUI_TOKEN_ENV in cli/cli-args.ts): a role's pi/claude/codex/opencode
+ * child has a shell tool and can read its own env, so an inherited token would let a
+ * prompt-injected model bypass the dashboard's token gate and steer the team or edit config.
+ * The dashboard child gets it from its own spawn env (dashboardChildEnv), never through here. */
+const AGENT_ENV_SECRET_VARS = ["TUMWATER_GUI_TOKEN"] as const;
+
 /** The first 8 hex of sha1 of `root`'s realpath — the short stable token that names a team
  * root inside a run marker's third segment, so a dead-marked orphan can be attributed to the
  * checkout that minted it (BUGS.md, "Reap the doctor's orphans, part 1/3"). Realpath-resolving
@@ -73,6 +80,7 @@ export function backendBaseEnv(
   binDir?: string,
 ): NodeJS.ProcessEnv {
   const env = runMarkerEnv(withoutLaunchServicesCheckIn(base), marker);
+  for (const key of AGENT_ENV_SECRET_VARS) delete env[key];
   if (binDir) {
     const prev = env.PATH;
     env.PATH = prev ? `${binDir}${path.delimiter}${prev}` : binDir;
