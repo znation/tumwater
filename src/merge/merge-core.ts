@@ -6,6 +6,7 @@ import { ensureDetachedWorktree } from "../git/worktree.js";
 import { useWorktree } from "../git/worktree-use.js";
 import { mergeToMain } from "./merge-to-main.js";
 import { rebaseOntoMain } from "./merge-git.js";
+import { runBacklogRepairs } from "./merge-backlog-repairs.js";
 import { reviewAheadOfMain, type GateResult, type ReviewContext } from "../review/review.js";
 import { logEventBestEffort } from "../events/events.js";
 import type { GateRunsPi, PiRunWiring } from "../runner/runner-pi.js";
@@ -151,6 +152,10 @@ export async function syncPinToMain(
   req: MergeRequest,
 ): Promise<MergeRequest> {
   if (!(await rebaseOntoMain(wt, ctx.mainBranch))) return req;
+  // The clean rebase can stack a change's backlog lines beside main's new content (BUGS.md,
+  // 2026-12-26): run the in-lock repairs here so the gate judges the tree that would merge. The
+  // merge lock runs them again, since main can move after this point.
+  await runBacklogRepairs(wt, await headOf(ctx.root, ctx.mainBranch));
   const syncedHead = await headOf(wt, "HEAD");
   if (syncedHead === req.sha) return req;
   await setRef(ctx.root, req.pinRef ?? mergeRefName(req.role), syncedHead);

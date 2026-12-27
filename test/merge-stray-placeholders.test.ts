@@ -9,7 +9,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { dropStrayPlaceholders, repairStrayPlaceholders } from "../src/merge/merge-stray-placeholders.js";
 import { placeholderSections } from "../src/stage/stage-backlog-checks.js";
-import { commitIn, initializedWorktree, mainSha } from "./fixtures/repo-fixtures.js";
+import { syncPinToMain } from "../src/merge/merge-core.js";
+import { headOf } from "../src/git/git.js";
+import { ensureWorktree } from "../src/git/worktree.js";
+import { mergeRefName } from "../src/paths.js";
+import { commitIn, initializedRepo, initializedWorktree, mainSha } from "./fixtures/repo-fixtures.js";
 
 /** The recorded damage shape: a `## Planned` section main emptied to the placeholder, with a
  * change's new entry stacked under it — the bytes the 2026-12-17 landing put on main. */
@@ -158,4 +162,39 @@ test("a symlinked PLANS.md reads as absent — the repair never follows it out o
 
   assert.deepEqual(dropped, [], "a symlinked backlog file reads as absent, never repaired");
   assert.equal(fs.readlinkSync(link), target, "the symlink is untouched");
+});
+
+test("the gate judges the rebased tree: a queued change that empties ## Planned to the placeholder beside a plan's new entry is repaired before the review", async () => {
+  // The 2026-12-26 rejections (BUGS.md): the change took the only Planned entry and left the
+  // placeholder; main then gained a plan entry. The gate's rebase stacks the placeholder beside
+  // that entry, and the repair ran only in the merge lock, after the gate had judged the tree.
+  // syncPinToMain must repair the rebased tree before the pin takes its synced head.
+  const root = await initializedRepo();
+  const X = "### Join the widget window (planned 2026-12-17 by the plan role)";
+  const Y = "### Stack the gadget window (planned 2026-12-20 by the plan role)";
+  const plans = (planned: string[]) =>
+    ["# Plans", "", "## Planned", "", ...planned, "## Objections", "", "- nothing", ""].join("\n");
+  const base = plans([X, "", "**Goal.** The widget window is watched.", ""]);
+  fs.writeFileSync(path.join(root, "PLANS.md"), base);
+  commitIn(root, "plans with one entry");
+  const wt = await ensureWorktree(root, "improve", "main");
+  // The queued change: its authored commit takes the entry and leaves the placeholder.
+  fs.writeFileSync(path.join(wt, "PLANS.md"), plans(["_None yet._", ""]));
+  commitIn(wt, "take the only planned entry");
+  // Main moves: the plan role adds an entry after X.
+  fs.writeFileSync(
+    path.join(root, "PLANS.md"),
+    plans([X, "", "**Goal.** The widget window is watched.", "", Y, "", "**Goal.** The gadget window is stacked.", ""]),
+  );
+  commitIn(root, "plan role adds an entry");
+  const sha = await headOf(wt, "HEAD");
+  const req = { role: "improve", sha, runNumber: 1, summary: "take the entry" };
+
+  const synced = await syncPinToMain({ root, mainBranch: "main" }, wt, req);
+
+  const rebased = fs.readFileSync(path.join(wt, "PLANS.md"), "utf8");
+  assert.equal(placeholderSections(rebased).size, 0, "the rebased tree holds no stray placeholder");
+  assert.ok(rebased.includes(Y), "the plan role's entry is kept");
+  assert.equal(synced.sha, await headOf(wt, "HEAD"), "the request takes the repaired head");
+  assert.equal(await headOf(root, mergeRefName("improve")), synced.sha, "the pin ref moves to the repaired head");
 });
