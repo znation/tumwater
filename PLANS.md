@@ -47,6 +47,28 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 **Tests.** Every expected value comes from the seeded queue rows, the CLI's `cmdPrompt` output and `parseRoleListFlag`'s own wording — never by calling the ACP handler to compute it. One plausible bug per side the pins must catch: filtering roles with an exact match instead of `roleInScope` fails criterion 1's instance case; parsing only a leading `--grep` or only a leading `--role` fails criterion 2's other order; using `"every inbox is empty"` for a role scope or reporting the role empty line on a grep miss fails criterion 3; letting a stray word pass to the dep or accepting a repeated `--role` fails criterion 4; forgetting the COMMANDS or docs row fails criterion 5.
 
+### Paseo model picker, part 1/3: show the team's real model name in Paseo instead of "Default" (reported by the user 2026-12-26)
+
+**Why.** Paseo shows the word "Default" for a provider that lists no models, and `tumwater acp` lists none. Tumwater knows the model, so Paseo should show it. This part is read-only; part 2/3 makes it a working picker.
+
+**Goal.** A Tumwater agent in Paseo, and the New Agent form for an initialized checkout, name the model the team's default tier runs.
+
+**Approach.**
+1. src/acp/acp-config-options.ts: `ConfigOption` gains an optional `category`, and a new `model` option (`id: "model"`, `category: "model"`, `type: "select"`) joins the list `sessionConfigOptions` builds. Paseo draws the option in that category as its own model picker.
+2. The option holds one entry, the current model. Its value is `<backend>:<model id as that backend takes it>`, split at the first colon (backend ids hold none; model ids may). Its name is the model id without its provider prefix. Its description is the full backend-qualified selector, says when the model is pi's own saved default, and lists the `small` and `strong` models when they differ from `default`.
+3. Resolve the default tier through the existing helpers (`topTierSelector`, `topTierBackend`, `routeModel`, and `readPiDefaultModel` when pi runs with no model named); do not derive the rules a second time. When no model can be named, leave the option out, so Paseo keeps showing "Default".
+4. `session/set_config_option` for `model` never writes in this part. It answers the current option list for any value and does not refuse. Reason: once a model is listed, Paseo saves it with the agent and sends it again on every open and resume. That is a repeat, not a request to change the team's model, and refusing it makes the open fail.
+5. When the resolved model changes while a session is open (`tumwater.json` was edited), send a `config_option_update`. Reuse the feed's poll; add no timer.
+
+**Depends on** the open bug "`tumwater acp` rejects every config-option pick from Paseo" (`configId`). Listing a model makes Paseo send that request on every reopen, so this part must not merge without the fix. If the bug is still open when this part is claimed, include its fix here.
+
+**Acceptance.**
+- `session/new` and `session/resume` on an initialized checkout carry the `model` option for: a string `model`, a tier map, a tier entry with its own `backend`, a non-pi team that names no model, and a pi team that names no model but has a readable saved default.
+- With no nameable model, and on an uninitialized checkout, the option is absent.
+- A `set_config_option` for `model` carrying an old value answers the current model and leaves `tumwater.json` byte-identical.
+- Editing `tumwater.json` during a session produces one `config_option_update` with the new model; an edit that leaves the resolved model alone produces none.
+- docs/paseo.md says where the name comes from.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
