@@ -26,7 +26,7 @@ import { logEventBestEffort } from "../events/events.js";
 import type { PriorReview } from "../merge/merge-queue.js";
 import type { MergeClaim } from "../merge/merge-withdrawn.js";
 import { hasUnmergedPin } from "../runner/runner-leftover.js";
-import { plural } from "../text/phrases.js";
+import { moreSuffix, plural } from "../text/phrases.js";
 import { squash, errorMessage } from "../text/text.js";
 import { formatDate } from "../text/datetime.js";
 import { recordDismissedFiling, recordDismissedFlow, recordDismissedRemote } from "./run-dismiss.js";
@@ -126,7 +126,7 @@ async function holdPlanAfterRevert(ctx: RunStageContext, key: string, findings: 
     .slice(0, SELF_CHECK_HOLD_FINDINGS)
     // The note is one bold span: a `**` inside a finding would close it early.
     .map((f) => `"${squash(f, SELF_CHECK_HOLD_FINDING_CHARS).replace(/\*{2,}/g, "*")}"`);
-  const more = findings.length > SELF_CHECK_HOLD_FINDINGS ? ` (+${findings.length - SELF_CHECK_HOLD_FINDINGS} more)` : "";
+  const more = moreSuffix(findings.length - SELF_CHECK_HOLD_FINDINGS);
   const note =
     `**Needs review ${formatDate(new Date())} by ${baseRoleOf(ctx.role)}: ${PLAN_DEFECT_MARKER} — ` +
     `the stage self-check reverted this plan's change after the fix-up turn could not close: ` +
@@ -139,7 +139,7 @@ async function fileRecurringRevert(ctx: RunStageContext, recurring: readonly Rec
   const date = formatDate(new Date());
   const first = recurring[0]!;
   const quoted = `"${squash(first.finding, SELF_CHECK_FILED_FINDING_CHARS)}"`;
-  const more = recurring.length > 1 ? ` (+${recurring.length - 1} more)` : "";
+  const more = moreSuffix(recurring.length - 1);
   const role = baseRoleOf(ctx.role);
   const reverts = [...first.prior, { role, at: Date.now() }];
   const history = reverts.map((r) => `${r.role} ${formatDate(new Date(r.at))}`).join(", ");

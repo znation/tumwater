@@ -49,7 +49,7 @@ import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls, decimalSlipClause, parsePositiveInt } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
-import { plural, shortSpanPhrase } from "./text/phrases.js";
+import { moreSuffix, plural, shortSpanPhrase } from "./text/phrases.js";
 import { backlogHolds } from "./backlog/backlog-eligibility.js";
 import { compactTokens, promptShareParenthetical, usd } from "./text/format.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
@@ -178,7 +178,7 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
   if (failing.length === 0) return badge;
   const shown = failing.slice(0, 3).map((t) => displayText(t));
   const more = failing.length - shown.length;
-  return `${badge} · failing: ${shown.join("; ")}${more > 0 ? ` (+${more} more)` : ""}`;
+  return `${badge} · failing: ${shown.join("; ")}${moreSuffix(more)}`;
 }
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the

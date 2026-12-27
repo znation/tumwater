@@ -16,7 +16,7 @@ import { changeBaseRev, fileContentAt } from "../git/git.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
 import { NEEDS_REVIEW_PREFIX } from "../roles/role-guidance.js";
 import { entryKey, partKey, seriesPart } from "./backlog-parts.js";
-import { plural } from "../text/phrases.js";
+import { moreSuffix, plural } from "../text/phrases.js";
 import { collapseWhitespace, truncate } from "../text/text.js";
 
 /** The archive files of PLANS.md and BUGS.md (FINISHED_ARCHIVES). */
@@ -679,6 +679,6 @@ export function malformedNeedsReviewFinding(file: string, head: string, base: st
     bad.push(line);
   }
   if (bad.length === 0) return undefined;
-  const shown = bad.length > 3 ? `${bad.slice(0, 3).join("; ")} (+${bad.length - 3} more)` : bad.join("; ");
+  const shown = `${bad.slice(0, 3).join("; ")}${moreSuffix(bad.length - 3)}`;
   return `${file} adds a "Needs review" hold note without the **bold span** its template requires — the note is written the one way a model can miss the reader. Write it as **Needs review <date> by <role>: <why>**. The note: ${shown}`;
 }
