@@ -77,4 +77,11 @@ test("/doctor init brief text equals the CLI's doctor for the same checks, minus
     await runAcpCommand("/doctor init brief --problems", ctx({ root }), deps),
     await expected(["init", "brief", "--problems"]),
   );
+  // An ok row makes --problems hide it, so the seam covers both render choices; init and
+  // brief alone are both non-ok, so they render the same either way.
+  assert.equal(await runAcpCommand("/doctor config key names", ctx({ root }), deps), await expected(["config key names"]));
+  assert.equal(
+    await runAcpCommand("/doctor config key names --problems", ctx({ root }), deps),
+    await expected(["config key names", "--problems"]),
+  );
 });
