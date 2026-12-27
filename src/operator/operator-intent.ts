@@ -412,6 +412,34 @@ export function submitRolePromptAndWake(root: string, role: string, text: string
   return requestWake(root, [role]);
 }
 
+/** The result of queuing a role prompt and waking it after the primary action (a filed
+ * backlog entry) already landed: `wake` the confirmation sentence, `failure` the error message
+ * when the prompt enqueue or the wake-marker write failed. The two are never both non-null. */
+interface PromptWakeResult {
+  wake: string | null;
+  failure: string | null;
+}
+
+/** submitRolePromptAndWake for surfaces whose primary outcome — a committed backlog entry — has
+ * already landed: the prompt enqueue or the wake marker (an unwritable inbox or state dir, a full
+ * disk, a marker path held by something that is not a file) can fail, and a throw there must not
+ * crash a surface that already succeeded. The throw becomes `failure`; the surface reports it
+ * beside the filed entry, never as the filing's failure. */
+export function submitRolePromptAndWakeGuarded(root: string, role: string, text: string, images?: PromptImageInput[], notBeforeMs?: number, idOut?: { promptId?: string }): PromptWakeResult {
+  try {
+    return { wake: submitRolePromptAndWake(root, role, text, images, notBeforeMs, idOut), failure: null };
+  } catch (err) {
+    return { wake: null, failure: errorMessage(err) };
+  }
+}
+
+/** The clause the filing surfaces append when the wake tail failed after the entry landed:
+ * names the failure, keeps the filed entry visible, and gives the `tumwater wake` step that
+ * rouses the role sooner. */
+export function filingWakeFailureClause(role: string, failure: string): string {
+  return `the wake request failed (${failure}); ${role} wakes on its own schedule — run \`tumwater wake ${role}\` if it must run sooner`;
+}
+
 /** The marker-writing core of `abort`, shared with the GUI's POST /api/abort: drop the
  * per-role marker a running team consumes within one poll cycle. Reports the liveness gate
  * and the director's discarded-prompt note structurally ({ok, message|error}) so the CLI can

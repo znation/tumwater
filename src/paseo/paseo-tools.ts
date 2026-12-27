@@ -8,6 +8,8 @@
 import path from "node:path";
 import { openQuestionEntries } from "../backlog/backlog.js";
 import { fileBacklogEntry } from "../backlog/backlog-file-entry.js";
+import { OPERATOR_FILE_KINDS } from "../backlog/backlog-write.js";
+import { filingWakeFailureClause } from "../operator/operator-intent.js";
 import { readEvents } from "../events/event-read.js";
 import { currentBranch, repoToplevel } from "../git/git.js";
 import { snapshotForStatus } from "../status/status-data.js";
@@ -110,6 +112,11 @@ function filedText(
   if (outcome.status === "problem") return { text: outcome.problem, isError: true };
   if (!outcome.committed)
     return { text: rolledBackSentence("Filing", outcome.file, "the entry is discarded; re-file it."), isError: true };
+  if (outcome.wakeFailure !== undefined)
+    return {
+      text: `Filed a ${kind} entry "${outcome.title}" in ${outcome.file}, but ${filingWakeFailureClause(OPERATOR_FILE_KINDS[kind].role, outcome.wakeFailure)}.`,
+      isError: false,
+    };
   return {
     text: `Filed a ${kind} entry "${outcome.title}" in ${outcome.file}; the owning role has been woken.`,
     isError: false,

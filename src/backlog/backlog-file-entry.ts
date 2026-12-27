@@ -12,15 +12,16 @@ import { commitOperatorBacklogEdit } from "./backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { fileEntryWithBody, normalizeEntryBody, bodyStructureProblem, OPERATOR_FILE_KINDS } from "./backlog-write.js";
 import { promptLengthProblem } from "../inbox/inbox-submit.js";
-import { submitRolePromptAndWake } from "../operator/operator-intent.js";
+import { submitRolePromptAndWakeGuarded } from "../operator/operator-intent.js";
 import { collapseWhitespace } from "../text/text.js";
 
 /** What one filing attempt answers: `filed` once the entry is under its section, the file is
  * committed on main (or could not be — `committed: false`, never thrown, the file rolled back
- * to HEAD) and the owning role woken — the wake riding the landed commit only; or `problem`
- * with the sentence that stopped it before anything was written. */
+ * to HEAD) and the owning role woken — the wake riding the landed commit only, and a wake tail
+ * that fails after the commit landed reported in `wakeFailure` (the entry stays filed); or
+ * `problem` with the sentence that stopped it before anything was written. */
 export type FileEntryOutcome =
-  | { status: "filed"; file: string; title: string; stamp: string; committed: boolean }
+  | { status: "filed"; file: string; title: string; stamp: string; committed: boolean; wakeFailure?: string }
   | { status: "problem"; problem: string };
 
 /** File one operator entry under the kind's section, commit the file on main, and wake the
@@ -62,7 +63,17 @@ export async function fileBacklogEntry(
   const filed = filing.filed;
   const committed = await commitOperatorBacklogEdit(root, filed.file, stampedSubject("operator", `File ${kind}: ${filed.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
   // The wake rides the landed commit only: a rolled-back filing left no entry in the file, and
-  // waking the role for a discarded one would send it after a phantom.
-  if (committed) submitRolePromptAndWake(root, role, wakeText(filed.title));
-  return { status: "filed", file: filed.file, title: filed.title, stamp: filed.stamp, committed };
+  // waking the role for a discarded one would send it after a phantom. A wake tail that fails
+  // after the commit landed is reported in wakeFailure, never thrown as the filing's failure.
+  const wake = committed
+    ? submitRolePromptAndWakeGuarded(root, role, wakeText(filed.title))
+    : { wake: null, failure: null };
+  return {
+    status: "filed",
+    file: filed.file,
+    title: filed.title,
+    stamp: filed.stamp,
+    committed,
+    ...(wake.failure === null ? {} : { wakeFailure: wake.failure }),
+  };
 }

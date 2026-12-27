@@ -10,7 +10,7 @@ import { openBugs, plannedPlans } from "../src/backlog/backlog.js";
 import { requiredParts } from "../src/backlog/backlog-parts.js";
 import { entryHold } from "../src/backlog/backlog-eligibility.js";
 import { queuedRolePrompts } from "../src/inbox/inbox.js";
-import { primaryWorktreeLockPath } from "../src/paths.js";
+import { primaryWorktreeLockPath, wakeRequestPath } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 
@@ -185,6 +185,26 @@ test("tumwater plan files the entry and wakes the feature role", async () => {
   const queued = queuedRolePrompts(repo, "feature");
   assert.equal(queued.length, 1);
   assert.match(fs.readFileSync(path.join(repo, "PLANS.md"), "utf8"), /keep it JSON first/);
+});
+
+test("a CLI filing whose wake write fails exits 0, keeps the entry, and warns on stderr", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli bug wake failure");
+  // The marker path holds a directory: the entry is filed and committed, then the wake's
+  // tmp+rename fails — the command reports the filed entry, warns on stderr, and stays exit 0.
+  fs.mkdirSync(wakeRequestPath(repo), { recursive: true });
+  try {
+    const r = await cli(repo, "bug", "wake tail failure");
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /filed bug in BUGS\.md: wake tail failure/);
+    assert.doesNotMatch(r.stdout, /wake requested/);
+    assert.match(r.stderr, /warning: the filing is recorded, but the wake request failed/);
+    assert.match(r.stderr, /tumwater wake bugfix/);
+    assert.match(fs.readFileSync(path.join(repo, "BUGS.md"), "utf8"), /### wake tail failure \(reported by the user/);
+    assert.equal(queuedRolePrompts(repo, "bugfix").length, 1);
+  } finally {
+    fs.rmSync(wakeRequestPath(repo), { recursive: true, force: true });
+  }
 });
 
 test("tumwater bug --json prints the {file, title, stamp} payload", async () => {

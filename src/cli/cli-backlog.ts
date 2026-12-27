@@ -6,7 +6,7 @@
  * surgery and the locked read-modify-write live in backlog-write.ts. The wake of the role that
  * should act stays in cli.ts beside the other command bodies. */
 
-import { committedAck, fail, say, sayJson, warnIfUncommitted } from "../terminal.js";
+import { committedAck, fail, say, sayJson, stderrLine, warnIfUncommitted } from "../terminal.js";
 import { parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { promptFileValue, readPromptFileArg } from "./cli-prompt-file.js";
 import { plannedPlanEntries } from "../backlog/backlog.js";
@@ -18,7 +18,7 @@ import { collapseWhitespace } from "../text/text.js";
 import { JSON_FLAG, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { requireReadyRepo } from "./cli-repo-gate.js";
 import { editInEditor } from "../editor.js";
-import { requestWake, submitRolePromptAndWake } from "../operator/operator-intent.js";
+import { filingWakeFailureClause, requestWake, submitRolePromptAndWakeGuarded } from "../operator/operator-intent.js";
 import { promptLengthProblem } from "../inbox/inbox-submit.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
@@ -232,7 +232,10 @@ async function commitBacklogEditOnMain(
 
 /** The tail both fileAndAnnounce forms share: commit the entry on main, wake the `role`
  * role with the filed entry's title when the commit landed — a rolled-back filing wakes no
- * role — then print the confirmation (the wake line rides the prose output only). */
+ * role — then print the confirmation (the wake line rides the prose output only). A wake tail
+ * that fails after the commit landed warns on stderr in both modes and exits 0: the filing is
+ * recorded, so the warning names the failure and the `tumwater wake` step instead of failing
+ * the command. */
 async function announceFiled(
   root: string,
   command: string,
@@ -242,9 +245,13 @@ async function announceFiled(
   json: boolean,
 ): Promise<void> {
   const committed = await commitBacklogEditOnMain(root, command, "File", filed);
-  const wake = committed ? submitRolePromptAndWake(root, role, wakeText(filed.title)) : null;
+  const { wake, failure } = committed
+    ? submitRolePromptAndWakeGuarded(root, role, wakeText(filed.title))
+    : { wake: null, failure: null };
   sayFiled(command, filed, json, committed);
   if (!json && wake !== null) say(wake);
+  if (failure !== null)
+    stderrLine(`warning: the filing is recorded, but ${filingWakeFailureClause(role, failure)}`);
 }
 
 /** The shared shell of the `bug --cancel` and `plan --cancel` CLI cases, mirroring

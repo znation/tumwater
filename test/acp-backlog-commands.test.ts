@@ -194,6 +194,24 @@ test("/bug keeps the later lines as the body and files through the same core", a
   assert.equal(reply, "Filed bug: doctor hangs — BUGS.md ## Open (reported by the user 2026-12-07).");
 });
 
+test("/plan answers the filed line plus the wake-failure clause when the wake tail failed after the commit", async () => {
+  const { deps } = fakeDeps({
+    file: {
+      status: "filed",
+      file: "PLANS.md",
+      title: "add retry backoff",
+      stamp: "reported by the user 2026-12-07",
+      committed: true,
+      wakeFailure: "EISDIR: illegal operation on a directory",
+    },
+  });
+  const reply = await runAcpCommand("/plan add retry backoff", ctx(), deps);
+  assert.equal(
+    reply,
+    "Filed plan: add retry backoff — PLANS.md ## Planned (reported by the user 2026-12-07).\nthe wake request failed (EISDIR: illegal operation on a directory); feature wakes on its own schedule — run `tumwater wake feature` if it must run sooner.",
+  );
+});
+
 test("/plan answers the core's problem sentence when a check stops the filing", async () => {
   const { deps, calls } = fakeDeps({ file: { status: "problem", problem: "title required" } });
   assert.equal(await runAcpCommand("/plan", ctx(), deps), "title required");

@@ -2604,6 +2604,27 @@ test("handleBacklogFile files a bug or plan, wakes no role on the rollback, and 
   assert.equal(queuedTexts(root, "feature").length, 0);
 });
 
+test("handleBacklogFile serves wakeError and no 500 when the wake write fails after a landed filing", async () => {
+  const root = await initializedRepo();
+  // The marker path holds a directory: the entry commits, then the wake's rename onto the
+  // marker fails — the handler must answer 200 with wakeError beside the filed entry.
+  fs.mkdirSync(wakeRequestPath(root), { recursive: true });
+  try {
+    const filed = await serveBacklogFile(root, { kind: "plan", title: "wake tail failure" });
+    assert.equal(filed.captured.status, 200);
+    const data = filed.data as { ok: boolean; file: string; title: string; committed: boolean; wakeError?: string };
+    assert.equal(data.ok, true);
+    assert.equal(data.file, "PLANS.md");
+    assert.equal(data.title, "wake tail failure");
+    assert.equal(data.committed, true);
+    assert.equal(typeof data.wakeError, "string");
+    assert.match(data.wakeError ?? "", /EISDIR|ENOTDIR|directory/i);
+    assert.match(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), /### wake tail failure \(reported by the user/);
+  } finally {
+    fs.rmSync(wakeRequestPath(root), { recursive: true, force: true });
+  }
+});
+
 test("handleBacklogFile files an optional normalized body and 400s a bad one untouched", async () => {
   const root = tmpdir();
   writeBacklogFile(root, "BUGS.md", [{ heading: "## Open" }, { heading: "## Fixed" }]);

@@ -250,6 +250,14 @@ test("the New form's plan ask is the recorded body the handler files, and the se
   rig.served["/api/backlog-file"] = { ...doc, committed: true };
   await refire(rig, "plan");
   assert.equal(rig.flashes.at(-1), "Filed: add z");
+  // A landed filing whose wake write failed: the flash keeps the Filed line and appends the
+  // served wakeError plus the kind's role in the `tumwater wake` step.
+  rig.served["/api/backlog-file"] = { ...doc, committed: true, wakeError: "EISDIR: illegal operation on a directory" };
+  await refire(rig, "plan");
+  assert.equal(
+    rig.flashes.at(-1),
+    "Filed: add z, but the wake request failed (EISDIR: illegal operation on a directory) — run 'tumwater wake feature' if it must run sooner",
+  );
   // The empty-title guard: an empty or whitespace-only input records no ask and flashes
   // nothing — the listener returns before the postAction.
   const postsBefore = rig.posts.length;

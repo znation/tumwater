@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { logEvent } from "../src/events/events.js";
-import { eventsLogPath, roleInboxDir } from "../src/paths.js";
+import { eventsLogPath, roleInboxDir, wakeRequestPath } from "../src/paths.js";
 import { runPaseoTool } from "../src/paseo/paseo-tools.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { snapshotForStatus } from "../src/status/status-data.js";
@@ -57,6 +57,22 @@ test("tumwater_file_bug on a failing commit answers isError with the rolled-back
   );
   assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), clean, "the file rolled back to HEAD");
   assert.ok(!fs.existsSync(roleInboxDir(root, "bugfix")), "bugfix wakes for no discarded entry");
+});
+
+test("tumwater_file_bug reports the filed entry and the wake failure when the wake write fails", async () => {
+  const root = await initializedRepo();
+  // The marker path holds a directory: the entry commits, then the wake's rename onto the
+  // marker fails — the tool keeps isError false and names the wake failure beside the filing.
+  fs.mkdirSync(wakeRequestPath(root), { recursive: true });
+  try {
+    const result = await runPaseoTool("tumwater_file_bug", root, { symptom: "wake tail failure" });
+    assert.equal(result.isError, false);
+    assert.match(result.text, /Filed a bug entry "wake tail failure" in BUGS\.md, but the wake request failed/);
+    assert.match(result.text, /tumwater wake bugfix/);
+    assert.match(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), /### wake tail failure \(reported by the user/);
+  } finally {
+    fs.rmSync(wakeRequestPath(root), { recursive: true, force: true });
+  }
 });
 
 test("bad input answers isError with a sentence and files nothing", async () => {

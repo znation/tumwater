@@ -357,6 +357,13 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
   function promptGoneLine(el) {
     return "No longer in the inbox — " + (el.dataset.role ? roleLabel(el.dataset.role) : "the director") + " already took it";
   }
+  // A filed entry whose wake tail failed after the commit landed: the flash keeps the Filed
+  // line and appends the failure plus the tumwater wake step, never replacing the success.
+  function wakeFailedTail(d, role) {
+    return d.wakeError
+      ? ", but the wake request failed (" + d.wakeError + ") — run 'tumwater wake " + role + "' if it must run sooner"
+      : "";
+  }
   $("backlog").addEventListener("click", async (ev) => {
     const ser = clickClosest(ev, "button[data-action='seriestoggle']");
     if (ser) { toggleBacklogSeries(ser.dataset.series); return; }
@@ -369,7 +376,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       const title = input ? input.value.trim() : "";
       if (!title) return;
       const bodyBox = $("backlognewbody");
-      await postAction("/api/backlog-file", { kind: freshSave.dataset.kind, title, body: bodyBox ? bodyBox.value : "" }, (d) => "Filed: " + d.title + uncommittedTail(d));
+      await postAction("/api/backlog-file", { kind: freshSave.dataset.kind, title, body: bodyBox ? bodyBox.value : "" }, (d) =>
+        "Filed: " + d.title + uncommittedTail(d) + wakeFailedTail(d, freshSave.dataset.kind === "plan" ? "feature" : "bugfix"));
       endBacklogNew();
       return;
     }

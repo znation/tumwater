@@ -15,6 +15,7 @@ import { bugWakeText, planWakeText } from "../src/backlog/backlog-write.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { queuedTexts } from "./helpers/queued-prompts.js";
+import { wakeRequestPath } from "../src/paths.js";
 
 test("the core files a bug under BUGS.md ## Open, commits and wakes bugfix as the dashboard did", async () => {
   const root = await initializedRepo();
@@ -56,6 +57,26 @@ test("a rolled-back filing wakes no role and leaves the file at HEAD", async () 
   assert.equal(outcome.committed, false);
   assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), clean, "the file rolled back to HEAD");
   assert.deepEqual(queuedTexts(root, "bugfix"), []);
+});
+
+test("a wake write that fails after the commit lands keeps the filing and reports wakeFailure", async () => {
+  const root = await initializedRepo();
+  // The wake marker path holds a directory: the prompt is queued, then the wake's tmp+rename
+  // onto the marker fails — the entry is already committed, so the core must report the wake
+  // failure beside the filed entry instead of throwing the raw write error.
+  fs.mkdirSync(wakeRequestPath(root), { recursive: true });
+  try {
+    const outcome = await fileBacklogEntry(root, "bug", "wake tail failure", undefined);
+    assert.equal(outcome.status, "filed");
+    if (outcome.status !== "filed") return;
+    assert.equal(outcome.committed, true);
+    assert.equal(typeof outcome.wakeFailure, "string");
+    assert.match(outcome.wakeFailure ?? "", /EISDIR|ENOTDIR|directory/i);
+    assert.match(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), /### wake tail failure \(reported by the user/);
+    assert.deepEqual(queuedTexts(root, "bugfix"), [bugWakeText("wake tail failure")]);
+  } finally {
+    fs.rmSync(wakeRequestPath(root), { recursive: true, force: true });
+  }
 });
 
 test("the core answers the write door's same-title refusal with the finding sentence, file untouched", async () => {

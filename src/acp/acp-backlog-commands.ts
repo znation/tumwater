@@ -12,7 +12,7 @@ import { allLiveClaims } from "../runner/runner-state-load.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { editBugFromText, editPlanFromText } from "../backlog/backlog-write-edit.js";
 import { stampedSubject } from "../run/commit-message.js";
-import { requestWake } from "../operator/operator-intent.js";
+import { filingWakeFailureClause, requestWake } from "../operator/operator-intent.js";
 import { rolledBackSentence } from "../terminal.js";
 import type { CommandHandler } from "./acp-command-shared.js";
 import { positionFromWord, withCliWording } from "./acp-command-shared.js";
@@ -182,7 +182,10 @@ export const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
         `the entry is discarded; re-file it with /${kind} <title> + body lines.`,
       );
     const section = kind === "plan" ? "PLANS.md ## Planned" : "BUGS.md ## Open";
-    return `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
+    const filedLine = `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
+    return outcome.wakeFailure === undefined
+      ? filedLine
+      : `${filedLine}\n${filingWakeFailureClause(OPERATOR_FILE_KINDS[kind].role, outcome.wakeFailure)}.`;
   };
 
 /** The `--release <n>` core the ACP surface injects: `releaseEntry`'s lift — an out-of-range

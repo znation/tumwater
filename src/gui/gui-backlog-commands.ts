@@ -163,7 +163,13 @@ export async function handleBacklogFile(req: http.IncomingMessage, res: http.Ser
     badRequest(res, outcome.problem);
     return;
   }
-  sendJson(res, 200, { ok: true, file: outcome.file, title: outcome.title, committed: outcome.committed });
+  sendJson(res, 200, {
+    ok: true,
+    file: outcome.file,
+    title: outcome.title,
+    committed: outcome.committed,
+    ...(outcome.wakeFailure === undefined ? {} : { wakeError: outcome.wakeFailure }),
+  });
 }
 
 /** Handle POST /api/backlog-cancel: the entry drawer's cancel — the same lock and splice as
