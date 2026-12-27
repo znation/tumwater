@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { strayWriteRefusal } from "../src/agent/write-guard.js";
 import writeGuard, { guardToolCall } from "../src/pi-extension/write-guard.js";
 import { claudeWriteRefusal, writeGuardSettings } from "../src/agent/claude/claude-write-guard.js";
@@ -187,6 +188,18 @@ test("the hook claude runs denies a stray write with the refusal as its reason a
   // shim does.
   const moved = runHook(writeGuardSettings(wt, path.join(tmpdir(), "gone", "node")), JSON.stringify({ tool_name: "Write", tool_input: { file_path: stray } }));
   assert.equal(JSON.parse(moved.stdout).hookSpecificOutput.permissionDecision, "deny");
+});
+
+test("the write hook run with no worktree argument has no run to guard: a stray write is let through silently", () => {
+  const { root } = team();
+  const stray = path.join(root, "src", "a.ts");
+  const hook = fileURLToPath(new URL("../src/agent/claude/claude-write-guard-hook.js", import.meta.url));
+  const out = spawnSync(process.execPath, [hook], {
+    input: JSON.stringify({ tool_name: "Write", tool_input: { file_path: stray } }),
+    encoding: "utf8",
+  });
+  assert.equal(out.status, 0);
+  assert.equal(out.stdout, "", "a hook started without its worktree argument prints no deny decision");
 });
 
 test("the opencode plugin denies an edit or write decision for a stray path and leaves every other decision alone", async () => {
