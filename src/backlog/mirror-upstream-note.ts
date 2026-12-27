@@ -14,7 +14,7 @@ import { readGithubIssues } from "../github/github-issues-state.js";
 import { mirroredNumbersOf } from "../github/issue-mirrors.js";
 import { fenceTracker, headingTitle } from "./backlog-md.js";
 import { stampedSubject } from "../run/commit-message.js";
-import { readTextOrNull, writeTextAtomic } from "../files/files.js";
+import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import path from "node:path";
 
@@ -160,7 +160,7 @@ export async function noteUpstreamClosedMirrors(root: string): Promise<NotedEntr
       ["PLANS.md", "Planned", plannedPlanEntries(root)],
       ["BUGS.md", "Open", openBugEntries(root)],
     ] as const) {
-      const text = readTextOrNull(path.join(root, file));
+      const text = readRegularTextOrNull(path.join(root, file));
       if (text === null) continue;
       const result = noteFile(text, section, entries, closed, today);
       if (result === null) continue;
@@ -173,7 +173,7 @@ export async function noteUpstreamClosedMirrors(root: string): Promise<NotedEntr
       );
       // A commit that cannot land (no git, or off the base branch) restores the file, the same
       // guarantee releaseStaleRefusals keeps.
-      if (!ok && readTextOrNull(path.join(root, file)) !== result.text) {
+      if (!ok && readRegularTextOrNull(path.join(root, file)) !== result.text) {
         writeTextAtomic(path.join(root, file), prior);
       }
       for (const title of result.titles) noted.push({ file, title });

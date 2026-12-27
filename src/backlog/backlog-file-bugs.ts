@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { withLock, withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
-import { readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { readRegularTextIfExists, writeTextAtomic } from "../files/files.js";
 import { commitOnlyArgs, git, gitTry } from "../git/git-run.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { mergeLockDir } from "../paths.js";
@@ -156,7 +156,7 @@ async function filingPreflight(root: string): Promise<FilingPreflight> {
   const file = path.join(root, "BUGS.md");
   let before: string | null;
   try {
-    before = readTextIfExists(file);
+    before = readRegularTextIfExists(file);
   } catch (err) {
     return { status: "skipped", reason: `BUGS.md could not be read: ${errorFirstLine(err)}` };
   }
@@ -192,7 +192,7 @@ async function applyFilingEntries(
         const existing = entry.ifOpen(openSoFar);
         if (existing !== undefined) {
           headings.push(existing);
-          const next = entry.amend?.(readTextIfExists(file) ?? "", existing) ?? null;
+          const next = entry.amend?.(readRegularTextIfExists(file) ?? "", existing) ?? null;
           if (next !== null) {
             writeTextAtomic(file, next);
             amended++;

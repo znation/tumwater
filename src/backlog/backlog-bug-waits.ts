@@ -22,7 +22,7 @@ import { loadConfigSafe } from "../config/config.js";
 import { branchHead } from "../git/git.js";
 import { baseBranchName } from "../git/base-branch.js";
 import { TUMWATER_SOURCE } from "../events/events.js";
-import { readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { readRegularTextIfExists, writeTextAtomic } from "../files/files.js";
 import { commitOnlyArgs, git, gitTry } from "../git/git-run.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { mergeLockDir } from "../paths.js";
@@ -167,8 +167,8 @@ export async function closeQuietBugWaitsOnMain(
         let bugsMd: string | null;
         let archiveMd: string | null;
         try {
-          bugsMd = readTextIfExists(path.join(root, spec.file));
-          archiveMd = readTextIfExists(path.join(root, spec.archive));
+          bugsMd = readRegularTextIfExists(path.join(root, spec.file));
+          archiveMd = readRegularTextIfExists(path.join(root, spec.archive));
         } catch (err) {
           return { status: "skipped", reason: `a backlog file could not be read: ${errorFirstLine(err)}` };
         }

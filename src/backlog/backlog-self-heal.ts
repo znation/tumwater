@@ -9,7 +9,7 @@ import { tryReleaseEntry } from "./backlog-release.js";
 import { commitOperatorBacklogEdit } from "./backlog-commit.js";
 import path from "node:path";
 import { stampedSubject } from "../run/commit-message.js";
-import { readTextOrNull, writeTextAtomic } from "../files/files.js";
+import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
 
 /** How often the running team re-scans for stale refusals. An opinionated default;
  * no config key. */
@@ -60,11 +60,11 @@ export async function releaseStaleRefusals(
         released.push({ file, title: entry.title });
       }
       if (changed) {
-        const content = readTextOrNull(path.join(root, file));
+        const content = readRegularTextOrNull(path.join(root, file));
         const ok = await commitOperatorBacklogEdit(root, file, stampedSubject("operator", "Release stale refusals")); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
         // A commit that cannot land (no git, or off the base branch) restores the file; the
         // lift must survive regardless — the caller only cares that the lift is written.
-        if (!ok && content !== null && readTextOrNull(path.join(root, file)) !== content) {
+        if (!ok && content !== null && readRegularTextOrNull(path.join(root, file)) !== content) {
           writeTextAtomic(path.join(root, file), content);
         }
       }

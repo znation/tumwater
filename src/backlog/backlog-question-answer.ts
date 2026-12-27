@@ -19,7 +19,7 @@ import { answeredQuestionEntries, answeredQuestionTail, entryMatches, openQuesti
 import type { BacklogEntry } from "./backlog.js";
 import { normalizeEntryBody } from "./backlog-write.js";
 import { collapseWhitespace, firstTrimmedLineMatching, firstTrimmedLineStartingWith, trimLeadingBlankLines, trimTrailingBlankLines, truncate } from "../text/text.js";
-import { readTextOrNull, writeTextAtomic } from "../files/files.js";
+import { readRegularTextOrNull, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { numberedList } from "../text/markdown.js";
 import { topAndHidden } from "../collections.js";
@@ -384,7 +384,7 @@ export function tryAnswerQuestion(root: string, n: number, rawDecision: string, 
 function answerQuestionLocked(root: string, n: number, rawDecision: string, expectedTitle: string | undefined, keepLines: boolean): AnswerOutcome {
   const decision = keepLines ? normalizeEntryBody(rawDecision) : collapseWhitespace(rawDecision);
   const file = path.join(root, "QUESTIONS.md");
-  const md = readTextOrNull(file);
+  const md = readRegularTextOrNull(file);
   const lines = md === null ? null : md.split("\n");
   const scan = lines === null ? null : scanQuestions(lines);
   const openCount = scan === null ? 0 : scan.blocks.length;

@@ -22,7 +22,7 @@ import {
 } from "./backlog-md.js";
 import { actionableEntryRanges, removeEntryRange, type ActionableEntryRange } from "./backlog-index-data.js";
 import { entryKey } from "./backlog-parts.js";
-import { readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { readRegularTextIfExists, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { listChangedSentence, validPositionRange } from "../text/phrases.js";
 import { fail } from "../terminal.js";
@@ -110,8 +110,9 @@ function appendEntryLocked(
 ): string | undefined {
   const file = path.join(root, fileName);
   // Read-then-write: an unreadable file must fail here, not read as "absent" and get seeded
-  // over (readTextIfExists tolerates only ENOENT — a transient EACCES must not destroy entries).
-  const md = readTextIfExists(file) ?? template;
+  // over (readRegularTextIfExists tolerates only ENOENT and never follows a symlink — a transient
+  // EACCES must not destroy entries, and a symlink must not pull an outside file in).
+  const md = readRegularTextIfExists(file) ?? template;
   const candidate = buildAppendedFile(md, sectionTitle, heading, body);
   if (writeDoor) {
     const finding = writeDoorFinding(root, fileName, md, candidate);
@@ -204,7 +205,7 @@ function readEntryLines(
   n: number,
 ): { file: string; lines: string[]; entry: ActionableEntryRange } {
   const file = path.join(root, fileName);
-  const md = readTextIfExists(file) ?? "";
+  const md = readRegularTextIfExists(file) ?? "";
   const entry = locateEntry(md, fileName, sectionTitle, n);
   return { file, lines: md.split("\n"), entry };
 }
@@ -229,7 +230,7 @@ function locateDashboardEntry(
   | { status: "gone" }
   | { status: "moved"; title: string } {
   const file = path.join(root, fileName);
-  const md = readTextIfExists(file) ?? "";
+  const md = readRegularTextIfExists(file) ?? "";
   const entry = findEntry(md, sectionTitle, n);
   if (entry === undefined) return { status: "gone" };
   if (entry.title !== expectedTitle) return { status: "moved", title: entry.title };
@@ -421,14 +422,14 @@ function filedOrFail(filing: OperatorFiling): FiledEntry {
  * check judges the exact bytes the write would commit. */
 export function writeDoorFinding(root: string, fileName: string, base: string, head: string): string | undefined {
   if (fileName === "BUGS.md") {
-    const archive = readTextIfExists(path.join(root, "BUGS-FIXED.md")) ?? "";
+    const archive = readRegularTextIfExists(path.join(root, "BUGS-FIXED.md")) ?? "";
     return (
       refiledFixedBugFinding(head, base, archive) ??
       strayPlaceholderFinding(fileName, head, base) ??
       sameTitleRefusal("BUGS.md", "Open", base, head)
     );
   }
-  const archive = readTextIfExists(path.join(root, "PLANS-DONE.md")) ?? "";
+  const archive = readRegularTextIfExists(path.join(root, "PLANS-DONE.md")) ?? "";
   const archivedTitles = parseEntryDetails(archive, "Done").map((e) => e.title);
   const finished = finishedDuplicateFindings(
     finishedArchiveOf("PLANS.md"),

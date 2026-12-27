@@ -24,7 +24,7 @@ import path from "node:path";
 import { withLock, withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
 import { loadConfigSafe } from "../config/config.js";
 import { logEventBestEffort, TUMWATER_SOURCE, warnEventBestEffort } from "../events/events.js";
-import { readDirTextOrEmpty, readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { readDirTextOrEmpty, readRegularTextIfExists, writeTextAtomic } from "../files/files.js";
 import { changeBaseRev, currentBranch, fileContentAt, headOf, targetBranch } from "../git/git.js";
 import { porcelainStatusPaths } from "../git/git-diff.js";
 import { stampedSubject } from "../run/commit-message.js";
@@ -315,12 +315,12 @@ export async function archiveNewFinishedEntries(wt: string, mainBranch: string):
   const baseRev = await changeBaseRev(wt, mainBranch);
   const out: ArchivedFile[] = [];
   for (const spec of FINISHED_ARCHIVES) {
-    const live = readTextIfExists(path.join(wt, spec.file));
+    const live = readRegularTextIfExists(path.join(wt, spec.file));
     if (live === null) continue;
     const base = await fileContentAt(wt, baseRev, spec.file);
     const baseKeys = new Set(actionableEntryRanges(base, spec.section).map((e) => archiveKey(e.title)));
     const park = parkedPlanKeys(live, spec);
-    const move = archiveFinishedText(live, readTextIfExists(path.join(wt, spec.archive)), spec, {
+    const move = archiveFinishedText(live, readRegularTextIfExists(path.join(wt, spec.archive)), spec, {
       baseKeys,
       park,
     });
@@ -346,10 +346,10 @@ export async function archiveNewFinishedEntries(wt: string, mainBranch: string):
 function planArchiveAll(root: string, keep: number): { spec: FinishedArchive; move: ArchiveMove }[] {
   const plan: { spec: FinishedArchive; move: ArchiveMove }[] = [];
   for (const spec of FINISHED_ARCHIVES) {
-    const live = readTextIfExists(path.join(root, spec.file));
+    const live = readRegularTextIfExists(path.join(root, spec.file));
     if (live === null) continue;
     const park = parkedPlanKeys(live, spec);
-    const move = archiveFinishedText(live, readTextIfExists(path.join(root, spec.archive)), spec, { keep, park });
+    const move = archiveFinishedText(live, readRegularTextIfExists(path.join(root, spec.archive)), spec, { keep, park });
     if (move !== null) plan.push({ spec, move });
   }
   return plan;
