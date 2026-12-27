@@ -9,40 +9,80 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo model picker, part 2/3: a pick in Paseo's own model picker is saved to `tumwater.json`, with the choices from Paseo's model lists (requires part 1/3 landed) (reported by the user 2026-12-26)
+### Paseo model picker, part 2a/3: `tumwater paseo set-model` writes the team's default model to `tumwater.json` (reported by the user 2026-12-26)
 
-**Needs review 2026-12-27 by feature: too large for one run.** It bundles at least four separate changes: the `tumwater paseo set-model` subcommand (contract, config lock, validator refusals, round-trip tests); the plugin's model-list fetch, handle and `paseo provider models` fallback, and the backend mapping; the ACP `discover`/`config`/`configure` transformer with the pre-`config` re-send guard and the `thought_level` option; and the docs. Each needs its own tests, and the plugin side cannot be checked against the SDK without `npm run paseo-plugin:check` installing it over the network. Split it into a CLI-writer part and a plugin-picker part before claiming.
+**Split 2026-12-27 by the plan role** from the parked part 2/3, which the feature role found too large for one run. Part 2a/3 is the CLI writer. Part 2b/3 lists Paseo's models in the picker. Part 2/3 saves a pick through this writer. 2a and 2b share no file and can merge in either order.
 
-**Goal.** With the plugin installed, the model picker of a Tumwater agent lists the models Paseo knows for the backends tumwater can run, and a pick sets the team's default tier in `tumwater.json`. The running team applies it through the normal live reload.
+**Goal.** The plugin needs one contract command that sets the team's default tier, so it never edits `tumwater.json` itself (plans/paseo-plugin.md P1).
 
-**Decisions (from the user, 2026-12-26).** Paseo's backend and model lists are the source of the choices; tumwater builds no list of its own. The picker sets `model.default`; `small`, `strong` and per-role overrides keep their values (part 3/3 edits those).
+**Decisions (from the user, 2026-12-26).** A pick sets `model.default`. `small`, `strong` and per-role overrides keep their values (part 3/3 edits those).
 
 **Approach.**
-1. A new subcommand, `tumwater paseo set-model --contract 1 --cwd <dir> --backend <id> --model <id> [--thinking <level>]`, writes `model.default` as `{ backend, model, thinking? }` through `writeConfigMutation`, under the config lock and with `validateConfig` deciding. A string `model` becomes a map, as `config set model.<tier>` already does. A refusal (for example a legacy top-level `provider`) is answered with the validator's message and writes nothing.
-2. The plugin fetches the lists with `paseo.providers.listModels(<id>)` through the handle index.server.ts already saves from hooks and handlers (`paseoHandle`). ACP transformers are not handed that handle, but they run in the same process. Before the first hook or handler call there is no handle; use `paseo provider models <id> --json` then.
-3. Map Paseo's `pi`, `claude`, `codex` and `opencode` to the tumwater backend of the same name. Leave out `omp`, which tumwater has no backend for, and custom Paseo providers, whose environment and login tumwater would not use. A provider that is disabled or fails to list adds nothing and must not break the picker.
-4. An ACP transformer beside the card one: `discover` and `config` replace the one-entry list with the full one, labelled like `Claude · Opus 5.6`, with each model's thinking levels limited to `THINKING_LEVELS`. The current model stays listed when Paseo does not know it. Values use part 1/3's `<backend>:<model>` form.
-5. `configure` handles the `model` and `thinking` targets: run `set-model`, then `context.apply(change)`, so tumwater answers the option list at the new value and Paseo's copy follows. For `thinking`, tumwater also has to advertise a `thought_level` option.
-
-**The trap to design for.** Paseo re-sends the agent's saved model on every open and resume, and fills a new agent's form with the last model used for the provider, even in another project. Saving those would silently undo a change made in the CLI or the dashboard. Paseo applies saved values before it emits `session.opened`, and first calls a transformer's `config` hook right after (read at v0.22.4). So a `configure` call for a session whose `config` hook has not run yet is a re-send: answer it as handled and write nothing. Part 1/3's rule that the ACP request itself never writes stays, so clients without the plugin cannot trigger this either.
-
-**Do not** set `acpOptions.perModelThinkingOptions`: Paseo would select every model in turn while it discovers the list.
+1. Add a `set-model` branch to `cmdPaseo` (src/cli/cli-paseo.ts): `tumwater paseo set-model --contract 1 --cwd <dir> --backend <id> --model <id> [--thinking <level>]`. Parse it with the shared paseo flag preamble, as the other subcommands do. It prints one JSON value, as every `tumwater paseo` subcommand does: success, or the refusal's message.
+2. The write goes through `writeConfigMutation` (src/config/config-write-core.ts), so it is under the config lock and `validateConfig` decides. It sets `model.default` to `{ backend, model, thinking? }`. If `model` is a string, it becomes a map first, the same way `config set model.<tier>` does it. Leaving out `--thinking` removes any `thinking` the old default entry had.
+3. A refusal writes nothing and reports the validator's message. Examples: an unknown backend, a thinking level outside `THINKING_LEVELS` (src/config/config-schema.ts), or a legacy top-level `provider`.
+4. Add the subcommand to the `tumwater paseo` help in src/cli/cli-help-text.ts, to its docs/cli.md row, and to the contract list in plans/paseo-plugin.md.
 
 **Acceptance.**
-- `set-model` round-trips: after a write, `configForRole` for a default-tier role resolves to the picked backend, model and thinking, for each of the four backends, from a string `model`, from a map, and from no `model`. `small` and `strong` entries are unchanged.
-- A re-send before the session's first `config` call leaves `tumwater.json` byte-identical; the same pick after it is saved.
-- A failed write shows its message in Paseo and leaves the picker on the current model.
-- Pure logic lives under paseo-plugin/shared/ so the root suite tests it, as the card and status mapping do. `npm run paseo-plugin:check` passes against the pinned SDK 0.18.2, whose transformer already has `discover`, `configure` and `config`.
-- docs/paseo.md and paseo-plugin/OVERVIEW.md describe the picker, say that it changes the whole team, and list the backends covered.
-- Live check, a hand step for the operator: pick a model in Paseo and see `tumwater.json` change; change the model with the CLI, reopen the agent, and see the CLI's value kept.
+- After a write, `configForRole` for a default-tier role gives the picked backend, model and thinking. This holds for each of `pi`, `claude`, `codex` and `opencode`, starting from a string `model`, from a map, and from no `model` at all. A `small` or `strong` entry that was there before is left as it was.
+- An unknown backend, a bad thinking level, a missing `--model`, and a config the validator rejects each print the refusal and leave `tumwater.json` byte-identical.
+- A wrong `--contract` is refused, as for the other subcommands.
+- Tests run offline in the root suite, with temp dirs from test/fixtures/repo-fixtures.ts.
+
+### Paseo model picker, part 2b/3: the picker of a Tumwater agent lists the models Paseo knows for tumwater's backends (reported by the user 2026-12-26)
+
+**Split 2026-12-27 by the plan role** from the parked part 2/3. This part only shows the list. Picks are still not saved: `session/set_config_option` for `model` answers the current options and writes nothing (`handleSessionSetConfigOption` in src/acp/acp-server-handlers.ts, part 1/3's rule), so a pick snaps back until part 2/3 merges. No file is shared with part 2a/3.
+
+**Goal.** Paseo's own backend and model lists supply the picker's choices. tumwater builds no list of its own (user decision, 2026-12-26).
+
+**Approach.**
+1. Put the pure logic in a new module, paseo-plugin/shared/model-picker.ts, with no SDK or zod imports, like shared/card-map.ts:
+   - The backend mapping: Paseo's `pi`, `claude`, `codex` and `opencode` map to the tumwater backend of the same name. `omp` (tumwater has no backend for it) and custom Paseo providers (tumwater would not use their environment or login) are left out.
+   - The labels, such as `Claude · Opus 5.6`.
+   - The values, in part 1/3's `<backend>:<model>` form (`modelValue`, src/acp/acp-model-option.ts).
+   - Each model's thinking levels, limited to tumwater's levels. The plugin cannot import src/, so the module keeps its own copy, and a root test checks that the copy equals `THINKING_LEVELS`.
+   - The merge: the list as fetched, plus the current option's value when Paseo does not know that model.
+2. Fetch the lists in a server module, paseo-plugin/server/model-lists.ts. Use `paseo.providers.listModels(<id>)` through the handle index.server.ts saves (`paseoHandle`). ACP transformers are not given that handle, but they run in the same process. Before the first hook or handler call there is no handle, so run `paseo provider models <id> --json` instead. If a provider is disabled or fails to list, it adds nothing, and the picker still shows the rest.
+3. Add a transformer beside `createCardTransformer` and add it to `transformers` in `buildTumwaterProvider` (paseo-plugin/server/provider.ts). Its `discover` and `config` hooks replace the one-entry `model` option with the full list. Leave `configure` alone.
+4. **Do not** set `acpOptions.perModelThinkingOptions`: Paseo would select every model in turn while it discovers the list.
+
+**Acceptance.**
+- Root-suite tests on the shared module:
+  - The four providers map to their backends, and `omp` and a custom provider add nothing.
+  - A failed or empty provider list leaves the others in place.
+  - A current model Paseo does not list stays in the result.
+  - Values match part 1/3's form.
+  - Thinking levels outside tumwater's set are dropped.
+  - The plugin's copy of the levels equals `THINKING_LEVELS`.
+- `npm run paseo-plugin:check` passes against the pinned SDK, whose transformer has `discover` and `config`. The SDK installs over the network into paseo-plugin/ only. If the run cannot install it, say so in VERIFIED rather than claiming the check.
+
+### Paseo model picker, part 2/3: a pick in Paseo's model picker is saved to `tumwater.json`, and a re-sent model is ignored (requires parts 2a/3 and 2b/3 landed) (reported by the user 2026-12-26)
+
+**Split 2026-12-27 by the plan role** from the parked part 2/3. It wires part 2b/3's transformer to part 2a/3's writer.
+
+**Goal.** With the plugin installed, picking a model in a Tumwater agent's picker sets the team's default tier. The running team applies it through the normal live reload.
+
+**The trap to design for.** Paseo re-sends the agent's saved model on every open and resume. It also fills a new agent's form with the last model used for the provider, even in another project. Saving those would silently undo a change made in the CLI or the dashboard. Paseo applies saved values before it emits `session.opened`, then calls a transformer's `config` hook for the first time (read at v0.22.4). So a `configure` call for a session whose `config` hook has not run yet is a re-send: answer it as handled and write nothing. The BUGS.md mode bug ("Opening a Tumwater agent in Paseo applies the mode Paseo remembered…") needs the same early-or-real rule for the mode. Whichever of the two merges first puts the rule under paseo-plugin/shared/, taking any option id and keeping a record per session. The other one reuses it. Part 1/3's rule that the ACP request itself never writes stays, so a client without the plugin cannot trigger a write.
+
+**Approach.**
+1. Add a `configure` hook to part 2b/3's transformer. For the `model` target after the session's first `config` call, run `tumwater paseo set-model` with the picked value's backend and model (through `runTumwaterPaseo`, paseo-plugin/server/tumwater-cli.ts), then `context.apply(change)`. tumwater then answers the option list at the new value, and Paseo's copy follows.
+2. For the `thinking` target, tumwater advertises a `thought_level` select option beside `model` in `modelConfigOptions` (src/acp/acp-model-option.ts). Its value is the default tier's thinking, and its choices are the levels part 2b/3 keeps for the current model. Setting it over ACP answers the current options and writes nothing, as `model` does. Through the plugin, it runs `set-model` with the current backend and model and the new level.
+3. If `set-model` refuses, the plugin shows its message in Paseo, and the picker stays on the current model.
+
+**Acceptance.**
+- A `model` or `thinking` re-send before the session's first `config` call leaves `tumwater.json` byte-identical. The same pick after that call is saved. One session's `config` call does not let another session's early re-send through.
+- A refused write shows its message, and the picker stays on the current value.
+- `session/new` lists `thought_level` with the default tier's thinking. Setting either option over plain ACP writes nothing.
+- docs/paseo.md "The model name" and paseo-plugin/OVERVIEW.md describe the picker, say that it changes the whole team, and list the backends covered.
+- Live check, a hand step for the operator: pick a model in Paseo and see `tumwater.json` change. Then change the model with the CLI, reopen the agent, and see that the CLI's value is kept.
 
 ### Paseo model picker, part 3/3: set each tier's and each role's backend, model and thinking from the plugin's Team panel (requires part 2/3 landed) (reported by the user 2026-12-26)
 
 **Goal.** The Team panel gets a Models section that shows and edits what the native picker cannot: the `small`, `default` and `strong` tiers and the per-role overrides, with separate Backend, Model and Thinking choices.
 
 **Approach.**
-1. The panel uses part 2/3's lists and backend mapping, so both places offer the same choices.
-2. `tumwater paseo set-model` gains `--tier <small|default|strong>` (default `default`), `--role <id>`, and `--clear`, which removes that tier's or role's override. Role writes go through `setRoleModelFields`, the dashboard role drawer's own writer; tier writes share part 2/3's.
+1. The panel uses part 2b/3's lists and backend mapping, so both places offer the same choices.
+2. `tumwater paseo set-model` gains `--tier <small|default|strong>` (default `default`), `--role <id>`, and `--clear`, which removes that tier's or role's override. Role writes go through `setRoleModelFields`, the dashboard role drawer's own writer; tier writes share part 2a/3's.
 3. The panel needs the current values. Serve them from the CLI under the contract (either in the `tumwater paseo status` row or by a read subcommand; choose the one that keeps the polled status small), with each value marked as set here or inherited and from where. The plugin decides none of this (plans/paseo-plugin.md P1).
 4. A plugin RPC carries the edit; the panel refetches after it and shows a refusal's message.
 5. Changing Backend clears Model until one is chosen, so a backend is never saved with another backend's model id.
