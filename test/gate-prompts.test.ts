@@ -212,6 +212,16 @@ test("buildReviewPrompt embeds diff, summary, commit body, and principles verbat
   assert.ok(prompt.includes("<principles>\nprinciples-marker\n</principles>"));
 });
 
+test("buildReviewPrompt tells the reviewer Objection lines answer an earlier round's diff, only when the body has one", () => {
+  // The post-merge reviewer sees only the squashed diff, where a fix a later round removed never
+  // appears (BUGS.md 2026-12-26), so the note keeps such an Objection line from reading as false.
+  const withObjection = oneLine(buildReviewPrompt("diff", "s", "WHY: w\nObjection 1: done because x"));
+  assert.match(withObjection, /The Objection N lines answer an earlier rejected round's numbered objections/);
+  assert.match(withObjection, /that is not a false claim/);
+  const without = buildReviewPrompt("diff", "s", "WHY: w mentions Objection 1: inline only");
+  assert.ok(!without.includes("The Objection N lines"), "no note for a body without an Objection line");
+});
+
 test("buildReviewPrompt omits optional sections when their arguments are absent", () => {
   const prompt = buildReviewPrompt("diff-only");
   assert.ok(!prompt.includes("The author's summary of the change:"), "no empty summary section");
