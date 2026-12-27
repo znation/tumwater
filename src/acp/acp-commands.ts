@@ -93,6 +93,11 @@ import {
 } from "./acp-backlog-commands.js";
 import { answerHandler, questionsHandler } from "./acp-question-commands.js";
 import { reviewsHandler } from "./acp-review-commands.js";
+import { reportHandler } from "./acp-report-command.js";
+import { collectReport } from "../report/report-data.js";
+import { renderReportMarkdown } from "../report/report-render.js";
+import { collectFailureReport } from "../failure/failure-data.js";
+import { renderFailureMarkdown } from "../failure/failure-render.js";
 import {
   bottomInboxAt,
   cancelInboxAt,
@@ -291,6 +296,11 @@ export interface TeamControlDeps {
    * commit pinning the position to the entry the list printed — the accepted line on success,
    * the CLI's out-of-range, list-changed and already-merged refusals thrown. */
   acceptPostReview: (root: string, n: number, expectCommit?: string) => string;
+  /** The CLI's `tumwater report` Markdown over the last `days` days, narrowed to the listed
+   * base roles when given: renderFailureMarkdown over collectFailureReport when `failures` is
+   * set, else renderReportMarkdown over collectReport — the same calls dayReportShape makes.
+   * The reply `/report` gives. */
+  usageReport: (root: string, days: number, roles: readonly string[] | null, failures: boolean) => string;
 }
 
 /** The production cores: the product's own reads and marker writers. */
@@ -380,6 +390,10 @@ export function defaultTeamControlDeps(): TeamControlDeps {
         throw new Error(`post-merge review ${n} already merged its fix on main — nothing to accept`);
       return `accepted post-merge review entry ${n} unreviewed: ${roleLabel(outcome.role)} ${shortSha(outcome.commit)} — ${outcome.summary}`;
     },
+    usageReport: (root, days, roles, failures) =>
+      failures
+        ? renderFailureMarkdown(collectFailureReport(root, days, roles ?? undefined))
+        : renderReportMarkdown(collectReport(root, days, roles ?? undefined)),
   };
 }
 
@@ -441,6 +455,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision> + later lines", description: "answer the nth open question, keeping the lines of a multi-line decision" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },
+  { name: "report", inputHint: "[--days <n>] [--role <id>[,<id>...]] [--failures]", description: "the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, narrowed by --role, or the failure digest with --failures" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -502,6 +517,7 @@ const HANDLERS: Record<string, CommandHandler> = {
   questions: questionsHandler,
   answer: answerHandler,
   reviews: reviewsHandler,
+  report: reportHandler,
 };
 
 /** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad

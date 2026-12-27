@@ -118,6 +118,7 @@ Paseo's composer:
 | `/questions [--show <n>] \| [--grep <text>] [--role <id>[,<id>...]] \| --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]` | list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full) |
 | `/answer <n> <decision> + later lines` | answer the nth open question, keeping the lines of a multi-line decision |
 | `/reviews [--show <n>] \| --accept <n> [--expect-commit <sha>] \| [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]` | list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed |
+| `/report [--days <n>] [--role <id>[,<id>...]] [--failures]` | the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, narrowed by --role, or the failure digest with --failures |
 
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
 initialized one offers everything but `/init`, and `/start` only while the team is down.
