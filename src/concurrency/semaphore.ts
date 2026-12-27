@@ -88,12 +88,17 @@ export class Semaphore {
    * `CAP_ONE_WORK_RUNS_IN_A_ROW`, the longest-parked maintenance waiter takes the next free
    * permit ahead of work, then the count resets so maintenance cannot starve work either. */
   private workRunsWhileMaintenanceParked = 0;
+  /** Whether a cap-1 semaphore applies that maintenance share. The team semaphore does; the
+   * check-permit pool opts out because its tier 1 is other checks, not maintenance, and its
+   * merge tier must still lead every queued gate/baseline check. */
+  private readonly capOneShare: boolean;
 
   constructor(
     private capacity: number,
-    options: { now?: () => number } = {},
+    options: { now?: () => number; capOneShare?: boolean } = {},
   ) {
     this.now = options.now ?? Date.now;
+    this.capOneShare = options.capOneShare ?? true;
   }
 
   /** The current cap — the live `maxConcurrent`, for callers that size work against it. */
@@ -342,7 +347,7 @@ export class Semaphore {
    * `CAP_ONE_WORK_RUNS_IN_A_ROW` permits in a row while maintenance was parked, the
    * longest-parked tier ≥ 1 waiter leads the next free permit. Null elsewhere. */
   private shareWaiter(): Waiter | null {
-    if (this.capacity !== 1 || this.floor > 0) return null;
+    if (!this.capOneShare || this.capacity !== 1 || this.floor > 0) return null;
     if (this.workRunsWhileMaintenanceParked < CAP_ONE_WORK_RUNS_IN_A_ROW) return null;
     return this.longestParkedMaintenance();
   }

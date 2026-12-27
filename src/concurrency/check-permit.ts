@@ -18,7 +18,7 @@ import { Semaphore } from "./semaphore.js";
  * permit holder waits on anything a waiter holds. Sized at each acquire from the caller's live
  * config (checkCap), so a tumwater.json edit applies to the next check; Semaphore.setCapacity never
  * preempts a running check on a shrink. */
-const checkPermits = new Semaphore(defaultConfig().maxConcurrentChecks);
+const checkPermits = new Semaphore(defaultConfig().maxConcurrentChecks, { capOneShare: false });
 
 /** Set while the current async context holds a check permit: a nested withCheckPermit runs
  * inside the permit it already has instead of queueing for a second one — at a cap of 1 that
