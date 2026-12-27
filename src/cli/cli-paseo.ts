@@ -132,10 +132,10 @@ function parsePaseoFlags(
 /** The shared preamble of every `tumwater paseo` subcommand parser: the parsePaseoFlags flag
  * pass, then `--contract` through contractFromArg, with either failure answered as the usage
  * error document (a flag problem) or the contract error document (a bad `--contract`) — the two
- * conversions all eight parsers restated. The per-subcommand flag reads stay at the call sites
+ * conversions all nine parsers restated. The per-subcommand flag reads stay at the call sites
  * (their names and validations differ); this owns only the preamble. Readers: parsePaseoArgs,
  * parseControlArgs, parseWorktreeCreatedArgs, parseWatchArgs, parseTestNotifyArgs,
- * parseContextArgs, parseToolArgs and parseSearchArgs. */
+ * parseContextArgs, parseToolArgs, parseSearchArgs and parseSetModelArgs. */
 function parsePaseoSubcommandArgs(
   args: readonly string[],
   specs: readonly PaseoFlagSpec[],

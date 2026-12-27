@@ -133,4 +133,5 @@ test("set-model outside a git checkout answers ok: false and writes nothing", as
   const res = await setModel(plain, "claude", "claude-opus-5-6");
   const value = JSON.parse(res.stdout) as { ok: boolean };
   assert.equal(value.ok, false);
+  assert.equal(fs.existsSync(configPath(plain)), false);
 });
