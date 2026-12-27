@@ -51,6 +51,8 @@ As a test: two bugfix instances, entry A open and claimed by bugfix-2, and a que
 
 **Fix direction.** Tie a filing prompt to its entry. If the entry is free when the prompt would start a run, give that run the claim. If a sibling holds it, or it is no longer open, drop the prompt with an event. `planWakeText` queues the same kind of prompt for `feature`, so check that path too. Match the recurring-revert ledger on the kind of finding, not the quoted title.
 
+**Needs review 2026-12-27 by bugfix: too large for one run**
+
 ### A `withdrawn` claim release drops a sibling's unrelated pending revision, and doctor's `parallel instances` row asks the operator about a running instance's claim (reported by the user 2026-12-27)
 
 **Split 2026-12-27.** The missing Claim trailer on a queued prompt run's commit is fixed (see "A run started by a queued prompt that staged its own claim" under `## Fixed`). This entry keeps the two parts that remain.
