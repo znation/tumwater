@@ -8,13 +8,19 @@
 import { loadConfigCached } from "../config/config.js";
 import { topTierBackend, topTierSelector } from "../config/config-views.js";
 import { routeModel } from "../config/config-model-selector.js";
-import type { ModelTier, TumwaterConfig } from "../config/config-schema.js";
+import { THINKING_LEVELS, type ModelTier, type TumwaterConfig } from "../config/config-schema.js";
 import { piModelsPath } from "../pi/pi-models.js";
 import { piSettingsPath, readPiDefaultModel } from "../pi/pi-settings.js";
 import type { ConfigOption } from "./acp-config-options.js";
 
 /** The config option's id; Paseo's category for its own model picker is `model`. */
 export const MODEL_OPTION_ID = "model";
+
+/** The thinking-level option's id; Paseo's category for its thinking picker is `thought_level`. */
+export const THOUGHT_LEVEL_OPTION_ID = "thought_level";
+
+/** pi's built-in thinking level when no level is named (doctor's budget row uses the same). */
+const DEFAULT_THINKING = "medium";
 
 /** The model one tier resolves to: the backend it runs and the model id that backend takes,
  * with the thinking level the tier's entry carries, and whether the id is pi's own saved
@@ -75,15 +81,16 @@ function modelDescription(config: TumwaterConfig, dflt: TierModel, root: string,
   return parts.join("; ");
 }
 
-/** The `model` option for the checkout at `root`: one entry, the current default-tier model.
- * Empty when there is no readable tumwater.json or no model can be named, so Paseo keeps its
- * "Default" label for that folder. */
+/** The `model` and `thought_level` options for the checkout at `root`: the current default-tier
+ * model and its thinking level. Empty when there is no readable tumwater.json or no model can be
+ * named, so Paseo keeps its "Default" label for that folder. */
 export function modelConfigOptions(root: string, modelsPath: string = piModelsPath()): ConfigOption[] {
   const { config } = loadConfigCached(root);
   if (config === undefined) return [];
   const dflt = resolveTierModel(config, "default", root, modelsPath);
   if (dflt === null) return [];
   const value = modelValue(dflt);
+  const thinking = dflt.thinking ?? DEFAULT_THINKING;
   return [
     {
       id: MODEL_OPTION_ID,
@@ -93,6 +100,15 @@ export function modelConfigOptions(root: string, modelsPath: string = piModelsPa
       type: "select",
       currentValue: value,
       options: [{ value, name: modelName(dflt.model), description: "" }],
+    },
+    {
+      id: THOUGHT_LEVEL_OPTION_ID,
+      category: "thought_level",
+      name: "Thinking",
+      description: `thinking level for ${modelName(dflt.model)}`,
+      type: "select",
+      currentValue: thinking,
+      options: [...THINKING_LEVELS].map((level) => ({ value: level, name: level, description: "" })),
     },
   ];
 }

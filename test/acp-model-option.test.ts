@@ -10,7 +10,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { modelConfigOptions, modelName, currentModelValue } from "../src/acp/acp-model-option.js";
+import {
+  THOUGHT_LEVEL_OPTION_ID,
+  modelConfigOptions,
+  modelName,
+  currentModelValue,
+} from "../src/acp/acp-model-option.js";
 import type { TeamFacts } from "../src/acp/acp-session-open.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { sessionOpenServerRig, type AcpClient } from "./helpers/acp-client.js";
@@ -78,7 +83,26 @@ test("a pi team that names no model shows pi's saved default and says so", () =>
   assert.match(opt?.description ?? "", /\(thinking high\)/);
 });
 
-test("no nameable model leaves the option out, so Paseo keeps its own label", () => {
+test("the thought_level option carries the default tier's thinking and tumwater's levels", () => {
+  const { root, modelsPath } = checkout({
+    model: { default: { backend: "claude", model: "claude-opus-5-6", thinking: "high" } },
+  });
+  const thought = modelConfigOptions(root, modelsPath).find((o) => o.id === THOUGHT_LEVEL_OPTION_ID);
+  assert.equal(thought?.category, "thought_level");
+  assert.equal(thought?.currentValue, "high");
+  assert.deepEqual(
+    thought?.options.map((o) => o.value),
+    ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+  );
+});
+
+test("a default tier with no thinking names pi's built-in medium level", () => {
+  const { root, modelsPath } = checkout({ model: "anthropic/claude-opus-5-6" });
+  const thought = modelConfigOptions(root, modelsPath).find((o) => o.id === THOUGHT_LEVEL_OPTION_ID);
+  assert.equal(thought?.currentValue, "medium");
+});
+
+test("no nameable model leaves the options out, so Paseo keeps its own label", () => {
   const { root, modelsPath } = checkout({});
   assert.deepEqual(modelConfigOptions(root, modelsPath), []);
   assert.equal(currentModelValue(root, modelsPath), undefined);
@@ -116,6 +140,43 @@ test("session/new on an initialized checkout carries the model option in the mod
   const model = result.configOptions.find((o) => o.id === "model");
   assert.equal(model?.category, "model");
   assert.equal(model?.currentValue, "pi:anthropic/claude-opus-5-6");
+  const thought = result.configOptions.find((o) => o.id === THOUGHT_LEVEL_OPTION_ID);
+  assert.equal(thought?.category, "thought_level");
+  assert.equal(thought?.currentValue, "medium");
+});
+
+test("session/new lists thought_level with the default tier's thinking", async () => {
+  const dir = acpRepo();
+  fs.writeFileSync(
+    path.join(dir, "tumwater.json"),
+    JSON.stringify({ model: { default: { backend: "claude", model: "claude-opus-5-6", thinking: "high" } } }),
+  );
+  const rig = sessionOpenServerRig({ states: [{ state: "running", root: dir, pid: 1 }], facts: FACTS });
+  const result = await rig.client.request("session/new", { cwd: dir }) as {
+    configOptions: Array<{ id: string; category?: string; currentValue: string }>;
+  };
+  const thought = result.configOptions.find((o) => o.id === THOUGHT_LEVEL_OPTION_ID);
+  assert.equal(thought?.category, "thought_level");
+  assert.equal(thought?.currentValue, "high");
+});
+
+test("set_config_option for thought_level answers the current value and writes nothing", async () => {
+  const dir = acpRepo();
+  const cfgPath = path.join(dir, "tumwater.json");
+  fs.writeFileSync(
+    cfgPath,
+    JSON.stringify({ model: { default: { backend: "claude", model: "claude-opus-5-6", thinking: "high" } } }, null, 2),
+  );
+  const before = fs.readFileSync(cfgPath, "utf8");
+  const rig = sessionOpenServerRig({ states: [{ state: "running", root: dir, pid: 1 }], facts: FACTS });
+  const created = await rig.client.request("session/new", { cwd: dir }) as { sessionId: string };
+  const answer = await rig.client.request("session/set_config_option", {
+    sessionId: created.sessionId,
+    configId: THOUGHT_LEVEL_OPTION_ID,
+    value: "low",
+  }) as { configOptions: Array<{ id: string; currentValue: string }> };
+  assert.equal(answer.configOptions.find((o) => o.id === THOUGHT_LEVEL_OPTION_ID)?.currentValue, "high");
+  assert.equal(fs.readFileSync(cfgPath, "utf8"), before);
 });
 
 test("session/new on an uninitialized checkout carries no config options at all", async () => {

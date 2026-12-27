@@ -32,7 +32,7 @@ import {
   type ConfigOption,
 } from "./acp-config-options.js";
 import { startActivityFeed, isFeedLevel, type ActivityFeed } from "./acp-feed.js";
-import { MODEL_OPTION_ID, currentModelValue, modelConfigOptions } from "./acp-model-option.js";
+import { MODEL_OPTION_ID, THOUGHT_LEVEL_OPTION_ID, currentModelValue, modelConfigOptions } from "./acp-model-option.js";
 import { startPromptTurn, type PromptTurn } from "./acp-turn.js";
 import {
   agentMessageChunk,
@@ -566,9 +566,10 @@ async function handleSessionSetConfigOption(ctx: AcpServerCtx, args: Record<stri
     // The answer carries the whole option list at the new values (part 4b's shape).
     return configOptionUpdate(sessionConfigOptions(session));
   }
-  // Part 1/3: the model option never writes. Paseo re-sends the saved model on every open and
-  // resume, so any value answers the current list and leaves tumwater.json alone.
-  if (args.configId === MODEL_OPTION_ID) return configOptionUpdate(sessionConfigOptions(session));
+  // Part 1/3: the model and thought-level options never write. Paseo re-sends the saved values on
+  // every open and resume, so any value answers the current list and leaves tumwater.json alone.
+  if (args.configId === MODEL_OPTION_ID || args.configId === THOUGHT_LEVEL_OPTION_ID)
+    return configOptionUpdate(sessionConfigOptions(session));
   if (args.configId !== "feed")
     throw new RpcError(INVALID_PARAMS_CODE, `unknown config option: ${String(args.configId)}`);
   if (!isFeedLevel(args.value))

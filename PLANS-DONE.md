@@ -5,6 +5,26 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo model picker, part 2/3: a pick in Paseo's model picker is saved to `tumwater.json`, and a re-sent model is ignored (requires parts 2a/3 and 2b/3 landed) (reported by the user 2026-12-26) — done 2026-12-27 by the feature role
+
+**Split 2026-12-27 by the plan role** from the parked part 2/3. It wires part 2b/3's transformer to part 2a/3's writer.
+
+**Goal.** With the plugin installed, picking a model in a Tumwater agent's picker sets the team's default tier. The running team applies it through the normal live reload.
+
+**The trap to design for.** Paseo re-sends the agent's saved model on every open and resume. It also fills a new agent's form with the last model used for the provider, even in another project. Saving those would silently undo a change made in the CLI or the dashboard. Paseo applies saved values before it emits `session.opened`, then calls a transformer's `config` hook for the first time (read at v0.22.4). So a `configure` call for a session whose `config` hook has not run yet is a re-send: answer it as handled and write nothing. The BUGS.md mode bug ("Opening a Tumwater agent in Paseo applies the mode Paseo remembered…") needs the same early-or-real rule for the mode. Whichever of the two merges first puts the rule under paseo-plugin/shared/, taking any option id and keeping a record per session. The other one reuses it. Part 1/3's rule that the ACP request itself never writes stays, so a client without the plugin cannot trigger a write.
+
+**Approach.**
+1. Add a `configure` hook to part 2b/3's transformer. For the `model` target after the session's first `config` call, run `tumwater paseo set-model` with the picked value's backend and model (through `runTumwaterPaseo`, paseo-plugin/server/tumwater-cli.ts), then `context.apply(change)`. tumwater then answers the option list at the new value, and Paseo's copy follows.
+2. For the `thinking` target, tumwater advertises a `thought_level` select option beside `model` in `modelConfigOptions` (src/acp/acp-model-option.ts). Its value is the default tier's thinking, and its choices are the levels part 2b/3 keeps for the current model. Setting it over ACP answers the current options and writes nothing, as `model` does. Through the plugin, it runs `set-model` with the current backend and model and the new level.
+3. If `set-model` refuses, the plugin shows its message in Paseo, and the picker stays on the current model.
+
+**Acceptance.**
+- A `model` or `thinking` re-send before the session's first `config` call leaves `tumwater.json` byte-identical. The same pick after that call is saved. One session's `config` call does not let another session's early re-send through.
+- A refused write shows its message, and the picker stays on the current value.
+- `session/new` lists `thought_level` with the default tier's thinking. Setting either option over plain ACP writes nothing.
+- docs/paseo.md "The model name" and paseo-plugin/OVERVIEW.md describe the picker, say that it changes the whole team, and list the backends covered.
+- Live check, a hand step for the operator: pick a model in Paseo and see `tumwater.json` change. Then change the model with the CLI, reopen the agent, and see that the CLI's value is kept.
+
 ### Paseo model picker, part 2b/3: the picker of a Tumwater agent lists the models Paseo knows for tumwater's backends (reported by the user 2026-12-26) — done 2026-12-27 by the feature role
 
 **Split 2026-12-27 by the plan role** from the parked part 2/3. This part only shows the list. Picks are still not saved: `session/set_config_option` for `model` answers the current options and writes nothing (`handleSessionSetConfigOption` in src/acp/acp-server-handlers.ts, part 1/3's rule), so a pick snaps back until part 2/3 merges. No file is shared with part 2a/3.

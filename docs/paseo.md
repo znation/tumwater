@@ -141,9 +141,21 @@ keeps its "Default" label. Each folder has its own list (the plugin registers th
 `workspaceOnlyCatalog`), so one project's model never shows in another's New Agent form. An edit to
 `tumwater.json` during an open session sends the new value once, on the feed's poll.
 
-Picking a value does not change the team: part 1 only shows the model. A pick is accepted and
-answers the current value without writing anything, because Paseo re-sends the saved value on
-every open and resume.
+The picker lists the models Paseo knows for tumwater's four backends — pi, Claude, Codex and
+OpenCode — labelled `<backend> · <model>`; `omp` and custom Paseo providers are left out. Each
+model's thinking choices are limited to tumwater's levels, and a current model Paseo does not list
+stays in the list. Beside the model, a `thought_level` picker offers tumwater's levels and shows
+the default tier's thinking level.
+
+Picking a model or a thinking level saves it as the team's default tier in `tumwater.json`
+through `tumwater paseo set-model`, and changes the whole team: the running team applies the new
+default through its normal live reload. Paseo re-sends the agent's saved values on every open and
+resume, and fills a new agent's form with the last model used for the provider; the plugin ignores
+a pick before the session's first config snapshot, so those re-sends write nothing and cannot
+overwrite a change made from the CLI or the dashboard. A plain ACP client's
+`session/set_config_option` for `model` or `thought_level` also answers the current options and
+writes nothing. If `set-model` refuses a pick, Paseo shows its message and the picker stays on the
+current value.
 
 ## The activity feed
 
