@@ -6,6 +6,18 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### `tumwater acp` rejects every config-option pick from Paseo: `session/set_config_option` reads `optionId`, but ACP clients send `configId` (reported by the user 2026-12-26)
+
+**Symptom.** Picking a value for `feed` or `send to` in Paseo fails with `unknown config option: undefined`. `handleSessionSetConfigOption` (src/acp/acp-server-handlers.ts) reads `args.optionId`. ACP's `session/set_config_option` request names the option in `configId`, and that is what Paseo sends: its plugin ACP shim calls `setSessionConfigOption({ sessionId, configId, value })` (packages/plugin/src/server/acp-internal/connection.ts, read at v0.18.2 and v0.22.4).
+
+**Reproduce.** Over `runningTeamServerRig` (test/helpers/acp-client.ts), open a session on an initialized checkout and send `session/set_config_option` with `{ sessionId, configId: "feed", value: "quiet" }`: it is rejected with `unknown config option: undefined`. The same request with `optionId` is accepted. Reproduced 2026-12-26.
+
+**Why the suite is green.** test/acp-send-to.test.ts, test/acp-feed.test.ts and test/acp-reattach.test.ts all send `optionId`, the handler's own wrong name, so they pin the bug. The expected field name comes from the ACP schema, not from the handler.
+
+**Likely second effect (read from Paseo's source, not seen).** Paseo saves the option values a session reports and sends them again when the agent reopens (`applyInitialConfig` in the same shim file). A rejected request there throws, so reopening a Tumwater agent probably fails too. Cover it: after `session/resume`, a `set_config_option` for each advertised option at its reported value is accepted.
+
+**Fix.** Read `args.configId`. Move the tests to `configId`; no `optionId` alias is needed, because no ACP client sends it. Keep the unknown-option refusal naming the id it was sent.
+
 ## Fixed
 
 ## Verified
