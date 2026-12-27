@@ -61,14 +61,24 @@ function settledLines(hunk: ConflictHunk, lines: readonly string[]): string[] | 
 
 /** The lines `side` adds above the `base` lines, when `side` is whole `### ` entries followed
  * by exactly those base lines, or null — a side no longer than the base, a base line changed or
- * missing, or added lines that do not open at a `### ` heading. */
+ * missing, added lines that do not open at a `### ` heading, or base lines that are not whole
+ * entries (a `## ` heading among them is a section the change moved, not an entry it deleted). */
 function entriesAboveBase(side: readonly string[], base: readonly string[]): string[] | null {
   if (side.length <= base.length) return null;
   const cut = side.length - base.length;
   if (side.slice(cut).some((line, i) => line !== base[i])) return null;
+  if (!wholeEntries(base)) return null;
   const inserted = side.slice(0, cut);
   const first = inserted.find((line) => line.trim() !== "");
   return first?.startsWith("### ") ? inserted : null;
+}
+
+/** True when `lines` open at a `### ` entry and carry no `## ` heading outside a fence. */
+function wholeEntries(lines: readonly string[]): boolean {
+  const first = lines.find((line) => line.trim() !== "");
+  if (!first?.startsWith("### ")) return false;
+  const fence = fenceTracker();
+  return lines.every((line) => fence.inside(line) || !line.startsWith("## "));
 }
 
 /** `upper` then `lower`, with a blank separator when neither already supplies one, so the

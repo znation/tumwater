@@ -4221,13 +4221,16 @@ passes: `resolveInsertOnlyText` hunk by hunk, then `mergeBacklogEntries` entry b
 ### INV-AY1: a hunk settles only in its insert-only shapes
 
 **Guarantee.** A hunk settles only in its three insert-only shapes. Any other hunk, a malformed
-conflict, or a non-diff3 conflict leaves the file to the resolver.
+conflict, or a non-diff3 conflict leaves the file to the resolver. An entry above a deleted entry
+settles only when the base lines are whole `### ` entries with no `## ` heading outside a fence,
+so a moved section heading is left to the entry-by-entry merge.
 
 **Binds.** `src/merge/merge-backlog-conflicts.ts` (`resolveInsertOnlyText`).
 
 **Pinned by.** `test/merge-backlog-conflicts.test.ts` — "resolveInsertOnlyText refuses a hunk with a
 non-empty base section", "resolveInsertOnlyText refuses a hunk with an empty side",
-"resolveInsertOnlyText leaves near misses of an entry above a deleted entry to the resolver" and
+"resolveInsertOnlyText leaves near misses of an entry above a deleted entry to the resolver",
+"resolveInsertOnlyText refuses main's entries above a moved ## heading, in either direction" and
 "resolveInsertOnlyText refuses a malformed (non-diff3) conflict".
 
 ### INV-AY2: the entry merge keeps each side's changes and returns null when judgment is needed

@@ -5,6 +5,26 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The backlog conflict resolver treats a moved `## ` heading as a deleted entry, so bugs filed just above `## Fixed` land inside it and read as fixed, with no conflict reported (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
+
+**Symptom.** On 2026-12-27 five bugs filed at 00:44:13 were under BUGS.md `## Fixed` at 00:45:01, with no fix and no closing stamp. The team saw them as fixed until 4ad90e874 put them back at 00:48:38. No merge conflict was reported. The post-merge review caught it.
+
+**Reproduce.** Three versions of BUGS.md:
+
+- Base: `## Open` ends with entry A, and `## Fixed` follows with nothing in it.
+- Main: five new entries filed after A, just above `## Fixed` (3e11e58df and the four commits before it).
+- The change: A is closed by moving the `## Fixed` heading above it (the reviewer fix that merged as 5093df567).
+
+Plain `git merge-file` reports a conflict here. In diff3 form there is one hunk: main's side is the five entries, `## Fixed` and a blank line; the base is `## Fixed` and a blank line; the change's side is empty. Passing that text to `resolveInsertOnlyText` returns a settled file with the five entries under `## Fixed`, the same layout 5093df567 has on main.
+
+**Cause.** `settledLines` (src/merge/merge-backlog-conflicts.ts) has a rule for new entries added above an entry the other side deleted. When one side is empty it calls `entriesAboveBase`, which checks that the added lines open with a `### ` heading and that the base lines follow unchanged. It never checks that the base lines are an entry. Here they are the section heading, which the change moved and did not delete, so the new entries are kept at a spot that is now inside `## Fixed`.
+
+**Reach.** The rule treats both sides alike and applies to every backlog file, so a plan filed just above a `## ` heading that a change moves can land in the wrong section of PLANS.md too. `tumwater land` and the revision rebase use the same resolver.
+
+**Fix direction.** Accept the shape only when the base lines are whole `### ` entries with no `## ` heading among them, reading headings inside a fence as body text. The hunk should then fall through to the entry-by-entry merge, which works by section and should keep the five entries in `## Open` and A in `## Fixed`. Test the case above in both directions, on BUGS.md and PLANS.md, and add the condition to INV-AY1 in docs/invariants.md. As a second guard, the structure check could refuse a change that leaves an entry under `## Fixed` without a closing stamp when main has it under `## Open`.
+
+**Validation gap:** none — the suite reproduced it: test/merge-backlog-conflicts.test.ts's "resolveInsertOnlyText refuses main's entries above a moved ## heading, in either direction" fails on the old settle and passes with the base-is-whole-entries check.
+
 ### Doctor's `provider contention` row blames the current `maxConcurrent` for waits that happened under an older, lower one, so it advises raising a cap that was just raised (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
 
 **Symptom.** On 2026-12-27 at 00:36, 20 minutes after `maxConcurrent` went from 2 to 5, the row read "167 waits for a provider slot in the last 24h, 19259m total, longest 260m (the run cap) — raise maxConcurrent above 5".

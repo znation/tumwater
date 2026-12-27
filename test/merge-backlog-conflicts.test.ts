@@ -319,3 +319,32 @@ test("resolveBacklogInsertConflicts settles a real rebase where each side finish
   assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), doc(D));
   assert.equal(sh(root, "git", "diff", "--cached", "--name-only"), "PLANS.md");
 });
+
+// A change that moves a `## ` heading above an entry it closed (the BUGS.md shape reported
+// 2026-12-27): main filed five entries right above `## Fixed`, the change deleted `## Fixed`'s
+// old place and kept the heading above the closed entry. The base lines are the heading alone.
+test("resolveInsertOnlyText refuses main's entries above a moved ## heading, in either direction", () => {
+  const filed = ["### Bug one (found by the qa role 2026-12-27)", "", "**Symptom.** One.", ""];
+  const movedHeading = ["## Fixed", ""];
+  const onMain = diff3Hunk([...filed, ...movedHeading], movedHeading, []);
+  assert.equal(resolveInsertOnlyText(`## Open\n\n${onMain}\n`), null, "main inserted above the heading");
+  const onChange = diff3Hunk([], movedHeading, [...filed, ...movedHeading]);
+  assert.equal(resolveInsertOnlyText(`## Open\n\n${onChange}\n`), null, "the change inserted above the heading");
+});
+
+test("mergeBacklogEntries keeps main's entries in ## Open and the closed entry in ## Fixed", () => {
+  const bugDoc = (open: string[], fixed: string[]): string =>
+    ["# Bugs", "", "## Open", "", ...open, "", "## Fixed", "", ...fixed, ""].join("\n");
+  const closed = ["### Closed bug — fixed 2026-12-26 by the bugfix role", "", "**Symptom.** Closed.", ""];
+  const filed = ["### New bug one (found by the qa role 2026-12-27)", "", "**Symptom.** One.", ""];
+  const base = bugDoc([...closed], []);
+  const main = bugDoc([...closed, ...filed], []);
+  const change = bugDoc([], [...closed]);
+  for (const merged of [mergeBacklogEntries(base, main, change), mergeBacklogEntries(base, change, main)]) {
+    assert.ok(merged !== null, "the entry merge settles the case");
+    const openAt = merged.indexOf("## Open");
+    const fixedAt = merged.indexOf("## Fixed");
+    assert.ok(openAt < merged.indexOf("### New bug one") && merged.indexOf("### New bug one") < fixedAt, "filed bug is under Open");
+    assert.ok(fixedAt < merged.indexOf("### Closed bug"), "closed bug is under Fixed");
+  }
+});
