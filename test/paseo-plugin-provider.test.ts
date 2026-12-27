@@ -95,7 +95,7 @@ test("buildTumwaterProvider registers the tumwater ACP provider with the README 
   assert.equal(config?.["label"], "Tumwater");
   assert.deepEqual(config?.["command"], ["tumwater", "acp"]);
   assert.equal(config?.["icon"], "assets/provider.svg");
-  assert.equal(Array.isArray(config?.["transformers"]) && (config?.["transformers"] as unknown[]).length, 1);
+  assert.equal(Array.isArray(config?.["transformers"]) && (config?.["transformers"] as unknown[]).length, 2);
   // The registration spreads the ACP provider and adds the installation section on top.
   assert.equal(registration?.["__acpProvider"], true);
   const installation = registration?.installation;

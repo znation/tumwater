@@ -29,7 +29,7 @@ import { tumwaterStatusContract } from "./shared/status.js";
 import { tumwaterAnswerContract } from "./shared/cards.js";
 
 export default function contribute(server: PluginServerContext): () => void {
-  server.registerProvider(buildTumwaterProvider());
+  server.registerProvider(buildTumwaterProvider(() => paseoHandle));
   const unregisters: Array<() => void> = [];
   let disposed = false;
   // The start handshake's verdict. Everything below registers synchronously, inside this call:

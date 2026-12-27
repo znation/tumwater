@@ -9,33 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo model picker, part 2b/3: the picker of a Tumwater agent lists the models Paseo knows for tumwater's backends (reported by the user 2026-12-26)
-
-**Split 2026-12-27 by the plan role** from the parked part 2/3. This part only shows the list. Picks are still not saved: `session/set_config_option` for `model` answers the current options and writes nothing (`handleSessionSetConfigOption` in src/acp/acp-server-handlers.ts, part 1/3's rule), so a pick snaps back until part 2/3 merges. No file is shared with part 2a/3.
-
-**Goal.** Paseo's own backend and model lists supply the picker's choices. tumwater builds no list of its own (user decision, 2026-12-26).
-
-**Approach.**
-1. Put the pure logic in a new module, paseo-plugin/shared/model-picker.ts, with no SDK or zod imports, like shared/card-map.ts:
-   - The backend mapping: Paseo's `pi`, `claude`, `codex` and `opencode` map to the tumwater backend of the same name. `omp` (tumwater has no backend for it) and custom Paseo providers (tumwater would not use their environment or login) are left out.
-   - The labels, such as `Claude · Opus 5.6`.
-   - The values, in part 1/3's `<backend>:<model>` form (`modelValue`, src/acp/acp-model-option.ts).
-   - Each model's thinking levels, limited to tumwater's levels. The plugin cannot import src/, so the module keeps its own copy, and a root test checks that the copy equals `THINKING_LEVELS`.
-   - The merge: the list as fetched, plus the current option's value when Paseo does not know that model.
-2. Fetch the lists in a server module, paseo-plugin/server/model-lists.ts. Use `paseo.providers.listModels(<id>)` through the handle index.server.ts saves (`paseoHandle`). ACP transformers are not given that handle, but they run in the same process. Before the first hook or handler call there is no handle, so run `paseo provider models <id> --json` instead. If a provider is disabled or fails to list, it adds nothing, and the picker still shows the rest.
-3. Add a transformer beside `createCardTransformer` and add it to `transformers` in `buildTumwaterProvider` (paseo-plugin/server/provider.ts). Its `discover` and `config` hooks replace the one-entry `model` option with the full list. Leave `configure` alone.
-4. **Do not** set `acpOptions.perModelThinkingOptions`: Paseo would select every model in turn while it discovers the list.
-
-**Acceptance.**
-- Root-suite tests on the shared module:
-  - The four providers map to their backends, and `omp` and a custom provider add nothing.
-  - A failed or empty provider list leaves the others in place.
-  - A current model Paseo does not list stays in the result.
-  - Values match part 1/3's form.
-  - Thinking levels outside tumwater's set are dropped.
-  - The plugin's copy of the levels equals `THINKING_LEVELS`.
-- `npm run paseo-plugin:check` passes against the pinned SDK, whose transformer has `discover` and `config`. The SDK installs over the network into paseo-plugin/ only. If the run cannot install it, say so in VERIFIED rather than claiming the check.
-
 ### Paseo model picker, part 2/3: a pick in Paseo's model picker is saved to `tumwater.json`, and a re-sent model is ignored (requires parts 2a/3 and 2b/3 landed) (reported by the user 2026-12-26)
 
 **Split 2026-12-27 by the plan role** from the parked part 2/3. It wires part 2b/3's transformer to part 2a/3's writer.

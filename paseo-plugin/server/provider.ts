@@ -21,6 +21,7 @@ import {
   type TumwaterVersionRunner,
 } from "../shared/provider-update.js";
 import { createCardTransformer } from "./cards.js";
+import { createModelPickerTransformer, type ModelListHandle } from "./model-lists.js";
 
 /** The README's Install section on GitHub — both installation links point here. */
 export const TUMWATER_INSTALL_URL = "https://github.com/znation/tumwater#install";
@@ -37,8 +38,9 @@ const versionRunner: TumwaterVersionRunner = {
 
 /** Assemble the registration `index.server.ts` hands to Paseo: the ACP provider that runs
  * `tumwater acp`, plus the installation section — both links point at the README's Install
- * section, `inspect` and `checkForUpdates` below answer it. */
-export function buildTumwaterProvider(): ProviderRegistration {
+ * section, `inspect` and `checkForUpdates` below answer it. `getHandle` returns Paseo's handle
+ * once a hook or handler has supplied one; the model picker reads its lists through it. */
+export function buildTumwaterProvider(getHandle: () => ModelListHandle | undefined = () => undefined): ProviderRegistration {
   return {
     ...runAcpProvider({
       id: "tumwater",
@@ -53,7 +55,7 @@ export function buildTumwaterProvider(): ProviderRegistration {
       // "background" refreshes on open and on Paseo's timer, so an edit to tumwater.json
       // reaches the New Agent form without a manual refresh; "on_demand" keeps the list on disk.
       catalogRefresh: "background",
-      transformers: [createCardTransformer()],
+      transformers: [createCardTransformer(), createModelPickerTransformer(getHandle)],
     }),
     installation: {
       installUrl: TUMWATER_INSTALL_URL,
