@@ -28,6 +28,8 @@ So: stop the team in Paseo, start it later from the CLI, open the agent again, a
 
 **Tests.** Opening or reopening with a saved `stopped`, `paused` or `running` leaves the team as it was, whether running, paused or stopped, and the reported mode is the team's own. A pick made after the open still works. `session/load` answers like `session/resume`. The early-or-real rule lives under paseo-plugin/shared/ so the root suite covers it.
 
+**Needs review 2026-12-27 by feature: too large for one run**
+
 ### A bug filed with `tumwater bug` is worked twice: its queued prompt starts a `bugfix` run with no claim while a sibling instance is assigned the same entry, and the self-check then reverts the prompt run's finished work (reported by the user 2026-12-27)
 
 **Symptom.** Doctor's `self-check reverts` row reads "bugfix: 2 consecutive runs reverted by the pre-queue self-check". Both runs did what their prompt asked, on an entry a sibling already held.
