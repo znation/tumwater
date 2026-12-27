@@ -137,7 +137,10 @@ function fakeDeps(over?: {
       calls.push(`readOpenQuestions${scope}`);
       return { questions: over?.questions ?? [] };
     },
-    listAnsweredQuestions: () => { calls.push("listAnsweredQuestions"); return over?.answeredList ?? "answered list"; },
+    listAnsweredQuestions: (_root, count, pattern, roles) => {
+      calls.push(`listAnsweredQuestions:${count}:${pattern ?? "-"}:${roles ? roles.join(",") : "-"}`);
+      return over?.answeredList ?? "answered list";
+    },
     showAnsweredQuestion: (_root, n) => {
       calls.push(`showAnsweredQuestion:${n}`);
       return over?.answeredShow === undefined ? "answered question in full" : over.answeredShow;
@@ -469,7 +472,7 @@ test("/questions --answered and --show <n> --answered answer the fake's prose an
   const { deps, calls } = fakeDeps({ answeredList: "the fake answered list" });
   assert.equal(await runAcpCommand("/questions --answered", ctx(), deps), "the fake answered list");
   assert.equal(await runAcpCommand("/questions --show 2 --answered", ctx(), deps), "answered question in full");
-  assert.deepEqual(calls, ["listAnsweredQuestions", "showAnsweredQuestion:2"]);
+  assert.deepEqual(calls, ["listAnsweredQuestions:10:-:-", "showAnsweredQuestion:2"]);
 });
 
 test("/questions --show <n> --answered past the answered list answers the past-the-end sentence", async () => {
@@ -482,11 +485,11 @@ test("/questions --show <n> --answered past the answered list answers the past-t
 });
 
 test("/questions rests carrying --answered that are not one of the two forms refuse without reading", async () => {
-  const usage = /questions --answered takes no other words: \/questions --answered lists the answered questions newest-first, \/questions --show <n> --answered shows one in full/;
+  const usage = /\/questions --answered takes -n <count>, --grep <text> or --role <id>\[,<id>\.\.\.\] — the filters compose — and --show <n> --answered shows one in full/;
   for (const text of [
     "/questions --answered extra",
+    "/questions --answered --show 1",
     "/questions --show 1 --answered extra",
-    "/questions --answered --grep stale",
     "/questions --show --answered",
     "/questions --show x --answered",
   ]) {
@@ -496,11 +499,167 @@ test("/questions rests carrying --answered that are not one of the two forms ref
   }
 });
 
+test("/questions --answered narrows through -n, --grep and --role and records the call", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/questions --answered -n 2 --grep budget --role bugfix", ctx(), deps),
+    "answered list",
+  );
+  assert.deepEqual(calls, ["listAnsweredQuestions:2:budget:bugfix"]);
+});
+
+test("/questions --answered accepts the filters in any order", async () => {
+  const { deps, calls } = fakeDeps();
+  await runAcpCommand("/questions --role bugfix -n 3 --grep cap --answered", ctx(), deps);
+  assert.deepEqual(calls, ["listAnsweredQuestions:3:cap:bugfix"]);
+});
+
+test("/questions --answered refusals answer their sentence and call no dep", async () => {
+  const cases: [string, RegExp][] = [
+    ["/questions --answered -n 100001", /-n must be between 1 and 100000 \(got "100001"\)/],
+    ["/questions --answered --role nope", /unknown role: nope/],
+    ["/questions --answered --answered", /--answered may only be given once/],
+    ["/questions --answered -n 2 -n 3", /-n may only be given once/],
+    ["/questions --answered --grep a --grep b", /--grep may only be given once/],
+    ["/questions --answered --role feature --role bugfix", /--role may only be given once/],
+    ["/questions --answered --grep", /--grep needs text: \/questions --grep <text>/],
+    ["/questions -n 2", /-n needs --answered \(it limits the answered questions listed\)/],
+    ["/questions --grep x -n 2", /-n needs --answered \(it limits the answered questions listed\)/],
+  ];
+  for (const [text, pattern] of cases) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), pattern, text);
+    assert.deepEqual(calls, [], text);
+  }
+});
+
+/** A root whose QUESTIONS.md holds 12 answered questions, oldest first in file order, with
+ * varied titles, bodies and asker clauses — the seed the narrowing pins below read. */
+function answeredNarrowSeedRoot(): string {
+  const root = tmpdir("acp-questions-answered-narrow-");
+  const entries: [string, string][] = [
+    ["Legacy budget audit (asked by qa, 2026-01-01)", "**Answered 2026-01-01 by operator:** old audit"],
+    ["Early port check (asked by director, 2026-01-02)", "**Answered 2026-01-02 by operator:** 7331"],
+    ["First retry policy (asked by bugfix, 2026-01-03)", "**Answered 2026-01-03 by operator:** retry once"],
+    ["Budget memo (asked by feature, 2026-01-04)", "**Answered 2026-01-04 by operator:** memo read"],
+    ["Cache tuning (asked by qa, 2026-01-05)", "**Answered 2026-01-05 by operator:** tuned"],
+    ["Second retry policy (asked by bugfix, 2026-01-06)", "**Answered 2026-01-06 by operator:** retry twice for the budget"],
+    ["Spend report (asked by director, 2026-01-07)", "**Answered 2026-01-07 by operator:** the BUDGET line"],
+    ["Runner choice (asked by feature, 2026-01-08)", "**Answered 2026-01-08 by operator:** runner"],
+    ["Budget forecast (asked by bugfix, 2026-01-09)", "**Answered 2026-01-09 by operator:** forecast"],
+    ["Retry backoff (asked by qa, 2026-01-10)", "**Answered 2026-01-10 by operator:** backoff"],
+    ["Port question (asked by director, 2026-01-11)", "**Answered 2026-01-11 by operator:** 7331"],
+    ["Budget cap review (asked by bugfix, 2026-01-12)", "**Answered 2026-01-12 by operator:** cap set"],
+  ];
+  const body = entries.map(([title, answer]) => `### ${title}\n\n${answer}\n`).join("\n");
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), `# q\n\n## Open\n\n_None._\n\n## Answered\n\n${body}`);
+  return root;
+}
+
+test("/questions --answered shows the newest 10 by default with the CLI's tail over the real core", async () => {
+  const reply = await runAcpCommand(
+    "/questions --answered",
+    ctx({ root: answeredNarrowSeedRoot() }),
+    defaultTeamControlDeps(),
+  );
+  const lines = reply.split("\n");
+  assert.equal(lines.length, 12, reply);
+  assert.equal(lines[0], "answered questions in QUESTIONS.md, newest first:");
+  assert.equal(lines[1], "1. Budget cap review (asked by bugfix, 2026-01-12) — Answered 2026-01-12 by operator: cap set");
+  assert.equal(lines[10], "10. First retry policy (asked by bugfix, 2026-01-03) — Answered 2026-01-03 by operator: retry once");
+  assert.equal(lines[11], "(2 older; -n <count> shows more)");
+});
+
+test("/questions --answered -n 2 shows the newest two with the remaining tail over the real core", async () => {
+  const reply = await runAcpCommand(
+    "/questions --answered -n 2",
+    ctx({ root: answeredNarrowSeedRoot() }),
+    defaultTeamControlDeps(),
+  );
+  assert.deepEqual(reply.split("\n"), [
+    "answered questions in QUESTIONS.md, newest first:",
+    "1. Budget cap review (asked by bugfix, 2026-01-12) — Answered 2026-01-12 by operator: cap set",
+    "2. Port question (asked by director, 2026-01-11) — Answered 2026-01-11 by operator: 7331",
+    "(10 older; -n <count> shows more)",
+  ]);
+});
+
+test("/questions --answered --grep matches case-insensitively under unfiltered numbers", async () => {
+  const reply = await runAcpCommand(
+    "/questions --answered --grep budget",
+    ctx({ root: answeredNarrowSeedRoot() }),
+    defaultTeamControlDeps(),
+  );
+  const lines = reply.split("\n");
+  assert.equal(lines[0], 'answered questions in QUESTIONS.md matching "budget", newest first:');
+  assert.deepEqual(
+    lines.slice(1).map((line) => line.split(".")[0]),
+    ["1", "4", "6", "7", "9", "12"],
+  );
+  assert.ok(lines.includes("6. Spend report (asked by director, 2026-01-07) — Answered 2026-01-07 by operator: the BUDGET line"));
+});
+
+test("/questions --answered --role keeps only the role's questions under unfiltered numbers", async () => {
+  const reply = await runAcpCommand(
+    "/questions --answered --role bugfix",
+    ctx({ root: answeredNarrowSeedRoot() }),
+    defaultTeamControlDeps(),
+  );
+  const lines = reply.split("\n");
+  assert.equal(lines[0], 'answered questions in QUESTIONS.md for role "bugfix", newest first:');
+  assert.deepEqual(
+    lines.slice(1).map((line) => line.split(".")[0]),
+    ["1", "4", "7", "10"],
+  );
+});
+
+test("/questions --answered composes --grep, --role and -n in any flag order over the real core", async () => {
+  const root = answeredNarrowSeedRoot();
+  const expected = [
+    'answered questions in QUESTIONS.md matching "budget" for role "bugfix", newest first:',
+    "1. Budget cap review (asked by bugfix, 2026-01-12) — Answered 2026-01-12 by operator: cap set",
+    "4. Budget forecast (asked by bugfix, 2026-01-09) — Answered 2026-01-09 by operator: forecast",
+    "(1 older; -n <count> shows more)",
+  ];
+  for (const text of [
+    "/questions --answered -n 2 --grep budget --role bugfix",
+    "/questions --answered --role bugfix --grep budget -n 2",
+  ]) {
+    const reply = await runAcpCommand(text, ctx({ root }), defaultTeamControlDeps());
+    assert.deepEqual(reply.split("\n"), expected, text);
+  }
+});
+
+test("/questions --answered filter misses answer the CLI's lines", async () => {
+  const root = answeredNarrowSeedRoot();
+  const deps = defaultTeamControlDeps();
+  assert.equal(
+    await runAcpCommand("/questions --answered --grep zzz", ctx({ root }), deps),
+    'no answered questions match "zzz"',
+  );
+  assert.equal(
+    await runAcpCommand("/questions --answered --role plan", ctx({ root }), deps),
+    'no answered questions for role "plan"',
+  );
+});
+
+test("/questions --answered -n 100001 refuses the CLI's cap sentence over the real core", async () => {
+  await assert.rejects(
+    () =>
+      runAcpCommand(
+        "/questions --answered -n 100001",
+        ctx({ root: answeredNarrowSeedRoot() }),
+        defaultTeamControlDeps(),
+      ),
+    /-n must be between 1 and 100000 \(got "100001"\)/,
+  );
+});
+
 test("/help shows the questions row with the answered form appended", () => {
   const { deps } = fakeDeps();
   assert.ok(
     helpText(ctx(), deps).includes(
-      "/questions [--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered — list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)",
+      "/questions [--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]] — list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)",
     ),
     "/help's questions row must carry the answered form",
   );

@@ -33,7 +33,6 @@ import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { retireBug, retirePlan } from "../backlog/backlog-write-retire.js";
 import {
   answeredQuestionAt,
-  answeredQuestionCount,
   answeredQuestionList,
   questionListPayload,
   renderShownQuestion,
@@ -237,10 +236,10 @@ export interface TeamControlDeps {
    * (questionListPayload); the optional pattern and role scope narrow the list through the
    * payload's own filterOpen, kept rows keeping their unfiltered file-order numbers. */
   readOpenQuestions: (root: string, pattern?: string, roles?: readonly string[]) => ReturnType<typeof questionListPayload>;
-  /** The CLI's `questions --answered` list prose over the whole answered section —
-   * answeredQuestionList through answeredQuestionCount's count, newest first, the "no answered
-   * questions" empty line included; the CLI-only `-n` shows-more tail never rides it. */
-  listAnsweredQuestions: (root: string) => string;
+  /** The CLI's `questions --answered` list prose newest-first, narrowed by the optional
+   * pattern and role scope and limited to `count` (answeredQuestionList, including its
+   * "no answered questions" empty line and its `(<older> older; -n <count> shows more)` tail). */
+  listAnsweredQuestions: (root: string, count: number, pattern?: string, roles?: readonly string[]) => string;
   /** The CLI's `questions --show <n> --answered` prose: the nth newest answered question in full
    * (answeredQuestionAt + renderShownQuestion), or null past the end. */
   showAnsweredQuestion: (root: string, n: number) => string | null;
@@ -324,7 +323,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     releaseBacklog: releaseBacklogText,
     editBacklog: editBacklogOutcome,
     readOpenQuestions: questionListPayload,
-    listAnsweredQuestions: (root) => answeredQuestionList(root, answeredQuestionCount(root)),
+    listAnsweredQuestions: (root, count, pattern, roles) => answeredQuestionList(root, count, pattern, roles),
     showAnsweredQuestion: (root, n) => {
       const answered = answeredQuestionAt(root, n);
       return answered === null ? null : renderShownQuestion(answered);
@@ -405,7 +404,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n> | edit <role> <n> <text...>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back, or edit one's text in place" },
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
-  { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first (--show <n> --answered shows one in full)" },
+  { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },
   { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>]", description: "list the post-merge review queue, show one entry in full, or accept one unreviewed" },
 ];

@@ -1,7 +1,8 @@
 /** The `/questions` and `/answer` ACP commands: listing, filtering, showing and answering the
  * open and answered questions. */
 
-import { parseRoleListFlag, rejectRepeatFlag } from "../cli/cli-args.js";
+import { parseCountFlag, parseRoleListFlag, rejectRepeatFlag } from "../cli/cli-args.js";
+import { QUESTIONS_MAX_LISTED } from "../cli/cli-question-commands.js";
 import {
   questionAgeSuffix,
   renderShownQuestion,
@@ -36,10 +37,10 @@ const QUESTIONS_FORMS_SENTENCE =
   "/questions takes --show <n>, --grep <text> or --role <id>[,<id>...] — the two filters compose";
 
 /** The one usage sentence a `/questions` rest carrying `--answered` as a flag — not as a
- * `--grep`/`--role` value — that is not exactly one of the two answered forms answers with:
- * names the list form and the one-in-full form. */
+ * `--grep`/`--role` value — that is not exactly `--show <n> --answered` answers with: names
+ * the three answered-list filters and the one-in-full form. */
 const QUESTIONS_ANSWERED_USAGE_SENTENCE =
-  "questions --answered takes no other words: /questions --answered lists the answered questions newest-first, /questions --show <n> --answered shows one in full";
+  "/questions --answered takes -n <count>, --grep <text> or --role <id>[,<id>...] — the filters compose — and --show <n> --answered shows one in full";
 
 /** One open-question list row — the number the unfiltered list showed, the heading, the age
  * suffix (when the heading is dated) and the asker clause — the shape both the unfiltered list
@@ -65,13 +66,16 @@ function questionListFrame(
  * (kept rows keep their unfiltered numbers, and the two compose); any other rest refuses with
  * the usage sentence, reading and recording nothing. A rest carrying `--answered` as a flag
  * (outside a `--grep`/`--role` value slot) takes the answered arm ahead of every open form —
- * exactly `--answered` the CLI's answered-list prose, exactly `--show <n> --answered` the nth
- * newest answered question in full (the past-the-end sentence when the position is past the
- * end), any other such rest the answered usage sentence; the answered positions are a separate
- * newest-first numbering, so the open forms never see a rest carrying `--answered` as a flag. */
+ * exactly `--show <n> --answered` the nth newest answered question in full (the past-the-end
+ * sentence when the position is past the end), every other such rest the answered-list scan:
+ * `--answered` once plus optional `-n <count>` (capped at QUESTIONS_MAX_LISTED), `--grep <text>`
+ * and `--role <id>[,<id>...]` in any order, composing, then the CLI's answered-list prose;
+ * any other word the answered usage sentence. An open-form rest carrying `-n` as a flag
+ * without `--answered` refuses with the CLI's `-n needs --answered` sentence before its scan;
+ * the answered positions are a separate newest-first numbering, so the open forms never see a
+ * rest carrying `--answered` as a flag. */
 export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
   if (carriesQuestionFlag(rest, "--answered")) {
-    if (rest.length === 1) return deps.listAnsweredQuestions(ctx.root);
     if (rest.length === 3 && rest[0] === "--show" && rest[2] === "--answered") {
       const number = positionFromWord(rest[1]);
       if (number === null) throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
@@ -80,8 +84,37 @@ export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
         return `No answered question at position ${number} — /questions --answered lists the numbers.`;
       return shown;
     }
-    throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
+    return withCliWording(ctx.root, () => {
+      let answeredSeen = false;
+      let count: number | undefined;
+      let pattern: string | undefined;
+      let roles: string[] | undefined;
+      for (let i = 0; i < rest.length; i++) {
+        const word = rest[i] as string;
+        if (word === "--answered") {
+          rejectRepeatFlag(answeredSeen, "--answered");
+          answeredSeen = true;
+        } else if (word === "-n") {
+          rejectRepeatFlag(count !== undefined, "-n");
+          count = parseCountFlag("-n", rest[++i], QUESTIONS_MAX_LISTED);
+        } else if (word === "--grep") {
+          rejectRepeatFlag(pattern !== undefined, "--grep");
+          const text = rest[++i];
+          if (text === undefined || text === "") throw new Error("--grep needs text: /questions --grep <text>");
+          pattern = text;
+        } else if (word === "--role") {
+          rejectRepeatFlag(roles !== undefined, "--role");
+          const value = rest[++i];
+          roles = parseRoleListFlag(["--role", value ?? ""], deps.knownRoleIds(ctx.root)) ?? undefined;
+        } else {
+          throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
+        }
+      }
+      return deps.listAnsweredQuestions(ctx.root, count ?? 10, pattern, roles);
+    });
   }
+  if (carriesQuestionFlag(rest, "-n"))
+    throw new Error("-n needs --answered (it limits the answered questions listed)");
   if (rest.includes("--grep") || rest.includes("--role")) {
     if (carriesQuestionFlag(rest, "--show"))
       throw new Error("--show answers one question in full — --grep and --role narrow the list; pick one form");

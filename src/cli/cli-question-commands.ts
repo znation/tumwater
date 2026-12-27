@@ -29,7 +29,7 @@ import { bodyStructureProblem, normalizeEntryBody } from "../backlog/backlog-wri
  * (the logs/history/report pattern) instead of silently meaning "everything". The list data
  * is small (QUESTIONS.md), so the cap never meaningfully binds — it exists for the uniform
  * count-flag contract and the clear over-range rebuke, not for memory. */
-const QUESTIONS_MAX_LISTED = 100_000;
+export const QUESTIONS_MAX_LISTED = 100_000;
 
 /** The `tumwater questions answer` entry point: `tryAnswerQuestion`'s jacket, its refusals
  * mapped to `fail` (exit 1) with the CLI's wording. `expectedTitle` is the optional seen-title
