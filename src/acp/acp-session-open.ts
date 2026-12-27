@@ -213,23 +213,46 @@ export function teamMessage(
   return lines.join("\n");
 }
 
+/** How long a deferred open waits for a prompt or a mode pick before launching anyway: a session
+ * still connected after this is a real open, while a discovery read has closed by then. */
+export const LAUNCH_GRACE_MS = 2000;
+
 /** What the server folds into the session/new answer and its follow-up updates. */
 export interface OpenedSession {
   modes: { currentModeId: string; availableModes: AgentMode[] };
   configOptions: ConfigOption[];
   /** The session_info_update (title) and the one agent message, in send order. */
   updates: { sessionUpdate: string; [key: string]: unknown }[];
+  /** True when a deferred open left a stopped team unlaunched: the server launches it once
+   * the session proves real (src/acp/acp-server-handlers.ts). */
+  pendingLaunch?: boolean;
+}
+
+/** The title update every open sends first. */
+function openTitle(deps: SessionOpenDeps, s: { toplevel: string; project: string; branch: string | null }) {
+  return sessionInfoUpdate({ title: sessionTitle(s.project, s.branch, deps.readDefaultBranch(s.toplevel)) });
 }
 
 /** The initialized checkout's session/open: attach, start, or refuse (D4/D6/D9), then the
  * modes, the `feed` option, the title and the greeting. Throws `RpcError` for `elsewhere`;
- * a failed launch still opens the session with the log's evidence. */
+ * a failed launch still opens the session with the log's evidence. With `deferLaunch`, a
+ * stopped team is not launched here: the answer reads stopped with the title alone, and
+ * `pendingLaunch` tells the server to launch later (a discovery session never gets there). */
 export async function openTeamSession(
   deps: SessionOpenDeps,
   s: { toplevel: string; project: string; branch: string | null },
+  opts: { deferLaunch?: boolean } = {},
 ): Promise<OpenedSession> {
   let liveness = deps.readLiveness(s.toplevel);
   if (liveness.state === "elsewhere") throw elsewhereError(liveness);
+  if (liveness.state === "down" && opts.deferLaunch === true) {
+    return {
+      modes: { currentModeId: "stopped", availableModes: AGENT_MODES },
+      configOptions: feedConfigOptions(),
+      updates: [openTitle(deps, s)],
+      pendingLaunch: true,
+    };
+  }
   let outcome: DetachedStartOutcome | null = null;
   if (liveness.state === "down") {
     outcome = await deps.launchTeam(s.toplevel, []);
@@ -241,9 +264,6 @@ export async function openTeamSession(
   return {
     modes: { currentModeId: currentModeId(liveness, paused), availableModes: AGENT_MODES },
     configOptions: feedConfigOptions(),
-    updates: [
-      sessionInfoUpdate({ title: sessionTitle(s.project, s.branch, deps.readDefaultBranch(s.toplevel)) }),
-      agentMessageChunk(teamMessage(liveness, outcome, facts)),
-    ],
+    updates: [openTitle(deps, s), agentMessageChunk(teamMessage(liveness, outcome, facts))],
   };
 }

@@ -109,7 +109,8 @@ export function runningTeamServerRig(
 /** An in-process ACP server over injected session-open reads: `states` is the liveness
  * sequence each `readLiveness` call walks (the last entry repeats), `outcome` the launch's
  * answer, and every launch is recorded on the returned `launches` as `[root, ...flags]`.
- * `feedIntervalMs` shrinks the activity feed's poll interval; `sessionIdPrefix` gives the
+ * `feedIntervalMs` shrinks the activity feed's poll interval and `launchGraceMs` the deferred
+ * launch's grace period; `sessionIdPrefix` gives the
  * rig's sessions deterministic ids (`<prefix>1`, `<prefix>2`, …) instead of random ones.
  * Read by test/acp-reattach.test.ts and test/acp-session-open.test.ts. */
 export function sessionOpenServerRig(opts: {
@@ -119,6 +120,7 @@ export function sessionOpenServerRig(opts: {
   defaultBranch?: string | null;
   facts: TeamFacts;
   feedIntervalMs?: number;
+  launchGraceMs?: number;
   sessionIdPrefix?: string;
 }): { client: AcpClient; launches: string[][] } {
   const toAgent = new PassThrough();
@@ -143,6 +145,7 @@ export function sessionOpenServerRig(opts: {
     sessionOpen: deps,
   };
   if (opts.feedIntervalMs !== undefined) server.feedIntervalMs = opts.feedIntervalMs;
+  if (opts.launchGraceMs !== undefined) server.launchGraceMs = opts.launchGraceMs;
   if (opts.sessionIdPrefix !== undefined) {
     server.newSessionId = () => `${opts.sessionIdPrefix}${++n}`;
   }

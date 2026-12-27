@@ -42,7 +42,10 @@ import type { TeamLiveness } from "../src/team/team-liveness.js";
 import { todayStamp } from "../src/budget/budget.js";
 import { teamLeasePath } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
-import { agentText, sessionUpdates, sessionOpenServerRig, type AcpClient } from "./helpers/acp-client.js";
+import { agentText, sessionUpdates, sessionOpenServerRig, acpClientOver, sendTextPrompt, type AcpClient } from "./helpers/acp-client.js";
+import { sleep } from "./helpers/wait.js";
+import { runAcpServer } from "../src/acp/acp-server.js";
+import { PassThrough } from "node:stream";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 
 const FACTS: TeamFacts = {
@@ -71,6 +74,35 @@ function serverRig(opts: {
   return sessionOpenServerRig({ ...opts, facts: opts.facts ?? FACTS, sessionIdPrefix: "tw-open-" });
 }
 
+/** The `_meta` the plugin's session/open carries (`tumwater.cards`): a real open from Paseo. */
+const CARDS_META = { "tumwater.cards": 1 };
+
+/** A server whose input the test can end (a discovery read closes its side), over the same
+ * session-open reads as `serverRig`, with the grace period the test picks. */
+function deferredRig(opts: { states: TeamLiveness[]; launchGraceMs: number }): Rig & { toAgent: PassThrough } {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const launches: string[][] = [];
+  let reads = 0;
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    launchGraceMs: opts.launchGraceMs,
+    sessionOpen: {
+      readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
+      launchTeam: async (root: string, flags: string[]) => {
+        launches.push([root, ...flags]);
+        return { status: "started", pid: 4242, log: "/fixture/start.log" };
+      },
+      readPaused: () => false,
+      readDefaultBranch: () => null,
+      readTeamFacts: () => FACTS,
+    },
+  });
+  return { client: acpClientOver(toAgent, fromAgent), launches, toAgent };
+}
+
 interface NewResult {
   sessionId: string;
   modes?: { currentModeId: string; availableModes: { id: string }[] };
@@ -83,7 +115,7 @@ test("down opens the session after one detached launch and announces started", a
     { state: "down" },
     { state: "running", root: dir, pid: 4321 },
   ] });
-  const result = await client.request("session/new", { cwd: dir }) as NewResult;
+  const result = await client.request("session/new", { cwd: dir, _meta: CARDS_META }) as NewResult;
   assert.match(result.sessionId, /^tw-open-/);
   assert.equal(launches.length, 1, "the launcher runs exactly once");
   assert.equal(path.basename(launches[0]![0]!), path.basename(dir), "the launch names this checkout");
@@ -141,7 +173,7 @@ test("a failing launch still opens the session with the log tail and the retry h
       reason: "the child exited (code 1)",
     },
   });
-  const result = await client.request("session/new", { cwd: dir }) as NewResult;
+  const result = await client.request("session/new", { cwd: dir, _meta: CARDS_META }) as NewResult;
   assert.match(result.sessionId, /^tw-open-/);
   const notes = await sessionUpdates(client, 2);
   const text = agentText(notes[1]!);
@@ -149,6 +181,44 @@ test("a failing launch still opens the session with the log tail and the retry h
   assert.match(text, /Start log \(last lines\):\nboom: the child died/);
   assert.match(text, /Run `tumwater start --detach` to try again\./);
   assert.equal(result.modes?.currentModeId, "stopped", "a failed launch leaves the team stopped");
+});
+
+test("a session/new with no _meta answers stopped, and a client that closes never launches", async () => {
+  const dir = acpRepo();
+  const rig = deferredRig({ states: [{ state: "down" }], launchGraceMs: 10 });
+  const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
+  assert.match(result.sessionId, /^tw-/);
+  assert.equal(result.modes?.currentModeId, "stopped", "the discovery answer reads the team stopped");
+  rig.toAgent.end();
+  await sleep(60);
+  assert.equal(rig.launches.length, 0, "a discovery read that closes starts no team");
+});
+
+test("a session/new with no _meta launches once after the grace period, then sends the mode and the greeting", async () => {
+  const dir = acpRepo();
+  const rig = deferredRig({
+    states: [{ state: "down" }, { state: "running", root: dir, pid: 4321 }],
+    launchGraceMs: 10,
+  });
+  await rig.client.request("session/new", { cwd: dir });
+  const notes = await sessionUpdates(rig.client, 4);
+  assert.equal(notes[0]!.update.sessionUpdate, "session_info_update", "the title comes first");
+  assert.equal(notes[1]!.update.sessionUpdate, "available_commands_update", "then the command table");
+  assert.equal(notes[2]!.update.sessionUpdate, "current_mode_update", "the launch settles the mode");
+  assert.equal(notes[2]!.update.currentModeId, "running");
+  assert.match(agentText(notes[3]!), /^Started the Tumwater team in the background \(supervisor pid 4242\); it merges into trunk\./);
+  assert.equal(rig.launches.length, 1, "the grace period launches exactly once");
+});
+
+test("a prompt on a session with no _meta launches the stopped team once, before the grace period ends", async () => {
+  const dir = acpRepo();
+  const rig = deferredRig({
+    states: [{ state: "down" }, { state: "running", root: dir, pid: 4321 }],
+    launchGraceMs: 60_000,
+  });
+  const { sessionId } = await rig.client.request("session/new", { cwd: dir }) as { sessionId: string };
+  await sendTextPrompt(rig.client, sessionId, "hello");
+  assert.equal(rig.launches.length, 1, "the prompt is the proof, so the launch runs at once");
 });
 
 test("an uninitialized checkout opens with no launch and no modes", async () => {

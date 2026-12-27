@@ -6,24 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### Paseo starts a stopped team just by reading Tumwater's model and mode list: `tumwater acp` launches the team on every `session/new`, including Paseo's discovery session (reported by the user 2026-12-26)
-
-**Symptom.** A team the operator stopped starts again without anyone opening a Tumwater agent. To read a provider's models and modes, Paseo starts `tumwater acp`, sends `session/new` for the folder, reads the answer and closes the process. `openTeamSession` (src/acp/acp-session-open.ts) launches the team whenever `readLiveness` says `down`, so that short discovery session starts a real team that outlives it.
-
-**Reproduce (done 2026-12-26: Paseo 0.22.4, tumwater 0.22.0, plugin 0.1.2).** In a git repository with a committed `tumwater.json` and no running team, call the Paseo SDK's `client.providers.refresh({ cwd: <repo>, providers: ["tumwater"] })`. Within about 2 s `.tumwater/` appears and `.tumwater/log/start.log` records `tumwater start --detach`. No agent was created.
-
-**When it happens.** Paseo caches the list and shares it between folders, so an ordinary look at the New Agent form does not trigger it: reading the list and the per-folder snapshot started nothing in the same test. From Paseo's source, it re-reads the list on a manual refresh and on the first read after the `tumwater` executable changes, so after every update. The session is opened in whichever folder asked.
-
-**This gets worse with "Paseo model picker, part 1/3".** That part needs a list per folder, so every stopped project would be started when its list is first read. Fix this bug first.
-
-**Fix.** Keep D4 (plans/paseo-acp.md): opening a Tumwater agent starts the team. A discovery session must not. Two facts to use, read from Paseo's plugin ACP shim at v0.22.4:
-- Discovery sends `session/new` with only `cwd` and `mcpServers: []`, then closes the process. It never sends a prompt or a mode change.
-- A real open through the plugin carries the `_meta` that the plugin's `sessionOpen` hook adds (`tumwater.cards` today); discovery carries none. A plain ACP provider entry without the plugin sends no `_meta` either way, so `_meta` alone cannot decide there.
-
-Suggested: answer `session/new` without launching, then launch only once the session proves to be real (the plugin's `_meta`, a prompt or mode change, or the process still being connected after a short grace period). Send the greeting and a mode update when the launch settles. The answer to discovery still has to carry the modes and options.
-
-**Tests.** `session/new` without `_meta`, followed by the client closing, never calls `launchTeam`. A real open launches exactly once, both with the plugin's `_meta` and without it. An already running team is attached to as today. The `elsewhere` refusal is unchanged.
-
 ### Opening a Tumwater agent in Paseo applies the mode Paseo remembered, so it can stop or pause a running team; a closed agent cannot be reopened at all, which hides most of this today (reported by the user 2026-12-26)
 
 **Symptom 1: a remembered mode changes the team.** The mode picker is the team's power switch (plans/paseo-acp.md D12), but Paseo treats a mode as an agent setting: it saves the mode and sends it again whenever the session opens. Tumwater obeys it as if the operator had just picked it. Seen 2026-12-26, with Paseo's published plugin adapter (`@getpaseo/plugin` 0.22.4) driving `tumwater acp` in a throwaway repository:

@@ -20,6 +20,7 @@ import {
   elsewhereError,
   currentModeId,
   openTeamSession,
+  teamMessage,
   type SessionOpenDeps,
 } from "./acp-session-open.js";
 import {
@@ -109,6 +110,12 @@ export interface AcpSession {
    * plugin part 6/13): the feed and the turns send their card-eligible items as
    * `_tumwater/card` notifications instead of tool-call frames. */
   cards: boolean;
+  /** Set when the open left a stopped team unlaunched (no `_meta` ask): the first prompt, a
+   * `running` mode pick or the grace timer launches it once (plans/paseo-acp.md part 4a). */
+  awaitingLaunch?: boolean;
+  launchTimer?: ReturnType<typeof setTimeout>;
+  /** The deferred launch once started; a later trigger awaits it instead of launching again. */
+  launch?: Promise<void>;
   /** The role a plain message follows (part 12/13's `send to` picker): `director` until the
    * session picks another, and back to `director` when the picked role stops being enabled. */
   sendTo: string;
@@ -128,6 +135,8 @@ export interface AcpServerCtx {
   controls: TeamControlDeps;
   /** The activity feed's poll interval in ms; tests shrink it. */
   feedIntervalMs?: number;
+  /** How long a deferred open waits before launching a stopped team; tests shrink it. */
+  launchGraceMs: number;
   sessions: Map<string, AcpSession>;
   inPrompt: Set<string>;
   pendingCancels: Set<string>;
@@ -358,6 +367,60 @@ async function openSessionRecord(
   };
 }
 
+/** The launch a deferred open waited for: starts the stopped team, then answers the mode
+ * update and the greeting the open would have sent had it launched at once. */
+async function launchDeferredTeam(
+  deps: SessionOpenDeps,
+  s: { toplevel: string; branch: string | null },
+): Promise<{ sessionUpdate: string; [key: string]: unknown }[]> {
+  const outcome = await deps.launchTeam(s.toplevel, []);
+  const liveness = deps.readLiveness(s.toplevel);
+  const paused = deps.readPaused(s.toplevel);
+  const facts = deps.readTeamFacts(s.toplevel, { branch: s.branch, state: liveness.state });
+  return [
+    currentModeUpdate(currentModeId(liveness, paused)),
+    agentMessageChunk(teamMessage(liveness, outcome, facts)),
+  ];
+}
+
+/** Arms the grace timer of a deferred open: a session still connected after `launchGraceMs`
+ * is real, so it launches. The timer is unref'd so it never keeps the process alive alone. */
+function armDeferredLaunch(ctx: AcpServerCtx, session: AcpSession): void {
+  session.awaitingLaunch = true;
+  session.launchTimer = setTimeout(() => void settleSessionLaunch(ctx, session), ctx.launchGraceMs);
+  session.launchTimer.unref();
+}
+
+/** Drops a deferred open's pending launch: the peer closed or chose stopped before the session
+ * proved real. A launch already started is left to finish. */
+export function cancelSessionLaunch(session: AcpSession): void {
+  if (session.launchTimer !== undefined) clearTimeout(session.launchTimer);
+  session.launchTimer = undefined;
+  session.awaitingLaunch = false;
+}
+
+/** Whether a deferred launch is pending or in flight: only then does a trigger wait, so an
+ * ordinary prompt keeps its turn's timing (an extra tick would let a queued cancel land early). */
+function launchWaits(session: AcpSession): boolean {
+  return session.awaitingLaunch === true || session.launch !== undefined;
+}
+
+/** Launches a deferred open's stopped team once, then sends its mode update and greeting. Every
+ * trigger (a prompt, a `running` pick, the grace timer) calls this; the first starts the launch
+ * and the rest await it, so the launch runs exactly once. Resolves at once when nothing waits. */
+function settleSessionLaunch(ctx: AcpServerCtx, session: AcpSession): Promise<void> {
+  if (session.launch === undefined && session.awaitingLaunch === true && session.toplevel !== null) {
+    cancelSessionLaunch(session);
+    const toplevel = session.toplevel;
+    session.launch = launchDeferredTeam(ctx.sessionOpen, { toplevel, branch: session.branch }).then(
+      (updates) => {
+        for (const update of updates) ctx.send(session.sessionId, update);
+      },
+    );
+  }
+  return session.launch ?? Promise.resolve();
+}
+
 /** `session/new`: opens the session — attach, start or refuse on an initialized checkout
  * (part 4a), or the `/init` offer with no modes on an uninitialized one (D10) — then writes
  * the response first and the updates after it. */
@@ -379,13 +442,15 @@ async function handleSessionNew(ctx: AcpServerCtx, args: Record<string, unknown>
     return { sessionId: session.sessionId };
   }
   // Part 4a: attach, start or refuse before the session exists — an elsewhere refusal
-  // leaves no session behind, and a failed launch still opens one.
-  const opened = await openTeamSession(ctx.sessionOpen, {
-    toplevel,
-    project: session.project,
-    branch: session.branch,
-  });
+  // leaves no session behind, and a failed launch still opens one. Without the plugin's
+  // `_meta` ask the open may be a discovery read, so a stopped team waits for proof.
+  const opened = await openTeamSession(
+    ctx.sessionOpen,
+    { toplevel, project: session.project, branch: session.branch },
+    { deferLaunch: !session.cards },
+  );
   ctx.sessions.set(session.sessionId, session);
+  if (opened.pendingLaunch === true) armDeferredLaunch(ctx, session);
   // Part 9: the reattach state file opens here — old sessions' state pruned, the new
   // one seeded and written before the response; the feed's seed cursor lands in it.
   pruneSessionStates(toplevel, Date.now());
@@ -494,6 +559,10 @@ async function handleSessionSetMode(ctx: AcpServerCtx, args: Record<string, unkn
   const modeId = args.modeId;
   if (typeof modeId !== "string" || !AGENT_MODES.some((m) => m.id === modeId))
     throw new RpcError(INVALID_PARAMS_CODE, `unknown mode: ${String(modeId)}`);
+  // A pick of running is the operator's start: the deferred launch runs first, so the mode
+  // applies to the team it started. A pick of stopped means no start is wanted any more.
+  if (modeId === "running" && launchWaits(session)) await settleSessionLaunch(ctx, session);
+  else if (modeId === "stopped") cancelSessionLaunch(session);
   const commandCtx = commandContext(session);
   const applied = await applyAcpMode(modeId, commandCtx, ctx.controls);
   syncFromContext(session, commandCtx);
@@ -558,6 +627,8 @@ async function runSlashCommand(
  * queue, and an uninitialized session or an empty prompt keeps the one-line refusal. */
 async function handleSessionPrompt(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
   const session = requireSession(ctx, args);
+  // A prompt proves the session is real: a deferred open's team launches before it runs.
+  if (launchWaits(session)) await settleSessionLaunch(ctx, session);
   const text = promptText(args.prompt);
   // The attached images (part 8): data-carrying `image` blocks, in the inbox's input
   // shape. They ride a plain message to the director or a `/prompt` to its role.

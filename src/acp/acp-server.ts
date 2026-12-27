@@ -25,10 +25,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { currentBranch, repoToplevel } from "../git/git.js";
 import { startRpcServer, type RpcServer } from "./acp-rpc.js";
-import { defaultSessionOpenDeps, type SessionOpenDeps } from "./acp-session-open.js";
+import { defaultSessionOpenDeps, LAUNCH_GRACE_MS, type SessionOpenDeps } from "./acp-session-open.js";
 import { defaultTeamControlDeps, type TeamControlDeps } from "./acp-commands.js";
 import {
   agentInfo,
+  cancelSessionLaunch,
   handleNotify,
   handleRequest,
   type AcpServerCtx,
@@ -65,6 +66,8 @@ interface AcpServerOptions {
   sessionOpen?: Partial<SessionOpenDeps>;
   /** The activity feed's poll interval in ms (part 4b); tests shrink it. */
   feedIntervalMs?: number;
+  /** How long a deferred open waits before launching a stopped team (part 4a); tests shrink it. */
+  launchGraceMs?: number;
   /** The team-control cores the slash commands and the mode picker drive (part 6); tests
    * inject fakes per key so no command reaches a real team. */
   controls?: Partial<TeamControlDeps>;
@@ -108,6 +111,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
     sessionOpen,
     controls,
     feedIntervalMs: options.feedIntervalMs,
+    launchGraceMs: options.launchGraceMs ?? LAUNCH_GRACE_MS,
     sessions,
     inPrompt,
     pendingCancels,
@@ -116,9 +120,11 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
   };
 
   // The peer's stream ending ends the process's reason to keep following: stop every feed so
-  // its poll timers do not outlive the session (an in-process test would otherwise hang).
+  // its poll timers do not outlive the session (an in-process test would otherwise hang), and
+  // drop any deferred launch, since a peer that closed never proved the session real.
   const stopFeeds = (): void => {
     for (const s of sessions.values()) {
+      cancelSessionLaunch(s);
       s.feed?.stop();
       s.turn?.stop();
       // Part 9: the final cursor and pending set reach the state file before the process goes.
