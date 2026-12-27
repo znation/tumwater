@@ -138,6 +138,6 @@ test("run --json without --once is refused and boots nothing", async () => {
   await withPi("exit 0", async () => {
     const r = await cli(repo, "run", "--json");
     assert.equal(r.code, 1);
-    assert.match(r.stderr, /--json is only valid with --once or --for/);
+    assert.match(r.stderr, /--json is only valid with --once, --for or --detach/);
   });
 });

@@ -161,13 +161,13 @@ function resolveRoleFilter(args: string[], config: TumwaterConfig, once: boolean
   return roleFilter;
 }
 
-/** Refuse --json without --once or --for, and the --gui rival of a --json round/window.
+/** Refuse --json without --once, --for or --detach, and the --gui rival of a --json round/window.
  * Owns the --json mode refusals. */
 function assertJsonMode(args: string[], json: boolean, once: boolean, forMs: number | null): void {
   // --detach joins --once and --for as a --json mode: it prints the launch acknowledgement
   // instead of streaming the team's feed, so the refusal fires only for the modes that do not.
   if (json && !once && forMs === null && !args.includes("--detach"))
-    fail("--json is only valid with --once or --for");
+    fail("--json is only valid with --once, --for or --detach");
   // The interactive mode writes its own banner to the stdout a JSON document must own, so a
   // --json round/window refuses it before any boot.
   if (json && args.includes("--gui"))

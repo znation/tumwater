@@ -41,7 +41,7 @@ Usage:
                                    exits 3 when a run ended in error, review failed,
                                    a merge conflicted or was blocked;
                                    --once --role <id>[,<id>...] limits that round to the listed roles;
-                                   --once --json prints the round's { runs, outcomes, skipped, failures } as one JSON object on stdout (no banner or event stream) (the --once report; --json is refused without --once or --for);
+                                   --once --json prints the round's { runs, outcomes, skipped, failures } as one JSON object on stdout (no banner or event stream) (the --once report; --json is refused without --once, --for or --detach);
                                    --for <duration> runs for that window then finishes current work, prints a per-role summary
                                    (one window across self-redeploys),
                                    --for --json prints the window report { window, covered, roles, total } as one JSON object on stdout at exit (no banner or event stream); --json with --gui is refused;

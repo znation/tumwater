@@ -358,20 +358,20 @@ test("docs-cli-start-flags: --role scoping keeps only the listed enabled roles",
   );
 });
 
-test("docs-cli-start-flags: --json is only valid with --once or --for, the rival the block names", async () => {
+test("docs-cli-start-flags: --json is only valid with --once, --for or --detach, the rival the block names", async () => {
   const repo = makeRepo();
   await initProject(repo, "start flags json rival");
   await withPi("exit 0", async () => {
     const stderr = await expectFailAsync(() => cmdStart(repo, ["--json"]));
     assert.equal(
       stderr,
-      "tumwater: --json is only valid with --once or --for\n",
+      "tumwater: --json is only valid with --once, --for or --detach\n",
       "the guard's own sentence",
     );
   });
   assert.ok(
-    blockText().includes("(only with --once or --for)"),
-    "the block must claim --json applies only with --once or --for",
+    blockText().includes("(only with --once, --for or --detach)"),
+    "the block must claim --json applies only with --once, --for or --detach",
   );
 });
 
