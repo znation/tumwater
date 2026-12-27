@@ -2145,6 +2145,29 @@ test("checkProviderContention files team-cap waits under the run cap and advises
   assert.doesNotMatch(out.detail, /omlx/);
 });
 
+test("checkProviderContention judges the cap only on waits since it last changed", () => {
+  // Long waits under the old cap of 2, then a raise to 5 thirty minutes ago and no waits since:
+  // the row must not advise raising the cap that was just raised.
+  const root = readyRepo();
+  const now = Date.now();
+  const cfg = { ...defaultConfig(), maxConcurrent: 5 };
+  const wait = (ts: number, waitedMs: number) =>
+    logEvent(root, { source: TUMWATER_SOURCE, type: "provider_wait", role: "feature", cap: "team", waitedMs, ts });
+  wait(now - 90 * 60_000, 600_000);
+  wait(now - 80 * 60_000, 600_000);
+  logEvent(root, { source: TUMWATER_SOURCE, type: "max_concurrent_changed", from: 2, to: 5, ts: now - 30 * 60_000 });
+  const quiet = checkProviderContention(root, cfg, now);
+  assert.equal(quiet.level, "ok");
+  assert.equal(quiet.detail, "no provider waits since maxConcurrent last changed 30m ago");
+
+  // A wait recorded after the change is judged alone, against the new cap, and the row says so.
+  wait(now - 10 * 60_000, 600_000);
+  const after = checkProviderContention(root, cfg, now);
+  assert.equal(after.level, "warn");
+  assert.match(after.detail, /^1 wait for a provider slot since maxConcurrent last changed 30m ago, 10m total, longest 10m \(the run cap\)/);
+  assert.match(after.detail, /raise maxConcurrent above 5$/);
+});
+
 test("checkCheckContention sums the last day of check_wait events and warns at ten minutes", () => {
   const root = readyRepo();
   const cool = () => ({ load1: 1, cpus: 8 });

@@ -255,7 +255,8 @@ never has to wait a parked check out.
   own branch (`heldOnBranch`), so it cannot collide with the change that is landing.
 - **One bound.** `maxConcurrent` is the only concurrency bound: a run whose admission waits
   30 s or more because the team is busy logs a `provider_wait` event, and `tumwater doctor`'s
-  "provider contention" row sums the last 24 h and warns at 10 minutes. Every wait is a
+  "provider contention" row sums the last 24 h and warns at 10 minutes (only since
+  `maxConcurrent` last changed, when that is inside the 24 h). Every wait is a
   team-cap one (the event carries no provider key), and the row files each under "the run
   cap" — `maxConcurrent`, the one knob to raise.
 - `maxConcurrentChecks` (default 2) caps how many runs of the project's check are in flight at

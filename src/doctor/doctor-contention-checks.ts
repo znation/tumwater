@@ -160,8 +160,8 @@ interface WaitContention {
  * differs between the three rows ("to start", "for a provider slot", "for a check slot"), so
  * this single home keeps the shared wording — the same `plural("wait")`/`shortSpanPhrase`
  * bucketing — from drifting between them. Each row appends its own bucket/knob tail after it. */
-function waitDetail(count: number, verb: string, totalMs: number, longestMs: number): string {
-  return `${plural(count, "wait")} ${verb} in the last 24h, ${shortSpanPhrase(totalMs)} total, longest ${shortSpanPhrase(longestMs)}`;
+function waitDetail(count: number, verb: string, totalMs: number, longestMs: number, window = "in the last 24h"): string {
+  return `${plural(count, "wait")} ${verb} ${window}, ${shortSpanPhrase(totalMs)} total, longest ${shortSpanPhrase(longestMs)}`;
 }
 
 /** The `slot_wait` half of checkWorktreePool's rule: whether the window's waits cross
@@ -184,7 +184,7 @@ function slotWaitContention(waits: readonly HarnessEvent[], slotCount: number): 
  * `provider contention` row and the always-on contention alert, so the trigger and the advice
  * cannot drift. The shared rule leaves the count-zero and read-error arms to
  * checkProviderContention. */
-function providerWaitContention(waits: readonly HarnessEvent[], config: TumwaterConfig | undefined): WaitContention {
+function providerWaitContention(waits: readonly HarnessEvent[], config: TumwaterConfig | undefined, window: string): WaitContention {
   const perKey = new Map<string, number>();
   const { count, totalMs, longestMs } = sumWaits(waits);
   for (const ev of waits) {
@@ -204,7 +204,7 @@ function providerWaitContention(waits: readonly HarnessEvent[], config: Tumwater
     ranked.length === 1
       ? `(${bucketLabel(ranked[0]!.key)})`
       : `(${cells[0]}, also ${cells.slice(1).join(", ")})`;
-  let detail = `${waitDetail(count, "for a provider slot", totalMs, longestMs)} ${parenthetical}`;
+  let detail = `${waitDetail(count, "for a provider slot", totalMs, longestMs, window)} ${parenthetical}`;
   const contended = totalMs >= PROVIDER_WAIT_WARN_TOTAL_MS;
   // The one configurable bound is the team total, so a warn names `maxConcurrent` to raise —
   // but only for a team-cap wait, the only kind that bound can affect (a keyed-only wait from
@@ -387,28 +387,51 @@ export function checkProviderContention(root: string, config: TumwaterConfig | u
       liveVerdict,
     );
   }
-  return providerContentionOutcome(liveVerdict, event.verdict);
+  return providerContentionOutcome(liveVerdict, event.verdict, event.changeNote);
 }
 
 /** The event half of checkProviderContention: read the last 24 h of `provider_wait` events and
- * fold them into the row's rule. Returns the `providerWaitContention` verdict when waits exist,
- * `{ verdict: null, readError: null }` when the window is empty, and `{ verdict: null,
- * readError: <message> }` when the event log cannot be read — the row turns that readError into
- * its own arm instead of crying wolf. */
+ * fold them into the row's rule. A `max_concurrent_changed` event inside the window ends the
+ * window early: the cap the advice names is the one in force since then, so only waits recorded
+ * since that change are judged, and `changeNote` says so. Returns the `providerWaitContention`
+ * verdict when waits exist, `{ verdict: null, readError: null }` when the window is empty, and
+ * `{ verdict: null, readError: <message> }` when the event log cannot be read — the row turns
+ * that readError into its own arm instead of crying wolf. */
 function eventProviderWaitContention(
   root: string,
   config: TumwaterConfig | undefined,
   now: number,
-): { verdict: WaitContention | null; readError: string | null } {
+): { verdict: WaitContention | null; readError: string | null; changeNote: string | null } {
   let verdict: WaitContention | null = null;
+  let changeNote: string | null = null;
   try {
-    const waits = eventsSince(root, PROVIDER_WAIT_CHECK_WINDOW_MS, now, (ev) => ev.type === "provider_wait");
-    if (waits.length > 0) verdict = providerWaitContention(waits, config);
+    const change = lastCapChangeEvent(root, now);
+    const since = change === null ? null : change.ts;
+    if (change !== null) {
+      changeNote = `since maxConcurrent last changed ${shortSpanPhrase(Math.max(0, now - change.ts))} ago`;
+    }
+    const waits = eventsSince(
+      root,
+      PROVIDER_WAIT_CHECK_WINDOW_MS,
+      now,
+      (ev) => ev.type === "provider_wait" && (since === null || ev.ts >= since),
+    );
+    if (waits.length > 0) verdict = providerWaitContention(waits, config, changeNote ?? "in the last 24h");
   } catch (err) {
     // A read error leaves the level ok, saying so rather than crying wolf.
-    return { verdict: null, readError: errorMessage(err) };
+    return { verdict: null, readError: errorMessage(err), changeNote: null };
   }
-  return { verdict, readError: null };
+  return { verdict, readError: null, changeNote };
+}
+
+/** The most recent `max_concurrent_changed` event inside the provider-wait window, or null when
+ * the cap has not changed in the last 24 h (the whole window then reads the cap in force). */
+function lastCapChangeEvent(root: string, now: number): HarnessEvent | null {
+  let latest: HarnessEvent | null = null;
+  for (const ev of eventsSince(root, PROVIDER_WAIT_CHECK_WINDOW_MS, now, (e) => e.type === "max_concurrent_changed")) {
+    if (latest === null || ev.ts > latest.ts) latest = ev;
+  }
+  return latest;
 }
 
 /** The row's level and detail when the event log read failed: the read error is the base
@@ -422,8 +445,14 @@ function providerContentionReadErrorOutcome(base: string, liveVerdict: WaitConte
 /** The row's level and detail when the event read succeeded: "no provider waits" when neither
  * half reported anything, otherwise the non-null details joined (event before live) and a warn
  * when either half warned. */
-function providerContentionOutcome(liveVerdict: WaitContention | null, eventVerdict: WaitContention | null): CheckOutcome {
-  if (eventVerdict === null && liveVerdict === null) return okOutcome("no provider waits");
+function providerContentionOutcome(
+  liveVerdict: WaitContention | null,
+  eventVerdict: WaitContention | null,
+  changeNote: string | null,
+): CheckOutcome {
+  if (eventVerdict === null && liveVerdict === null) {
+    return okOutcome(changeNote === null ? "no provider waits" : `no provider waits ${changeNote}`);
+  }
   const parts = [eventVerdict?.detail, liveVerdict?.detail].filter((d): d is string => d !== undefined);
   const warn = (eventVerdict?.warn ?? false) || (liveVerdict?.warn ?? false);
   return (warn ? warnOutcome : okOutcome)(parts.join(" — "));
