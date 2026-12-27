@@ -1,4 +1,4 @@
-import { deleteRef, headOf, setRef } from "../git/git.js";
+import { changeBaseRev, deleteRef, headOf, setRef } from "../git/git.js";
 import { mergeRefName, mergeWorktreePath, rejectedRefName, reviewRunSessionDir } from "../paths.js";
 import { tryLeaseSlot } from "../git/worktree-pool.js";
 import { slotCount } from "../config/config.js";
@@ -154,8 +154,10 @@ export async function syncPinToMain(
   if (!(await rebaseOntoMain(wt, ctx.mainBranch))) return req;
   // The clean rebase can stack a change's backlog lines beside main's new content (BUGS.md,
   // 2026-12-26): run the in-lock repairs here so the gate judges the tree that would merge. The
-  // merge lock runs them again, since main can move after this point.
-  await runBacklogRepairs(wt, await headOf(ctx.root, ctx.mainBranch));
+  // merge lock runs them again, since main can move after this point. Outside the lock main may
+  // already have moved past the rebase, so the passes diff against the commit the rebase landed
+  // on (the merge-base), never a newer tip whose commits would read as the change removing them.
+  await runBacklogRepairs(wt, await changeBaseRev(wt, ctx.mainBranch));
   const syncedHead = await headOf(wt, "HEAD");
   if (syncedHead === req.sha) return req;
   await setRef(ctx.root, req.pinRef ?? mergeRefName(req.role), syncedHead);

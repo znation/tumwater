@@ -17,7 +17,8 @@ import { dropStrayPlaceholders } from "./merge-stray-placeholders.js";
 
 /** Run the four repairs in `wt`, in the order both doors run them: the archive-duplicate
  * repair, the stray-placeholder repair, the planned-twin repair and the finished-replay repair.
- * `mainTip` is main's tip as the caller read it under its merge lock — the passes never move it,
+ * `mainTip` is main's tip as the caller read it under its merge lock — or, for the gate's
+ * pre-review pass (syncPinToMain), the commit its rebase landed on — the passes never move it,
  * so one read serves all four. Each pass returns the repaired items' titles; both doors ignore
  * them (a landed repair is the main watch's to report), so the driver returns nothing. */
 export async function runBacklogRepairs(wt: string, mainTip: string): Promise<void> {
