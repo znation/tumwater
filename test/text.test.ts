@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineMatching, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isNonEmptyString, isPlainDecimal, joinNamedAndMore, joinParenAndMore, joinParts, joinWithMore, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
+import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineMatching, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isNonEmptyString, isPlainDecimal, joinNamedAndMore, joinParenAndMore, joinParts, joinWithMore, naturalList, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
 import { hasLoneSurrogate } from "./helpers/oracles.js";
 
 // text.ts is the single home of the one-line label semantics every display surface
@@ -376,6 +376,15 @@ test("joinWithMore shows the first items and appends +N more when any are left o
   assert.equal(joinWithMore(["a", "b", "c", "d"], 2), "a, b, +2 more");
   assert.equal(joinWithMore(["a", "b", "c"], 1, " | "), "a | +2 more");
   assert.equal(joinWithMore([], 3), "");
+});
+
+test("naturalList joins with ' and ', taking the Oxford comma only when asked", () => {
+  assert.equal(naturalList([]), "");
+  assert.equal(naturalList(["a"]), "a");
+  assert.equal(naturalList(["a", "b"]), "a and b");
+  assert.equal(naturalList(["a", "b", "c"]), "a, b and c");
+  assert.equal(naturalList(["a", "b", "c"], true), "a, b, and c");
+  assert.equal(naturalList(["a", "b"], true), "a and b");
 });
 
 test("joinNamedAndMore names up to max items through render, then appends ' and N more'", () => {

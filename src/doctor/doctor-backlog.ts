@@ -1,6 +1,6 @@
 import { roleLabel } from "../roles/role-labels.js";
 import fs from "node:fs";
-import { errorMessage, truncate } from "../text/text.js";
+import { errorMessage, naturalList, truncate } from "../text/text.js";
 import { joinOr, shortSha } from "../text/format.js";
 import { readPostReviews, POST_REVIEW_FAILURE_LIMIT } from "../review/post-merge-review.js";
 import { humanSeconds, humanSince, HOUR_MS, DAY_MS } from "../text/datetime.js";
@@ -428,8 +428,7 @@ export async function checkUncommittedBacklog(root: string, config: TumwaterConf
   }
   if (dirty === null) return okOutcome("could not read git status; skipped");
   if (dirty.length === 0) {
-    const list = watched.slice(0, -1).join(", ");
-    return okOutcome(`${list} and ${watched[watched.length - 1]} are committed`);
+    return okOutcome(`${naturalList(watched)} are committed`);
   }
   const list = dirty.join(", ");
   return warnOutcome(`${list} ${dirty.length > 1 ? "have" : "has"} uncommitted changes in your checkout — ` +

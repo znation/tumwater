@@ -13,6 +13,7 @@
  */
 
 import { CONTEXT_THRESHOLDS } from "../pi-extension/context-budget.js";
+import { naturalList } from "../text/text.js";
 
 /** The backend-specific prompt text: the fragments that differ per backend — the read tool's
  * range names, the oversized-output rule, the backend-specific rules, and the context note —
@@ -39,7 +40,7 @@ export interface PromptDialect {
  * the fill levels its notes actually fire at. */
 function thresholdList(thresholds: readonly number[]): string {
   const pcts = thresholds.map((t) => `${t}%`);
-  return pcts.length < 2 ? pcts.join("") : `${pcts.slice(0, -1).join(", ")} and ${pcts.at(-1)}`;
+  return naturalList(pcts);
 }
 
 /** pi's dialect: the identity of the prompts before agent backends — its `read` tool's

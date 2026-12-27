@@ -7,6 +7,7 @@
 import { stripEntryStamp } from "../backlog/backlog-md.js";
 import { STALL_RE, duration } from "./run-progress-model.js";
 import { formatTimestamp } from "../text/datetime.js";
+import { naturalList } from "../text/text.js";
 import { roleLabel } from "../roles/role-labels.js";
 
 /** The alert detail head for a bounded entry list (open questions, refused entries): the
@@ -63,16 +64,12 @@ export function openRoleActions(roles: ReadonlyArray<{ role: string }>): Array<{
 export function openBacklogAction(entry: { file: "plans" | "bugs"; index: number }): Array<{ label: string; act: string; arg: string }> {
   return [{ label: "Open backlog", act: "backlog", arg: `${entry.file}:${entry.index}` }];
 }
-/** Natural English list of the given names: “a and b” for one or two, “a, b, and c”
- * beyond that. Shared by the role-row and held-id banners so the wording cannot drift. */
-function andJoin(names: readonly string[]): string {
-  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
-}
 
-/** The alerted role rows as one phrase — each one's display label (roleLabel), joined by andJoin —
- * for the role-row banners (failing run after run, stuck); listRoleIds below is the held-id one. */
+/** The alerted role rows as one phrase — each one's display label (roleLabel), joined by
+ * naturalList with the Oxford comma — for the role-row banners (failing run after run, stuck);
+ * listRoleIds below is the held-id one. */
 export function listRoles(roles: readonly AlertRole[]): string {
-  return andJoin(roles.map((l) => roleLabel(l.role)));
+  return naturalList(roles.map((l) => roleLabel(l.role)), true);
 }
 
 /** The `listRoles` rendering for a set of held role ids (today the budget banner's
@@ -80,7 +77,7 @@ export function listRoles(roles: readonly AlertRole[]): string {
  * names every held id through roleLabel even when a stale id matches no live role, so the
  * banner never drops a held role from its copy. */
 export function listRoleIds(ids: readonly string[]): string {
-  return andJoin(ids.map(roleLabel));
+  return naturalList(ids.map(roleLabel), true);
 }
 
 /** The stuck alert's per-role detail: the stall phrase the phase rendered, plus — when that

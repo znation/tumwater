@@ -221,6 +221,14 @@ export function joinWithMore(items: readonly string[], max: number, sep = ", "):
   return items.length > max ? `${shown}${sep}+${items.length - max} more` : shown;
 }
 
+/** Natural English list: `a`, `a and b`, `a, b and c` — or `a, b, and c` with `oxford`. The one
+ * home of the and-join the prompt's threshold list, the team banners' name lists and the doctor's
+ * uncommitted-backlog line name lists with, so the joiner cannot drift per consumer. */
+export function naturalList(items: readonly string[], oxford = false): string {
+  if (items.length <= 2) return items.join(" and ");
+  return `${items.slice(0, -1).join(", ")}${oxford ? "," : ""} and ${items[items.length - 1]}`;
+}
+
 /** Join the first `max` of `items` — each run through `render`, which also receives the item's
  * index, so a numbered list can name positions — with ", ", then append ` and N more` when
  * others were left out. The sibling of joinWithMore for the ` and N more` tail a doctor detail
