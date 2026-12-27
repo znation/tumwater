@@ -46,6 +46,16 @@ Suggested: answer `session/new` without launching, then launch only once the ses
 
 **Fix direction.** Run the backlog repairs after a clean rebase in `syncPinToMain`, before the ref and the request take the synced head, so the gate judges the tree that would merge. Keep the in-lock call: main can move again between the gate and the merge. `repairStrayPlaceholders`, given each of the five rejected heads and its diff against its parent, removes the placeholder from all five. A repair that cannot complete must leave the rebased tree as it was. Test the queued-change case above, and that a placeholder in a section the change did not touch is still left alone.
 
+### A revision run can commit the whole change under a message that describes only the revision, so main's history misnames the feature and the post-merge review rejects it (reported by the user 2026-12-26)
+
+**Symptom.** Two features merged on 2026-12-26 with a placeholder deletion as their subject. c0e771856, "Remove stray `_None yet._` placeholder from PLANS.md `## Planned`", is the ACP `/questions --answered` narrowing: 8 files, 236 insertions. b5b13c0c8, "Delete stale `_None yet._` placeholder beside PLANS.md Planned entries", is the ACP `/reviews` filters: 8 files, 276 insertions. The post-merge review rejected c0e771856 only because the message did not match the diff, and said the code and tests "appear internally coherent". It rejected 5eaea68b1 for a related reason: the subject was right, but the WHY and the Objection 1 line claimed a placeholder deletion that the diff does not show.
+
+**Reproduce.** Read `git show --stat c0e771856` beside its rejected original, `git log -1 2b4fa161b`, whose subject is "Give ACP `/questions --answered` `-n`, `--grep` and `--role` narrowing". As a test: run a revision whose reply has a SUMMARY and WHY about the objection's fix only, and read the commit message.
+
+**Cause.** `buildRevisionNote` (src/prompt/gate-notes.ts) asks the author to "Rewrite the closing block so it describes the WHOLE change as it now stands", but nothing enforces it. The run's own SUMMARY, WHY, RISK and VERIFIED lines become the commit message (src/run/run-stage.ts, src/run/commit-message.ts), and the rejected commit's message is not consulted. The Objection lines add a second mismatch: they describe a change relative to the rejected diff, while the post-merge reviewer sees only the squashed diff against main, where a line the first round added and the revision removed never appears.
+
+**Fix direction.** Do not rely on the author for this. Carry the rejected commit's summary and WHY into the revision's commit, and add the revision's own lines as notes, as `appendSelfCheckNotes` already does for the self-check's follow-up turn (the same defect, fixed 2026-10-21). A revision that really changes the purpose needs a way to say so. Also tell the post-merge reviewer that Objection lines are relative to the rejected diff, so a fix that is absent from the squashed diff is not a false claim. Test that a revision reply describing only its fix still commits under the original subject, and that the Objection lines are kept.
+
 ## Fixed
 
 ## Verified
