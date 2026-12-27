@@ -12,6 +12,7 @@ import {
   formatCommitBody,
   hasFrictionTrailer,
   appendSelfCheckNotes,
+  revisionCarryOver,
   parseCommitMetadata,
   claimOf,
   priorReviewOf,
@@ -139,6 +140,25 @@ test("formatCommitBody appends Objection lines after VERIFIED, numbered as writt
     "WHY: a\nVERIFIED: c\nObjection 1: done\nObjection 2: dropped",
   );
   assert.equal(formatCommitBody({ objections: [{ n: 1, text: "done" }] }), "Objection 1: done");
+});
+
+test("revisionCarryOver keeps the rejected subject and WHY, notes the revision's lines, keeps Objections", () => {
+  const rejected = "tumwater(improve): Give ACP narrowing\n\nWHY: the original reason\nRISK: none\n\nRun: improve #1";
+  const revision = {
+    summary: "fix objection one",
+    body: { why: "fixes the objection only", verified: "ran the test", objections: [{ n: 1, text: "done" }] },
+  };
+  assert.deepEqual(revisionCarryOver(rejected, revision, 2), {
+    summary: "Give ACP narrowing",
+    body: {
+      why: "the original reason (revision 2: fix objection one)",
+      risk: "none",
+      verified: "revision 2: ran the test",
+      objections: [{ n: 1, text: "done" }],
+    },
+  });
+  // An unreadable rejected commit leaves the revision's own description as it was.
+  assert.deepEqual(revisionCarryOver(null, revision, 2), revision);
 });
 
 test("appendSelfCheckNotes adds a fix-up's RISK/VERIFIED after the change's own and drops its WHY", () => {

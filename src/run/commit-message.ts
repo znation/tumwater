@@ -102,6 +102,33 @@ export function extractCommitBody(finalText: string): CommitBody | null {
   return body.why || body.risk || body.verified || objections.length > 0 ? body : null;
 }
 
+/** The description a revision's commit keeps (BUGS.md 2026-12-26): the rejected commit's subject
+ * and WHY describe the whole change, which the revision's squashed diff still is, so they stay.
+ * The revision's own SUMMARY (when it differs), RISK and VERIFIED ride as `(revision N: …)` notes,
+ * and its Objection lines are kept, since they answer the rejected objections. `rejectedMessage`
+ * is the rejected commit's full message; the caller passes null when it cannot be read, and the
+ * revision's own description is returned unchanged. */
+export function revisionCarryOver(
+  rejectedMessage: string | null,
+  revision: { summary: string; body: CommitBody | null },
+  round: number,
+): { summary: string; body: CommitBody | null } {
+  if (rejectedMessage === null) return revision;
+  const subject = commitSubject(rejectedMessage);
+  if (subject === undefined) return revision;
+  const prior = extractCommitBody(rejectedMessage);
+  const note = (own: string | undefined, added: string | undefined): string | undefined =>
+    added === undefined ? own : own === undefined ? `revision ${round}: ${added}` : `${own} (revision ${round}: ${added})`;
+  const summaryNote = revision.summary === subject ? undefined : revision.summary;
+  const body: CommitBody = {
+    why: note(prior?.why, summaryNote),
+    risk: note(prior?.risk, revision.body?.risk),
+    verified: note(prior?.verified, revision.body?.verified),
+  };
+  if (revision.body?.objections) body.objections = revision.body.objections;
+  return { summary: subject, body };
+}
+
 /** Add the pre-queue self-check fix-up turn's RISK and VERIFIED lines to the run's body, each
  * after the authoring run's own line as `(self-check: …)`. The fix-up turn answers the
  * self-check's findings, not the change. When its lines replaced the authoring run's, the commit

@@ -204,6 +204,12 @@ scope and summary belong to a larger diff this repair never touched.`,
     parts.push(
       `The author's commit body (claimed motivation, risk, verification — check these claims against the diff):\n${commitBody}`,
     );
+  if (commitBody && /^Objection \d+:/m.test(commitBody))
+    parts.push(
+      `The Objection N lines answer an earlier rejected round's numbered objections, relative to that
+round's diff, not this one. A fix one names may be absent from this diff because a later round removed
+it: that is not a false claim, so judge the Objection lines only as answers to the objections.`,
+    );
   if (priorReview) {
     const list = numberedList(priorReview.reasons, NO_REASONS);
     parts.push(

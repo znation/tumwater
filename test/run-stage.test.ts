@@ -509,6 +509,39 @@ test("a revision run's queued merge carries the prior review's objections", asyn
   assert.equal(state.revision, undefined, "the revision is now in flight");
 });
 
+test("a revision commits under the rejected commit's subject and WHY, with its own lines as notes", async () => {
+  const { root, wt } = await initializedWorktree();
+  // The rejected change: a real commit the revision's prior review names as its head.
+  fs.writeFileSync(path.join(wt, "prior.ts"), "export const prior = 1;\n");
+  commitIn(wt, "tumwater(improve): Give ACP narrowing\n\nWHY: the original reason\n\nVERIFIED: test:gate");
+  const rejected = sh(wt, "git", "rev-parse", "HEAD");
+  // The revision edits the worktree and its reply describes only its fix, as an author's reply
+  // to one objection does.
+  fs.writeFileSync(path.join(wt, "feature.ts"), "export const feature = true;\n");
+  const state: RunnerState = {
+    ...freshRunnerState("improve"),
+    lastReview: { verdict: "reject", reasons: ["fix the bug"], head: rejected, at: Date.now() },
+    revision: { sha: rejected, round: 1, at: Date.now() },
+  };
+  const { ctx } = makeCtx(root, wt, state, {
+    revisionRound: 1,
+    finalText:
+      "SUMMARY: fix the one objection\nWHY: fixes the objection only\nRISK: none\nVERIFIED: ran the test\nObjection 1: done\n",
+  });
+
+  const outcome = await stageRunMerge(ctx);
+
+  assert.equal(outcome.result, "queued");
+  const message = sh(wt, "git", "log", "-1", "--format=%B");
+  assert.equal(message.split("\n")[0], "tumwater(improve): Give ACP narrowing");
+  // The revision's SUMMARY differs from the subject, so it rides WHY as a note: a purpose change
+  // stays visible to the reviewer without renaming the commit.
+  assert.match(message, /^WHY: the original reason \(revision 1: fix the one objection\)$/m);
+  assert.match(message, /^VERIFIED: test:gate \(revision 1: ran the test\)$/m);
+  assert.match(message, /^Objection 1: done$/m, "the revision's Objection line is kept");
+  assert.doesNotMatch(message, /fixes the objection only/, "the revision's WHY describes the fix, not the change");
+});
+
 test("a queued merge records the claim its run worked, so the merge can drop it once main deletes the entry", async () => {
   // The poll releases a claim whose entry left main while the change waits in the queue
   // (claims.ts), so the merge reads this copy (merge-withdrawn.ts).

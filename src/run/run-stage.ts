@@ -9,7 +9,7 @@ import type { RunOutcome } from "./run-outcome.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import type { FiledResult, FlowResult, RemoteResult } from "../verdict/reply-contract.js";
-import { commitAll, headOf, isDirty } from "../git/git.js";
+import { commitAll, commitMessage, headOf, isDirty } from "../git/git.js";
 import { resetWorktreeToMain } from "../git/worktree.js";
 import {
   buildCommitMessage,
@@ -18,6 +18,7 @@ import {
   extractSummary,
   appendSelfCheckNotes,
   formatCommitBody,
+  revisionCarryOver,
   stampedSubject,
 } from "./commit-message.js";
 import type { StagedDescription } from "../prompt/gate-prompts.js";
@@ -427,6 +428,21 @@ function stagedCommitMessage(
   );
 }
 
+/** A revision's commit keeps the rejected commit's subject and WHY (revisionCarryOver), read from
+ * the commit the prior review named. A fresh change, or a rejected commit git cannot read, keeps
+ * the description the reply gave. */
+async function revisionDescription(
+  ctx: RunStageContext,
+  desc: StagedCommitDescription,
+  priorReview: PriorReview | undefined,
+  revisionRound: number | undefined,
+): Promise<StagedCommitDescription> {
+  if (priorReview === undefined || revisionRound === undefined) return desc;
+  const rejected = await commitMessage(ctx.wt, priorReview.sha);
+  const carried = revisionCarryOver(rejected, desc, revisionRound);
+  return { ...desc, ...carried };
+}
+
 /** Pin the commit by the role's merge ref and end the run `queued`, or hold the commit on the
  * branch when the role already holds a waiting change (interlock relief). The pin alone is the
  * waiting state — the poll's merge drain (merge-drain.ts) gates and merges it, and its commit
@@ -598,6 +614,7 @@ export async function stageRunMerge(ctx: RunStageContext): Promise<RunOutcome> {
   if ("result" in desc) return desc;
   const selfCheck = await runStageSelfCheck(ctx, desc);
   if (selfCheck) return selfCheck;
+  const described = await revisionDescription(ctx, desc, priorReview, revisionRound);
   const friction = frictionSnapshot(ctx);
   // The backlog entry this run worked rides the commit trailer (the queue entry used to hold it;
   // a user-request run works something else and stamps none) — part 3e/7's pin-only merge reads
@@ -606,7 +623,7 @@ export async function stageRunMerge(ctx: RunStageContext): Promise<RunOutcome> {
     ctx.state.claim !== undefined && ctx.userPrompt === null
       ? { file: ctx.state.claim.file, key: ctx.state.claim.key, title: ctx.state.claim.title }
       : undefined;
-  const message = stagedCommitMessage(ctx, desc, revisionRound, friction, priorReview, claim);
+  const message = stagedCommitMessage(ctx, described, revisionRound, friction, priorReview, claim);
   // The backlog archive (plans/backlog-archive.md): an entry this change pasted under PLANS.md's
   // ## Done or BUGS.md's ## Fixed moves to the top of PLANS-DONE.md or BUGS-FIXED.md now, after
   // the self-check and its fix-up turn worked on the tree the author wrote and before the
@@ -616,11 +633,11 @@ export async function stageRunMerge(ctx: RunStageContext): Promise<RunOutcome> {
   const commit = await commitAll(ctx.wt, message);
   const queued = await pinAndEnqueueChange(ctx, {
     commit,
-    summary: desc.summary,
+    summary: described.summary,
     revisionRound,
   });
   if ("result" in queued) return queued;
-  const finalSummary = recordStageRecords(ctx, desc.summary, friction);
+  const finalSummary = recordStageRecords(ctx, described.summary, friction);
   return {
     result: "queued",
     summary: finalSummary,

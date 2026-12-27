@@ -76,8 +76,10 @@ is revision ${round}. This run's ONE task is to revise it; do not author anythin
 The review objections were:\n${list}
 Fix each numbered objection with the smallest edit that resolves it, and keep everything else as it
 is. When an objection is about a build-check failure in a test the change does not touch that you
-cannot reproduce, say so in RISK and keep the change as it is. Rewrite the closing block so it
-describes the WHOLE change as it now stands:
+cannot reproduce, say so in RISK and keep the change as it is. Close with the block below. tumwater
+keeps the rejected change's subject and WHY for the commit, so your SUMMARY, RISK and VERIFIED
+describe this revision: the fix you made and what it changes. Each is recorded as a note on the
+change, and a SUMMARY that names a different purpose is kept there too:
 ${SUMMARY_BLOCK}
 Add one Objection N: <done|dropped|unchanged-by-design because …> line to the closing block for
 each numbered objection above (N is the objection's number): this run's commit body carries them,
