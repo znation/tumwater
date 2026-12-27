@@ -94,6 +94,24 @@ considered and set aside on purpose, and every state change is dated so stalenes
 - docs/paseo.md and paseo-plugin/OVERVIEW.md describe the picker, say that it changes the whole team, and list the backends covered.
 - Live check, a hand step for the operator: pick a model in Paseo and see `tumwater.json` change; change the model with the CLI, reopen the agent, and see the CLI's value kept.
 
+### Paseo model picker, part 3/3: set each tier's and each role's backend, model and thinking from the plugin's Team panel (requires part 2/3 landed) (reported by the user 2026-12-26)
+
+**Goal.** The Team panel gets a Models section that shows and edits what the native picker cannot: the `small`, `default` and `strong` tiers and the per-role overrides, with separate Backend, Model and Thinking choices.
+
+**Approach.**
+1. The panel uses part 2/3's lists and backend mapping, so both places offer the same choices.
+2. `tumwater paseo set-model` gains `--tier <small|default|strong>` (default `default`), `--role <id>`, and `--clear`, which removes that tier's or role's override. Role writes go through `setRoleModelFields`, the dashboard role drawer's own writer; tier writes share part 2/3's.
+3. The panel needs the current values. Serve them from the CLI under the contract (either in the `tumwater paseo status` row or by a read subcommand; choose the one that keeps the polled status small), with each value marked as set here or inherited and from where. The plugin decides none of this (plans/paseo-plugin.md P1).
+4. A plugin RPC carries the edit; the panel refetches after it and shows a refusal's message.
+5. Changing Backend clears Model until one is chosen, so a backend is never saved with another backend's model id.
+
+**Acceptance.**
+- Setting and clearing a tier and a role each round-trip through `configForRole`; clearing the last override leaves no empty object in `tumwater.json`.
+- An inherited value reads as inherited. Editing `default` changes what an inheriting tier shows and leaves an explicit one alone.
+- A model that Paseo does not list still shows as the current value.
+- An unknown role, tier or thinking level is refused with the CLI's own message and writes nothing.
+- The section works on a phone-width layout and in a dark theme. docs/paseo.md and paseo-plugin/OVERVIEW.md describe it.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
