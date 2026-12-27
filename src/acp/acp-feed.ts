@@ -111,6 +111,11 @@ interface FeedDeps {
    * team state changes and new questions also go out as their own cards beside the messages
    * every client reads. Without it, the output is byte-identical to the card-less feed. */
   sendCard?: (card: TumwaterCard) => void;
+  /** The model option's current value (Paseo model picker, part 1/3), read on the mode poll.
+   * When it moves, `onModelChange` fires once: the session re-sends its option list. The poll
+   * is the feed's own, so no timer is added. */
+  readModel?: () => string | undefined;
+  onModelChange?: () => void;
 }
 
 /** A running activity feed: switch its level, stop following. */
@@ -272,6 +277,7 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
   const now = deps.now ?? (() => Date.now());
   const readMode = deps.readMode ?? (() => currentModeId(teamLiveness(deps.root), isTeamPaused(deps.root)));
   let lastMode = readMode();
+  let lastModel = deps.readModel?.();
   const openRuns = new Map<string, OpenRun>();
   /** Send timestamps inside the burst window. */
   let sent: number[] = [];
@@ -437,6 +443,13 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     if (mode !== lastMode) {
       lastMode = mode;
       emit(currentModeUpdate(mode), false);
+    }
+    if (deps.readModel !== undefined) {
+      const model = deps.readModel();
+      if (model !== lastModel) {
+        lastModel = model;
+        deps.onModelChange?.();
+      }
     }
   };
 

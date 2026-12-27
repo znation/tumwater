@@ -32,6 +32,7 @@ import {
   type ConfigOption,
 } from "./acp-config-options.js";
 import { startActivityFeed, isFeedLevel, type ActivityFeed } from "./acp-feed.js";
+import { MODEL_OPTION_ID, currentModelValue, modelConfigOptions } from "./acp-model-option.js";
 import { startPromptTurn, type PromptTurn } from "./acp-turn.js";
 import {
   agentMessageChunk,
@@ -243,10 +244,24 @@ function sessionCardSink(
  * level the live feed reports and `send to` at the session's picked role, with the choices
  * re-read from tumwater.json so a config change lands on the next answer. */
 function sessionConfigOptions(session: AcpSession): ConfigOption[] {
+  const root = session.toplevel ?? session.cwd;
   return [
+    ...modelConfigOptions(root),
     ...feedConfigOptions(session.feed?.getLevel() ?? "merges"),
-    ...sendToConfigOptions(session.sendTo, sendToRoleIds(session.toplevel ?? session.cwd)),
+    ...sendToConfigOptions(session.sendTo, sendToRoleIds(root)),
   ];
+}
+
+/** The feed's model watch (part 1/3): the mode poll reads the model option's value, and a move
+ * sends the session's whole option list again, so Paseo's copy follows a tumwater.json edit. */
+function feedModelWatch(ctx: AcpServerCtx, session: AcpSession, root: string): {
+  readModel: () => string | undefined;
+  onModelChange: () => void;
+} {
+  return {
+    readModel: () => currentModelValue(root),
+    onModelChange: () => ctx.send(session.sessionId, configOptionUpdate(sessionConfigOptions(session))),
+  };
 }
 
 /** Part 4b's activity feed: tails the event log from its end and sends mode updates. Called
@@ -265,6 +280,7 @@ function attachFeed(ctx: AcpServerCtx, session: AcpSession, root: string): void 
     // Part 9: when the session opened its reattach state file, every delivered batch
     // advances the persisted cursor, so the process Paseo recycles later resumes from here.
     onCursor: session.state === undefined ? undefined : (cursor) => session.state?.saveCursor(cursor),
+    ...feedModelWatch(ctx, session, root),
   });
 }
 
@@ -512,6 +528,7 @@ async function handleSessionResume(ctx: AcpServerCtx, args: Record<string, unkno
     intervalMs: ctx.feedIntervalMs,
     seedCursor: catchUp.cursor,
     onCursor: (cursor) => store.saveCursor(cursor),
+    ...feedModelWatch(ctx, session, root),
   });
   session.feed.setLevel(level);
   sendUpdatesAfterResponse(ctx, sessionId, [agentMessageChunk(catchUp.message)]);
@@ -541,6 +558,9 @@ async function handleSessionSetConfigOption(ctx: AcpServerCtx, args: Record<stri
     // The answer carries the whole option list at the new values (part 4b's shape).
     return configOptionUpdate(sessionConfigOptions(session));
   }
+  // Part 1/3: the model option never writes. Paseo re-sends the saved model on every open and
+  // resume, so any value answers the current list and leaves tumwater.json alone.
+  if (args.configId === MODEL_OPTION_ID) return configOptionUpdate(sessionConfigOptions(session));
   if (args.configId !== "feed")
     throw new RpcError(INVALID_PARAMS_CODE, `unknown config option: ${String(args.configId)}`);
   if (!isFeedLevel(args.value))

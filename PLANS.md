@@ -9,30 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo model picker, part 1/3: show the team's real model name in Paseo instead of "Default" (reported by the user 2026-12-26)
-
-**Why.** Paseo shows the word "Default" for a provider that lists no models, and `tumwater acp` lists none. Tumwater knows the model, so Paseo should show it. This part is read-only; part 2/3 makes it a working picker.
-
-**Goal.** A Tumwater agent in Paseo, and the New Agent form for an initialized checkout, name the model the team's default tier runs.
-
-**Approach.**
-1. src/acp/acp-config-options.ts: `ConfigOption` gains an optional `category`, and a new `model` option (`id: "model"`, `category: "model"`, `type: "select"`) joins the list `sessionConfigOptions` builds. Paseo draws the option in that category as its own model picker.
-2. The option holds one entry, the current model. Its value is `<backend>:<model id as that backend takes it>`, split at the first colon (backend ids hold none; model ids may). Its name is the model id without its provider prefix. Its description is the full backend-qualified selector, says when the model is pi's own saved default, and lists the `small` and `strong` models when they differ from `default`.
-3. Resolve the default tier through the existing helpers (`topTierSelector`, `topTierBackend`, `routeModel`, and `readPiDefaultModel` when pi runs with no model named); do not derive the rules a second time. When no model can be named, leave the option out, so Paseo keeps showing "Default".
-4. `session/set_config_option` for `model` never writes in this part. It answers the current option list for any value and does not refuse. Reason: once a model is listed, Paseo saves it with the agent and sends it again on every open and resume. That is a repeat, not a request to change the team's model, and refusing it makes the open fail.
-5. When the resolved model changes while a session is open (`tumwater.json` was edited), send a `config_option_update`. Reuse the feed's poll; add no timer.
-6. Give each folder its own list. By default Paseo's plugin ACP shim keeps one provider list for all folders, keyed on the command and its environment, so one project's model name would appear in every other project's New Agent form. Set `acpOptions: { workspaceOnlyCatalog: true }` in paseo-plugin/server/provider.ts (present in SDK 0.18.2 and 0.22.4). The shim's default `catalogRefresh: "on_demand"` also saves the list on disk until a manual refresh or a new `tumwater` executable; check whether `"background"` keeps the name current after `tumwater.json` changes, and use it if so.
-
-**Depends on** the open bug "`tumwater acp` rejects every config-option pick from Paseo" (`configId`). Listing a model makes Paseo send that request on every reopen, so this part must not merge without the fix. If the bug is still open when this part is claimed, include its fix here. It also depends on the open bug "Paseo starts a stopped team just by reading Tumwater's model and mode list": item 6 makes Paseo read the list once per folder, which would start every stopped team it looks at. The same rule applies: do not merge without that fix.
-
-**Acceptance.**
-- `session/new` and `session/resume` on an initialized checkout carry the `model` option for: a string `model`, a tier map, a tier entry with its own `backend`, a non-pi team that names no model, and a pi team that names no model but has a readable saved default.
-- With no nameable model, and on an uninitialized checkout, the option is absent.
-- A `set_config_option` for `model` carrying an old value answers the current model and leaves `tumwater.json` byte-identical.
-- Editing `tumwater.json` during a session produces one `config_option_update` with the new model; an edit that leaves the resolved model alone produces none.
-- Two initialized checkouts with different models each show their own name in the New Agent form, and a folder without a `tumwater.json` shows "Default".
-- docs/paseo.md says where the name comes from.
-
 ### Paseo model picker, part 2/3: a pick in Paseo's own model picker is saved to `tumwater.json`, with the choices from Paseo's model lists (requires part 1/3 landed) (reported by the user 2026-12-26)
 
 **Goal.** With the plugin installed, the model picker of a Tumwater agent lists the models Paseo knows for the backends tumwater can run, and a pick sets the team's default tier in `tumwater.json`. The running team applies it through the normal live reload.

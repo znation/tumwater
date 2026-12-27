@@ -121,6 +121,26 @@ Paseo's composer:
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
 initialized one offers everything but `/init`, and `/start` only while the team is down.
 
+## The model name
+
+An initialized checkout's session and its New Agent form name the model the team's default tier
+runs, through a `model` config option in Paseo's model category. The value is
+`<backend>:<model>` (for example `pi:anthropic/claude-opus-5-6`), and the name is the model id
+without its provider prefix. The model comes from `tumwater.json` through the same rules the team
+uses to start its roles: the default tier's `model` (or the tier map's `default`), the entry's own
+`backend` when it names one, and the backend's default model when none is named. A pi team that
+names no model shows pi's saved default from `settings.json`, and the description says so. The
+description also lists `small` and `strong` when they differ from `default`.
+
+With no nameable model, and in a folder without `tumwater.json`, the option is absent and Paseo
+keeps its "Default" label. Each folder has its own list (the plugin registers the provider with
+`workspaceOnlyCatalog`), so one project's model never shows in another's New Agent form. An edit to
+`tumwater.json` during an open session sends the new value once, on the feed's poll.
+
+Picking a value does not change the team: part 1 only shows the model. A pick is accepted and
+answers the current value without writing anything, because Paseo re-sends the saved value on
+every open and resume.
+
 ## The activity feed
 
 From the moment a session opens on an initialized checkout, the team's activity shows in the Paseo

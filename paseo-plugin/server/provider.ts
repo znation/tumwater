@@ -46,6 +46,13 @@ export function buildTumwaterProvider(): ProviderRegistration {
       description: TUMWATER_PROVIDER_DESCRIPTION,
       icon: "assets/provider.svg",
       command: ["tumwater", "acp"],
+      // One model list per folder: the model name a folder's tumwater.json names (Paseo model
+      // picker part 1/3) must not show in another folder's New Agent form. Global discovery
+      // then answers empty and never opens a session.
+      acpOptions: { workspaceOnlyCatalog: true },
+      // "background" refreshes on open and on Paseo's timer, so an edit to tumwater.json
+      // reaches the New Agent form without a manual refresh; "on_demand" keeps the list on disk.
+      catalogRefresh: "background",
       transformers: [createCardTransformer()],
     }),
     installation: {

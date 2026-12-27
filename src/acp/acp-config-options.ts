@@ -12,6 +12,8 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
  * first user, part 12/13's `send to` the second. */
 export interface ConfigOption {
   id: string;
+  /** Paseo's grouping key: `model` puts the option in Paseo's own model picker (part 1/3). */
+  category?: string;
   name: string;
   description: string;
   type: "select" | "boolean";
