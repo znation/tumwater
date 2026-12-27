@@ -95,7 +95,7 @@ test("buildTumwaterProvider registers the tumwater ACP provider with the README 
   assert.equal(config?.["label"], "Tumwater");
   assert.deepEqual(config?.["command"], ["tumwater", "acp"]);
   assert.equal(config?.["icon"], "assets/provider.svg");
-  assert.equal(Array.isArray(config?.["transformers"]) && (config?.["transformers"] as unknown[]).length, 2);
+  assert.equal(Array.isArray(config?.["transformers"]) && (config?.["transformers"] as unknown[]).length, 3);
   // The registration spreads the ACP provider and adds the installation section on top.
   assert.equal(registration?.["__acpProvider"], true);
   const installation = registration?.installation;
@@ -109,6 +109,23 @@ test("buildTumwaterProvider registers the tumwater ACP provider with the README 
   assert.ok(!("update" in (installation as object)), "the installation has no update member");
   // The install URL is the contract Paseo shows: the README's Install anchor on GitHub.
   assert.equal(provider?.TUMWATER_INSTALL_URL, "https://github.com/znation/tumwater#install");
+});
+
+test("the early-config transformer handles changes before a session's first snapshot and passes later ones", { skip: pluginSchemaSkip }, async () => {
+  fakeSdk.resetFakeSdk();
+  provider?.buildTumwaterProvider();
+  const transformers = fakeSdk.acpCalls[0]?.["transformers"] as {
+    config?(state: unknown, context: { sessionId: string }): unknown;
+    configure?(change: unknown, context: { sessionId: string }): Promise<string>;
+  }[];
+  const early = transformers[2];
+  assert.ok(early?.config && early.configure, "the third transformer supplies config and configure hooks");
+  assert.equal(await early.configure({ target: "mode", value: "stopped" }, { sessionId: "session-1" }), "handled");
+  assert.equal(await early.configure({ target: "model", value: "m" }, { sessionId: "session-1" }), "handled");
+  const state = { mode: "running" };
+  assert.equal(early.config(state, { sessionId: "session-1" }), state);
+  assert.equal(await early.configure({ target: "mode", value: "running" }, { sessionId: "session-1" }), "pass");
+  assert.equal(await early.configure({ target: "mode", value: "paused" }, { sessionId: "session-2" }), "handled");
 });
 
 test("the provider's inspect runs tumwater --version through the SDK and reports the installed version", { skip: pluginSchemaSkip }, async () => {
