@@ -102,7 +102,8 @@ test("/help lists /history, an uninitialized session still offers only help, ini
   assert.ok(helpText(ctx(), deps).includes(`/history ${hint} — completed runs, newest first`));
   assert.deepEqual(availableCommandNames(ctx({ initialized: false }), deps).sort(), ["help", "init", "status"]);
   const doc = fs.readFileSync(path.join(repoRoot(fileURLToPath(import.meta.url)), "docs/paseo.md"), "utf8");
-  assert.ok(doc.includes(`| \`/history ${hint}\` | completed runs, newest first`), "docs/paseo.md names /history with the same input hint");
+  const docHint = hint.replace("role|model", "role\\|model");
+  assert.ok(doc.includes(`| \`/history ${docHint}\` | completed runs, newest first`), "docs/paseo.md names /history with the same input hint");
 });
 
 test("/history text equals the CLI's history for the same flags, minus the trailing newline, and renderHistoryText agrees", async () => {
