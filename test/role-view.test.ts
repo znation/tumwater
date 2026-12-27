@@ -242,6 +242,22 @@ test("a subscription claude fallback reads free in the role view", () => {
   assert.equal(p.fallbackFree, true); // the account's subscription makes the claude pair free
 });
 
+test("a subscription codex fallback reads free in the role view, like the budget gate", () => {
+  // The budget gate prices a codex fallback through its own backend's account; the view must
+  // read that same account so `tumwater role` cannot call free what the gate refuses, or vice
+  // versa.
+  const dir = root();
+  writeConfig(dir, { fallback: [{ backend: "codex", model: "gpt-6-luna" }] });
+  writeAccount(dir, "codex", { billing: "subscription", observedAt: Date.now(), windows: {} });
+  const p = rolePayload(dir, "bugfix", NO_MODELS);
+  assert.deepEqual(p.fallback, { backend: "codex", provider: "codex", model: "gpt-6-luna" });
+  assert.equal(p.fallbackFree, true, "the codex subscription account makes the fallback free");
+  // API billing is not free: the account's billing verdict is what decides.
+  writeAccount(dir, "codex", { billing: "api", observedAt: Date.now(), windows: {} });
+  const api = rolePayload(dir, "bugfix", NO_MODELS);
+  assert.equal(api.fallbackFree, false);
+});
+
 test("a custom role's task is its find text, and it reads as enabled and custom", () => {
   const dir = root();
   writeConfig(dir, { customRoles: [{ name: "greeter", task: "Say hello to the project." }] });
