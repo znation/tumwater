@@ -8,12 +8,12 @@ import type { OutcomeResumeCause } from "../run/run-outcome.js";
  * bridge sent into the SAME pi session as an interrupted run, the summary-recovery follow-up
  * sent into a run's own session when its reply lacked the closing block, and the cut-off note
  * that carries the same memory into a role's next FRESH run prompt (assembled by run-prompt.ts).
- * Split out of prompt.ts — which keeps the run/director prompt assembly and the shared rule
- * fragments these builders quote verbatim — because a one-turn bridge into a running session is
- * a different concern from declaring a fresh run's full contract, and the tests already read them
- * apart (test/prompt-resume.test.ts, test/prompt-followup.test.ts). The shared fragments are
- * imported, not restated, so the closing contract cannot drift between a fresh prompt and a
- * follow-up. */
+ * Split out of prompt.ts — which keeps the run/director prompt assembly, while the shared rule
+ * fragments these builders quote verbatim live in prompt-rules.ts — because a one-turn bridge
+ * into a running session is a different concern from declaring a fresh run's full contract, and
+ * the tests already read them apart (test/prompt-resume.test.ts, test/prompt-followup.test.ts).
+ * The shared fragments are imported, not restated, so the closing contract cannot drift between a
+ * fresh prompt and a follow-up. */
 
 /** Why a run is being resumed: a harness restart interrupted it, it ran out of context (the
  * harness resumes the compacted session — see RunnerState.cutOffStreak), a watchdog or the run

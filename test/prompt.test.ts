@@ -480,8 +480,8 @@ test("every role prompt carries the ask-don't-guess rule", () => {
 
 // Context-ceiling handling (src/prompt/prompt-rules.ts, src/prompt/prompt.ts): half of all
 // autonomous-era runs ended cut off at the window, almost all of it tool output from reading
-// wholesale. The budget rule rides on
-// every run; the resume bridge names the real cause; a fresh run after cut-offs carries a note.
+// wholesale. The budget rule rides on every run; the resume bridge names the real cause; a fresh
+// run after cut-offs carries a note.
 
 test("every run carries the context-budget rule", () => {
   const runText = buildRunPrompt({ role: ROLES[0]! });
