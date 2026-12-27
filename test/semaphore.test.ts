@@ -871,3 +871,47 @@ test("maintenanceFloorCount sizes the floor as a third of the cap, at least 1 fr
   assert.equal(maintenanceFloorCount(6), 2);
   assert.equal(maintenanceFloorCount(9), 3);
 });
+
+test("at cap 1 a negative-tier grant does not advance the bounded maintenance share", async () => {
+  // A verify/merge run leads the queue but is not a work run: granting it must not count toward
+  // the cap-1 share, so the parked work run still goes before the parked maintenance waiter.
+  const sem = new Semaphore(1);
+  const order: string[] = [];
+  const snap = () => [...order];
+  const holder = await sem.acquireLease(0);
+  const maint = sem.acquireLease(1).then((lease) => {
+    order.push("maint");
+    return lease;
+  });
+  await flushImmediate();
+  const work = sem.acquireLease(0).then((lease) => {
+    order.push("work");
+    return lease;
+  });
+  await flushImmediate();
+  const verify = sem.acquireLease(-1).then((lease) => {
+    order.push("verify");
+    return lease;
+  });
+  await flushImmediate();
+
+  holder.release();
+  await flushImmediate();
+  assert.deepEqual(snap(), ["verify"], "the negative-tier run leads ahead of the parked waiters");
+  (await verify).release();
+  await flushImmediate();
+  assert.deepEqual(
+    snap(),
+    ["verify", "work"],
+    "its grant did not advance the share, so the parked work run goes next",
+  );
+  (await work).release();
+  await flushImmediate();
+  assert.deepEqual(
+    snap(),
+    ["verify", "work", "maint"],
+    "one work run then grants the parked maintenance waiter",
+  );
+  (await maint).release();
+  assert.equal(sem.snapshot().inUse, 0, "every lease gave its permit back");
+});

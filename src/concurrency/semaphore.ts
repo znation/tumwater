@@ -162,10 +162,18 @@ export class Semaphore {
   }
 
   /** Give one team permit back for a tier ≥ 1 lease holder, never taking the maintenance count
-   * below 0 whatever sequence of pause/release reached it. A tier ≤ 0 holder leaves it alone. */
+   * below 0 whatever sequence of pause/release reached it. A negative-tier (verify/merge) grant
+   * is not a work run, so its return also undoes the cap-1 share advance recordGrant made; a
+   * tier-0 holder leaves both counts alone. */
   private givePermitBack(tier: number): void {
     this.inUse -= 1;
     if (tier >= 1) this.maintenanceInUse = Math.max(0, this.maintenanceInUse - 1);
+    if (tier < 0) {
+      this.workRunsWhileMaintenanceParked = Math.max(
+        0,
+        this.workRunsWhileMaintenanceParked - 1,
+      );
+    }
   }
 
   /** Admit by the team total alone and return a lease handle. `tier` orders the wait exactly
