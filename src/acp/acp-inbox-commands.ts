@@ -1,7 +1,7 @@
 /** The `/prompt` parser and the `/inbox` ACP command: the queue list (optionally narrowed by
  * `--grep` or `--role`) and its role-scoped cancel, top, bottom and edit verbs. */
 
-import { parseGrepFlag, parseRoleListFlag, rejectRepeatFlag } from "../cli/cli-args.js";
+import { parseGrepFlag, parseRoleListValue, rejectRepeatFlag } from "../cli/cli-args.js";
 import { PROMPT_GREP_VALUE_ERROR } from "../cli/cli-command-args.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
@@ -138,7 +138,7 @@ export const inboxHandler: CommandHandler = async (rest, ctx, deps, bodyLines) =
         if (word !== "--role") throw new Error(usage);
         rejectRepeatFlag(roles !== undefined, "--role");
         const value = trailing[i + 1];
-        roles = parseRoleListFlag(["--role", value ?? ""], deps.knownRoleIds(ctx.root)) ?? undefined;
+        roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
         i++;
       }
       return deps.listInbox(ctx.root, pattern ?? undefined, roles);

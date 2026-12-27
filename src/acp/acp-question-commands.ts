@@ -1,7 +1,7 @@
 /** The `/questions` and `/answer` ACP commands: listing, filtering, showing and answering the
  * open and answered questions. */
 
-import { parseCountFlag, parseRoleListFlag, rejectRepeatFlag } from "../cli/cli-args.js";
+import { parseCountFlag, parseRoleListValue, rejectRepeatFlag } from "../cli/cli-args.js";
 import { QUESTIONS_MAX_LISTED } from "../cli/cli-question-commands.js";
 import {
   questionAgeSuffix,
@@ -106,7 +106,7 @@ export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
         } else if (word === "--role") {
           rejectRepeatFlag(roles !== undefined, "--role");
           const value = rest[++i];
-          roles = parseRoleListFlag(["--role", value ?? ""], deps.knownRoleIds(ctx.root)) ?? undefined;
+          roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
         } else {
           throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
         }
@@ -140,7 +140,7 @@ export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
         } else if (word === "--role") {
           rejectRepeatFlag(roles !== undefined, "--role");
           const value = rest[++i];
-          roles = parseRoleListFlag(["--role", value ?? ""], deps.knownRoleIds(ctx.root)) ?? undefined;
+          roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
         } else if (leftover === null) {
           leftover = word;
         }

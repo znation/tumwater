@@ -396,6 +396,16 @@ export function parseRoleListFlag(args: string[], validIds?: string[]): string[]
   return out;
 }
 
+/** The role list one `--role <id>[,<id>...]` value names: parseRoleListFlag over the value as
+ * the flag's only token, so a missing (undefined reads as ""), empty, unknown or flag-shaped
+ * value fails with the CLI's `--role` wording. Undefined means the unnarrowed list. Used by the
+ * CLI's question list (cli-question-commands) and by the ACP `/inbox`, `/questions` (both arms)
+ * and `/wake` `--role` arms, which run it inside their CLI-wording scope. ACP `/reviews`, which
+ * parses its whole token list, keeps parseRoleListFlag directly. */
+export function parseRoleListValue(value: string | undefined, validIds: string[]): string[] | undefined {
+  return parseRoleListFlag(["--role", value ?? ""], validIds) ?? undefined;
+}
+
 /** Parse the `--port` flag value: an integer in 1..65535, or fail with a clear message.
  * Port 0 would make Node pick an ephemeral port while the CLI prints :0 — a URL that
  * cannot be opened; out-of-range values only fail later via Node's raw RangeError. */

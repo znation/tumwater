@@ -20,7 +20,7 @@ import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { wakeQuestionAskerGuarded } from "../operator/operator-intent.js";
 import { answerRefusalMessage, answeredQuestionAt, answeredQuestionCount, answeredQuestionList, answeredQuestionPayload, openQuestionAt, openQuestionList, questionAsker, questionListPayload, renderShownQuestion, type AnswerOutcome, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
-import { parseRoleListFlag } from "./cli-args.js";
+import { parseRoleListValue } from "./cli-args.js";
 import { knownRoleIdsCached } from "../config/config.js";
 import { bodyStructureProblem, normalizeEntryBody } from "../backlog/backlog-write.js";
 
@@ -154,7 +154,7 @@ function readPreNumberFlag(root: string, scan: QuestionsScan, args: string[], i:
   if (arg === "--role") {
     rejectRepeatFlag(scan.roles !== undefined, "--role");
     const value = args[++i];
-    scan.roles = parseRoleListFlag(["--role", value ?? ""], knownRoleIdsCached(root)) ?? undefined;
+    scan.roles = parseRoleListValue(value, knownRoleIdsCached(root));
     return i;
   }
   return undefined;

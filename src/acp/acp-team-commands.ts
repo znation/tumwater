@@ -5,7 +5,7 @@ import { readEvents } from "../events/event-read.js";
 import {
   failOverDurationCap,
   parseDurationFlag,
-  parseRoleListFlag,
+  parseRoleListValue,
   rejectFlagLookingValue,
   rejectRepeatFlag,
 } from "../cli/cli-args.js";
@@ -320,7 +320,7 @@ export const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
           if (roles !== undefined) throw new Error(WAKE_FORMS_SENTENCE);
           const value = rest[i + 1];
           if (value === undefined || value === "") throw new Error(WAKE_ROLE_VALUE_SENTENCE);
-          roles = parseRoleListFlag(["--role", value], deps.knownRoleIds(ctx.root)) ?? undefined;
+          roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
           i++;
         } else {
           leftover = true;
