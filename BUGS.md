@@ -88,6 +88,18 @@ Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maint
 
 **Fix direction.** Add waiting for a run slot as a possible cause in the stalled `ci parity` warn text. Update the pinned wording in test/doctor-checks.test.ts and test/docs-cli-audit-doctor-checks.test.ts (the latter matches the row's full prefix) and any doctor doc naming that cause.
 
+### An md-only backlog change skips the merge gate's policy scans, so a reviewer fix closing a bug without its Validation gap line landed and left main failing the scan (found by the selfcheck role 2026-12-27)
+
+**Symptom.** The 12-27 digest's rejection cluster "✖ no newest Fixed record lacks a known Validation gap tag" (2× bugfix-3, 1× bugfix-4) and top loss cause "review-rejected authoring on feature" (4 runs, 1.4 h; feature-3 2 runs, $0.87 est.) followed reviewer fix 5093df56 (BUGS.md only), which closed "main has been red for 77 min on the backlog stamp guard…" under `## Fixed` without its `**Validation gap:**` line. Its successor 4ad90e87 (also BUGS.md only) repaired the moved `## Fixed` heading but still left the line missing; operator commit 87eddf3f0 added it at 00:51. Until then main failed test/fixed-validation-gaps.test.ts, and every code change rebased onto main ran the scan red in its gate.
+
+**Cause (read from the code).** `reviewAttempt` (src/review/review.ts) returns `{ decision: "exempt" }` for any diff whose files all match `review.exemptPaths` (`*.md`, `docs/**`) before `gateBuildPrecheck` runs, so no POLICY_SCANS run on an md-only change. test/fixed-validation-gaps.test.ts is a POLICY_SCANS member whose POLICY_SCAN_DATA files are BUGS.md and BUGS-FIXED.md (test/affected-tests.ts), and test/backlog-stamps.test.ts, test/stray-placeholders.test.ts and the live-*-duplicates scans read the same markdown files. A change that adds a policy offender in markdown therefore never fails "the gate that merges it" (test/affected-tests.ts's POLICY_SCANS comment), unlike every code change. The main watch's full check also skips md-only commits (docs/invariants.md's main-watch guarantee: the full check runs only while a non-exempt code commit sits above the newest verdict), so main stays without a verdict for the bad markdown until a code change arrives.
+
+**Reproduce.** On a tree with a declared build check and review enabled, commit an md-only change to BUGS.md that moves an open bug into `## Fixed` without a `**Validation gap:**` line, then run the gate (`reviewGate`): it returns `exempt` without running the check; test/fixed-validation-gaps.test.ts fails on the resulting tree.
+
+**Fix direction.** Run the repo-wide policy scans (or the budgeted check for exempt diffs that touch a POLICY_SCAN_DATA file) before an exempt md-only diff merges, so a markdown offender is rejected at the gate instead of reddening main.
+
+**Tests.** A gate test with an md-only BUGS.md edit that adds a Fixed record missing its Validation gap line is rejected, not exempt; a clean md-only backlog edit stays exempt and runs no reviewer.
+
 ## Fixed
 
 ## Verified
