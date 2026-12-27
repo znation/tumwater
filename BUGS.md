@@ -134,6 +134,26 @@ As a test: a worktree behind main, an agent that fast-forwards to main and then 
 
 **Fix direction.** When HEAD has moved, fold back to the merge base of HEAD and main if that is newer than the recorded base. Commits already on main then stay as history, and only the agent's own work is folded. Count only the agent's commits in the warning. Cover a fast-forward, a real merge commit, and a rebase onto main. The follow-up turns in src/run/run-summary-recovery.ts share this fold.
 
+### Doctor's `provider contention` row blames the current `maxConcurrent` for waits that happened under an older, lower one, so it advises raising a cap that was just raised (reported by the user 2026-12-27)
+
+**Symptom.** On 2026-12-27 at 00:36, 20 minutes after `maxConcurrent` went from 2 to 5, the row read "167 waits for a provider slot in the last 24h, 19259m total, longest 260m (the run cap) — raise maxConcurrent above 5".
+
+**Reproduce.** The `provider_wait` events of the 24 hours before that, split by the cap in force (from the `max_concurrent_changed` events), counted a minute or so later:
+
+| Cap | Waits | Total | Longest |
+|---|---|---|---|
+| 1 | 126 | 15434 min | 258 min |
+| 2 | 19 | 3668 min | 260 min |
+| 5 | 24 | 165 min | 16 min |
+
+About 99% of the waiting happened at a cap of 1 or 2. After a raise, the row keeps giving this advice for up to a day.
+
+As a test: a log with long waits, then a `max_concurrent_changed` event that raises the cap, then no waits. The row should not advise raising the new cap.
+
+**Cause.** `providerWaitContention` (src/doctor/doctor-contention-checks.ts) sums every wait in the 24-hour window and prints the live config's cap beside the total.
+
+**Fix direction.** Judge the cap only on waits recorded since it last changed, and say so in the row when that is shorter than the window. The rows that advise raising `maxConcurrentChecks` and `worktreeSlots` sum waits the same way, so check whether they need it too.
+
 ## Fixed
 
 ## Verified
