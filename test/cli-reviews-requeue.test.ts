@@ -62,6 +62,28 @@ test("requeue-dropped skips a drop before --since, a commit not on main and an u
   assert.equal(fs.existsSync(postReviewPath(repo)), false, "nothing is queued, so the queue file is not written");
 });
 
+test("requeue-dropped counts a review_dropped event with a short sha or no source as unresolved, queuing neither", async () => {
+  // A review_dropped event is only trusted with a full 40-character commit and a string source;
+  // either shape missing counts as unresolved and never reaches git. Both commits are real and
+  // on main, so a mutant that accepted the short sha would queue it and fail the counts below.
+  const repo = makeRepo();
+  await initProject(repo, "requeue malformed test");
+  const today = dayKey(Date.now());
+  const shortSha = commitEmpty(repo, "short sha change");
+  const noSource = commitEmpty(repo, "sourceless change");
+  writeEvents(repo, [
+    { ts: Date.now(), source: "clean", type: "review_dropped", commit: shortSha.slice(0, 8), summary: "short sha change" },
+    { ts: Date.now(), type: "review_dropped", commit: noSource, summary: "sourceless change" },
+  ]);
+
+  const r = await cli(repo, "reviews", "--requeue-dropped", "--since", today, "--json");
+  assert.equal(r.code, 0, r.stderr);
+  const out = JSON.parse(r.stdout) as { queued: number; skipped: Record<string, number> };
+  assert.equal(out.queued, 0, "neither malformed event is queued");
+  assert.deepEqual(out.skipped, { alreadyQueued: 0, notOnMain: 0, unresolved: 2 });
+  assert.equal(fs.existsSync(postReviewPath(repo)), false, "nothing is queued, so the queue file is not written");
+});
+
 test("requeue-dropped refuses a missing or malformed --since and a combined mode, and changes nothing", async () => {
   const repo = makeRepo();
   await initProject(repo, "requeue usage test");
