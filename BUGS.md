@@ -24,16 +24,6 @@ Suggested: answer `session/new` without launching, then launch only once the ses
 
 **Tests.** `session/new` without `_meta`, followed by the client closing, never calls `launchTeam`. A real open launches exactly once, both with the plugin's `_meta` and without it. An already running team is attached to as today. The `elsewhere` refusal is unchanged.
 
-### A post-merge fix whose content main already holds is counted as a failed merge: the log says it "could not merge (changed); the pin stays for the next poll", but the pin is gone and `tumwater reviews` says the fix merged (reported by the user 2026-12-26)
-
-**Symptom.** Two cases: the fix of fb479ce6 (2026-12-23 21:12) and the fix of ebe3f486 (2026-12-26 02:09). Each logged the warning above. Both entries in .tumwater/state/post-review.json now carry a counted failure with `lastFailure: "fix did not merge: changed"`, and a `fixed` sha that is not on main (756c7e217 and 43f0ff41e). `postReviewStatusLabel` prints such an entry as "fixed — the repair … already merged on main". No work was found lost: 43f0ff41e's BUGS.md edit is identical to 9dcf3f39c, which had already merged, and for fb479ce6 the bugfix role had merged its own fix of the same defect (688cec083) seven minutes earlier.
-
-**Reproduce.** Pin a reviewer's fix at its review-fix ref, merge a commit with the same diff to main, then let the merge drain take the pin.
-
-**Cause.** The rebase drops the fix as already applied, so the head equals main's tip and the fast-forward moves nothing. `tryMerge` (src/merge/merge-to-main.ts) then returns "changed" but deliberately logs no `merged` event, which leaves `mergedCommit` undefined. `settleReviewFixOutcome` (src/merge/merge-drain.ts) treats "changed" without a `mergedCommit` as a plain failed merge: it counts a failure, warns, and keeps the entry's `fixed` sha. But `mergeApprovedChangeIn` (src/merge/merge-core.ts) has already deleted the pin's ref, as it does for every "changed" result, so no later poll can retry it.
-
-**Fix direction.** Give "changed" with no `mergedCommit` its own arm in `settleReviewFixOutcome`: settle the entry as repaired by what main already holds, count no failure, log no "could not merge" warning, and do not record or print the unmerged sha as merged. There is no new commit, so queue no review of the fix. Test that the entry settles with no failure and no warning, and that an ordinary failed fix merge still counts one.
-
 ### Opening a Tumwater agent in Paseo applies the mode Paseo remembered, so it can stop or pause a running team; a closed agent cannot be reopened at all, which hides most of this today (reported by the user 2026-12-26)
 
 **Symptom 1: a remembered mode changes the team.** The mode picker is the team's power switch (plans/paseo-acp.md D12), but Paseo treats a mode as an agent setting: it saves the mode and sends it again whenever the session opens. Tumwater obeys it as if the operator had just picked it. Seen 2026-12-26, with Paseo's published plugin adapter (`@getpaseo/plugin` 0.22.4) driving `tumwater acp` in a throwaway repository:

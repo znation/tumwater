@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A post-merge fix whose content main already holds is counted as a failed merge: the log says it "could not merge (changed); the pin stays for the next poll", but the pin is gone and `tumwater reviews` says the fix merged (reported by the user 2026-12-26) — fixed 2026-12-27 by the bugfix role
+
+**Symptom.** Two cases: the fix of fb479ce6 (2026-12-23 21:12) and the fix of ebe3f486 (2026-12-26 02:09). Each logged the warning above. Both entries in .tumwater/state/post-review.json now carry a counted failure with `lastFailure: "fix did not merge: changed"`, and a `fixed` sha that is not on main (756c7e217 and 43f0ff41e). `postReviewStatusLabel` prints such an entry as "fixed — the repair … already merged on main". No work was found lost: 43f0ff41e's BUGS.md edit is identical to 9dcf3f39c, which had already merged, and for fb479ce6 the bugfix role had merged its own fix of the same defect (688cec083) seven minutes earlier.
+
+**Reproduce.** Pin a reviewer's fix at its review-fix ref, merge a commit with the same diff to main, then let the merge drain take the pin.
+
+**Cause.** The rebase drops the fix as already applied, so the head equals main's tip and the fast-forward moves nothing. `tryMerge` (src/merge/merge-to-main.ts) then returns "changed" but deliberately logs no `merged` event, which leaves `mergedCommit` undefined. `settleReviewFixOutcome` (src/merge/merge-drain.ts) treats "changed" without a `mergedCommit` as a plain failed merge: it counts a failure, warns, and keeps the entry's `fixed` sha. But `mergeApprovedChangeIn` (src/merge/merge-core.ts) has already deleted the pin's ref, as it does for every "changed" result, so no later poll can retry it.
+
+**Fix direction.** Give "changed" with no `mergedCommit` its own arm in `settleReviewFixOutcome`: settle the entry as repaired by what main already holds, count no failure, log no "could not merge" warning, and do not record or print the unmerged sha as merged. There is no new commit, so queue no review of the fix. Test that the entry settles with no failure and no warning, and that an ordinary failed fix merge still counts one.
+
+**Validation gap:** none — the suite reproduced it: the new test in test/merge-drain.test.ts settled a `changed` fix with no merged commit as a failed merge (count 1 !== undefined) and passes after the arm in settleReviewFixOutcome (src/merge/merge-drain.ts).
+
 ### A change rejected after its author was assigned the next entry loses its claim: the revision runs under the wrong entry and a sibling instance is handed the same work (reported by the user 2026-12-26) — fixed 2026-12-27 by the bugfix role
 
 **Symptom.** On 2026-12-26 feature-2 spent 27.5 minutes building the ACP `--top`/`--bottom` forms that feature was already revising, and the duplicate was dropped as withdrawn. The same thing happened on 2026-12-23 with the ACP `/questions --answered` view: feature's change was rejected at 21:19:38, feature-2 was assigned that entry at 21:19:40, and feature's own revision was the one dropped, at 21:55:48.

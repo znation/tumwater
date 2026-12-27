@@ -408,3 +408,48 @@ test("a user abort of a reviewer-fix task discards the fix's ref alone — the r
     restore();
   }
 });
+
+test("a post-merge fix whose content main already holds settles repaired, not as a failed merge", async () => {
+  // BUGS.md 2026-12-26: the rebase drops a repair main already carries, so the fast-forward moves
+  // nothing ("changed" with no merged commit) and the pin's ref is already gone. The entry settles
+  // `fixed` by main's tip — counting no failure, warning nothing, queueing no review of a commit
+  // that never landed — and never records the unmerged pin's sha as merged.
+  const root = makeRepo();
+  fs.appendFileSync(path.join(root, "seed.txt"), "change\n");
+  sh(root, "git", "add", "--", "seed.txt");
+  sh(root, "git", "commit", "-m", "the reviewed change");
+  const reviewed = headSha(root);
+  const fix = pinOffMain(root, (d) => fs.writeFileSync(path.join(d, "fix.txt"), "repair\n"), `tumwater(reviewer): Fix ${reviewed.slice(0, 8)} — a finding`, { reset: true });
+  // Main lands the same repair as its own commit, so the pinned fix rebases to nothing.
+  fs.writeFileSync(path.join(root, "fix.txt"), "repair\n");
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "commit", "-m", "the repair, landed directly");
+  await setRef(root, reviewFixRef(reviewed), fix);
+  settlePostReview(root, reviewed, { commit: reviewed, role: "improve", summary: "the reviewed change", finding: ["a finding"], fixed: fix });
+  const restore = fakePi(APPROVE());
+  const { ctx, pipeline } = makePipeline(root, runnersFor(root, ["improve"]));
+  try {
+    await pumpUntil(
+      ctx,
+      pipeline,
+      () => mergeTasks(pipeline).length === 0 && refAbsentFromFiles(root, reviewFixRef(reviewed)),
+      "the review-fix pin to settle",
+    );
+    const settled = readPostReviews(root);
+    assert.equal(settled.length, 1, "no review is queued for a fix that never landed");
+    const entry = settled[0]!;
+    assert.equal(entry.failures, undefined, "no failed merge is counted");
+    assert.equal(entry.lastFailure, undefined, "no failure detail is recorded");
+    assert.notEqual(entry.fixed, fix, "the unmerged pin's sha is not recorded as merged");
+    // The recorded sha is main's tip — on main by definition; `merge-base --is-ancestor` exits 0.
+    sh(root, "git", "merge-base", "--is-ancestor", entry.fixed!, "main");
+    assert.equal(
+      readEvents(root).some((e) => e.type === "warning" && String(e.message).includes("could not merge")),
+      false,
+      "no could-not-merge warning is logged",
+    );
+  } finally {
+    await Promise.allSettled(allTasks(pipeline));
+    restore();
+  }
+});

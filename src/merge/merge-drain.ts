@@ -2,7 +2,7 @@ import { mergeApprovedChange, RETRIABLE_MERGE_RESULTS, type MergerContext } from
 import { addMergeChange, mergeUsage, removeMergeChange, resolveWaitStage, setMergeChangeStatus } from "./merge-slot.js";
 import { withRunPermit } from "../concurrency/run-permit.js";
 import type { MergeEntry } from "./merge-queue.js";
-import { deleteRef, refAbsentFromFiles, refsUnder } from "../git/git.js";
+import { deleteRef, headOf, refAbsentFromFiles, refsUnder } from "../git/git.js";
 import { gitTryOrEmpty } from "../git/git-run.js";
 import { mergeRefName, REVIEW_FIX_REF_PREFIX, reviewRunSessionDir } from "../paths.js";
 import { pinCommitDates, reviewFixPinDates } from "./merge-pins.js";
@@ -781,6 +781,20 @@ async function settleReviewFixOutcome(
   if (result === "changed" && mergedCommit !== undefined) {
     settlePostReview(root, entry.commit, { ...current, fixed: mergedCommit });
     await queueFixReview(root, mergedCommit, entry);
+    return;
+  }
+  // "changed" with no merged commit: the rebase dropped the repair as already on main, so the
+  // fast-forward moved nothing and merge-core already deleted the pin's ref (BUGS.md 2026-12-26).
+  // Main holds the repair, so the entry settles repaired by main's tip — no failure counted, no
+  // warning, no review of a commit that never landed, and the unmerged pin's sha is not recorded.
+  if (result === "changed") {
+    settlePostReview(root, entry.commit, {
+      ...current,
+      fixed: await headOf(root, ctx.mainBranch),
+      failures: undefined,
+      lastFailure: undefined,
+      resume: undefined,
+    });
     return;
   }
   // An unverified merged-tree check made no verdict about the tree: keep everything, uncounted.
