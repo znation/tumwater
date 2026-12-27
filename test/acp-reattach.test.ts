@@ -358,7 +358,7 @@ test("a resumed session keeps its feed level and an empty gap still answers", as
   const dir = acpRepo();
   const first = serverRig({ states: [{ state: "running", pid: 101 }] });
   const sessionId = await openSession(first.client, dir);
-  await first.client.request("session/set_config_option", { sessionId, optionId: "feed", value: "all" });
+  await first.client.request("session/set_config_option", { sessionId, configId: "feed", value: "all" });
   first.client.close();
   await waitMs();
 
@@ -368,6 +368,31 @@ test("a resumed session keeps its feed level and an empty gap still answers", as
   const notes = await sessionUpdates(second.client, 1);
   const [catchUp] = texts(notes);
   assert.equal(catchUp, "While the agent was closed, nothing changed in the team.");
+  first.client.close();
+  second.client.close();
+});
+
+test("a resumed session accepts each advertised option sent back at its reported value", async () => {
+  // Paseo replays the values a session reported (`configId` + `value`) when it reopens the agent;
+  // every advertised option must be accepted at its own current value, or the reopen fails.
+  const dir = acpRepo();
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  const sessionId = await openSession(first.client, dir);
+  first.client.close();
+  await waitMs();
+
+  const second = serverRig({ states: [{ state: "running", pid: 202 }] });
+  const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
+  const advertised = result.configOptions ?? [];
+  assert.ok(advertised.some((o) => o.id === "feed"), "the feed option is advertised");
+  for (const option of advertised) {
+    const answer = await second.client.request("session/set_config_option", {
+      sessionId,
+      configId: option.id,
+      value: option.currentValue,
+    }) as ResumeResult;
+    assert.equal(answer.configOptions?.find((o) => o.id === option.id)?.currentValue, option.currentValue);
+  }
   first.client.close();
   second.client.close();
 });

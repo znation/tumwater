@@ -465,7 +465,7 @@ async function handleSessionSetConfigOption(ctx: AcpServerCtx, args: Record<stri
   const session = requireSession(ctx, args);
   if (session.feed === undefined)
     throw new RpcError(INVALID_PARAMS_CODE, "this session has no config options");
-  if (args.optionId === SEND_TO_OPTION_ID) {
+  if (args.configId === SEND_TO_OPTION_ID) {
     // Part 12/13: the role picker. The value must be one of the roles `send to` offers
     // now; the session keeps the pick until the role stops being enabled or the process
     // is recycled.
@@ -476,8 +476,8 @@ async function handleSessionSetConfigOption(ctx: AcpServerCtx, args: Record<stri
     // The answer carries the whole option list at the new values (part 4b's shape).
     return configOptionUpdate(sessionConfigOptions(session));
   }
-  if (args.optionId !== "feed")
-    throw new RpcError(INVALID_PARAMS_CODE, `unknown config option: ${String(args.optionId)}`);
+  if (args.configId !== "feed")
+    throw new RpcError(INVALID_PARAMS_CODE, `unknown config option: ${String(args.configId)}`);
   if (!isFeedLevel(args.value))
     throw new RpcError(INVALID_PARAMS_CODE, `unknown feed level: ${String(args.value)}`);
   session.feed.setLevel(args.value);

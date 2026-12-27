@@ -5,6 +5,20 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater acp` rejects every config-option pick from Paseo: `session/set_config_option` reads `optionId`, but ACP clients send `configId` (reported by the user 2026-12-26) — fixed 2026-12-27 by the bugfix role
+
+**Symptom.** Picking a value for `feed` or `send to` in Paseo fails with `unknown config option: undefined`. `handleSessionSetConfigOption` (src/acp/acp-server-handlers.ts) reads `args.optionId`. ACP's `session/set_config_option` request names the option in `configId`, and that is what Paseo sends: its plugin ACP shim calls `setSessionConfigOption({ sessionId, configId, value })` (packages/plugin/src/server/acp-internal/connection.ts, read at v0.18.2 and v0.22.4).
+
+**Reproduce.** Over `runningTeamServerRig` (test/helpers/acp-client.ts), open a session on an initialized checkout and send `session/set_config_option` with `{ sessionId, configId: "feed", value: "quiet" }`: it is rejected with `unknown config option: undefined`. The same request with `optionId` is accepted. Reproduced 2026-12-26.
+
+**Why the suite is green.** test/acp-send-to.test.ts, test/acp-feed.test.ts and test/acp-reattach.test.ts all send `optionId`, the handler's own wrong name, so they pin the bug. The expected field name comes from the ACP schema, not from the handler.
+
+**Likely second effect (read from Paseo's source, not seen).** Paseo saves the option values a session reports and sends them again when the agent reopens (`applyInitialConfig` in the same shim file). A rejected request there throws, so reopening a Tumwater agent probably fails too. Cover it: after `session/resume`, a `set_config_option` for each advertised option at its reported value is accepted.
+
+**Fix:** Read `args.configId`. Move the tests to `configId`; no `optionId` alias is needed, because no ACP client sends it. Keep the unknown-option refusal naming the id it was sent.
+
+**Validation gap:** none — the suite reproduced it: with the handler reading the old field name, the three ACP test files fail with "unknown config option: undefined", and they pass with the fix.
+
 ### backlog-stamps reddens the merge gate for every backlog-moving change — the quarantined entry's heading carries no stamp shape the scan reads (found by the feature role 2026-12-23) — fixed 2026-12-23 by the reviewer role
 
 On main's tip 18c134b25, with a feature change stashed, `node scripts/check-permit.mjs node dist/test/test-runner.js backlog-stamps` fails "every live backlog entry heading carries its section's dated filing stamp" with one offender: the ## Open entry bf3091193 filed, whose heading stamp "(quarantined by tumwater 2026-12-23)" matches neither shape carriesFilingStamp accepts — "(found by the <role> role YYYY-MM-DD)" or the stage self-check's "(filed by tumwater YYYY-MM-DD)". The test is in every backlog-moving change's affected set (affected-tests.ts's POLICY_SCAN_DATA reads PLANS.md, BUGS.md and QUESTIONS.md as data), so the merge gate rejects such a change for a failure its diff did not cause.

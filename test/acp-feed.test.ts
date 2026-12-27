@@ -78,7 +78,7 @@ test("quiet level shows team state, budget caps and questions — not merges or 
   const rig = await feedRig();
   const set = await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "feed",
+    configId: "feed",
     value: "quiet",
   }) as { configOptions?: { id: string; currentValue: string }[] };
   assert.equal(set.configOptions?.[0]?.currentValue, "quiet", "the answer carries the updated options");
@@ -133,7 +133,7 @@ test("merges and all levels still show the quiet level's team state and question
   const notes = await feedNotifications(rig, 2);
   assert.equal(text(notes[0]!), "role feature paused — it starts no new runs");
   assert.equal(text(notes[1]!), "new open question: Which store?");
-  await rig.client.request("session/set_config_option", { sessionId: rig.sessionId, optionId: "feed", value: "all" });
+  await rig.client.request("session/set_config_option", { sessionId: rig.sessionId, configId: "feed", value: "all" });
   appendEvents(rig, [{ type: "role_resumed", role: "feature" }]);
   const after = await feedNotifications(rig, 3);
   assert.equal(text(after[2]!), "role feature resumed — it runs again");
@@ -145,7 +145,7 @@ test("all level opens a run card at run_start and updates it in place at run_end
   const rig = await feedRig();
   await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "feed",
+    configId: "feed",
     value: "all",
   });
   appendEvents(rig, [
@@ -242,7 +242,7 @@ test("session/set_config_option switches the level live and refuses bad input", 
   // Switch to quiet: merges go quiet, team state still shows.
   await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "feed",
+    configId: "feed",
     value: "quiet",
   });
   const mark = rig.client.notifications.length;
@@ -264,15 +264,15 @@ test("session/set_config_option switches the level live and refuses bad input", 
   await expectNoMoreFeed(rig);
   // Bad inputs are refused.
   await assert.rejects(
-    rig.client.request("session/set_config_option", { sessionId: rig.sessionId, optionId: "feed", value: "loud" }),
+    rig.client.request("session/set_config_option", { sessionId: rig.sessionId, configId: "feed", value: "loud" }),
     /unknown feed level/,
   );
   await assert.rejects(
-    rig.client.request("session/set_config_option", { sessionId: rig.sessionId, optionId: "nope", value: "quiet" }),
+    rig.client.request("session/set_config_option", { sessionId: rig.sessionId, configId: "nope", value: "quiet" }),
     /unknown config option/,
   );
   await assert.rejects(
-    rig.client.request("session/set_config_option", { sessionId: "tw-nope", optionId: "feed", value: "quiet" }),
+    rig.client.request("session/set_config_option", { sessionId: "tw-nope", configId: "feed", value: "quiet" }),
     /unknown session/,
   );
   rig.client.close();

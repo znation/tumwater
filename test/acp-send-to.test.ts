@@ -94,7 +94,7 @@ test("a picked role takes the plain message and the turn follows that role's run
   const rig = await sendToRig();
   const set = (await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "send_to",
+    configId: "send_to",
     value: "feature",
   })) as OptionAnswer;
   assert.equal(optionOf(set, "send_to").currentValue, "feature");
@@ -127,7 +127,7 @@ test("a role disabled after the pick falls back to the director with one message
   const rig = await sendToRig();
   await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "send_to",
+    configId: "send_to",
     value: "feature",
   });
   // Disable feature while it is picked: the config's stat identity changes, so the next read
@@ -164,7 +164,7 @@ test("/prompt still overrides the pick for one message and leaves it standing", 
   const rig = await sendToRig();
   await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "send_to",
+    configId: "send_to",
     value: "feature",
   });
   const prompt = sendTextPrompt(rig.client, rig.sessionId, "/prompt director check the queue");
@@ -201,7 +201,7 @@ test("a bad send-to value is refused and the feed option still switches", async 
   await assert.rejects(
     rig.client.request("session/set_config_option", {
       sessionId: rig.sessionId,
-      optionId: "send_to",
+      configId: "send_to",
       value: "plan",
     }),
     /unknown send-to role/,
@@ -209,7 +209,7 @@ test("a bad send-to value is refused and the feed option still switches", async 
   );
   const set = (await rig.client.request("session/set_config_option", {
     sessionId: rig.sessionId,
-    optionId: "feed",
+    configId: "feed",
     value: "quiet",
   })) as OptionAnswer;
   assert.equal(optionOf(set, "feed").currentValue, "quiet");
