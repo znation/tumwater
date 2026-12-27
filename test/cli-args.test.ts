@@ -273,6 +273,18 @@ test("parseRoleFlag refuses a flag-looking value in the id slot as a slipped val
   assert.match(r.stderr, /--role needs a value \(the next token "--json" is a flag, not a value\)/);
 });
 
+test("parseRoleFlag maps a retired id to its current one and refuses an empty value", () => {
+  // `--role dry` and `--role telemetry` name the current roles (LEGACY_ROLE_IDS), so a typed
+  // old id scopes to the role that now holds its runs rather than failing as unknown.
+  assert.equal(expectOk(() => parseRoleFlag(["--role", "dry"])), "dedupe");
+  assert.equal(expectOk(() => parseRoleFlag(["--role", "telemetry"])), "selfcheck");
+  // An empty value is a missing id, named as one, not an "unknown role" for the empty string.
+  const empty = expectFail(() => parseRoleFlag(["--role", ""]));
+  assert.equal(empty.code, 1);
+  assert.match(empty.stderr, /--role needs a role id/);
+  assert.doesNotMatch(empty.stderr, /unknown role/);
+});
+
 test("parseRoleListFlag refuses a flag-looking value in the comma-list id slot", () => {
   // The comma-list twin must apply the same guard, so `logs --role --json` names the slip
   // rather than "unknown role: --json".
