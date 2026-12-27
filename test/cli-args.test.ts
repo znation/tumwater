@@ -281,6 +281,33 @@ test("parseRoleListFlag refuses a flag-looking value in the comma-list id slot",
   assert.match(r.stderr, /--role needs a value \(the next token "--json" is a flag, not a value\)/);
 });
 
+test("parseRoleListFlag returns the listed ids in first-seen order, each once", () => {
+  assert.equal(expectOk(() => parseRoleListFlag(["--role", "feature,qa"]))?.join(","), "feature,qa");
+  // A repeated piece counts once, where it first appeared.
+  assert.equal(expectOk(() => parseRoleListFlag(["--role", "qa,feature,qa"]))?.join(","), "qa,feature");
+});
+
+test("parseRoleListFlag drops empty pieces and fails when none is left", () => {
+  assert.equal(expectOk(() => parseRoleListFlag(["--role", "feature,,qa,"]))?.join(","), "feature,qa");
+  const bare = expectFail(() => parseRoleListFlag(["--role", " , "]));
+  assert.equal(bare.code, 1);
+  assert.match(bare.stderr, /--role needs a role id \(e\.g\. `--role feature`\)/);
+});
+
+test("parseRoleListFlag maps a retired id to its current one and names an unknown id", () => {
+  assert.equal(expectOk(() => parseRoleListFlag(["--role", "dry,telemetry"]))?.join(","), "dedupe,selfcheck");
+  const bogus = expectFail(() => parseRoleListFlag(["--role", "feature,nope"]));
+  assert.equal(bogus.code, 1);
+  assert.match(bogus.stderr, /unknown role: nope \(valid ids: .+\)/);
+});
+
+test("parseRoleListFlag checks ids against a supplied list and is null when the flag is absent", () => {
+  const ids = [...allRoleIds(), "docs-sync"];
+  assert.equal(expectOk(() => parseRoleListFlag(["--role", "docs-sync"], ids))?.join(","), "docs-sync");
+  assert.match(expectFail(() => parseRoleListFlag(["--role", "docs-sync"])).stderr, /unknown role: docs-sync/);
+  assert.equal(expectOk(() => parseRoleListFlag(["-n", "2"])), null);
+});
+
 // --- rejectUnknownArgs ---
 
 /** The flag vocabulary each command passes in cli.ts — kept in sync with main()'s cases. */
