@@ -6,25 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### Opening a Tumwater agent in Paseo applies the mode Paseo remembered, so it can stop or pause a running team (reported by the user 2026-12-26)
-
-Split 2026-12-27 by the plan role from the parked "mode and reopen" bug. The other half is the next entry, "A closed Tumwater agent cannot be reopened in Paseo". The user asked for both to be fixed together, so fix this one first: the reopen fix lets every reopen send the saved mode again.
-
-**Symptom.** The mode picker is the team's power switch (plans/paseo-acp.md D12), but Paseo treats a mode as an agent setting: it saves the mode and sends it again whenever the session opens. Tumwater obeys it as if the operator had just picked it. Seen 2026-12-26, with Paseo's published plugin adapter (`@getpaseo/plugin` 0.22.4) driving `tumwater acp` in a throwaway repository:
-
-| Session | Saved mode | Team before | Result |
-| --- | --- | --- | --- |
-| new agent, tumwater 0.22.0 | `stopped` | running | the team is stopped |
-| reopened, patched copy (`session/load` enabled) | `stopped` | running | the team is stopped |
-| reopened, patched copy | `paused` | running | the team is paused |
-| reopened, patched copy | `paused` | stopped | the agent fails to open: "the team is stopped; pick running to start it" |
-
-So: stop the team in Paseo, start it later from the CLI, open the agent again, and the team stops. For new agents, Paseo's source shows the form filling in the last mode used with the provider; that step was read, not seen.
-
-**Fix.** Ignore a re-sent mode in the plugin. Add an ACP transformer next to `createCardTransformer` (paseo-plugin/server/cards.ts) and register it in `transformers` in `buildTumwaterProvider` (paseo-plugin/server/provider.ts). Every re-sent value reaches the transformer's `configure` hook before the session's first `config` call, and a real pick comes after it (order seen with the 0.22.4 adapter). Answer the early ones `"handled"` and send nothing to tumwater; the agent then shows the team's actual mode. Put the early-or-real decision in a pure module under paseo-plugin/shared/, with no SDK or zod imports (as shared/card-map.ts does), so the root suite covers it. "Paseo model picker, part 2/3" needs the same rule for models, so make it take any option, not just the mode.
-
-**Tests.** Root-suite tests drive the shared rule. Opening with a saved `stopped`, `paused` or `running` sends nothing to tumwater, whether the team is running, paused or stopped. A mode pick made after the session's first `config` call is passed on to tumwater. The rule keeps a separate record for each session: one session's first `config` call does not let another session's early re-send through.
-
 ### A closed Tumwater agent cannot be reopened in Paseo: tumwater does not advertise `loadSession`, so Paseo refuses with `Provider does not support session.persistence` (reported by the user 2026-12-26)
 
 Split 2026-12-27 by the plan role from the parked "mode and reopen" bug. Fix this after the previous entry, "Opening a Tumwater agent in Paseo applies the mode Paseo remembered": once reopening works, every reopen sends the saved mode again, so this fix alone would let a reopen stop or pause a running team. The open `configId` bug that also blocked reopening is already fixed (BUGS-FIXED.md).

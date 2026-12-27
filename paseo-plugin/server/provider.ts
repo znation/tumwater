@@ -22,6 +22,7 @@ import {
 } from "../shared/provider-update.js";
 import { createCardTransformer } from "./cards.js";
 import { createModelPickerTransformer, type ModelListHandle } from "./model-lists.js";
+import { createEarlyConfigTransformer } from "./early-config.js";
 
 /** The README's Install section on GitHub — both installation links point here. */
 export const TUMWATER_INSTALL_URL = "https://github.com/znation/tumwater#install";
@@ -55,7 +56,11 @@ export function buildTumwaterProvider(getHandle: () => ModelListHandle | undefin
       // "background" refreshes on open and on Paseo's timer, so an edit to tumwater.json
       // reaches the New Agent form without a manual refresh; "on_demand" keeps the list on disk.
       catalogRefresh: "background",
-      transformers: [createCardTransformer(), createModelPickerTransformer(getHandle)],
+      transformers: [
+        createCardTransformer(),
+        createModelPickerTransformer(getHandle),
+        createEarlyConfigTransformer(),
+      ],
     }),
     installation: {
       installUrl: TUMWATER_INSTALL_URL,
