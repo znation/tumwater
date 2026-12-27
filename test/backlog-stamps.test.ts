@@ -38,6 +38,10 @@ const FILED_BY_STAMP_RE = /\(filed by tumwater \d{4}-\d{2}-\d{2}\b/;
 const QUARANTINED_STAMP_RE = /\(quarantined by tumwater \d{4}-\d{2}-\d{2}\b/;
 const FIXED_CLOSER_RE = /— fixed \d{4}-\d{2}-\d{2} by the [A-Za-z0-9_-]+ role\b/;
 const ASKED_STAMP_RE = /\(asked by [A-Za-z0-9_-]+[^)]*?\b\d{4}-\d{2}-\d{2}/;
+// The operator's own filing stamp: `tumwater plan` and `tumwater bug` append it as the heading's
+// last parenthetical (src/backlog/backlog-write.ts's operatorStamp), and STAMP_DATE_RE reads its
+// "reported" word, so the scan accepts it wherever a plan or a bug carries a filing stamp.
+const OPERATOR_STAMP_RE = /\(reported by the user \d{4}-\d{2}-\d{2}\b/;
 
 /** The filing stamp a ## Open bug heading may carry: the harness-dictated found-by shape, the
  * stage self-check's filed-by-tumwater shape, or the quarantine filing's quarantined-by shape.
@@ -45,7 +49,12 @@ const ASKED_STAMP_RE = /\(asked by [A-Za-z0-9_-]+[^)]*?\b\d{4}-\d{2}-\d{2}/;
  * until closed, and a quarantined flake waits by the quarantine list's own age, so neither is
  * a staleness row. */
 function carriesFilingStamp(title: string): boolean {
-  return FOUND_BY_STAMP_RE.test(title) || FILED_BY_STAMP_RE.test(title) || QUARANTINED_STAMP_RE.test(title);
+  return (
+    FOUND_BY_STAMP_RE.test(title) ||
+    FILED_BY_STAMP_RE.test(title) ||
+    QUARANTINED_STAMP_RE.test(title) ||
+    OPERATOR_STAMP_RE.test(title)
+  );
 }
 
 /** One gated (file, section) pair: the entries the scan reads, and the stamp test each of
@@ -57,7 +66,11 @@ interface Gate {
 }
 
 const GATES: readonly Gate[] = [
-  { file: "PLANS.md", section: "Planned", stamped: (title) => PLANNED_STAMP_RE.test(title) },
+  {
+    file: "PLANS.md",
+    section: "Planned",
+    stamped: (title) => PLANNED_STAMP_RE.test(title) || OPERATOR_STAMP_RE.test(title),
+  },
   { file: "BUGS.md", section: "Open", stamped: carriesFilingStamp },
   {
     file: "BUGS.md",
@@ -93,7 +106,7 @@ const FIX_REMEDY =
   "add the dated filing stamp to the heading the scan names, in the shape its readers read: a " +
   "plan's trailing parenthetical \"(planned YYYY-MM-DD by the <role> role …)\", an open bug's " +
   "\"(found by the <role> role YYYY-MM-DD)\", \"(filed by tumwater YYYY-MM-DD)\" or \"(quarantined " +
-  "by tumwater YYYY-MM-DD)\", a fixed " +
+  "by tumwater YYYY-MM-DD)\" or \"(reported by the user YYYY-MM-DD)\", a fixed " +
   "bug's filing stamp plus a \"— fixed YYYY-MM-DD by the <role> role\" closer, and an open " +
   "question's \"(asked by <who> YYYY-MM-DD)\" with the date after \"asked by\"";
 
@@ -167,6 +180,19 @@ test("the planned gate flags an unstamped heading and passes the dictated stamp"
     const title = heading.slice("### ".length);
     assert.deepEqual(unstampedHeadings(sectionDoc("Planned", heading), gate), [title], heading);
   }
+});
+
+test("the planned and open-bug gates pass the operator's reported-by stamp, dateless stays out", () => {
+  const planned = gateOf("PLANS.md", "Planned");
+  const open = gateOf("BUGS.md", "Open");
+  const operator = "(reported by the user 2026-12-26)";
+  assert.deepEqual(unstampedHeadings(sectionDoc("Planned", `### P ${operator}`), planned), []);
+  assert.deepEqual(unstampedHeadings(sectionDoc("Open", `### B ${operator}`), open), []);
+  // The date is part of the shape: a bare "reported by the user" is still an offender.
+  assert.deepEqual(
+    unstampedHeadings(sectionDoc("Open", "### B (reported by the user)"), open),
+    ["B (reported by the user)"],
+  );
 });
 
 test("the open-bug gate flags a dateless found-by and passes each filing stamp", () => {
