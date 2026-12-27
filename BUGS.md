@@ -49,27 +49,6 @@ Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bu
 
 **Tests.** Two reverts of `heldMovedFinding` findings quoting different entry titles file one bug, and a third reuses it; two different finding kinds do not count as one recurrence.
 
-### With `maxConcurrent` 1, maintenance roles starve behind work runs: the maintenance floor is 0 at that cap (reported by the user 2026-12-27)
-
-Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. This part is the cap-1 fairness rule. The next part, "A parked maintenance waiter's place is discarded on auto-restart", builds on it and should land after it; "The `ci parity` doctor row does not name waiting for a run slot as a possible stall cause" is independent.
-
-**Symptom.** Doctor reports `ci parity` as "stale and stalled" and `remote CI` as not recorded in over 3 days. Part of that gap is the team being stopped from 2026-12-24 00:33 to 12-26 01:45. After it came back, `ci` was enabled, not paused and due, but could not get a run slot.
-
-**Reproduce.** From .tumwater/log/events.jsonl and events.jsonl.1. The cap was 1 until 2026-12-26 22:01, then 2, then 5 from 12-27 00:16.
-
-- `ci` started no run between 12-26 02:07 and 12-27 00:19.
-- Its `provider_wait` events in that time are 45, 253, 256, 248, 259 and 260 minutes.
-- No maintenance role started a run between 09:55 and 22:01 on 12-26.
-- Maintenance runs resumed at 22:01, when the cap went to 2 and the floor became 1.
-
-As a test: a semaphore with capacity 1 and the floor `maintenanceFloorCount(1)` gives, one tier-1 waiter parked, and a new tier-0 waiter arriving before each release. The tier-1 waiter is never granted.
-
-**Cause.** `maintenanceFloorCount` (src/concurrency/semaphore.ts) returns 0 at cap 1, so tier order alone decides, and a tier-0 arrival always goes first. The two-hour age bound was removed on 2026-12-19 because "the floor already bounds a maintenance wait by the next release"; that does not hold at cap 1.
-
-**Fix direction.** Give maintenance a bounded share at cap 1, for example the next free slot after a set number of work runs in a row, so back-to-back maintenance waiters cannot starve work either. Correct the `Waiter` doc comment in src/concurrency/semaphore.ts, which claims the floor bounds a maintenance wait.
-
-**Tests.** A semaphore test at capacity 1: with one tier-1 waiter parked and a new tier-0 waiter arriving before each release, the tier-1 waiter is granted within the bounded share; back-to-back maintenance waiters do not starve tier-0 work. The existing floor tests pass.
-
 ### A parked maintenance waiter's place is discarded on auto-restart (reported by the user 2026-12-27)
 
 Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. Fix this after "With `maxConcurrent` 1, maintenance roles starve behind work runs", whose share rule this persists across restarts.

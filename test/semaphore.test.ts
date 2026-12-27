@@ -763,6 +763,80 @@ test("floor 0 keeps the old order: a fresh work arrival still jumps ahead of a y
   (await maint).release();
 });
 
+test("at cap 1 a parked tier-1 waiter is granted after a bounded run of work grants", async () => {
+  // At cap 1 the floor is 0, so tier order alone would let a fresh tier-0 arrival jump ahead of
+  // a parked tier-1 waiter on every release. The bounded share gives maintenance the next free
+  // permit after one work run in a row.
+  const sem = new Semaphore(1);
+  const order: string[] = [];
+  const snap = () => [...order];
+  const holder = await sem.acquireLease(0); // the only permit
+  const maint = sem.acquireLease(1).then((lease) => {
+    order.push("maint");
+    return lease;
+  });
+  await flushImmediate();
+  const work0 = sem.acquireLease(0).then((lease) => {
+    order.push("work0");
+    return lease;
+  });
+  await flushImmediate();
+
+  holder.release(); // first free permit: work runs ahead of the parked maintenance waiter
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work0"], "the fresh tier-0 arrival takes the first permit");
+
+  const work1 = sem.acquireLease(0).then((lease) => {
+    order.push("work1");
+    return lease;
+  });
+  await flushImmediate();
+  (await work0).release(); // a second fresh tier-0 arrival is parked, but the share is due
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work0", "maint"], "the parked tier-1 waiter is granted within the bounded share");
+
+  (await maint).release();
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work0", "maint", "work1"], "the waiting work run takes the permit maintenance gave back");
+  (await work1).release();
+  assert.equal(sem.snapshot().inUse, 0, "every lease gave its permit back");
+});
+
+test("at cap 1 back-to-back maintenance waiters do not starve tier-0 work", async () => {
+  // After maintenance takes its bounded share, the work-run count resets, so a parked work
+  // waiter wins the next permit even while another maintenance waiter is queued.
+  const sem = new Semaphore(1);
+  const order: string[] = [];
+  const snap = () => [...order];
+  await sem.acquire(0); // holder
+  void sem.acquire(1).then(() => order.push("maint1"));
+  await flushImmediate();
+  void sem.acquire(0).then(() => order.push("work1"));
+  await flushImmediate();
+
+  sem.release(); // work1 runs first, advancing the work-run count to the share bound
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work1"], "work takes the first permit");
+
+  void sem.acquire(1).then(() => order.push("maint2"));
+  await flushImmediate();
+  sem.release(); // the share is due: maint1 runs, resetting the work-run count
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work1", "maint1"], "the share grants the longest-parked maintenance waiter");
+
+  void sem.acquire(0).then(() => order.push("work2"));
+  await flushImmediate();
+  sem.release(); // maint2 is parked too, but the reset count lets work2 take the permit
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work1", "maint1", "work2"], "work is not starved by back-to-back maintenance waiters");
+
+  sem.release(); // maint2 takes the permit with no work waiter parked
+  await flushImmediate();
+  assert.deepEqual(snap(), ["work1", "maint1", "work2", "maint2"], "the second maintenance waiter still drains");
+  sem.release();
+  assert.equal(sem.snapshot().inUse, 0, "no permit leaked");
+});
+
 test("raising the floor admits a parked maintenance waiter without a release", async () => {
   // setFloor re-runs the hand-off like setReserve: raising it re-runs drive, lowering it never
   // preempts a maintenance run already holding a permit.

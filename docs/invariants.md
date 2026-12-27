@@ -1586,8 +1586,11 @@ while maintenance holds fewer permits than the floor, the longest-parked mainten
 the next free permit ahead of every work waiter and of a fresh work arrival's fast path, the
 reserve notwithstanding; a parked verify-tier waiter is still granted ahead of it, the floor is
 found by scanning the parked waiters (a waiter's queue position is fixed when it inserts), it is
-counted by the tier a lease asked for and stays exact across pause and resume, and floor 0 leaves
-the ordering above exactly as it was.
+counted by the tier a lease asked for and stays exact across pause and resume. Floor 0 leaves
+the ordering above as it was above cap 1; at cap 1 it adds a bounded share: once work has taken one
+permit in a row while a maintenance waiter is parked, the longest-parked maintenance waiter takes
+the next free permit ahead of work, then the count resets so back-to-back maintenance waiters
+cannot starve work.
 
 **Binds.** `src/concurrency/semaphore.ts` (`acquire`, `acquireLease`, `setFloor`,
 `maintenanceFloorCount`), `src/orchestrator/orchestrator-poll.ts` (`pollReserveAndExit`).
@@ -1602,8 +1605,10 @@ grants through the reserve, and the reserve still withholds a second maintenance
 verify-tier waiter is granted ahead of the floor waiter", "pause drops the floor's maintenance
 count and resume restores it, exactly", "a filled floor leaves the reserve in force against a later
 maintenance waiter", "the floor gives the next permit to the maintenance waiter that parked first,
-not the queue head", and "floor 0 keeps the old order: a fresh
-work arrival still jumps ahead of a young maintenance waiter";
+not the queue head", "floor 0 keeps the old order: a fresh
+work arrival still jumps ahead of a young maintenance waiter", "at cap 1 a parked tier-1 waiter is
+granted after a bounded run of work grants", and "at cap 1 back-to-back maintenance waiters do not
+starve tier-0 work";
 `test/orchestrator-permits.e2e.test.ts` — "the director's run waits for the busy team's
 permit, then runs ahead of the next role run".
 

@@ -23,10 +23,10 @@ export interface SemaphoreLease {
 
 /** A parked WAITING (admission) waiter: its scheduling tier, the clock tick it parked at
  * (`since`, recorded the moment it enqueues), and the resolver that hands it the permit.
- * `since` picks the longest-parked tier ≥ 1 waiter for the maintenance floor, and the
- * snapshot reports it as `waitingMs`. The two-hour age bound that used to promote tier ≥ 1
- * waiters was subtracted (PLANS.md 2026-12-19): the floor already bounds a maintenance wait
- * by the next release, which is the guarantee the bound was meant to give. */
+ * `since` picks the longest-parked tier ≥ 1 waiter for the maintenance floor and the cap-1
+ * bounded share, and the snapshot reports it as `waitingMs`. The two-hour age bound that used
+ * to promote tier ≥ 1 waiters was subtracted (PLANS.md 2026-12-19): from cap 2 up the floor
+ * bounds a maintenance wait by the next release, and at cap 1 the bounded share does. */
 interface Waiter {
   tier: number;
   /** Clock tick when the waiter parked; stamped by enqueue at the moment it inserts. Optional
@@ -46,10 +46,17 @@ interface Waiter {
  * while work runs queue behind it — the mirror of the work reserve, and the same
  * `floor(maxConcurrent / 3)` the reserve is capped at, so neither side can claim more than a
  * third of the team. 1 at cap 2–5, 2 at the default 6, 0 at cap 1 where a floor would be the
- * whole team (PLANS.md "Maintenance permit floor", 2026-11-19). */
+ * whole team (PLANS.md "Maintenance permit floor", 2026-11-19); cap 1 is bounded instead by
+ * the semaphore's work-run share. */
 export function maintenanceFloorCount(maxConcurrent: number): number {
   return maxConcurrent >= 2 ? Math.max(1, Math.floor(maxConcurrent / 3)) : 0;
 }
+
+/** How many work permits in a row a parked maintenance waiter waits through at cap 1 before
+ * the next free permit goes to maintenance. One bounds both sides at that cap: maintenance
+ * waits at most one work run, and work waits at most one maintenance run when maintenance
+ * waiters arrive back to back. */
+const CAP_ONE_WORK_RUNS_IN_A_ROW = 1;
 
 /** The in-process counting semaphore: admitted runs take a team permit here (see the module
  * doc above) and release it on completion. The orchestrator, the check permit pool and the
@@ -74,8 +81,13 @@ export class Semaphore {
   /** The maintenance floor: while `maintenanceInUse` sits below it, the longest-parked tier ≥ 1
    * waiter takes the next free permit ahead of every tier ≥ 0 waiter and the reserve does not
    * apply to it (PLANS.md "Maintenance permit floor"). 0, the default, is the previous behavior
-   * exactly. */
+   * above cap 1; at cap 1 the bounded share below still applies. */
   private floor = 0;
+  /** Work permits granted in a row while a tier ≥ 1 waiter was parked. At cap 1 with floor 0
+   * this bounds how long maintenance waits behind a stream of work arrivals: once it reaches
+   * `CAP_ONE_WORK_RUNS_IN_A_ROW`, the longest-parked maintenance waiter takes the next free
+   * permit ahead of work, then the count resets so maintenance cannot starve work either. */
+  private workRunsWhileMaintenanceParked = 0;
 
   constructor(
     private capacity: number,
@@ -105,14 +117,15 @@ export class Semaphore {
   /** Acquire a permit, parking in the wait queue when none is free. `tier` orders WAITING
    * requests only: on arrival a waiter inserts ahead of every parked waiter with a strictly
    * greater tier (the orchestrator passes roleTier so work roles beat maintenance across
-   * polls), keeping stable FIFO within a tier. A fresh tier-0 arrival always queues ahead of
-   * a tier ≥ 1 waiter; the maintenance floor is what bounds a maintenance wait. In-flight
-   * holders are never preempted — they run to completion and their release hands out the
-   * permit. */
+   * polls), keeping stable FIFO within a tier. A fresh tier-0 arrival queues ahead of a tier ≥ 1
+   * waiter; the maintenance floor (or, at cap 1, the bounded work-run share) is what bounds a
+   * maintenance wait. In-flight holders are never preempted — they run to completion and their
+   * release hands out the permit. */
   async acquire(tier: number): Promise<void> {
     this.grantAheadOf(tier);
     if (this.inUse < this.capacity - this.reserveFor(tier)) {
       this.inUse += 1;
+      this.recordGrant(tier);
       return;
     }
     await new Promise<void>((resolve) => {
@@ -125,6 +138,22 @@ export class Semaphore {
   private takePermit(tier: number, counted: boolean): void {
     this.inUse += 1;
     if (counted && tier >= 1) this.maintenanceInUse += 1;
+    this.recordGrant(tier);
+  }
+
+  /** Track the cap-1 work-run share: a maintenance grant resets the run count, a work grant
+   * while maintenance is parked advances it, and a work grant with no maintenance parked
+   * clears it so a later maintenance arrival starts from zero. */
+  private recordGrant(tier: number): void {
+    if (tier >= 1) {
+      this.workRunsWhileMaintenanceParked = 0;
+      return;
+    }
+    if (this.waiters.some((w) => w.tier >= 1)) {
+      this.workRunsWhileMaintenanceParked += 1;
+    } else {
+      this.workRunsWhileMaintenanceParked = 0;
+    }
   }
 
   /** Give one team permit back for a tier ≥ 1 lease holder, never taking the maintenance count
@@ -231,20 +260,20 @@ export class Semaphore {
     // The floor's maintenance waiter — one a tier ≥ 0 arrival queues behind — takes the first
     // free permit and leaves nothing withheld; only a negative-tier (verify/merge) arrival skips
     // it, since that tier leads the floor.
-    const floorWaiter = tier >= 0 ? this.floorWaiter() : null;
-    if (floorWaiter !== null) {
+    const leadWaiter = this.maintenanceLead(tier);
+    if (leadWaiter !== null) {
       if (inUse >= this.capacity) return false;
       inUse += 1;
     }
     for (const w of this.waiters) {
-      if (w === floorWaiter) continue; // its permit was counted above
+      if (w === leadWaiter) continue; // its permit was counted above
       if (w.tier > tier) break;
       if (inUse >= this.capacity - this.reserveFor(w.tier)) return false;
       inUse += 1;
     }
-    // With no floor waiter parked, the loop granted only tier ≤ 0 waiters, so the floor a tier ≥ 1
+    // With no lead waiter parked, the loop granted only tier ≤ 0 waiters, so the floor a tier ≥ 1
     // arrival would take through the reserve is still exactly as open as it is now.
-    return inUse < this.capacity - (floorWaiter === null ? this.withheldAtOnce(tier) : this.reserveFor(tier));
+    return inUse < this.capacity - (leadWaiter === null ? this.withheldAtOnce(tier) : this.reserveFor(tier));
   }
 
   /** Hand every parked waiter a permit it can take in one pass. The one home of the permit
@@ -276,8 +305,9 @@ export class Semaphore {
    * how many permits that waiter's tier must leave withheld. In order:
    * 1. a negative-tier (verify/merge) waiter at the queue head — it leads everything, the floor
    *    included, so a red-main heal or a landing never waits behind the floor;
-   * 2. the floor's maintenance waiter, when the floor applies and the arriving tier is not
-   *    negative — it leads every tier ≥ 0 waiter and the reserve does not apply to it;
+   * 2. the maintenance lead waiter (the floor's waiter, or at cap 1 the bounded-share waiter),
+   *    when the arriving tier is not negative — it leads every tier ≥ 0 waiter and the reserve
+   *    does not apply to it;
    * 3. the queue head, when its tier is at or below the arriving tier, at that tier's reserve.
    * Null when nothing parked queues ahead of the arriving tier. */
   private nextGrantAheadOf(tier: number): { waiter: Waiter; withhold: number } | null {
@@ -286,20 +316,42 @@ export class Semaphore {
     if (head.tier < 0) {
       return head.tier > tier ? null : { waiter: head, withhold: 0 };
     }
-    const floorWaiter = tier >= 0 ? this.floorWaiter() : null;
-    if (floorWaiter !== null) return { waiter: floorWaiter, withhold: 0 };
+    const leadWaiter = this.maintenanceLead(tier);
+    if (leadWaiter !== null) return { waiter: leadWaiter, withhold: 0 };
     if (head.tier > tier) return null;
     return { waiter: head, withhold: this.reserveFor(head.tier) };
   }
 
+  /** The maintenance waiter that leads tier ≥ 0 arrivals: the floor's waiter when the floor
+   * applies, else the cap-1 bounded-share waiter when it is due; null for a negative-tier
+   * arrival (verify/merge leads everything). */
+  private maintenanceLead(tier: number): Waiter | null {
+    if (tier < 0) return null;
+    return this.floorWaiter() ?? this.shareWaiter();
+  }
+
   /** The floor's waiter: the longest-parked tier ≥ 1 waiter, while maintenance holds fewer than
    * `floor` permits; null when the floor is 0, is already filled, or no tier ≥ 1 waiter is
-   * parked. Found by scanning for the smallest `since` rather than by queue position, because a
-   * waiter's queue position is fixed when it inserts: a tier-0 arrival jumps ahead of a tier-1
-   * waiter, so the maintenance waiter that has waited longest is not the deepest tier ≥ 1
-   * entry. A waiter is matched by the tier it asked for. */
+   * parked. */
   private floorWaiter(): Waiter | null {
     if (this.floor <= 0 || this.maintenanceInUse >= this.floor) return null;
+    return this.longestParkedMaintenance();
+  }
+
+  /** The cap-1 bounded-share waiter: at capacity 1 with floor 0, once work has taken
+   * `CAP_ONE_WORK_RUNS_IN_A_ROW` permits in a row while maintenance was parked, the
+   * longest-parked tier ≥ 1 waiter leads the next free permit. Null elsewhere. */
+  private shareWaiter(): Waiter | null {
+    if (this.capacity !== 1 || this.floor > 0) return null;
+    if (this.workRunsWhileMaintenanceParked < CAP_ONE_WORK_RUNS_IN_A_ROW) return null;
+    return this.longestParkedMaintenance();
+  }
+
+  /** The longest-parked tier ≥ 1 waiter, found by scanning for the smallest `since` rather than
+   * by queue position: a waiter's queue position is fixed when it inserts, and a tier-0 arrival
+   * jumps ahead of a tier-1 waiter, so the maintenance waiter that has waited longest is not the
+   * deepest tier ≥ 1 entry. Null when no tier ≥ 1 waiter is parked. */
+  private longestParkedMaintenance(): Waiter | null {
     let best: Waiter | null = null;
     for (const w of this.waiters) {
       if (w.tier < 1) continue;
@@ -309,11 +361,12 @@ export class Semaphore {
   }
 
   /** The permits a lease's fast path must leave free for a fresh `tier` arrival: the reserve,
-   * except for a tier ≥ 1 arrival while the floor is open — after grantAheadOf no other tier ≥ 1
-   * waiter can take a free permit, so the arrival is the floor's waiter and the reserve does not
-   * apply to it, exactly as drive would grant it once parked. */
+   * except for a tier ≥ 1 arrival while the floor is open (or the cap-1 share is due) — after
+   * grantAheadOf no other tier ≥ 1 waiter can take a free permit, so the arrival is the lead
+   * waiter and the reserve does not apply to it, exactly as drive would grant it once parked. */
   private withheldAtOnce(tier: number): number {
-    return tier >= 1 && this.maintenanceInUse < this.floor ? 0 : this.reserveFor(tier);
+    if (tier >= 1 && (this.maintenanceInUse < this.floor || this.shareWaiter() !== null)) return 0;
+    return this.reserveFor(tier);
   }
 
   /** The permits withheld from `tier`: `reserve` for tier ≥ 1 (maintenance), 0 for every tier
