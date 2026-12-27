@@ -94,6 +94,8 @@ import {
 import { answerHandler, questionsHandler } from "./acp-question-commands.js";
 import { reviewsHandler } from "./acp-review-commands.js";
 import { reportHandler } from "./acp-report-command.js";
+import { doctorHandler } from "./acp-doctor-command.js";
+import type { DoctorCheckName } from "../doctor/doctor-check-names.js";
 import { collectReport } from "../report/report-data.js";
 import { renderReportMarkdown } from "../report/report-render.js";
 import { collectFailureReport } from "../failure/failure-data.js";
@@ -301,6 +303,11 @@ export interface TeamControlDeps {
    * set, else renderReportMarkdown over collectReport — the same calls dayReportShape makes.
    * The reply `/report` gives. */
   usageReport: (root: string, days: number, roles: readonly string[] | null, failures: boolean) => string;
+  /** The CLI's `tumwater doctor [<check>...] [--problems]` text: runDoctor over the named checks
+   * (every check when `only` is undefined), rendered through renderDoctorProblems when
+   * `problems` is set, else renderDoctor — the calls runDoctorOnce makes. The reply `/doctor`
+   * gives; a fail row is part of the text. */
+  doctorReport: (root: string, only: readonly DoctorCheckName[] | undefined, problems: boolean) => Promise<string>;
 }
 
 /** The production cores: the product's own reads and marker writers. */
@@ -394,6 +401,12 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       failures
         ? renderFailureMarkdown(collectFailureReport(root, days, roles ?? undefined))
         : renderReportMarkdown(collectReport(root, days, roles ?? undefined)),
+    doctorReport: async (root, only, problems) => {
+      const { renderDoctor, renderDoctorProblems } = await import("../doctor/doctor-render.js");
+      const { runDoctor } = await import("../doctor/doctor.js");
+      const report = await runDoctor(root, undefined, undefined, only);
+      return problems ? renderDoctorProblems(report) : renderDoctor(report);
+    },
   };
 }
 
@@ -456,6 +469,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "answer", inputHint: "<n> <decision> + later lines", description: "answer the nth open question, keeping the lines of a multi-line decision" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },
   { name: "report", inputHint: "[--days <n>] [--role <id>[,<id>...]] [--failures]", description: "the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, narrowed by --role, or the failure digest with --failures" },
+  { name: "doctor", inputHint: "[<check>...] [--problems]", description: "the health report — every check, or only the named ones, with the routing table and verdict, or only the warn and fail rows with --problems" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -518,6 +532,7 @@ const HANDLERS: Record<string, CommandHandler> = {
   answer: answerHandler,
   reviews: reviewsHandler,
   report: reportHandler,
+  doctor: doctorHandler,
 };
 
 /** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad

@@ -120,6 +120,7 @@ Paseo's composer:
 | `/answer <n> <decision> + later lines` | answer the nth open question, keeping the lines of a multi-line decision |
 | `/reviews [--show <n>] \| --accept <n> [--expect-commit <sha>] \| [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]` | list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed |
 | `/report [--days <n>] [--role <id>[,<id>...]] [--failures]` | the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, narrowed by --role, or the failure digest with --failures |
+| `/doctor [<check>...] [--problems]` | the health report — every check, or only the named ones, with the routing table and verdict, or only the warn and fail rows with --problems |
 
 Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
 initialized one offers everything but `/init`, and `/start` only while the team is down.
@@ -182,7 +183,8 @@ you care about the budget.
 
 The detached launch appends its output to `.tumwater/log/start.log` in the team's checkout — a
 session that opens with a launch failure quotes that log's evidence, and `tumwater status` reports
-the team's liveness. `tumwater doctor` in the checkout checks the install itself.
+the team's liveness. `tumwater doctor` in the checkout checks the install itself, and `/doctor`
+answers the same report from the session.
 
 ## The opt-in live check
 

@@ -169,6 +169,7 @@ function fakeDeps(over?: {
     showPostReview: (_root, n) => { calls.push(`showPostReview:${n}`); return "shown review"; },
     acceptPostReview: () => { calls.push("acceptPostReview"); throw new Error("unused"); },
     usageReport: () => { calls.push("usageReport"); throw new Error("unused"); },
+    doctorReport: async () => { calls.push("doctorReport"); throw new Error("unused"); },
   };
   return { deps, calls };
 }
