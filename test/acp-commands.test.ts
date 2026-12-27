@@ -922,6 +922,19 @@ test("/init --adopt adopts and /init --copy copies the main config first", async
   assert.equal(c2.initialized, true);
 });
 
+test("/init refuses a repeated --adopt or --copy with the CLI's once wording, initializing nothing", async () => {
+  for (const [text, flag] of [
+    ["/init --adopt --adopt", "--adopt"],
+    ["/init --copy --copy", "--copy"],
+  ] as const) {
+    const { deps, calls } = fakeDeps({ mainConfigPath: async () => "/main/tumwater.json" });
+    const c = ctx({ initialized: false });
+    await assert.rejects(() => runAcpCommand(text, c, deps), new RegExp(`${flag} may only be given once`));
+    assert.deepEqual(calls, []);
+    assert.equal(c.initialized, false);
+  }
+});
+
 test("/init answers an initProject throw as the reply and initializes nothing", async () => {
   const { deps, calls } = fakeDeps({
     initialize: async () => { throw new Error("README.md already carries a brief"); },
