@@ -56,6 +56,27 @@ So: stop the team in Paseo, start it later from the CLI, open the agent again, a
 
 **Fix.** Make the gate accept the operator's `reported by the user <date>` shape in both sections, or make the operator writers emit a shape the gate already reads. Either way, the Paseo entries and every later operator filing must pass, and the gate's `fix:` remedy must name the shape the writers produce. Keep the test that pins the remedy text in step with the change. Do not weaken the check for plan-role and selfcheck stamps.
 
+### A bug filed with `tumwater bug` is worked twice: its queued prompt starts a `bugfix` run with no claim while a sibling instance is assigned the same entry, and the self-check then reverts the prompt run's finished work (reported by the user 2026-12-27)
+
+**Symptom.** Doctor's `self-check reverts` row reads "bugfix: 2 consecutive runs reverted by the pre-queue self-check". Both runs did what their prompt asked, on an entry a sibling already held.
+
+**Reproduce.** From .tumwater/log/events.jsonl, 2026-12-26 and 12-27:
+
+- 21:57 to 22:08: seven bugs are filed with `tumwater bug`. Each filing lists the entry and queues a "fix it" prompt for `bugfix`.
+- 23:06:19: bugfix-2 is assigned the `set_config_option` entry and bugfix-3 the "Paseo starts a stopped team" entry.
+- 00:17:54: bugfix run 2651 takes the queued prompt for the `set_config_option` entry. It is reverted at 00:19:35.
+- 00:30:30: bugfix run 2653 takes the queued prompt for the "Paseo starts a stopped team" entry. It finishes the fix (its reply reports 22/22 and 402/402 tests passing), and the self-check has it revert everything at 00:34:29.
+
+At 00:42 five prompts were still queued. Three named bugs already fixed on main, and one named a bug whose fix was waiting to merge.
+
+As a test: two bugfix instances, entry A open and claimed by bugfix-2, and a queued filing prompt for A in bugfix's inbox. Poll, and check that no run starts for that prompt.
+
+**Cause.** `claimGroupAdmission` (src/scheduling/admit.ts) assigns no claim to a run admitted for `inbox`. It only refreshes `heldElsewhere`. The prompt (`bugWakeText`, src/backlog/backlog-write.ts) tells the run to fix the entry, while the run's held-entries note says to leave it alone. When the run follows the prompt, `heldMovedFinding` (src/stage/stage-backlog-checks.ts) reverts it. Nothing drops a filing prompt once its entry is claimed or closed.
+
+**Also.** The doctor row says to "fix the finding the run's filed bug names", but no bug was filed. `routeRevertedFindings` (src/run/run-stage.ts) files one only when the same finding text recurs, and this finding quotes the entry's title, so each entry reads as a new finding.
+
+**Fix direction.** Tie a filing prompt to its entry. If the entry is free when the prompt would start a run, give that run the claim. If a sibling holds it, or it is no longer open, drop the prompt with an event. `planWakeText` queues the same kind of prompt for `feature`, so check that path too. Match the recurring-revert ledger on the kind of finding, not the quoted title.
+
 ## Fixed
 
 ## Verified
