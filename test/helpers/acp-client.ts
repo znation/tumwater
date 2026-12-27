@@ -122,7 +122,7 @@ export function sessionOpenServerRig(opts: {
   feedIntervalMs?: number;
   launchGraceMs?: number;
   sessionIdPrefix?: string;
-}): { client: AcpClient; launches: string[][]; closeStream: () => void } {
+}): { client: AcpClient; launches: string[][] } {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
   const launches: string[][] = [];
@@ -150,8 +150,7 @@ export function sessionOpenServerRig(opts: {
     server.newSessionId = () => `${opts.sessionIdPrefix}${++n}`;
   }
   runAcpServer(server);
-  // Ends the client's side of the stream, as Paseo does when its discovery read is done.
-  return { client: acpClientOver(toAgent, fromAgent), launches, closeStream: () => toAgent.end() };
+  return { client: acpClientOver(toAgent, fromAgent), launches };
 }
 
 interface Notification {
