@@ -417,7 +417,7 @@ interface AcpCommand {
  * `/answer`; part 8's `/prompt` lands after them — each a row plus one handler below. */
 const COMMANDS: readonly AcpCommand[] = [
   { name: "help", inputHint: "", description: "list the available commands" },
-  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges" },
+  { name: "status", inputHint: "[--role <id>[,<id>...]]", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges — narrowed by --role to the listed roles' count and states" },
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "[for <duration>]", description: "start the team when it is down, for a window when given one" },
   { name: "stop", inputHint: "[in <duration> | --cancel]", description: "stop the team now, or at a time, or drop the scheduled stop" },

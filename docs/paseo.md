@@ -102,7 +102,7 @@ Paseo's composer:
 | Command | What it does |
 | --- | --- |
 | `/help` | list the available commands |
-| `/status` | team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges |
+| `/status [--role <id>[,<id>...]]` | team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges — `--role` narrows the role count to the listed roles and adds each one's state |
 | `/init <brief> \| --adopt \| --copy` | initialize this checkout |
 | `/start [for <duration>]` | start the team when it is down, for a window when given one |
 | `/stop [in <duration> \| --cancel]` | stop the team now, or at a time, or drop the scheduled stop |

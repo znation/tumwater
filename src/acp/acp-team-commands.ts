@@ -10,6 +10,7 @@ import {
   rejectRepeatFlag,
   rejectRepeatWord,
 } from "../cli/cli-args.js";
+import { scopeSnapshotToRoles } from "../status/status-data.js";
 import { REASON_VALUE_ERROR } from "../cli/cli-flag-specs.js";
 import { PAUSE_FOR_MAX_MS } from "../operator/operator-intent.js";
 import { normalizePauseReason } from "../team/team-state.js";
@@ -33,11 +34,12 @@ import {
 } from "./acp-command-shared.js";
 
 /** `/status`'s rendering of a snapshot: the liveness line (the elsewhere and restarting
- * sentences the header uses), the running-role count, spend against the cap, the inbox, the
- * open questions, the merge queue's depth, the pending scheduled wakes — the earliest
- * wake's roles and clock, or the none-pending sentence — and the run-stop deadline (ahead or
- * passed). */
-export function statusText(s: StatusSnapshot): string {
+ * sentences the header uses), the running-role count, the `roleStates` lines a role-scoped
+ * `/status --role` appends under that count (one `<role>: <state>` line per shown row), spend
+ * against the cap, the inbox, the open questions, the merge queue's depth, the pending
+ * scheduled wakes — the earliest wake's roles and clock, or the none-pending sentence — and the
+ * run-stop deadline (ahead or passed). */
+export function statusText(s: StatusSnapshot, roleStates: readonly string[] = []): string {
   const lines: string[] = [];
   if (s.running) lines.push(`Tumwater team: running${s.pid === undefined ? "" : ` (pid ${s.pid})`}.`);
   else if (s.teamLiveness?.state === "elsewhere")
@@ -47,6 +49,7 @@ export function statusText(s: StatusSnapshot): string {
   else lines.push("Tumwater team: not running.");
   const running = s.roles.filter((r) => r.running === true).length;
   lines.push(`Roles: ${running} of ${s.roles.length} running.`);
+  lines.push(...roleStates);
   lines.push(todaySpendLine(s.budget));
   lines.push(`Inbox: ${s.inbox} ${s.inbox === 1 ? "prompt" : "prompts"} queued.`);
   lines.push(`Open questions: ${s.questions}.`);
@@ -136,9 +139,46 @@ async function initTail(ctx: CommandContext, deps: TeamControlDeps): Promise<str
   return `Initialized the checkout. ${startReply(outcome)}`;
 }
 
-/** `/status`: one snapshot rendered, with the Last merges section appended after it. */
-export const statusHandler: CommandHandler = async (_rest, ctx, deps) =>
-  statusText(await deps.readStatus(ctx.root)) + "\n" + lastMergesSection(ctx.root);
+/** `/status`'s role list: null for an empty rest, else the one `--role <id>[,<id>...]` pair
+ * parsed as the CLI's `status --role` does (parseRoleListValue). A bare `--role` answers
+ * ROLE_VALUE_SENTENCE; a repeated flag or any other word refuses with the usage sentence. No
+ * status read happens before a refusal. */
+async function statusRoleScope(rest: readonly string[], ctx: CommandContext, deps: TeamControlDeps): Promise<string[] | null> {
+  if (rest.length === 0) return null;
+  if (rest[0] !== "--role" || rest.length > 2) throw new Error("/status takes nothing, or `--role <id>[,<id>...]`");
+  const value = rest[1];
+  if (value === undefined || value === "") throw new Error(ROLE_VALUE_SENTENCE);
+  // Inside the CLI-wording scope, so an unknown role answers the CLI's own sentence.
+  return withCliWording(ctx.root, () => parseRoleListValue(value, deps.knownRoleIds(ctx.root)) ?? null);
+}
+
+/** `/status`: one snapshot rendered, with the Last merges section appended after it. With
+ * `--role <id>[,<id>...]` the snapshot narrows to the listed roles (scopeSnapshotToRoles, the
+ * CLI's scoped status). The Roles count and one `  <role>: <state>` line per shown row take the
+ * scope; a listed id with no row gets one `none of the listed roles is enabled` line instead.
+ * The header, spend, inbox, questions, merge queue, wakes, stop and Last merges lines stay
+ * team-wide. A row's state is the core label roleStateLabel derives from the snapshot: the
+ * ui-resident phase ladder (rolePhase) stays out of core, since core may not import src/ui/. */
+export const statusHandler: CommandHandler = async (rest, ctx, deps) => {
+  const roles = await statusRoleScope(rest, ctx, deps);
+  const full = await deps.readStatus(ctx.root);
+  if (roles === null) return statusText(full) + "\n" + lastMergesSection(ctx.root);
+  const shown = scopeSnapshotToRoles(full, roles);
+  const states = shown.roles.length === 0
+    ? [`  none of the listed roles is enabled (${roles.join(", ")}).`]
+    : shown.roles.map((row) => `  ${row.role}: ${roleStateLabel(full, row)}`);
+  return statusText(shown, states) + "\n" + lastMergesSection(ctx.root);
+};
+
+/** A role row's state word from fields the snapshot already carries: `running` while the
+ * runner is in flight and not parked, `parked` once parked, `paused` under the team pause or the
+ * role's own pause, else `idle`. */
+function roleStateLabel(snap: StatusSnapshot, row: StatusSnapshot["roles"][number]): string {
+  if (row.running && !row.parkedSince) return "running";
+  if (row.parkedSince) return "parked";
+  if (snap.paused || snap.pausedRunners.includes(row.role)) return "paused";
+  return "idle";
+}
 
 /** `/start [for <duration>]`: the words parse first, capped as the CLI's `start --for` caps them,
  * so a refused window launches nothing. Only nothing, or `for <duration>`, is accepted. */
@@ -292,8 +332,9 @@ export const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
 const WAKE_FORMS_SENTENCE =
   "wake takes `--list` or `--cancel [<n>]` on its own, optionally narrowed by `--role <id>[,<id>...]` — the pending scheduled wakes — or role ids or `all`, with an optional `in <duration>`";
 
-/** The sentence a `--role` with no value in a `/wake` `--list`/`--cancel` rest answers with. */
-const WAKE_ROLE_VALUE_SENTENCE = "--role needs role ids: `--role <id>[,<id>...]`";
+/** The sentence a `--role` with no value in a `/wake` `--list`/`--cancel` rest, or a `/status`
+ * `--role`, answers with. */
+const ROLE_VALUE_SENTENCE = "--role needs role ids: `--role <id>[,<id>...]`";
 
 /** The `/wake --list` / `--cancel` rest read into its form: which verb it names (`list` or
  * `cancel`), the `--cancel` position (null when none was named), the `--role` scope, and
@@ -333,7 +374,7 @@ function parseWakeListRest(rest: string[], knownRoleIds: () => string[]): WakeLi
     } else if (word === "--role") {
       if (form.roles !== undefined) throw new Error(WAKE_FORMS_SENTENCE);
       const value = rest[i + 1];
-      if (value === undefined || value === "") throw new Error(WAKE_ROLE_VALUE_SENTENCE);
+      if (value === undefined || value === "") throw new Error(ROLE_VALUE_SENTENCE);
       form.roles = parseRoleListValue(value, knownRoleIds());
       i++;
     } else {

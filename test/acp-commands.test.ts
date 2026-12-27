@@ -292,6 +292,85 @@ test("/status drops a torn merged event whose commit is not a string from the La
   assert.ok(!reply.includes("torn"), "the torn line's summary never reaches the reply");
 });
 
+/** snapshotFixture plus the per-role gate lists a real snapshot carries — all empty, so no role
+ * is paused, cap-held or bootstrap-held. */
+function roleFixture(over?: Partial<StatusSnapshot>): StatusSnapshot {
+  return snapshotFixture({
+    budgetPausedRoles: [],
+    pausedRunners: [],
+    capPaused: [],
+    bootstrapHeld: [],
+    maintenanceQuota: { held: [], used: 0, allowance: 0 },
+    ...over,
+  } as Partial<StatusSnapshot>);
+}
+
+test("/status --role narrows the Roles count and lists each shown role's state under it", async () => {
+  const { deps } = fakeDeps({ readStatus: async () => roleFixture() });
+  const reply = await runAcpCommand("/status --role feature", ctx(), deps);
+  assert.deepEqual(reply.split("\n").slice(0, 3), [
+    "Tumwater team: running (pid 4242).",
+    "Roles: 0 of 1 running.",
+    "  feature: idle",
+  ]);
+  // The header lines after the role lines stay team-wide: the spend, inbox, questions, queue.
+  assert.match(reply, /Today's spend: \$1\.50 of the \$5\.00 daily cap\.\nInbox: 2 prompts queued\.\nOpen questions: 1\.\nMerge queue: 3 changes waiting\./);
+});
+
+test("/status --role lists the listed roles in order and counts only them", async () => {
+  const { deps } = fakeDeps({ readStatus: async () => roleFixture() });
+  const lines = (await runAcpCommand("/status --role review,director", ctx(), deps)).split("\n");
+  assert.equal(lines[1], "Roles: 1 of 2 running.");
+  assert.match(lines[2] ?? "", /^  director: /);
+  assert.equal(lines[3], "  review: idle");
+  assert.equal(lines[4]?.startsWith("Today's spend"), true);
+});
+
+test("/status --role keeps a base id's instances in the scope", async () => {
+  const snap = roleFixture({
+    roles: [
+      { role: "director", running: true },
+      { role: "feature", running: false },
+      { role: "feature-2", running: true },
+      { role: "review", running: false },
+    ],
+  } as Partial<StatusSnapshot>);
+  const { deps } = fakeDeps({ readStatus: async () => snap });
+  const lines = (await runAcpCommand("/status --role feature", ctx(), deps)).split("\n");
+  assert.equal(lines[1], "Roles: 1 of 2 running.");
+  assert.equal(lines.filter((l) => l.startsWith("  feature")).length, 2);
+});
+
+test("/status --role names a running role running and a role under its own pause paused", async () => {
+  const snap = roleFixture({
+    roles: [
+      { role: "review", running: true },
+      { role: "feature", running: false },
+    ],
+    pausedRunners: ["feature"],
+  } as Partial<StatusSnapshot>);
+  const { deps } = fakeDeps({ readStatus: async () => snap });
+  const lines = (await runAcpCommand("/status --role review,feature", ctx(), deps)).split("\n");
+  assert.equal(lines[2], "  review: running");
+  assert.equal(lines[3], "  feature: paused");
+});
+
+test("/status --role answers the enabled-roles line when the listed ids keep no row", async () => {
+  const { deps } = fakeDeps({ knownRoleIds: () => ["director", "feature", "review", "qa"], readStatus: async () => roleFixture() });
+  const lines = (await runAcpCommand("/status --role qa", ctx(), deps)).split("\n");
+  assert.equal(lines[1], "Roles: 0 of 0 running.");
+  assert.equal(lines[2], "  none of the listed roles is enabled (qa).");
+  assert.equal(lines[3], "Today's spend: $1.50 of the $5.00 daily cap.");
+});
+
+test("/status --role refuses an unknown, empty or stray argument before reading the snapshot", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/status --role nope", ctx(), deps), /unknown role: nope/);
+  await assert.rejects(() => runAcpCommand("/status --role", ctx(), deps), /--role needs role ids: `--role <id>\[,<id>\.\.\.\]`/);
+  await assert.rejects(() => runAcpCommand("/status feature", ctx(), deps), /takes nothing, or `--role <id>\[,<id>\.\.\.\]`/);
+  assert.deepEqual(calls, []);
+});
+
 test("statusText keeps the down, capless, free and singular shapes distinct", () => {
   assert.match(statusText(snapshotFixture({ running: false })), /Tumwater team: not running\./);
   assert.match(statusText(snapshotFixture({ budget: { spentUsd: 2, capUsd: 0, capHitAt: null, free: false, fallback: null } })),
@@ -1037,7 +1116,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days> \| --done \[-n <count>\]\] \| --show <n> \[--done\] \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue \(its finished entries with --done\), or --show one in full \(--show <n> --done for a finished one\), or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days> \| --done \[-n <count>\]\] \| --show <n> \[--done\] \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue \(its finished entries with --done\), or --show one in full \(--show <n> --done for a finished one\), or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/pause \[<role…>\] \[for <duration>\] \[--reason <text>\] — pause the team or the named roles, with --reason <text> stating why the whole team is paused/);
-  assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges/);
+  assert.match(text, /\/status \[--role <id>\[,\<id>\.\.\.\]\] — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges — narrowed by --role to the listed roles' count and states/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
 

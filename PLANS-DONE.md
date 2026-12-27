@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Give ACP `/status` the `--role <id>[,<id>...]` narrowing the CLI's `tumwater status --role` already carries — `/status --role feature,qa` answers the status reply with its `Roles:` count taken over the listed roles only, followed by one line per listed role showing that role's current state label, while the header, spend, inbox, questions, merge-queue, wakes, stop and `Last merges:` lines stay team-wide as the CLI's scoped header does — today `statusHandler` in src/acp/acp-team-commands.ts drops every word after `/status`, so `/status --role feature` silently answers the whole team's counts and an operator in Paseo cannot see what one role is doing, while the CLI scopes the same snapshot through `scopeSnapshotToRoles` (src/status/status-data.ts) after `parseRoleListScope` (src/cli/cli-args.ts) (planned 2026-12-27 by the plan role; standalone — no sibling series; independent of the waiting `/answer` lines-kept entry, the pending `/inbox --role` narrowing, the waiting `/plan`/`/bug` `--done` view and the Paseo model picker series: this entry takes only the `status` COMMANDS row's inputHint/description in src/acp/acp-commands.ts, `statusHandler` and `statusText` in src/acp/acp-team-commands.ts, the `/status` docs row in docs/paseo.md, the `/help` status-row pin and new `/status` tests in test/acp-commands.test.ts — disjoint lines from the answer, inbox, plan, bug, questions and reviews rows and handlers; re-read `statusHandler`, `statusText`, the `/wake` `--role` parse, the `status` COMMANDS row, the `/status` docs row and the `/help` pins at implementation time because main moves) — done 2026-12-27 by the feature role
+
+**Goal.** Every other ACP read that the CLI scopes by role already takes `--role` (`/wake --list`, `/questions`, `/reviews`, and `/inbox` once its pending entry merges). `/status` is the exception, and it does not even refuse the flag. `HANDLERS.status` is `statusHandler`, which ignores `rest`, so `/status --role feature`, `/status nonsense` and `/status` all print the same reply. This entry makes `/status --role <ids>` answer the scoped view and makes a stray word refuse, as the other commands do.
+
+**Approach.**
+1. `statusHandler` (src/acp/acp-team-commands.ts) parses `rest`:
+   - Empty `rest` keeps today's reply byte for byte.
+   - Exactly `--role <value>` parses the value with `parseRoleListFlag(["--role", value], deps.knownRoleIds(ctx.root))` under `withCliWording(ctx.root, …)`, the way `wakeHandler`'s `--role` arm already does. Unknown ids and an empty value therefore refuse with the CLI's own `unknownRoleMessage`/`ROLE_VALUE_ERROR` wording.
+   - `--role` with no value answers the same `--role needs role ids: \`--role <id>[,<id>...]\`` sentence `/wake` uses. Reuse `WAKE_ROLE_VALUE_SENTENCE`, renamed to a neutral `ROLE_VALUE_SENTENCE`, rather than writing a copy.
+   - Any other word, or a repeated `--role`, refuses with `` status takes nothing, or `--role <id>[,<id>...]` ``. No status read happens before a refusal.
+2. A scoped call reads `deps.readStatus(ctx.root)` once and narrows it with `scopeSnapshotToRoles(snap, roles)` (already exported from src/status/status-data.ts, and the scoping `tumwater status --role` uses: a base id keeps its instances).
+3. `statusText` gains an optional second parameter, the role-line renderer. When it is present, the role lines go directly after the `Roles: N of M running.` line, where N and M count the scoped rows. Each line reads `  <role>: <phase>`, in the snapshot's row order. `<phase>` is the label `roleRowCells(snap, root, row).phase` (src/ui/status-model.ts) computes, which is the state label the CLI table and the dashboard render for that row. Pass the unscoped snapshot's gates (it is the same object spread, so `paused`, `pausedRunners` and `mergeQueue` carry over). When the listed ids keep no row (for example, a known role that is disabled), the reply replaces the role lines with the one line `  none of the listed roles is enabled (<ids joined with ", ">).` The `Roles:` line then reads `Roles: 0 of 0 running.`
+4. Change the `status` COMMANDS row's `inputHint` from `""` to `[--role <id>[,<id>...]]` and append `, narrowed to the listed roles by --role` to its description. Update the `/status` row in docs/paseo.md the same way.
+
+**Files.** src/acp/acp-team-commands.ts, src/acp/acp-commands.ts (COMMANDS row only), docs/paseo.md, test/acp-commands.test.ts.
+
+**Acceptance.**
+- `/status` with no argument returns exactly the reply the existing `/status renders the snapshot's own figures` test pins.
+- Fixture: a snapshot whose rows are `feature` (running), `feature-2` (idle) and `qa` (idle). `/status --role feature` answers `Roles: 1 of 2 running.` followed by a line for `feature` and a line for `feature-2`, and no `qa` line. The spend, inbox, questions, merge-queue, wakes and `Last merges:` lines are identical to the unscoped reply's. Use a `tmpdir()` root from test/fixtures/repo-fixtures.ts so the phase read has a real directory.
+- `/status --role qa,feature-2` answers `Roles: 0 of 2 running.` with exactly those two role lines, in snapshot row order.
+- `/status --role nosuch` answers the CLI's unknown-role sentence naming `nosuch`. `/status --role` answers the role-value sentence. `/status extra` and `/status --role qa --role feature` answer `` status takes nothing, or `--role <id>[,<id>...]` ``. None of the four calls `readStatus`: the fake's `calls` log stays empty.
+- A known id with no enabled row answers `Roles: 0 of 0 running.` and the `none of the listed roles is enabled (<id>).` line.
+- `/help` lists `/status [--role <id>[,<id>...]]`, and the help pin is updated. docs/paseo.md's `/status` row names `--role`.
+- `/wake --list --role` keeps its existing replies after the sentence constant is renamed: the existing `/wake` tests pass unchanged.
+
+Build note: the refusal sentence reads `/status takes nothing, or `--role <id>[,<id>...]``, with a leading slash as `/inbox`'s usage does, and role lines are indented two spaces with the row's own id, as the entry above asks. The new tests' fixture carries the empty per-role gate lists the phase read takes, and its idle role reads `due`.
+
 ### Paseo model picker, part 1/3: show the team's real model name in Paseo instead of "Default" (reported by the user 2026-12-26) — done 2026-12-27 by the feature role
 
 **Why.** Paseo shows the word "Default" for a provider that lists no models, and `tumwater acp` lists none. Tumwater knows the model, so Paseo should show it. This part is read-only; part 2/3 makes it a working picker.
