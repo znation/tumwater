@@ -280,6 +280,54 @@ const WAKE_FORMS_SENTENCE =
 /** The sentence a `--role` with no value in a `/wake` `--list`/`--cancel` rest answers with. */
 const WAKE_ROLE_VALUE_SENTENCE = "--role needs role ids: `--role <id>[,<id>...]`";
 
+/** The `/wake --list` / `--cancel` rest read into its form: which verb it names (`list` or
+ * `cancel`), the `--cancel` position (null when none was named), the `--role` scope, and
+ * `leftover` for any token outside those forms. */
+interface WakeListRest {
+  list: boolean;
+  cancel: boolean;
+  position: number | null;
+  roles: string[] | undefined;
+  leftover: boolean;
+}
+
+/** The `<n>` a `/wake --cancel <n>` names: a positive integer, else the usage sentence. */
+function wakeCancelPosition(word: string): number {
+  const number = positionFromWord(word);
+  if (number === null) throw new Error(WAKE_FORMS_SENTENCE);
+  return number;
+}
+
+/** Reads the `--list`, `--cancel [<n>]` and `--role` tokens of a `/wake` rest. A repeated verb or
+ * `--role`, or a `--role` with no usable value, throws the usage sentence; any other token sets
+ * `leftover`. The known role ids are read only when a `--role` value needs them. */
+function parseWakeListRest(rest: string[], knownRoleIds: () => string[]): WakeListRest {
+  const form: WakeListRest = { list: false, cancel: false, position: null, roles: undefined, leftover: false };
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i] as string;
+    if (word === "--list") {
+      if (form.list || form.cancel) throw new Error(WAKE_FORMS_SENTENCE);
+      form.list = true;
+    } else if (word === "--cancel") {
+      if (form.list || form.cancel) throw new Error(WAKE_FORMS_SENTENCE);
+      form.cancel = true;
+      const next = rest[i + 1];
+      if (next === undefined || next.startsWith("-")) continue;
+      form.position = wakeCancelPosition(next);
+      i++;
+    } else if (word === "--role") {
+      if (form.roles !== undefined) throw new Error(WAKE_FORMS_SENTENCE);
+      const value = rest[i + 1];
+      if (value === undefined || value === "") throw new Error(WAKE_ROLE_VALUE_SENTENCE);
+      form.roles = parseRoleListValue(value, knownRoleIds());
+      i++;
+    } else {
+      form.leftover = true;
+    }
+  }
+  return form;
+}
+
 /** `/wake [--list | --cancel [<n>]] [--role <id>[,<id>...]] | <role…>|all [in <duration>]`: the
  * resolved roles now, or scheduled when the argument list ends in `in <duration>` — a trailing
  * `in` token plus one duration token; a role id is never `in` and `all` is the whole-team
@@ -296,40 +344,11 @@ const WAKE_ROLE_VALUE_SENTENCE = "--role needs role ids: `--role <id>[,<id>...]`
 export const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
   if (rest.includes("--list") || rest.includes("--cancel")) {
     return withCliWording(ctx.root, () => {
-      let list = false;
-      let position: number | null = null;
-      let cancel = false;
-      let roles: string[] | undefined;
-      let leftover = false;
-      for (let i = 0; i < rest.length; i++) {
-        const word = rest[i] as string;
-        if (word === "--list") {
-          if (list || cancel) throw new Error(WAKE_FORMS_SENTENCE);
-          list = true;
-        } else if (word === "--cancel") {
-          if (list || cancel) throw new Error(WAKE_FORMS_SENTENCE);
-          cancel = true;
-          const next = rest[i + 1];
-          if (next !== undefined && !next.startsWith("-")) {
-            const number = positionFromWord(next);
-            if (number === null) throw new Error(WAKE_FORMS_SENTENCE);
-            position = number;
-            i++;
-          }
-        } else if (word === "--role") {
-          if (roles !== undefined) throw new Error(WAKE_FORMS_SENTENCE);
-          const value = rest[i + 1];
-          if (value === undefined || value === "") throw new Error(WAKE_ROLE_VALUE_SENTENCE);
-          roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
-          i++;
-        } else {
-          leftover = true;
-        }
-      }
-      if (leftover || (!list && !cancel)) throw new Error(WAKE_FORMS_SENTENCE);
-      if (list) return deps.listScheduledWakes(ctx.root, roles);
-      if (position !== null) return deps.cancelScheduledWake(ctx.root, position, roles);
-      return deps.cancelAllScheduledWakes(ctx.root, roles);
+      const form = parseWakeListRest(rest, () => deps.knownRoleIds(ctx.root));
+      if (form.leftover || (!form.list && !form.cancel)) throw new Error(WAKE_FORMS_SENTENCE);
+      if (form.list) return deps.listScheduledWakes(ctx.root, form.roles);
+      if (form.position !== null) return deps.cancelScheduledWake(ctx.root, form.position, form.roles);
+      return deps.cancelAllScheduledWakes(ctx.root, form.roles);
     });
   }
   const timed = rest.length >= 2 && rest[rest.length - 2] === "in";
