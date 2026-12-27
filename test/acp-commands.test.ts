@@ -120,8 +120,8 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
     listAnsweredQuestions: (root, count, pattern, roles) => { calls.push(`listAnsweredQuestions:${root}:${count}:${pattern ?? "-"}:${roles ? roles.join(",") : "-"}`); return "answered list"; },
     showAnsweredQuestion: (root, n) => { calls.push(`showAnsweredQuestion:${root}:${n}`); return "answered question"; },
-    recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
-      calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);
+    recordQuestionAnswer: (_root, n, decision, expectedTitle, keepLines) => {
+      calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}${keepLines ? ":keepLines" : ""}`);
       return { status: "answered", title: expectedTitle, decision };
     },
     wakeAsker: (_root, title) => { calls.push(`wakeAsker:${title}`); return { wake: "woken the asker", failure: null }; },

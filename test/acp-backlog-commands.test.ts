@@ -145,8 +145,8 @@ function fakeDeps(over?: {
       calls.push(`showAnsweredQuestion:${n}`);
       return over?.answeredShow === undefined ? "answered question in full" : over.answeredShow;
     },
-    recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
-      calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);
+    recordQuestionAnswer: (_root, n, decision, expectedTitle, keepLines) => {
+      calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}${keepLines ? ":keepLines" : ""}`);
       if (over?.answer !== undefined) return over.answer;
       return { status: "answered", title: expectedTitle, decision };
     },
@@ -709,6 +709,59 @@ test("/answer reports a failed wake request beside the recorded answer, never as
   );
 });
 
+test("/help shows the answer row with the later-lines form appended", () => {
+  const { deps } = fakeDeps();
+  assert.ok(
+    helpText(ctx(), deps).includes(
+      "/answer <n> <decision> + later lines — answer the nth open question, keeping the lines of a multi-line decision",
+    ),
+    "/help's answer row must carry the later-lines form",
+  );
+});
+
+test("/answer with later lines records the joined decision with its lines kept", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Which runner owns retries?", body: "body", askedBy: "qa" }],
+  });
+  const reply = await runAcpCommand("/answer 1 first line\nsecond line", ctx(), deps);
+  assert.deepEqual(calls, [
+    "readOpenQuestions",
+    "recordQuestionAnswer:1:first line\nsecond line:Which runner owns retries?:keepLines",
+    "commitOperatorEdit:QUESTIONS.md:tumwater(operator): Answer question: Which runner owns retries?",
+    "wakeAsker:Which runner owns retries?",
+  ]);
+  assert.equal(reply, "Answered: Which runner owns retries? — woken the asker");
+});
+
+test("/answer with only later lines keeps them as the decision, normalized, with lines kept", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Q?", body: "body", askedBy: null }],
+  });
+  await runAcpCommand("/answer 1\nsecond line  \n\n  third", ctx(), deps);
+  assert.deepEqual(calls.filter((c) => c.startsWith("recordQuestionAnswer")), [
+    "recordQuestionAnswer:1:second line\n\n  third:Q?:keepLines",
+  ]);
+});
+
+test("/answer refuses a blank multi-line decision or a structurally unsound one before any dep call", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Q?", body: "body", askedBy: null }],
+  });
+  await assert.rejects(
+    () => runAcpCommand("/answer 1\n   ", ctx(), deps),
+    /answer takes a question number and a decision: \/answer <n> <decision>/,
+  );
+  await assert.rejects(
+    () => runAcpCommand("/answer 1 x\n## heading", ctx(), deps),
+    { message: "answer: the body may not contain a `## `/`### ` heading line outside a code fence" },
+  );
+  await assert.rejects(
+    () => runAcpCommand("/answer 1 x\n```\nfence", ctx(), deps),
+    { message: "answer: the body leaves a code fence open" },
+  );
+  assert.deepEqual(calls, [], "no unsound or blank decision reads the questions or records anything");
+});
+
 test("/plan answers the rolled-back sentence when the commit did not land, not the Filed reply", async () => {
   const { deps, calls } = fakeDeps({
     file: { status: "filed", file: "PLANS.md", title: "add retry backoff", stamp: "reported by the user 2026-12-07", committed: false },
@@ -788,6 +841,44 @@ test("/answer refuses a zero-padded or past-exact position with the shape senten
     );
   }
   assert.deepEqual(calls, [], "neither position reaches the answer core");
+});
+
+/** An acpRepo whose QUESTIONS.md holds one open question with no asker (so no wake) and whose
+ * `## Answered` section is empty, committed on main so the answer's commit lands. */
+function openQuestionRepo(): { root: string; seed: string } {
+  const root = acpRepo();
+  const seed = "# q\n\n## Open\n\n### Which runner owns retries?\n\nthe question body\n\n## Answered\n\n_None._\n";
+  fs.writeFileSync(path.join(root, "QUESTIONS.md"), seed);
+  commitIn(root, "seed questions");
+  return { root, seed };
+}
+
+test("/answer with later lines keeps both decision lines under the stamp over the real core", async () => {
+  const { root } = openQuestionRepo();
+  const reply = await runAcpCommand("/answer 1 first line\nsecond line", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(reply, "Answered: Which runner owns retries?");
+  const md = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  assert.match(
+    md,
+    /^# q\n\n## Open\n\n_None yet\._\n\n## Answered\n\n_None\._\n\n### Which runner owns retries\?\n\nthe question body\n\n\*\*Answered \d{4}-\d{2}-\d{2} by the user:\*\*\n\nfirst line\nsecond line\n?$/,
+  );
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), "tumwater(operator): Answer question: Which runner owns retries?");
+});
+
+test("/answer with one line keeps today's collapsed one-line decision over the real core", async () => {
+  const { root } = openQuestionRepo();
+  assert.equal(await runAcpCommand("/answer 1 keep   the current runner", ctx({ root }), defaultTeamControlDeps()), "Answered: Which runner owns retries?");
+  const md = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  assert.match(md, /\*\*Answered \d{4}-\d{2}-\d{2} by the user:\*\* keep the current runner\n?$/);
+});
+
+test("/answer refuses a heading-line decision over the real core and leaves QUESTIONS.md byte-identical", async () => {
+  const { root, seed } = openQuestionRepo();
+  await assert.rejects(
+    () => runAcpCommand("/answer 1 x\n## heading", ctx({ root }), defaultTeamControlDeps()),
+    { message: "answer: the body may not contain a `## `/`### ` heading line outside a code fence" },
+  );
+  assert.equal(fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8"), seed);
 });
 
 // The `--list` viewing mode: the reply is the CLI's active-list prose verbatim (the fake

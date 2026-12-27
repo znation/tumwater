@@ -254,8 +254,9 @@ export interface TeamControlDeps {
   showAnsweredQuestion: (root: string, n: number) => string | null;
   /** Records the answer to the nth open question, expecting the title the list showed so a
    * list that moved since `/questions` refuses (tryAnswerQuestion, the decision folded to
-   * one line as `questions answer` folds it). */
-  recordQuestionAnswer: (root: string, n: number, decision: string, expectedTitle: string) => AnswerOutcome;
+   * one line as `questions answer` folds it). With `keepLines`, the decision keeps its lines
+   * as `questions answer --file` keeps them (the caller has already run the structural guard). */
+  recordQuestionAnswer: (root: string, n: number, decision: string, expectedTitle: string, keepLines?: boolean) => AnswerOutcome;
   /** Wakes the role that asked a question once its answer is recorded
    * (wakeQuestionAskerGuarded): `wake` the confirmation, null when the asker is unknown or not
    * a role here; `failure` the error message when the wake request itself could not be written. */
@@ -343,7 +344,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       const answered = answeredQuestionAt(root, n);
       return answered === null ? null : renderShownQuestion(answered);
     },
-    recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
+    recordQuestionAnswer: (root, n, decision, expectedTitle, keepLines) => tryAnswerQuestion(root, n, decision, expectedTitle, keepLines),
     wakeAsker: wakeQuestionAskerGuarded,
     commitOperatorEdit: commitOperatorBacklogEdit,
     listPostReviews: (root, roles, states, pattern) => {
@@ -428,7 +429,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days> | --done [-n <count>]] | --show <n> [--done] | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue (its finished entries with --done), or --show one in full (--show <n> --done for a finished one), or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days> | --done [-n <count>]] | --show <n> [--done] | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue (its finished entries with --done), or --show one in full (--show <n> --done for a finished one), or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },
-  { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
+  { name: "answer", inputHint: "<n> <decision> + later lines", description: "answer the nth open question, keeping the lines of a multi-line decision" },
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },
 ];
 

@@ -8,6 +8,7 @@ import {
   renderShownQuestion,
   UNCLOSED_FENCE_MESSAGE,
 } from "../backlog/backlog-question-answer.js";
+import { bodyStructureProblem, normalizeEntryBody } from "../backlog/backlog-write.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { wakeFailureClause } from "../operator/operator-intent.js";
 import { rolledBackSentence } from "../terminal.js";
@@ -167,19 +168,35 @@ export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
   return questionListFrame(questions);
 };
 
+const ANSWER_SHAPE_SENTENCE = "answer takes a question number and a decision: /answer <n> <decision>";
+
+/** The lines-kept decision of a multi-line `/answer`: the first line's words, then the later
+ * lines, normalized and behind the `--file` form's structural guard. Refuses before any read. */
+function keptAnswerDecision(firstWords: string[], bodyLines: string[]): string {
+  const kept = normalizeEntryBody([firstWords.join(" "), ...bodyLines].join("\n"));
+  if (kept === "") throw new Error(ANSWER_SHAPE_SENTENCE);
+  const problem = bodyStructureProblem(kept);
+  if (problem !== null) throw new Error(`answer: ${problem}`);
+  return kept;
+}
+
 /** `/answer <n> <decision>`: records the answer to the nth open question the last list showed
  * (the listed title is the expected title, so a list that moved since `/questions` refuses
  * rather than answering a different question), commits QUESTIONS.md on main and wakes the
  * asker — a rolled-back commit answers the rolled-back sentence and wakes no one. A fenced
- * `## Open`, a missing or moved question refuse with their sentences. */
-export const answerHandler: CommandHandler = async (rest, ctx, deps) => {
+ * `## Open`, a missing or moved question refuse with their sentences. Later lines after the
+ * first (bodyLines) make a multi-line decision whose lines are kept, as `questions answer --file`
+ * keeps them; a one-line answer folds to one line as before. */
+export const answerHandler: CommandHandler = async (rest, ctx, deps, bodyLines) => {
   const number = positionFromWord(rest[0]);
-  if (number === null || rest.length < 2)
-    throw new Error("answer takes a question number and a decision: /answer <n> <decision>");
-  const decision = rest.slice(1).join(" ");
+  const keepLines = bodyLines.length > 0;
+  if (number === null || (rest.length < 2 && !keepLines)) throw new Error(ANSWER_SHAPE_SENTENCE);
+  const decision = keepLines ? keptAnswerDecision(rest.slice(1), bodyLines) : rest.slice(1).join(" ");
   const listed = deps.readOpenQuestions(ctx.root).questions[number - 1];
   if (listed === undefined) return `No open question ${number} — /questions lists the numbers.`;
-  const outcome = deps.recordQuestionAnswer(ctx.root, number, decision, listed.title);
+  const outcome = keepLines
+    ? deps.recordQuestionAnswer(ctx.root, number, decision, listed.title, true)
+    : deps.recordQuestionAnswer(ctx.root, number, decision, listed.title);
   if (outcome.status === "answered") {
     const committed = await deps.commitOperatorEdit(ctx.root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
     if (!committed)
