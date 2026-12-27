@@ -79,14 +79,16 @@ considered and set aside on purpose, and every state change is dated so stalenes
 3. Resolve the default tier through the existing helpers (`topTierSelector`, `topTierBackend`, `routeModel`, and `readPiDefaultModel` when pi runs with no model named); do not derive the rules a second time. When no model can be named, leave the option out, so Paseo keeps showing "Default".
 4. `session/set_config_option` for `model` never writes in this part. It answers the current option list for any value and does not refuse. Reason: once a model is listed, Paseo saves it with the agent and sends it again on every open and resume. That is a repeat, not a request to change the team's model, and refusing it makes the open fail.
 5. When the resolved model changes while a session is open (`tumwater.json` was edited), send a `config_option_update`. Reuse the feed's poll; add no timer.
+6. Give each folder its own list. By default Paseo's plugin ACP shim keeps one provider list for all folders, keyed on the command and its environment, so one project's model name would appear in every other project's New Agent form. Set `acpOptions: { workspaceOnlyCatalog: true }` in paseo-plugin/server/provider.ts (present in SDK 0.18.2 and 0.22.4). The shim's default `catalogRefresh: "on_demand"` also saves the list on disk until a manual refresh or a new `tumwater` executable; check whether `"background"` keeps the name current after `tumwater.json` changes, and use it if so.
 
-**Depends on** the open bug "`tumwater acp` rejects every config-option pick from Paseo" (`configId`). Listing a model makes Paseo send that request on every reopen, so this part must not merge without the fix. If the bug is still open when this part is claimed, include its fix here.
+**Depends on** the open bug "`tumwater acp` rejects every config-option pick from Paseo" (`configId`). Listing a model makes Paseo send that request on every reopen, so this part must not merge without the fix. If the bug is still open when this part is claimed, include its fix here. It also depends on the open bug "Paseo starts a stopped team just by reading Tumwater's model and mode list": item 6 makes Paseo read the list once per folder, which would start every stopped team it looks at. The same rule applies: do not merge without that fix.
 
 **Acceptance.**
 - `session/new` and `session/resume` on an initialized checkout carry the `model` option for: a string `model`, a tier map, a tier entry with its own `backend`, a non-pi team that names no model, and a pi team that names no model but has a readable saved default.
 - With no nameable model, and on an uninitialized checkout, the option is absent.
 - A `set_config_option` for `model` carrying an old value answers the current model and leaves `tumwater.json` byte-identical.
 - Editing `tumwater.json` during a session produces one `config_option_update` with the new model; an edit that leaves the resolved model alone produces none.
+- Two initialized checkouts with different models each show their own name in the New Agent form, and a folder without a `tumwater.json` shows "Default".
 - docs/paseo.md says where the name comes from.
 
 ### Paseo model picker, part 2/3: a pick in Paseo's own model picker is saved to `tumwater.json`, with the choices from Paseo's model lists (requires part 1/3 landed) (reported by the user 2026-12-26)
