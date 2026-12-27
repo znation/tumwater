@@ -617,10 +617,11 @@ export async function stageRunMerge(ctx: RunStageContext): Promise<RunOutcome> {
   const described = await revisionDescription(ctx, desc, priorReview, revisionRound);
   const friction = frictionSnapshot(ctx);
   // The backlog entry this run worked rides the commit trailer (the queue entry used to hold it;
-  // a user-request run works something else and stamps none) — part 3e/7's pin-only merge reads
-  // it back off the commit.
+  // a user-request run works something else and stamps none, unless it staged the claim itself
+  // (recordStagedClaims): that claim is the entry its diff moved, and the queued change must carry
+  // it to release it. Part 3e/7's pin-only merge reads it back off the commit.
   const claim =
-    ctx.state.claim !== undefined && ctx.userPrompt === null
+    ctx.state.claim !== undefined && (ctx.userPrompt === null || ctx.state.claim.source === "staged")
       ? { file: ctx.state.claim.file, key: ctx.state.claim.key, title: ctx.state.claim.title }
       : undefined;
   const message = stagedCommitMessage(ctx, described, revisionRound, friction, priorReview, claim);

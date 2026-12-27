@@ -51,7 +51,9 @@ As a test: two bugfix instances, entry A open and claimed by bugfix-2, and a que
 
 **Fix direction.** Tie a filing prompt to its entry. If the entry is free when the prompt would start a run, give that run the claim. If a sibling holds it, or it is no longer open, drop the prompt with an event. `planWakeText` queues the same kind of prompt for `feature`, so check that path too. Match the recurring-revert ledger on the kind of finding, not the quoted title.
 
-### A run started by a queued prompt leaves its claim behind: its commit carries no Claim trailer, so the claim is not released when the change is queued, and a later release drops the instance's unrelated pending revision (reported by the user 2026-12-27)
+### A `withdrawn` claim release drops a sibling's unrelated pending revision, and doctor's `parallel instances` row asks the operator about a running instance's claim (reported by the user 2026-12-27)
+
+**Split 2026-12-27.** The missing Claim trailer on a queued prompt run's commit is fixed (see "A run started by a queued prompt that staged its own claim" under `## Fixed`). This entry keeps the two parts that remain.
 
 **Symptom.** Doctor's `parallel instances` row says feature's claimed plan "names an entry no longer listed". The plan had merged normally. When the claim was finally released, it took the pending revision of a different plan with it.
 
@@ -64,13 +66,13 @@ As a test: two bugfix instances, entry A open and claimed by bugfix-2, and a que
 - 00:30:13: feature run 3549 starts, also on a queued prompt, and still holds that claim.
 - 00:43:04: that run ends and the claim is released as `withdrawn`. The log warns "dropped the rejected change's revision on" the `--done` plan. The dropped revision was cd7b38d0f, whose own trailer names the ACP `/answer` plan. No work was lost this time, because feature-2 had already merged `/answer` as 43e12153b.
 
-As a test: run a multi-instance role on a user prompt, let the diff move entry A to Done, and check after the next poll that the claim is released as `queued`.
+As a test: a feature run on a queued prompt moves entry A to Done and its change is queued. Run the next poll with a sibling's pending revision in place, and check that the `withdrawn` release of A leaves that revision alone.
 
-**Cause.** `recordStagedClaims` (src/run/run-stage.ts) sets `state.claim` for any unclaimed run that moved an entry. `stageRunMerge` in the same file then stamps the trailer only when `userPrompt === null`. `releaseClaims` (src/scheduling/scope.ts) needs that trailer to release the claim as `queued`. The next prompt is admitted first, and `claimReleaseReason` (src/scheduling/claims.ts) never releases a running instance's claim. Once the run ends, `owesClaimedWork` sees a pending revision and assumes it belongs to the claim, so the release is `withdrawn` and `dropWithdrawnWork` clears the revision.
+**Cause.** The next prompt is admitted first, and `claimReleaseReason` (src/scheduling/claims.ts) never releases a running instance's claim. Once the run ends, `owesClaimedWork` sees a pending revision and assumes it belongs to the claim, so the release is `withdrawn` and `dropWithdrawnWork` clears the revision. The release is only `withdrawn` because the trailer was missing; with the trailer, the change's own claim is released as `queued` first.
 
 **Possible further effect, from reading the code and not seen in the logs.** `recordStagedClaims` compares the next run's moved entries with the leftover claim, with no check for a user prompt. A next run that correctly moves a different entry would get the "assigned one backlog entry but moved a different one" finding.
 
-**Fix direction.** Stamp the trailer when the claim was staged by this same run, whether or not a prompt started it. A prompt run that carries an older assigned claim must still stamp none. A `withdrawn` release should drop a revision only when the rejected commit's own `Claim:` trailer names the withdrawn entry. Separately, `staleClaimEntries` (src/scheduling/claim-entries.ts) should not report a running instance's claim as needing the operator, because the scheduler keeps it on purpose and releases it when the run ends.
+**Fix direction.** A `withdrawn` release should drop a revision only when the rejected commit's own `Claim:` trailer names the withdrawn entry. Separately, `staleClaimEntries` (src/scheduling/claim-entries.ts) should not report a running instance's claim as needing the operator, because the scheduler keeps it on purpose and releases it when the run ends.
 
 ### With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs: the maintenance floor is 0 at that cap, and every auto-restart discards the wait queue. `ci` ran nothing for 22 hours (reported by the user 2026-12-27)
 

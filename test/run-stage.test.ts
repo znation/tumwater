@@ -573,6 +573,25 @@ test("a queued merge records the claim its run worked, so the merge can drop it 
   assert.equal(queueDepth(request.root), 0, "a changed fresh run writes no queue file");
 });
 
+test("a prompt run stamps the claim it staged itself, but not an assigned claim it carries", async () => {
+  // A run started by a queued prompt that staged its own claim (source "staged") must put the
+  // Claim trailer on its commit, or the queued change never releases that claim.
+  const staged = await setup();
+  const stagedClaim = { file: "PLANS.md" as const, key: "alpha", title: "Alpha (planned 2026-01-01 by operator)", at: 5 };
+  const stagedState: RunnerState = { ...freshRunnerState("feature-2"), claim: { ...stagedClaim, source: "staged" as const } };
+  const { ctx: stagedCtx } = makeCtx(staged.root, staged.wt, stagedState, {
+    role: "feature-2",
+    userPrompt: "fix alpha",
+    finalText: "SUMMARY: implement alpha\n",
+  });
+  assert.equal((await stageRunMerge(stagedCtx)).result, "queued");
+  assert.deepEqual(claimOf(sh(staged.wt, "git", "log", "-1", "--format=%B")), {
+    file: "PLANS.md",
+    key: "alpha",
+    title: stagedClaim.title,
+  });
+});
+
 test("a missing SUMMARY is recovered with one follow-up turn", async () => {
   const { root, wt } = await setup();
   const state: RunnerState = freshRunnerState("improve");

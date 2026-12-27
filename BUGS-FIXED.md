@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A run started by a queued prompt that staged its own claim leaves no Claim trailer, so its queued change never releases that claim (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
+
+**Symptom.** Doctor's `parallel instances` row says feature's claimed plan "names an entry no longer listed". The plan had merged normally, but its claim was not released when the change was queued.
+
+**Reproduce.** From .tumwater/log/events.jsonl, 2026-12-27: a feature run started on a queued prompt staged a claim on the `--done` plan it finished (`origin: staged`). The change was queued, and no `released … queued` claim event followed. The merged commit had no `Claim:` line.
+
+**Cause.** `stageRunMerge` (src/run/run-stage.ts) stamped the Claim trailer only when `userPrompt === null`, so a prompt run's commit carried no trailer even when `recordStagedClaims` had staged the claim itself. `releaseClaims` (src/scheduling/scope.ts) needs that trailer to release the claim as `queued`.
+
+**Fix:** `stageRunMerge` stamps the trailer when the run's claim is staged (`source: "staged"`) as well as for a fresh run. A prompt run that carries an assigned claim still stamps none. The `withdrawn` release and `staleClaimEntries` parts stay open in their own entry.
+
+**Validation gap:** none — the existing run-stage fixtures reproduced it: a new test with a staged claim on a prompt run failed before the fix (no trailer) and passes after; no fake was missing.
+
 ### Paseo starts a stopped team just by reading Tumwater's model and mode list: `tumwater acp` launches the team on every `session/new`, including Paseo's discovery session (reported by the user 2026-12-26) (filed by tumwater 2026-12-26) — fixed 2026-12-27 by the bugfix role
 
 **Symptom.** A team the operator stopped starts again without anyone opening a Tumwater agent. To read a provider's models and modes, Paseo starts `tumwater acp`, sends `session/new` for the folder, reads the answer and closes the process. `openTeamSession` (src/acp/acp-session-open.ts) launches the team whenever `readLiveness` says `down`, so that short discovery session starts a real team that outlives it.
