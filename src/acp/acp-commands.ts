@@ -144,8 +144,9 @@ export interface TeamControlDeps {
   /** The status snapshot `/status` renders (src/status/status-data.ts). */
   readStatus: (root: string) => Promise<StatusSnapshot>;
   /** The CLI's unscoped `prompt --list` prose: the whole team's queue as one rendered list
-   * (renderWholeInbox), the empty-inbox line included — the reply `/inbox` gives. */
-  listInbox: (root: string) => string;
+   * (renderWholeInbox), narrowed by the optional grep pattern and including the no-match and
+   * empty-inbox lines — the reply `/inbox` and `/inbox --grep <text>` give. */
+  listInbox: (root: string, pattern?: string) => string;
   /** The CLI's role-scoped `prompt --cancel <n> --role <id>` without `--expect-id`: answers
    * the outcome prose — `cancelled: <preview>` or the gone sentence — and throws the CLI's
    * own out-of-range sentence (cancelRolePrompt, src/inbox/inbox-cancel.ts). */
@@ -401,7 +402,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "wake", inputHint: "[--list | --cancel [<n>]] [--role <id>[,<id>...]] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
-  { name: "inbox", inputHint: "[cancel <role> <n> | top <role> <n> | bottom <role> <n> | edit <role> <n> <text...>]", description: "list the prompts queued for every role, or cancel one, or move one to the front or back, or edit one's text in place" },
+  { name: "inbox", inputHint: "[--grep <text> | cancel <role> <n> | top <role> <n> | bottom <role> <n> | edit <role> <n> <text...>]", description: "list the prompts queued for every role — narrowed by --grep — or cancel one, or move one to the front or back, or edit one's text in place" },
   { name: "plan", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a plan under PLANS.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "bug", inputHint: "[--list [--grep <text> | --ready | --held | --older-than <days>] | --show <n> | --retire <n> [--reason <text>] | --release <n> | --cancel <n> | --top <n> | --bottom <n> | --edit <n> <title>] | <title> + body lines", description: "file a bug under BUGS.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place" },
   { name: "questions", inputHint: "[--show <n>] | [--grep <text>] [--role <id>[,<id>...]] | --answered [-n <count>] [--grep <text>] [--role <id>[,<id>...]]", description: "list the open questions — narrowed by --grep or --role — or show one in full, or list the answered questions newest-first, narrowed by --grep or --role with -n <count> (--show <n> --answered shows one in full)" },

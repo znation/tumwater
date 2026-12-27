@@ -1,6 +1,8 @@
-/** The `/prompt` parser and the `/inbox` ACP command: the queue list and its role-scoped
- * cancel, top, bottom and edit verbs. */
+/** The `/prompt` parser and the `/inbox` ACP command: the queue list (optionally narrowed by
+ * `--grep`) and its role-scoped cancel, top, bottom and edit verbs. */
 
+import { parseGrepFlag, rejectRepeatFlag } from "../cli/cli-args.js";
+import { PROMPT_GREP_VALUE_ERROR } from "../cli/cli-command-args.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { cancelRolePrompt } from "../inbox/inbox-cancel.js";
 import { editRolePrompt } from "../inbox/inbox-edit.js";
@@ -8,7 +10,7 @@ import { movePromptToBottom, movePromptToTop } from "../inbox/inbox-top.js";
 import { promptPreview } from "../inbox/inbox.js";
 import type { TeamControlDeps } from "./acp-commands.js";
 import type { CommandHandler } from "./acp-command-shared.js";
-import { positionFromWord, resolveRoleWord } from "./acp-command-shared.js";
+import { positionFromWord, resolveRoleWord, withCliWording } from "./acp-command-shared.js";
 
 /** The `/prompt` target (part 8): the role word and the prompt body a `/prompt <role> <text>`
  * prompt carries, or null when the text is not a `/prompt`. The server takes a complete, valid
@@ -103,21 +105,36 @@ export function editInboxAt(root: string, role: string, position: number, text: 
 }
 
 /** `/inbox`'s reply: the core's prose verbatim — the rendered whole-team queue, the CLI's
- * empty-inbox line included — so the handler adds no wording of its own and the ACP view
- * cannot drift from `tumwater prompt --list`. Four position verbs follow, each addressed by
- * the per-role numbering the listing prints: `cancel <role> <n>` retracts one queued prompt,
- * `top <role> <n>` moves one to the head of its role's queue and `bottom <role> <n>` to its
- * back, each over the CLI's own role-scoped core; `edit <role> <n> <text...>` rewrites one
- * in place, taking the text from the inline words plus any later lines (body lines alone when
- * the inline words are empty). The role word resolves through the CLI's resolver first (an
- * unknown id answers its wording and touches nothing), and any other rest or an empty
- * replacement refuses with the usage sentence before any core runs. */
+ * empty-inbox and no-match lines included — so the handler adds no wording of its own and the
+ * ACP view cannot drift from `tumwater prompt --list`. A rest starting `--grep` narrows the
+ * list through `parseGrepFlag` with the CLI's missing/empty wording (a flag-shaped value stays
+ * the literal pattern), refuses a repeated `--grep` through `rejectRepeatFlag`, and refuses any
+ * other remainder with the usage sentence before the core runs. Four position verbs follow,
+ * each addressed by the per-role numbering the listing prints: `cancel <role> <n>` retracts one
+ * queued prompt, `top <role> <n>` moves one to the head of its role's queue and `bottom <role>
+ * <n>` to its back, each over the CLI's own role-scoped core; `edit <role> <n> <text...>`
+ * rewrites one in place, taking the text from the inline words plus any later lines (body
+ * lines alone when the inline words are empty). The role word resolves through the CLI's
+ * resolver first (an unknown id answers its wording and touches nothing), and any other rest
+ * or an empty replacement refuses with the usage sentence before any core runs. */
 export const inboxHandler: CommandHandler = async (rest, ctx, deps, bodyLines) => {
+  const usage =
+    "/inbox takes --grep <text>, cancel <role> <n>, top <role> <n>, bottom <role> <n> or edit <role> <n> <text...>";
+  if (rest[0] === "--grep") {
+    return withCliWording(ctx.root, () => {
+      const { rest: remainder, pattern } = parseGrepFlag(rest, PROMPT_GREP_VALUE_ERROR);
+      const trailing = [...remainder];
+      // parseGrepFlag leaves the parsed flag token in rest; drop that occurrence so only a
+      // second --grep counts as a repeat and any other token is a leftover.
+      trailing.splice(trailing.indexOf("--grep"), 1);
+      rejectRepeatFlag(trailing.includes("--grep"), "--grep");
+      if (trailing.length > 0) throw new Error(usage);
+      return deps.listInbox(ctx.root, pattern ?? undefined);
+    });
+  }
   if (rest.length === 0) return deps.listInbox(ctx.root);
   const [verb = "", word = "", rawPosition = ""] = rest;
   const position = positionFromWord(rawPosition);
-  const usage =
-    "/inbox takes cancel, top, bottom or edit: /inbox cancel <role> <n>, /inbox top <role> <n>, /inbox bottom <role> <n> or /inbox edit <role> <n> <text...>";
   if (verb === "edit") {
     if (rest.length < 3 || position === null) throw new Error(usage);
     const inline = rest.slice(3).join(" ").trim();

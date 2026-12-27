@@ -24,6 +24,7 @@ import {
   type TeamControlDeps,
 } from "../src/acp/acp-commands.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
+import { inboxHandler } from "../src/acp/acp-inbox-commands.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
 import { scheduleStop, scheduledStopAt, PAUSE_REASON_MAX } from "../src/team/team-state.js";
@@ -88,7 +89,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
     abortAllRoles: () => { calls.push("abortAllRoles"); return { ok: true, message: "aborted all" }; },
     readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
-    listInbox: (root) => { calls.push(`listInbox:${root}`); return "every inbox is empty"; },
+    listInbox: (root, pattern) => { calls.push(`listInbox:${root}:${pattern ?? "-"}`); return "every inbox is empty"; },
     cancelInboxAt: (_root, role, position) => { calls.push(`cancelInboxAt:${role}:${position}`); return "cancelled: the queued prompt"; },
     topInboxAt: (_root, role, position) => { calls.push(`topInboxAt:${role}:${position}`); return "topped: the queued prompt"; },
     bottomInboxAt: (_root, role, position) => { calls.push(`bottomInboxAt:${role}:${position}`); return "moved to the back: the queued prompt"; },
@@ -956,7 +957,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /^Commands:/);
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
   assert.match(text, /\/wake \[--list \| --cancel \[<n>\]\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role/);
-  assert.match(text, /\/inbox \[cancel <role> <n> \| top <role> <n> \| bottom <role> <n> \| edit <role> <n> <text\.\.\.>\] — list the prompts queued for every role, or cancel one, or move one to the front or back, or edit one's text in place/);
+  assert.match(text, /\/inbox \[--grep <text> \| cancel <role> <n> \| top <role> <n> \| bottom <role> <n> \| edit <role> <n> <text\.\.\.>\] — list the prompts queued for every role — narrowed by --grep — or cancel one, or move one to the front or back, or edit one's text in place/);
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
@@ -1056,10 +1057,43 @@ test("/plan and /bug --top/--bottom with a rest that is not exactly <flag> <n> r
 test("/inbox answers the core's prose verbatim, the call carrying the root", async () => {
   const rendered = "director:\n1. steer the director (queued 2m ago) [17 of 4096 chars]";
   const { deps, calls } = fakeDeps({
-    listInbox: (root) => { calls.push(`listInbox:${root}`); return rendered; },
+    listInbox: (root, pattern) => { calls.push(`listInbox:${root}:${pattern ?? "-"}`); return rendered; },
   });
   assert.equal(await runAcpCommand("/inbox", ctx(), deps), rendered);
-  assert.deepEqual(calls, ["listInbox:/repo"]);
+  assert.deepEqual(calls, ["listInbox:/repo:-"]);
+});
+
+test("/inbox --grep narrows the list through the dep with the pattern", async () => {
+  const rendered = "director:\n2. budget review (queued 2m ago) [13 of 4096 chars]";
+  const { deps, calls } = fakeDeps({
+    listInbox: (root, pattern) => { calls.push(`listInbox:${root}:${pattern ?? "-"}`); return rendered; },
+  });
+  assert.equal(await runAcpCommand("/inbox --grep budget", ctx(), deps), rendered);
+  assert.deepEqual(calls, ["listInbox:/repo:budget"]);
+});
+
+test("/inbox --grep keeps a flag-shaped value as the literal pattern", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/inbox --grep --role", ctx(), deps), "every inbox is empty");
+  assert.deepEqual(calls, ["listInbox:/repo:--role"]);
+});
+
+test("/inbox --grep refusals answer their sentence and call no dep", async () => {
+  const missing = /--grep needs text \(usage: tumwater prompt --list --grep <text>\)/;
+  const cases: [string, RegExp][] = [
+    ["/inbox --grep", missing],
+    ["/inbox --grep a --grep b", /--grep may only be given once/],
+  ];
+  for (const [text, pattern] of cases) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), pattern, text);
+    assert.deepEqual(calls, [], text);
+  }
+  // The empty-value case is a zero-length value token, which the command-word splitter drops,
+  // so drive the handler with the token directly.
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => inboxHandler(["--grep", ""], ctx(), deps, []), missing);
+  assert.deepEqual(calls, [], "an empty --grep records no call");
 });
 
 /** A temp project root carrying the config the queue readers resolve role ids through — the
@@ -1089,6 +1123,61 @@ test("/inbox renders the whole team's queue as the CLI's prompt --list prints it
 test("/inbox answers the CLI's whole-inbox empty line on an empty queue", async () => {
   const reply = await runAcpCommand("/inbox", ctx({ root: queueRoot() }), defaultTeamControlDeps());
   assert.equal(reply, "every inbox is empty");
+});
+
+/** Enqueue the budget-grep seed: two director prompts (a deferred non-match first, the match
+ * second) and two feature prompts (a non-match first, the match second), so a kept row's
+ * unfiltered position and its role's section are both visible. */
+function seedBudgetQueue(root: string): void {
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "re-check coverage", Date.now() + 90 * 60_000);
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "budget review");
+  enqueueRolePrompt(root, "feature", "ship the fix");
+  enqueueRolePrompt(root, "feature", "budget fix");
+}
+
+test("/inbox --grep budget keeps matching rows at their unfiltered positions and equals the CLI", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  seedBudgetQueue(root);
+  const reply = await runAcpCommand("/inbox --grep budget", ctx({ root }), defaultTeamControlDeps());
+  const cli = await expectOk(() => cmdPrompt(root, ["--list", "--grep", "budget"]));
+  assert.equal(`${reply}\n`, cli.stdout, "the ACP narrowed list is byte-identical to the CLI's");
+  const lines = reply.split("\n");
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0], "director:");
+  assert.match(lines[1]!, /^2\. budget review \(queued \S+ ago\) \[13 of 4096 chars\]$/);
+  assert.equal(lines[2], "feature:");
+  assert.match(lines[3]!, /^2\. budget fix \(queued \S+ ago\) \[10 of 4096 chars\]$/);
+  assert.ok(!reply.includes("re-check coverage") && !reply.includes("ship the fix"));
+  const upper = await runAcpCommand("/inbox --grep BUDGET", ctx({ root }), defaultTeamControlDeps());
+  assert.equal(upper, reply, "the pattern matches case-insensitively");
+});
+
+test("/inbox --grep answers the no-match and empty-queue lines", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  seedBudgetQueue(root);
+  assert.equal(
+    await runAcpCommand("/inbox --grep zzz", ctx({ root }), defaultTeamControlDeps()),
+    'no queued prompt matches "zzz"',
+  );
+  assert.equal(
+    await runAcpCommand("/inbox --grep budget", ctx({ root: queueRoot() }), defaultTeamControlDeps()),
+    "every inbox is empty",
+  );
+});
+
+test("/inbox --grep matches a flag-shaped pattern as literal text", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = queueRoot();
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "mention --role here");
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "mention role here");
+  const reply = await runAcpCommand("/inbox --grep --role", ctx({ root }), defaultTeamControlDeps());
+  const lines = reply.split("\n");
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], "director:");
+  assert.match(lines[1]!, /^1\. mention --role here \(queued \S+ ago\) \[19 of 4096 chars\]$/);
+  assert.ok(!reply.includes("mention role here"));
 });
 
 // The `/reviews` queue view: the CLI's post-merge review prose through the same read the CLI
@@ -1313,8 +1402,11 @@ test("/inbox cancel <role> <n> resolves the role and answers the core's outcome 
   assert.deepEqual(calls, ["cancelInboxAt:feature:2"], "the cancel commits and wakes nothing");
 });
 
-test("/inbox refuses every rest but `cancel`, `top`, `bottom` or `edit`", async () => {
+test("/inbox refuses every rest but `--grep`, `cancel`, `top`, `bottom` or `edit`", async () => {
   const refusals = [
+    "/inbox --grep a extra",
+    "/inbox --grep a cancel feature 1",
+    "/inbox --grep a --role qa",
     "/inbox cancel",
     "/inbox cancel feature",
     "/inbox cancel feature x",
@@ -1340,7 +1432,7 @@ test("/inbox refuses every rest but `cancel`, `top`, `bottom` or `edit`", async 
     const { deps, calls } = fakeDeps();
     await assert.rejects(
       () => runAcpCommand(text, ctx(), deps),
-      /\/inbox takes cancel, top, bottom or edit: \/inbox cancel <role> <n>, \/inbox top <role> <n>, \/inbox bottom <role> <n> or \/inbox edit <role> <n> <text\.\.\.>/,
+      /\/inbox takes --grep <text>, cancel <role> <n>, top <role> <n>, bottom <role> <n> or edit <role> <n> <text\.\.\.>/,
       text,
     );
     assert.deepEqual(calls, [], `${text} records no call`);
@@ -1351,7 +1443,7 @@ test("/inbox cancel refuses a position that overflows Number.isInteger as the us
   const { deps, calls } = fakeDeps();
   await assert.rejects(
     () => runAcpCommand(`/inbox cancel feature ${"9".repeat(400)}`, ctx(), deps),
-    /\/inbox takes cancel, top, bottom or edit: \/inbox cancel <role> <n>, \/inbox top <role> <n>, \/inbox bottom <role> <n> or \/inbox edit <role> <n> <text\.\.\.>/,
+    /\/inbox takes --grep <text>, cancel <role> <n>, top <role> <n>, bottom <role> <n> or edit <role> <n> <text\.\.\.>/,
   );
   assert.deepEqual(calls, [], "the overflow position never reaches the cancel core");
 });
@@ -1550,7 +1642,7 @@ test("/inbox edit refusals touch no queue file", async (t) => {
   ]) {
     await assert.rejects(
       () => runAcpCommand(text, ctx({ root }), defaultTeamControlDeps()),
-      /\/inbox takes cancel, top, bottom or edit: \/inbox cancel <role> <n>, \/inbox top <role> <n>, \/inbox bottom <role> <n> or \/inbox edit <role> <n> <text\.\.\.>/,
+      /\/inbox takes --grep <text>, cancel <role> <n>, top <role> <n>, bottom <role> <n> or edit <role> <n> <text\.\.\.>/,
       text,
     );
     assert.equal(fs.readFileSync(file, "utf8"), before, `${text} changes no file`);

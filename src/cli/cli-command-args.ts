@@ -382,8 +382,9 @@ function parsePromptRole(args: string[], roleFlag: number): { role: string | nul
 }
 
 /** The missing-or-empty `--grep` wording parseGrepFlag's own fail uses (parsePromptFlags
- * peels --grep with it, like every sibling filtering view). */
-const PROMPT_GREP_VALUE_ERROR = "--grep needs text (usage: tumwater prompt --list --grep <text>)";
+ * peels --grep with it, like every sibling filtering view; the ACP `/inbox --grep` arm imports
+ * the same wording). */
+export const PROMPT_GREP_VALUE_ERROR = "--grep needs text (usage: tumwater prompt --list --grep <text>)";
 
 /** The `--grep <text>` list-only gate and its pair claim, verbatim. parseGrepFlag — peeled
  * by parsePromptFlags ahead of this — already refuses a missing or empty pattern and treats
