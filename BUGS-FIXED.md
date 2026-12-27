@@ -123,7 +123,7 @@ Suggested: answer `session/new` without launching, then launch only once the ses
 
 **Tests.** `session/new` without `_meta`, followed by the client closing, never calls `launchTeam`. A real open launches exactly once, both with the plugin's `_meta` and without it. An already running team is attached to as today. The `elsewhere` refusal is unchanged.
 
-**Fix:** `openTeamSession` (src/acp/acp-session-open.ts) takes `deferLaunch` and answers a stopped team without launching. `handleSessionNew` (src/acp/acp-server-handlers.ts) defers only a `session/new` without the cards `_meta`; the first prompt, a `running` mode pick, or the grace timer launches the team once, and closing the input cancels the timer (`cancelSessionLaunch`, called from src/acp/acp-server.ts).
+**Fix:** `openTeamSession` (src/acp/acp-session-open.ts) takes `deferLaunch` and answers a stopped team without launching. `handleSessionNew` (src/acp/acp-server-handlers.ts) defers only a `session/new` without the cards `_meta`; the first prompt, a `running` or `paused` mode pick, or the grace timer launches the team once (a launch that throws is reported as a `Could not start the Tumwater team` message), and closing the input cancels the timer (`cancelSessionLaunch`, called from src/acp/acp-server.ts).
 
 **Validation gap:** none — the suite reproduced it: the discovery test failed with the launch at `session/new`, and the two mutants that remove the deferral or the close-cancel each failed it.
 

@@ -70,7 +70,8 @@ Opening a Tumwater agent on a workspace opens a session against that checkout's 
 - **Team down** — the agent starts it, detached, and attaches: the first message reports the
   supervisor's pid and the branch the team merges into. A session that only reads the model and
   mode lists (Paseo's discovery) starts nothing: the team starts once the session sends a prompt,
-  picks Running, or stays connected for a short grace period.
+  picks Running or Paused (Paused then pauses the team it started), or stays connected for a
+  short grace period.
 - **Team running in this checkout** — the agent attaches to it; nothing is restarted.
 - **Team running in another checkout of the same repository** — refused with the one-team-per-
   repository sentence (`this repository's team is already running in <root> on <branch> (pid <n>) —

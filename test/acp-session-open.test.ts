@@ -79,7 +79,12 @@ const CARDS_META = { "tumwater.cards": 1 };
 
 /** A server whose input the test can end (a discovery read closes its side), over the same
  * session-open reads as `serverRig`, with the grace period the test picks. */
-function deferredRig(opts: { states: TeamLiveness[]; launchGraceMs: number }): Rig & { toAgent: PassThrough } {
+function deferredRig(opts: {
+  states: TeamLiveness[];
+  launchGraceMs: number;
+  launchError?: Error;
+  controls?: Parameters<typeof runAcpServer>[0]["controls"];
+}): Rig & { toAgent: PassThrough } {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
   const launches: string[][] = [];
@@ -89,10 +94,12 @@ function deferredRig(opts: { states: TeamLiveness[]; launchGraceMs: number }): R
     output: fromAgent,
     version: "0.0.0-test",
     launchGraceMs: opts.launchGraceMs,
+    ...(opts.controls === undefined ? {} : { controls: opts.controls }),
     sessionOpen: {
       readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
       launchTeam: async (root: string, flags: string[]) => {
         launches.push([root, ...flags]);
+        if (opts.launchError !== undefined) throw opts.launchError;
         return { status: "started", pid: 4242, log: "/fixture/start.log" };
       },
       readPaused: () => false,
@@ -219,6 +226,34 @@ test("a prompt on a session with no _meta launches the stopped team once, before
   const { sessionId } = await rig.client.request("session/new", { cwd: dir }) as { sessionId: string };
   await sendTextPrompt(rig.client, sessionId, "hello");
   assert.equal(rig.launches.length, 1, "the prompt is the proof, so the launch runs at once");
+});
+
+test("a grace-period launch that throws reports the reason instead of crashing the server", async () => {
+  const dir = acpRepo();
+  const rig = deferredRig({ states: [{ state: "down" }], launchGraceMs: 10, launchError: new Error("spawn EACCES") });
+  await rig.client.request("session/new", { cwd: dir });
+  const notes = await sessionUpdates(rig.client, 3);
+  assert.equal(agentText(notes[2]!), "Could not start the Tumwater team: spawn EACCES");
+  assert.equal(rig.launches.length, 1, "the timer tried the launch once");
+});
+
+test("a paused pick on a session with no _meta launches the stopped team once, then pauses it", async () => {
+  const dir = acpRepo();
+  const calls: string[] = [];
+  const rig = deferredRig({
+    states: [{ state: "down" }, { state: "running", root: dir, pid: 4321 }],
+    launchGraceMs: 60_000,
+    controls: {
+      readLiveness: () => (rig.launches.length > 0 ? { state: "running", root: dir, pid: 4242 } : { state: "down" }),
+      readPaused: () => false,
+      pauseEveryone: () => { calls.push("pauseEveryone"); return true; },
+    },
+  });
+  const { sessionId } = await rig.client.request("session/new", { cwd: dir }) as { sessionId: string };
+  const result = await rig.client.request("session/set_mode", { sessionId, modeId: "paused" }) as { currentModeId: string };
+  assert.equal(rig.launches.length, 1, "the pick is the proof, so the launch runs before the mode applies");
+  assert.deepEqual(calls, ["pauseEveryone"], "the pause reaches the team the launch started");
+  assert.equal(result.currentModeId, "paused");
 });
 
 test("an uninitialized checkout opens with no launch and no modes", async () => {
