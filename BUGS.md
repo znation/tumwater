@@ -140,6 +140,8 @@ As a test: a log with long waits, then a `max_concurrent_changed` event that rai
 
 **Fix.** Make the gate accept the operator's `reported by the user <date>` shape in both sections, or make the operator writers emit a shape the gate already reads. Either way, the Paseo entries and every later operator filing must pass, and the gate's `fix:` remedy must name the shape the writers produce. Keep the test that pins the remedy text in step with the change. Do not weaken the check for plan-role and selfcheck stamps.
 
+**Validation gap:** none — the backlog-stamps scan (test/backlog-stamps.test.ts) reproduced it deterministically on main, and the fix in 8adc5fa70 added a test there that the operator's reported-by stamp passes both gates while a dateless one still fails.
+
 ## Verified
 
 - 2026-11-14 run (real): `init` + `config set` scoping (only `feature` enabled, `maxConcurrent 1`, a local free `qwenrunner` model) + `prompt --role feature` + `start --once --json` — one no-change round, then a `.md`-only change merged to main (review-exempt); `status`/`logs`/`history` confirm the merge, linear history, cost $0.00.
