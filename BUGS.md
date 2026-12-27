@@ -35,47 +35,77 @@ Split 2026-12-27 by the plan role from the parked "mode and reopen" bug. Fix thi
 
 **Tests.** `initialize` advertises `loadSession: true` and still advertises `sessionCapabilities.resume` (test/acp-reattach.test.ts asserts `false` today). `session/load` on a saved session answers like `session/resume`: the same config options and mode, one catch-up message, and no team started. `session/load` with an unknown session id or a missing cwd gets the same refusal `session/resume` gives.
 
-### A bug filed with `tumwater bug` is worked twice: its queued prompt starts a `bugfix` run with no claim while a sibling instance is assigned the same entry, and the self-check then reverts the prompt run's finished work (reported by the user 2026-12-27)
+### A queued filing prompt starts a `bugfix` or `feature` run for an entry already claimed or closed (reported by the user 2026-12-27)
 
-**Symptom.** Doctor's `self-check reverts` row reads "bugfix: 2 consecutive runs reverted by the pre-queue self-check". Both runs did what their prompt asked, on an entry a sibling already held.
+Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bug` is worked twice" bug, which the bugfix role found too large for one run. The other half is "A recurring stage self-check finding is deduped by its quoted entry title, so a revert for each new entry files a new bug". They share no file and can land in either order.
 
-**Reproduce.** From .tumwater/log/events.jsonl, 2026-12-26 and 12-27:
+**Symptom.** A bug filed with `tumwater bug` queues a "fix it" prompt for `bugfix` (`bugWakeText`, src/backlog/backlog-write.ts); a plan filed with `tumwater plan` queues one for `feature` (`planWakeText`). Doctor's `self-check reverts` row reads "bugfix: 2 consecutive runs reverted by the pre-queue self-check": both runs did what their prompt asked, on an entry a sibling already held. Seen 2026-12-26 and 12-27:
 
 - 21:57 to 22:08: seven bugs are filed with `tumwater bug`. Each filing lists the entry and queues a "fix it" prompt for `bugfix`.
 - 23:06:19: bugfix-2 is assigned the `set_config_option` entry and bugfix-3 the "Paseo starts a stopped team" entry.
-- 00:17:54: bugfix run 2651 takes the queued prompt for the `set_config_option` entry. It is reverted at 00:19:35.
-- 00:30:30: bugfix run 2653 takes the queued prompt for the "Paseo starts a stopped team" entry. It finishes the fix (its reply reports 22/22 and 402/402 tests passing), and the self-check has it revert everything at 00:34:29.
+- 00:17:54: bugfix run 2651 takes the queued prompt for the `set_config_option` entry; it is reverted at 00:19:35.
+- 00:30:30: bugfix run 2653 takes the queued prompt for the "Paseo starts a stopped team" entry; it finishes the fix, and the self-check reverts everything at 00:34:29.
 
-At 00:42 five prompts were still queued. Three named bugs already fixed on main, and one named a bug whose fix was waiting to merge.
+At 00:42 five prompts were still queued: three named bugs already fixed on main, and one named a bug whose fix was waiting to merge.
 
-As a test: two bugfix instances, entry A open and claimed by bugfix-2, and a queued filing prompt for A in bugfix's inbox. Poll, and check that no run starts for that prompt.
+**Reproduce.** Two bugfix instances, entry A open and claimed by bugfix-2, and a queued filing prompt for A in bugfix's inbox. Poll, and check that no run starts for that prompt.
 
-**Cause.** `claimGroupAdmission` (src/scheduling/admit.ts) assigns no claim to a run admitted for `inbox`. It only refreshes `heldElsewhere`. The prompt (`bugWakeText`, src/backlog/backlog-write.ts) tells the run to fix the entry, while the run's held-entries note says to leave it alone. When the run follows the prompt, `heldMovedFinding` (src/stage/stage-backlog-checks.ts) reverts it. Nothing drops a filing prompt once its entry is claimed or closed.
+**Cause.** `claimGroupAdmission` (src/scheduling/admit.ts) assigns no claim to a run admitted for `inbox`; it only refreshes `heldElsewhere`. The prompt (`bugWakeText`, src/backlog/backlog-write.ts) tells the run to fix the entry, while the run's held-entries note says to leave it alone. When the run follows the prompt, `heldMovedFinding` (src/stage/stage-backlog-checks.ts) reverts it. Nothing drops a filing prompt once its entry is claimed or closed.
 
-**Also.** The doctor row says to "fix the finding the run's filed bug names", but no bug was filed. `routeRevertedFindings` (src/run/run-stage.ts) files one only when the same finding text recurs, and this finding quotes the entry's title, so each entry reads as a new finding.
+**Fix direction.** Tie a filing prompt to its entry. If the entry is free when the prompt would start a run, give that run the claim. If a sibling holds it, or it is no longer open, drop the prompt with an event instead of starting a run. `planWakeText` queues the same kind of prompt for `feature`, so check that path too.
 
-**Fix direction.** Tie a filing prompt to its entry. If the entry is free when the prompt would start a run, give that run the claim. If a sibling holds it, or it is no longer open, drop the prompt with an event. `planWakeText` queues the same kind of prompt for `feature`, so check that path too. Match the recurring-revert ledger on the kind of finding, not the quoted title.
+**Tests.** Root-suite test over the scheduling poll with two instances: a filing prompt whose entry a sibling holds starts no run and is dropped with an event; a prompt for a free entry gives the run the claim; a prompt for an entry no longer open is dropped. The existing scheduling tests still pass.
 
-**Needs review 2026-12-27 by bugfix: too large for one run**
+### A recurring stage self-check finding is deduped by its quoted entry title, so a revert for each new entry files a new bug (reported by the user 2026-12-27)
 
-### With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs: the maintenance floor is 0 at that cap, and every auto-restart discards the wait queue. `ci` ran nothing for 22 hours (reported by the user 2026-12-27)
+Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bug` is worked twice" bug, which the bugfix role found too large for one run. This is the revert-ledger half; the other half is "A queued filing prompt starts a `bugfix` or `feature` run for an entry already claimed or closed".
+
+**Symptom.** The doctor row says to "fix the finding the run's filed bug names", but no bug was filed. `routeRevertedFindings` (src/run/run-stage.ts) files a bug only when the same finding text recurs, and the finding that a prompt run worked on a held entry quotes the entry's title (`heldMovedFinding`), so each entry reads as a new finding.
+
+**Cause.** `recordRevertedFindings` (src/run/self-check-reverts.ts) keys each revert on `revertKey(finding)`, which keeps the whole finding text, including the quoted entry title, so reverts across different entries never match.
+
+**Fix direction.** Match the recurring-revert ledger on the kind of finding, not the quoted title, so reverts across different entries count as one recurrence and reuse the filed bug. Keep the quoted title in the bug body, not in the dedupe key.
+
+**Tests.** Two reverts of `heldMovedFinding` findings quoting different entry titles file one bug, and a third reuses it; two different finding kinds do not count as one recurrence.
+
+### With `maxConcurrent` 1, maintenance roles starve behind work runs: the maintenance floor is 0 at that cap (reported by the user 2026-12-27)
+
+Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. This part is the cap-1 fairness rule. The next part, "A parked maintenance waiter's place is discarded on auto-restart", builds on it and should land after it; "The `ci parity` doctor row does not name waiting for a run slot as a possible stall cause" is independent.
 
 **Symptom.** Doctor reports `ci parity` as "stale and stalled" and `remote CI` as not recorded in over 3 days. Part of that gap is the team being stopped from 2026-12-24 00:33 to 12-26 01:45. After it came back, `ci` was enabled, not paused and due, but could not get a run slot.
 
 **Reproduce.** From .tumwater/log/events.jsonl and events.jsonl.1. The cap was 1 until 2026-12-26 22:01, then 2, then 5 from 12-27 00:16.
 
 - `ci` started no run between 12-26 02:07 and 12-27 00:19.
-- Its `provider_wait` events in that time are 45, 253, 256, 248, 259 and 260 minutes. Each ended at an auto-restart, not at a run.
+- Its `provider_wait` events in that time are 45, 253, 256, 248, 259 and 260 minutes.
 - No maintenance role started a run between 09:55 and 22:01 on 12-26.
 - Maintenance runs resumed at 22:01, when the cap went to 2 and the floor became 1.
 
 As a test: a semaphore with capacity 1 and the floor `maintenanceFloorCount(1)` gives, one tier-1 waiter parked, and a new tier-0 waiter arriving before each release. The tier-1 waiter is never granted.
 
-**Cause.** `maintenanceFloorCount` (src/concurrency/semaphore.ts) returns 0 at cap 1, so tier order alone decides, and a tier-0 arrival always goes first. The two-hour age bound was removed on 2026-12-19 because "the floor already bounds a maintenance wait by the next release". That does not hold at cap 1. Putting the bound back would not be enough, because the queue and its park times live in one process and auto-restarts come about every four hours.
+**Cause.** `maintenanceFloorCount` (src/concurrency/semaphore.ts) returns 0 at cap 1, so tier order alone decides, and a tier-0 arrival always goes first. The two-hour age bound was removed on 2026-12-19 because "the floor already bounds a maintenance wait by the next release"; that does not hold at cap 1.
 
-**Fix direction.** Give maintenance a bounded share at cap 1, for example the next free slot after a set number of work runs in a row, and make the count or the wait's start survive a restart. Correct the `Waiter` doc comment. The `ci parity` row should also name waiting for a run slot as a possible cause, since "disabled, paused, or unable to record" was wrong here.
+**Fix direction.** Give maintenance a bounded share at cap 1, for example the next free slot after a set number of work runs in a row, so back-to-back maintenance waiters cannot starve work either. Correct the `Waiter` doc comment in src/concurrency/semaphore.ts, which claims the floor bounds a maintenance wait.
 
-**Needs review 2026-12-27 by bugfix: too large for one run.** The fix is two separate changes. (1) A cap-1 fairness rule in src/concurrency/semaphore.ts: `maintenanceFloorCount(1)` returns 0, and a floor of 1 would let back-to-back maintenance waiters starve work, so the bounded-share rule (for example, a work-runs-in-a-row counter) is a design choice for the plan role. (2) Surviving auto-restart: the queue and its park stamps live in one process, so persisting the wait start or the share count means new orchestrator state. The `ci parity` doctor row text is a small third piece. Split along these lines.
+**Tests.** A semaphore test at capacity 1: with one tier-1 waiter parked and a new tier-0 waiter arriving before each release, the tier-1 waiter is granted within the bounded share; back-to-back maintenance waiters do not starve tier-0 work. The existing floor tests pass.
+
+### A parked maintenance waiter's place is discarded on auto-restart (reported by the user 2026-12-27)
+
+Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. Fix this after "With `maxConcurrent` 1, maintenance roles starve behind work runs", whose share rule this persists across restarts.
+
+**Symptom.** Every `provider_wait` of `ci` from 12-26 02:07 to 12-27 00:19 (45, 253, 256, 248, 259 and 260 minutes) ended at an auto-restart, not at a run. The wait queue and its park stamps live in one process (`Semaphore`, src/concurrency/semaphore.ts), and auto-restarts come about every four hours, so each restart discarded the waiter's place.
+
+**Fix direction.** Make the wait's start or the cap-1 bounded-share count survive an auto-restart (new orchestrator state; `new Semaphore` is constructed in src/orchestrator/orchestrator.ts), so a restart does not reset a maintenance waiter's place.
+
+**Tests.** A parked maintenance waiter (or the share count) recorded before a restart is still honored after it and is granted within the bounded share.
+
+### The `ci parity` doctor row does not name waiting for a run slot as a possible stall cause (reported by the user 2026-12-27)
+
+Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. Independent of its siblings.
+
+**Symptom.** `checkCiParity` (src/doctor/doctor-activity-checks.ts) warns "so the ci role is disabled, paused, or unable to record" for a stall that was really `ci` waiting for a run slot behind work runs.
+
+**Fix direction.** Add waiting for a run slot as a possible cause in the stalled `ci parity` warn text. Update the pinned wording in test/doctor-checks.test.ts and test/docs-cli-audit-doctor-checks.test.ts (the latter matches the row's full prefix) and any doctor doc naming that cause.
 
 ## Fixed
 
