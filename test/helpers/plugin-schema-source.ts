@@ -22,7 +22,8 @@
  * test/paseo-plugin-agent-tools.test.ts, test/paseo-plugin-card-schemas.test.ts,
  * test/paseo-plugin-card-transformer.test.ts, test/paseo-plugin-client-badges.test.ts,
  * test/paseo-plugin-client-cards.test.ts, test/paseo-plugin-client-team-panel.test.ts,
- * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-provider.test.ts,
+ * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-model-picker-shell.test.ts,
+ * test/paseo-plugin-provider.test.ts,
  * test/paseo-plugin-server-entry.test.ts, test/paseo-plugin-status-schema.test.ts,
  * test/paseo-plugin-status-shell.test.ts, test/paseo-plugin-tumwater-cli.test.ts,
  * test/paseo-plugin-usage-source.test.ts, test/paseo-plugin-watchers.test.ts,
@@ -114,8 +115,8 @@ export async function loadPluginSource<T>(relPath: string): Promise<T | undefine
  * it after importing this module: node runs the last-registered hook first, so this hook wins
  * over the module's own `@getpaseo/*` re-resolution for that one specifier and defers every
  * other specifier — the bare `@getpaseo/plugin` and `zod` the plugin source imports included —
- * to the module's hook. Readers: the five server-shell tests (agent-tools, status-shell,
- * tumwater-cli, watchers, worktree-shell). */
+ * to the module's hook. Readers: the six server-shell tests (agent-tools, model-picker-shell,
+ * status-shell, tumwater-cli, watchers, worktree-shell). */
 export function installFakeSdk(source: string): string {
   const url = `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`;
   registerHooks({

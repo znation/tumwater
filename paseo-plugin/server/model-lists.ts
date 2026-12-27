@@ -38,6 +38,35 @@ export interface ModelListHandle {
   };
 }
 
+/** The models from `paseo provider models <id> --json`: CLI rows name the label `model` and
+ * the thinking levels `thinkingOptionIds`, unlike the handle's `{ models: [{ label,
+ * thinkingOptions }] }`. Accepts either shape, so a future CLI change to the handle shape still
+ * reads. */
+function readCliModels(value: unknown): PaseoModel[] {
+  if (!Array.isArray(value)) return readPaseoModels(value);
+  return readPaseoModels(
+    value.map((entry) => {
+      if (entry === null || typeof entry !== "object") return entry;
+      const record = entry as {
+        label?: unknown;
+        model?: unknown;
+        thinkingOptions?: unknown;
+        thinkingOptionIds?: unknown;
+      };
+      const thinkingOptions = Array.isArray(record.thinkingOptions)
+        ? record.thinkingOptions
+        : Array.isArray(record.thinkingOptionIds)
+          ? record.thinkingOptionIds.map((id) => ({ id, label: id }))
+          : undefined;
+      return {
+        ...record,
+        label: typeof record.label === "string" ? record.label : record.model,
+        ...(thinkingOptions !== undefined ? { thinkingOptions } : {}),
+      };
+    }),
+  );
+}
+
 /** One provider's list through the handle, or the CLI when no handle exists yet. Undefined when
  * the list could not be read, so the caller leaves that provider out. */
 async function listProvider(provider: string, handle: ModelListHandle | undefined): Promise<readonly PaseoModel[] | undefined> {
@@ -47,15 +76,15 @@ async function listProvider(provider: string, handle: ModelListHandle | undefine
       return readPaseoModels(payload);
     }
     const { stdout } = await execCommand("paseo", ["provider", "models", provider, "--json"]);
-    return readPaseoModels(JSON.parse(stdout) as unknown);
+    return readCliModels(JSON.parse(stdout) as unknown);
   } catch {
     return undefined;
   }
 }
 
 /** Every tumwater backend's list that Paseo answered, in PICKER_PROVIDERS' order. A failed
- * provider is left out; an empty one stays, with no models. The handle is read per provider, so
- * a handle that arrives mid-fetch is used for the rest. */
+ * provider is left out; an empty one stays, with no models. The handle is read for every
+ * provider before the first await yields, so all providers use the same source. */
 async function fetchPickerListings(getHandle: () => ModelListHandle | undefined): Promise<PaseoModelListing[]> {
   const answers = await Promise.all(
     PICKER_PROVIDERS.map(async (provider) => {
@@ -170,7 +199,7 @@ export function createModelPickerTransformer(
   return {
     async discover(catalog) {
       listings = await fetchListings(getHandle);
-      return { ...catalog, models: toProviderModels(mergePickerModels(listings)) };
+      return { ...catalog, models: toProviderModels(mergePickerModels(listings, catalog.defaultModel)) };
     },
     config(state, context) {
       gate.noteConfig(context.sessionId);
