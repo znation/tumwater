@@ -98,6 +98,23 @@ As a test: run a multi-instance role on a user prompt, let the diff move entry A
 
 **Fix direction.** Stamp the trailer when the claim was staged by this same run, whether or not a prompt started it. A prompt run that carries an older assigned claim must still stamp none. A `withdrawn` release should drop a revision only when the rejected commit's own `Claim:` trailer names the withdrawn entry. Separately, `staleClaimEntries` (src/scheduling/claim-entries.ts) should not report a running instance's claim as needing the operator, because the scheduler keeps it on purpose and releases it when the run ends.
 
+### With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs: the maintenance floor is 0 at that cap, and every auto-restart discards the wait queue. `ci` ran nothing for 22 hours (reported by the user 2026-12-27)
+
+**Symptom.** Doctor reports `ci parity` as "stale and stalled" and `remote CI` as not recorded in over 3 days. Part of that gap is the team being stopped from 2026-12-24 00:33 to 12-26 01:45. After it came back, `ci` was enabled, not paused and due, but could not get a run slot.
+
+**Reproduce.** From .tumwater/log/events.jsonl and events.jsonl.1. The cap was 1 until 2026-12-26 22:01, then 2, then 5 from 12-27 00:16.
+
+- `ci` started no run between 12-26 02:07 and 12-27 00:19.
+- Its `provider_wait` events in that time are 45, 253, 256, 248, 259 and 260 minutes. Each ended at an auto-restart, not at a run.
+- No maintenance role started a run between 09:55 and 22:01 on 12-26.
+- Maintenance runs resumed at 22:01, when the cap went to 2 and the floor became 1.
+
+As a test: a semaphore with capacity 1 and the floor `maintenanceFloorCount(1)` gives, one tier-1 waiter parked, and a new tier-0 waiter arriving before each release. The tier-1 waiter is never granted.
+
+**Cause.** `maintenanceFloorCount` (src/concurrency/semaphore.ts) returns 0 at cap 1, so tier order alone decides, and a tier-0 arrival always goes first. The two-hour age bound was removed on 2026-12-19 because "the floor already bounds a maintenance wait by the next release". That does not hold at cap 1. Putting the bound back would not be enough, because the queue and its park times live in one process and auto-restarts come about every four hours.
+
+**Fix direction.** Give maintenance a bounded share at cap 1, for example the next free slot after a set number of work runs in a row, and make the count or the wait's start survive a restart. Correct the `Waiter` doc comment. The `ci parity` row should also name waiting for a run slot as a possible cause, since "disabled, paused, or unable to record" was wrong here.
+
 ## Fixed
 
 ## Verified
