@@ -108,8 +108,9 @@ export interface TeamControlDeps {
   readLiveness: (root: string) => TeamLiveness;
   /** Is the team-wide pause marker standing (src/team/team-state.ts). */
   readPaused: (root: string) => boolean;
-  /** The detached launch (part 2b's startTeamDetached), called with no flags. */
-  startTeam: (root: string) => Promise<DetachedStartOutcome>;
+  /** The detached launch (part 2b's startTeamDetached). `window` is the `for <duration>` word as
+   * typed, passed to the child as `--for <window>`; without one the launch carries no flags. */
+  startTeam: (root: string, window?: string) => Promise<DetachedStartOutcome>;
   /** The immediate stop (operator-intent's stopTeamNow, shared with `tumwater stop`). */
   stopNow: (root: string) => "signalled" | "gone" | "not running";
   /** The scheduled stop (operator-intent's requestScheduledStop). */
@@ -290,7 +291,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
   return {
     readLiveness: teamLiveness,
     readPaused: isTeamPaused,
-    startTeam: (root) => startTeamDetached(root, []),
+    startTeam: (root, window) => startTeamDetached(root, window === undefined ? [] : ["--for", window]),
     stopNow: stopTeamNow,
     scheduleStop: requestScheduledStop,
     cancelScheduledStop: cancelScheduledStopMessage,
@@ -418,7 +419,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "help", inputHint: "", description: "list the available commands" },
   { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges" },
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
-  { name: "start", inputHint: "", description: "start the team when it is down" },
+  { name: "start", inputHint: "[for <duration>]", description: "start the team when it is down, for a window when given one" },
   { name: "stop", inputHint: "[in <duration> | --cancel]", description: "stop the team now, or at a time, or drop the scheduled stop" },
   { name: "pause", inputHint: "[<role…>] [for <duration>] [--reason <text>]", description: "pause the team or the named roles, with --reason <text> stating why the whole team is paused" },
   { name: "resume", inputHint: "[<role…>]", description: "resume the team or the named roles" },

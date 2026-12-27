@@ -56,7 +56,10 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
   const deps: TeamControlDeps = {
     readLiveness: () => ({ state: "down" }),
     readPaused: () => false,
-    startTeam: async () => { calls.push("startTeam"); return { status: "started", pid: 77, log: "" }; },
+    startTeam: async (_root, window) => {
+      calls.push(window === undefined ? "startTeam" : `startTeam:${window}`);
+      return { status: "started", pid: 77, log: "" };
+    },
     stopNow: () => { calls.push("stopNow"); return "signalled"; },
     scheduleStop: (_root, ms) => { calls.push(`scheduleStop:${ms}`); return { ok: true, message: "scheduled" }; },
     cancelScheduledStop: (root) => { calls.push(`cancelScheduledStop:${root}`); return "scheduled stop cancelled"; },
@@ -344,6 +347,56 @@ test("/start answers a failed launch with its reason and log tail", async () => 
   const reply = await runAcpCommand("/start", ctx(), deps);
   assert.match(reply, /The team did not start: the child exited \(code 1\)\./);
   assert.match(reply, /Start log \(last lines\):\nboom/);
+});
+
+test("/start for <duration> launches the window and says it runs for that long", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/start for 8h", ctx(), deps),
+    "Started the Tumwater team in the background (supervisor pid 77). It runs for 8h, then finishes current work and stops.",
+  );
+  assert.deepEqual(calls, ["startTeam:8h"]);
+});
+
+test("/start for <duration> answers a failed launch without the window sentence", async () => {
+  const { deps } = fakeDeps({
+    startTeam: async () => ({ status: "failed", reason: "the child exited (code 1)", tail: "boom", log: "" }),
+  });
+  const reply = await runAcpCommand("/start for 8h", ctx(), deps);
+  assert.match(reply, /^The team did not start: the child exited \(code 1\)\./);
+  assert.doesNotMatch(reply, /It runs for/);
+});
+
+test("/start for <duration> refuses while the team runs and does not launch", async () => {
+  const up = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 9 }) });
+  assert.equal(
+    await runAcpCommand("/start for 8h", ctx(), up.deps),
+    "The team is already running — /start only applies while it is down.",
+  );
+  assert.deepEqual(up.calls, []);
+});
+
+test("/start refuses an over-cap, unparseable, or stray window before any launch", async () => {
+  const probe = (_name: string) => fakeDeps();
+  const over = probe("over");
+  await assert.rejects(runAcpCommand("/start for 91d", ctx(), over.deps), /start --for is capped at 90d/);
+  const soon = probe("soon");
+  await assert.rejects(runAcpCommand("/start for soon", ctx(), soon.deps), /needs a duration like 45s/);
+  for (const line of ["/start for", "/start 8h", "/start for 8h extra"]) {
+    const bad = probe(line);
+    await assert.rejects(runAcpCommand(line, ctx(), bad.deps), /start takes nothing, or `for <duration>`/);
+    assert.deepEqual(bad.calls, []);
+  }
+  assert.deepEqual(over.calls, []);
+  assert.deepEqual(soon.calls, []);
+});
+
+test("/help lists the start row with the for-window form", () => {
+  const { deps } = fakeDeps();
+  assert.ok(
+    helpText(ctx(), deps).includes("/start [for <duration>] — start the team when it is down, for a window when given one"),
+    "/help's start row must carry the for-window form",
+  );
 });
 
 test("/stop answers each outcome and schedules `in <duration>`", async () => {

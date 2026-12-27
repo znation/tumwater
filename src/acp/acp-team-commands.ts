@@ -139,13 +139,27 @@ async function initTail(ctx: CommandContext, deps: TeamControlDeps): Promise<str
 export const statusHandler: CommandHandler = async (_rest, ctx, deps) =>
   statusText(await deps.readStatus(ctx.root)) + "\n" + lastMergesSection(ctx.root);
 
-/** `/start`: the detached launch when the team is down; the picker's `running` is the same
- * core, and an elsewhere lease refuses before anything is written. */
-export const startHandler: CommandHandler = async (_rest, ctx, deps) => {
+/** `/start [for <duration>]`: the words parse first, capped as the CLI's `start --for` caps them,
+ * so a refused window launches nothing. Only nothing, or `for <duration>`, is accepted. */
+async function parseStartWindow(root: string, rest: string[]): Promise<{ word: string; ms: number } | null> {
+  if (rest.length === 0) return null;
+  const word = rest[1];
+  if (rest.length !== 2 || rest[0] !== "for" || word === undefined)
+    throw new Error("start takes nothing, or `for <duration>`");
+  return { word, ms: await parseCappedDurationMs(root, "start --for", word) };
+}
+
+/** `/start`: the detached launch when the team is down, for the window when one is given; the
+ * picker's `running` is the same core, and an elsewhere lease refuses before any write. */
+export const startHandler: CommandHandler = async (rest, ctx, deps) => {
+  const window = await parseStartWindow(ctx.root, rest);
   const l = deps.readLiveness(ctx.root);
   if (l.state === "elsewhere") throw elsewhereError(l);
   if (l.state === "running" || l.state === "restarting") return "The team is already running.";
-  return startReply(await deps.startTeam(ctx.root));
+  if (window === null) return startReply(await deps.startTeam(ctx.root));
+  const outcome = await deps.startTeam(ctx.root, window.word);
+  if (outcome.status === "failed") return startReply(outcome);
+  return `${startReply(outcome)} It runs for ${durationLabel(window.ms)}, then finishes current work and stops.`;
 };
 
 /** `/stop [in <duration> | --cancel]`: the scheduled stop when timed (the CLI's duration

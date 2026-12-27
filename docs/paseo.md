@@ -104,7 +104,7 @@ Paseo's composer:
 | `/help` | list the available commands |
 | `/status` | team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges |
 | `/init <brief> \| --adopt \| --copy` | initialize this checkout |
-| `/start` | start the team when it is down |
+| `/start [for <duration>]` | start the team when it is down, for a window when given one |
 | `/stop [in <duration> \| --cancel]` | stop the team now, or at a time, or drop the scheduled stop |
 | `/pause [<role…>] [for <duration>] [--reason <text>]` | pause the team or the named roles, with --reason <text> stating why the whole team is paused |
 | `/resume [<role…>]` | resume the team or the named roles |
