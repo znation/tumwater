@@ -16,27 +16,6 @@ Split 2026-12-27 by the plan role from the parked "mode and reopen" bug. Fix thi
 
 **Tests.** `initialize` advertises `loadSession: true` and still advertises `sessionCapabilities.resume` (test/acp-reattach.test.ts asserts `false` today). `session/load` on a saved session answers like `session/resume`: the same config options and mode, one catch-up message, and no team started. `session/load` with an unknown session id or a missing cwd gets the same refusal `session/resume` gives.
 
-### A queued filing prompt starts a `bugfix` or `feature` run for an entry already claimed or closed (reported by the user 2026-12-27)
-
-Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bug` is worked twice" bug, which the bugfix role found too large for one run. The other half is "A recurring stage self-check finding is deduped by its quoted entry title, so a revert for each new entry files a new bug". They share no file and can land in either order.
-
-**Symptom.** A bug filed with `tumwater bug` queues a "fix it" prompt for `bugfix` (`bugWakeText`, src/backlog/backlog-write.ts); a plan filed with `tumwater plan` queues one for `feature` (`planWakeText`). Doctor's `self-check reverts` row reads "bugfix: 2 consecutive runs reverted by the pre-queue self-check": both runs did what their prompt asked, on an entry a sibling already held. Seen 2026-12-26 and 12-27:
-
-- 21:57 to 22:08: seven bugs are filed with `tumwater bug`. Each filing lists the entry and queues a "fix it" prompt for `bugfix`.
-- 23:06:19: bugfix-2 is assigned the `set_config_option` entry and bugfix-3 the "Paseo starts a stopped team" entry.
-- 00:17:54: bugfix run 2651 takes the queued prompt for the `set_config_option` entry; it is reverted at 00:19:35.
-- 00:30:30: bugfix run 2653 takes the queued prompt for the "Paseo starts a stopped team" entry; it finishes the fix, and the self-check reverts everything at 00:34:29.
-
-At 00:42 five prompts were still queued: three named bugs already fixed on main, and one named a bug whose fix was waiting to merge.
-
-**Reproduce.** Two bugfix instances, entry A open and claimed by bugfix-2, and a queued filing prompt for A in bugfix's inbox. Poll, and check that no run starts for that prompt.
-
-**Cause.** `claimGroupAdmission` (src/scheduling/admit.ts) assigns no claim to a run admitted for `inbox`; it only refreshes `heldElsewhere`. The prompt (`bugWakeText`, src/backlog/backlog-write.ts) tells the run to fix the entry, while the run's held-entries note says to leave it alone. When the run follows the prompt, `heldMovedFinding` (src/stage/stage-backlog-checks.ts) reverts it. Nothing drops a filing prompt once its entry is claimed or closed.
-
-**Fix direction.** Tie a filing prompt to its entry. If the entry is free when the prompt would start a run, give that run the claim. If a sibling holds it, or it is no longer open, drop the prompt with an event instead of starting a run. `planWakeText` queues the same kind of prompt for `feature`, so check that path too.
-
-**Tests.** Root-suite test over the scheduling poll with two instances: a filing prompt whose entry a sibling holds starts no run and is dropped with an event; a prompt for a free entry gives the run the claim; a prompt for an entry no longer open is dropped. The existing scheduling tests still pass.
-
 ### A recurring stage self-check finding is deduped by its quoted entry title, so a revert for each new entry files a new bug (reported by the user 2026-12-27)
 
 Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bug` is worked twice" bug, which the bugfix role found too large for one run. This is the revert-ledger half; the other half is "A queued filing prompt starts a `bugfix` or `feature` run for an entry already claimed or closed".

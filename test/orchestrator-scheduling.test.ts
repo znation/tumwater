@@ -34,6 +34,7 @@ import { APPROVE_PI, assistantLine } from "./fixtures/pi-events.js";
 import { eventsOfType, unwritableEvents, writeEvents } from "./fixtures/log-fixtures.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
 import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { bugWakeText, planWakeText } from "../src/backlog/backlog-write.js";
 import { roleInboxDir } from "../src/paths.js";
 import { queueFileName } from "../src/files/file-queue.js";
 import { ensureParentDir, writeTextAtomic } from "../src/files/files.js";
@@ -1196,6 +1197,85 @@ test("a bugfix primary stands down when siblings hold every eligible bug, but se
   const second2 = fakeRunner("bugfix-2", config);
   const reasons2 = await reasonsOf(schedulingCtx(none, [primary2, second2], roleProviders));
   assert.equal(reasons2.has(primary2), true);
+});
+
+function twoBugfixInstances(): TumwaterConfig {
+  const config = defaultConfig();
+  config.roles.bugfix = { enabled: true, instances: 2 };
+  return config;
+}
+
+/** An idle runner whose scheduled clock is not due, so only a queued prompt can admit it. */
+function inboxOnlyRunner(config: TumwaterConfig, role: string): RoleRunner {
+  const r = fakeRunner(role, config);
+  r.state.runs = 1;
+  r.state.nextRunAt = T0 + HOUR;
+  r.state.backoffSeconds = 30;
+  return r;
+}
+
+test("a filing prompt for an entry a sibling holds starts no run and is dropped with an event", async () => {
+  const root = tmpdir("tumwater-scheduling-filing-held-");
+  fs.writeFileSync(path.join(root, "BUGS.md"), bugsFile(OPEN_BUG));
+  const config = twoBugfixInstances();
+  const primary = inboxOnlyRunner(config, "bugfix");
+  const second = inboxOnlyRunner(config, "bugfix-2");
+  second.state.claim = { file: "BUGS.md", key: "live bug", title: "Live bug (found by x 2026-01-01)", at: T0, source: "assigned" };
+  enqueueRolePrompt(root, "bugfix", bugWakeText("Live bug"));
+  const ctx = schedulingCtx(root, [primary, second], new Map([["bugfix", undefined], ["bugfix-2", undefined]]));
+  ctx.openBugsNow = true;
+  const reasons = await reasonsOf(ctx);
+  assert.equal(reasons.has(primary), false, "the held entry starts no run for the queued prompt");
+  assert.equal(fs.readdirSync(roleInboxDir(root, "bugfix")).length, 0, "the stale prompt is gone");
+  const dropped = eventsOfType(root, "prompt_cancelled");
+  assert.equal(dropped.length, 1, "the drop is logged as a prompt_cancelled event");
+  assert.equal(dropped[0]?.source, "bugfix");
+});
+
+test("a filing prompt for a free entry gives the run that entry's claim", async () => {
+  const root = tmpdir("tumwater-scheduling-filing-free-");
+  const other = "### Other bug (found by x 2026-01-01)\n\nBody.\n";
+  fs.writeFileSync(path.join(root, "BUGS.md"), bugsFile(OPEN_BUG, other));
+  const config = twoBugfixInstances();
+  const primary = inboxOnlyRunner(config, "bugfix");
+  const second = inboxOnlyRunner(config, "bugfix-2");
+  enqueueRolePrompt(root, "bugfix", bugWakeText("Other bug"));
+  const ctx = schedulingCtx(root, [primary, second], new Map([["bugfix", undefined], ["bugfix-2", undefined]]));
+  ctx.openBugsNow = true;
+  const reasons = await reasonsOf(ctx);
+  assert.equal(reasons.get(primary), "inbox");
+  assert.equal(primary.state.claim?.key, "other bug", "the prompt's own entry is claimed, not the first free one");
+  assert.equal(primary.state.claim?.title, "Other bug (found by x 2026-01-01)");
+  assert.equal(second.state.claim, undefined);
+  assert.equal(fs.readdirSync(roleInboxDir(root, "bugfix")).length, 1, "the free prompt stays queued for its run");
+  assert.equal(eventsOfType(root, "prompt_cancelled").length, 0);
+});
+
+test("a filing prompt for an entry no longer open is dropped", async () => {
+  const root = tmpdir("tumwater-scheduling-filing-closed-");
+  fs.writeFileSync(path.join(root, "BUGS.md"), bugsFile());
+  const config = twoBugfixInstances();
+  const primary = inboxOnlyRunner(config, "bugfix");
+  const second = inboxOnlyRunner(config, "bugfix-2");
+  enqueueRolePrompt(root, "bugfix", bugWakeText("Live bug"));
+  const reasons = await reasonsOf(schedulingCtx(root, [primary, second], new Map([["bugfix", undefined], ["bugfix-2", undefined]])));
+  assert.equal(reasons.has(primary), false, "a closed entry's prompt starts no run");
+  assert.equal(fs.readdirSync(roleInboxDir(root, "bugfix")).length, 0);
+  assert.equal(eventsOfType(root, "prompt_cancelled").length, 1);
+});
+
+test("a plan filing prompt for a closed plan is dropped from feature's inbox", async () => {
+  const root = tmpdir("tumwater-scheduling-filing-plan-closed-");
+  fs.writeFileSync(path.join(root, "PLANS.md"), "# Plans\n\n## Planned\n\n## Done\n");
+  const config = defaultConfig();
+  config.roles.feature = { enabled: true, instances: 2 };
+  const primary = inboxOnlyRunner(config, "feature");
+  const second = inboxOnlyRunner(config, "feature-2");
+  enqueueRolePrompt(root, "feature", planWakeText("Gone plan"));
+  const reasons = await reasonsOf(schedulingCtx(root, [primary, second], new Map([["feature", undefined], ["feature-2", undefined]])));
+  assert.equal(reasons.has(primary), false, "a closed plan's prompt starts no run");
+  assert.equal(fs.readdirSync(roleInboxDir(root, "feature")).length, 0);
+  assert.equal(eventsOfType(root, "prompt_cancelled").length, 1);
 });
 
 test("a stale held-entries list is cleared once the role has no claim group", async () => {

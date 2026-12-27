@@ -7,6 +7,7 @@
  * `noteSkip(root, runner, undefined)`, the `reasons` entry and the `writing` increment when an
  * admitted runner actually starts. */
 import { assignNext } from "./claims.js";
+import { headFilingKey } from "./filing-prompts.js";
 import { eligibleEntries, type EligibleEntry } from "../backlog/backlog-eligibility.js";
 import { logEventBestEffort } from "../events/events.js";
 import type { RoleRunner } from "../runner/runner.js";
@@ -114,7 +115,20 @@ function claimGroupAdmission(
       // finishes its own unrecorded entry
       runner.state.heldElsewhere = heldTitlesOf(claimGroup.eligible, claimGroup.held);
       return "admitted";
-    } else if (reason !== "inbox" && reason !== "resume") {
+    } else if (reason === "inbox") {
+      // A filing wake is tied to its entry: a free one gives this run that exact claim,
+      // while reconcileFilingPrompts has already dropped prompts for closed or held entries.
+      const key = headFilingKey(scope, runner);
+      const pick =
+        key !== null && !claimGroup.hold
+          ? claimGroup.eligible.find((e) => e.key === key && !claimGroup.held.has(e.key))
+          : undefined;
+      if (pick) {
+        recordAssignedClaim(scope, runner, pick, claimGroup.held);
+        runner.state.heldElsewhere = undefined;
+        return "admitted";
+      }
+    } else if (reason !== "resume") {
       // The group holds an unclaimed mid-entry sibling: assign nothing this poll, or a
       // sibling could be handed that same entry (the reported `feature-2`/`bugfix-2`
       // duplication). It resolves the moment the sibling settles.

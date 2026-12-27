@@ -551,15 +551,37 @@ export function fileBugFromText(root: string, text: string, usage: string): File
   return fileFromText(root, "bug", text, usage);
 }
 
+/** The fixed framing of bugWakeText, shared by the wake writer and filingWakeOf so the two
+ * cannot drift on the prompt shape. */
+const BUG_WAKE_OPEN = 'The user filed a new bug with `tumwater bug`: "';
+const BUG_WAKE_CLOSE = '" — it is under BUGS.md ## Open; fix it.';
+const PLAN_WAKE_OPEN = 'The user requested a plan with `tumwater plan`: "';
+const PLAN_WAKE_CLOSE = '" — it is under PLANS.md ## Planned; flesh out the plan stub.';
+
 /** The role prompt a filed bug wakes the `bugfix` role with — one wording for the CLI's
  * `tumwater bug` and the dashboard's backlog-file endpoint. */
 export function bugWakeText(title: string): string {
-  return `The user filed a new bug with \`tumwater bug\`: "${title}" — it is under BUGS.md ## Open; fix it.`;
+  return BUG_WAKE_OPEN + title + BUG_WAKE_CLOSE;
 }
 
 /** The role prompt a requested plan wakes the `feature` role with, shared like bugWakeText. */
 export function planWakeText(title: string): string {
-  return `The user requested a plan with \`tumwater plan\`: "${title}" — it is under PLANS.md ## Planned; flesh out the plan stub.`;
+  return PLAN_WAKE_OPEN + title + PLAN_WAKE_CLOSE;
+}
+
+/** Parse a queued filing wake prompt back to the entry it names, or null when the text is not a
+ * filing wake: the tie scheduling uses to claim or drop a filing prompt by its entry. */
+export function filingWakeOf(text: string): { kind: "bug" | "plan"; title: string } | null {
+  const shapes = [
+    { kind: "bug" as const, open: BUG_WAKE_OPEN, close: BUG_WAKE_CLOSE },
+    { kind: "plan" as const, open: PLAN_WAKE_OPEN, close: PLAN_WAKE_CLOSE },
+  ];
+  for (const { kind, open, close } of shapes) {
+    if (!text.startsWith(open) || !text.endsWith(close)) continue;
+    const title = text.slice(open.length, text.length - close.length);
+    if (title !== "") return { kind, title };
+  }
+  return null;
 }
 
 /** The role each operator-filed kind wakes and the wording it wakes it with, keyed by the

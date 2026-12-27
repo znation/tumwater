@@ -19,6 +19,7 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { eligibleEntries } from "../backlog/backlog-eligibility.js";
 import { planBacklogFull } from "../scheduling/claims.js";
 import { admitRunner } from "../scheduling/admit.js";
+import { reconcileFilingPrompts } from "../scheduling/filing-prompts.js";
 import { skipRunner } from "../scheduling/skip.js";
 import {
   buildSchedulingScope,
@@ -41,6 +42,8 @@ export async function pollRunnerReasons(
   const { root, writing, reasons } = scope;
   const reviews = new Map<RoleRunner, PostReview>();
   for (const runner of scope.ordered) {
+    // Drop filing wakes whose entry closed or a sibling holds before due-ness reads the inbox.
+    reconcileFilingPrompts(scope, runner);
     // The WHY-due policy: every gate that decides this runner is due or skipped, and the
     // once/deferral bookkeeping that travels with them, lives in scheduling/skip.ts's
     // skipRunner. What follows is only the claim-admission tail (part 3/3, scheduling/admit.ts).
