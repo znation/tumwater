@@ -15,6 +15,25 @@ import { rolledBackSentence } from "../terminal.js";
 import type { CommandHandler } from "./acp-command-shared.js";
 import { positionFromWord, withCliWording } from "./acp-command-shared.js";
 
+/** The `--grep <text>` arm of the /questions scan: refuses a repeat, then a missing or empty
+ * text with the /questions wording. Returns the pattern the scan filters on. */
+function grepFilterText(seen: boolean, text: string | undefined): string {
+  rejectRepeatFlag(seen, "--grep");
+  if (text === undefined || text === "") throw new Error("--grep needs text: /questions --grep <text>");
+  return text;
+}
+
+/** The `--role <id>[,<id>...]` arm of the /questions scan: refuses a repeat, then parses the
+ * value against the session's known role ids. Returns the role list the scan narrows to. */
+function roleFilterList(
+  seen: boolean,
+  value: string | undefined,
+  knownRoleIds: () => string[],
+): string[] | undefined {
+  rejectRepeatFlag(seen, "--role");
+  return parseRoleListValue(value, knownRoleIds());
+}
+
 /** Whether a `/questions` rest carries `flag` as a token rather than as the value a `--grep`
  * or `--role` slot consumed — the value-scored-filter rule: `--grep --show` filters for the
  * literal "--show" instead of entering the show mode, and `--grep --answered` likewise lists
@@ -99,14 +118,9 @@ export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
           rejectRepeatFlag(count !== undefined, "-n");
           count = parseCountFlag("-n", rest[++i], QUESTIONS_MAX_LISTED);
         } else if (word === "--grep") {
-          rejectRepeatFlag(pattern !== undefined, "--grep");
-          const text = rest[++i];
-          if (text === undefined || text === "") throw new Error("--grep needs text: /questions --grep <text>");
-          pattern = text;
+          pattern = grepFilterText(pattern !== undefined, rest[++i]);
         } else if (word === "--role") {
-          rejectRepeatFlag(roles !== undefined, "--role");
-          const value = rest[++i];
-          roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
+          roles = roleFilterList(roles !== undefined, rest[++i], () => deps.knownRoleIds(ctx.root));
         } else {
           throw new Error(QUESTIONS_ANSWERED_USAGE_SENTENCE);
         }
@@ -133,14 +147,9 @@ export const questionsHandler: CommandHandler = async (rest, ctx, deps) => {
       for (let i = 0; i < rest.length; i++) {
         const word = rest[i] as string;
         if (word === "--grep") {
-          rejectRepeatFlag(pattern !== undefined, "--grep");
-          const text = rest[++i];
-          if (text === undefined || text === "") throw new Error("--grep needs text: /questions --grep <text>");
-          pattern = text;
+          pattern = grepFilterText(pattern !== undefined, rest[++i]);
         } else if (word === "--role") {
-          rejectRepeatFlag(roles !== undefined, "--role");
-          const value = rest[++i];
-          roles = parseRoleListValue(value, deps.knownRoleIds(ctx.root));
+          roles = roleFilterList(roles !== undefined, rest[++i], () => deps.knownRoleIds(ctx.root));
         } else if (leftover === null) {
           leftover = word;
         }
