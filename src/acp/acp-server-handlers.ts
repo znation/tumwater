@@ -112,7 +112,8 @@ export interface AcpSession {
    * `_tumwater/card` notifications instead of tool-call frames. */
   cards: boolean;
   /** Set when the open left a stopped team unlaunched (no `_meta` ask): the first prompt, a
-   * `running` mode pick or the grace timer launches it once (plans/paseo-acp.md part 4a). */
+   * `running` or `paused` mode pick or the grace timer launches it once (plans/paseo-acp.md
+   * part 4a). */
   awaitingLaunch?: boolean;
   launchTimer?: ReturnType<typeof setTimeout>;
   /** The deferred launch once started; a later trigger awaits it instead of launching again. */
@@ -422,8 +423,9 @@ function launchWaits(session: AcpSession): boolean {
 }
 
 /** Launches a deferred open's stopped team once, then sends its mode update and greeting. Every
- * trigger (a prompt, a `running` pick, the grace timer) calls this; the first starts the launch
- * and the rest await it, so the launch runs exactly once. Resolves at once when nothing waits. */
+ * trigger (a prompt, a `running` or `paused` pick, the grace timer) calls this; the first starts
+ * the launch and the rest await it, so the launch runs exactly once. Resolves at once when
+ * nothing waits. */
 function settleSessionLaunch(ctx: AcpServerCtx, session: AcpSession): Promise<void> {
   if (session.launch === undefined && session.awaitingLaunch === true && session.toplevel !== null) {
     cancelSessionLaunch(session);
@@ -431,6 +433,12 @@ function settleSessionLaunch(ctx: AcpServerCtx, session: AcpSession): Promise<vo
     session.launch = launchDeferredTeam(ctx.sessionOpen, { toplevel, branch: session.branch }).then(
       (updates) => {
         for (const update of updates) ctx.send(session.sessionId, update);
+      },
+      // The grace timer awaits nothing, so a throw must not escape as an unhandled rejection
+      // and take the ACP process down: report it, as a failed launch at open would be.
+      (err: unknown) => {
+        const reason = err instanceof Error ? err.message : String(err);
+        ctx.send(session.sessionId, agentMessageChunk(`Could not start the Tumwater team: ${reason}`));
       },
     );
   }
@@ -579,10 +587,10 @@ async function handleSessionSetMode(ctx: AcpServerCtx, args: Record<string, unkn
   const modeId = args.modeId;
   if (typeof modeId !== "string" || !AGENT_MODES.some((m) => m.id === modeId))
     throw new RpcError(INVALID_PARAMS_CODE, `unknown mode: ${String(modeId)}`);
-  // A pick of running is the operator's start: the deferred launch runs first, so the mode
-  // applies to the team it started. A pick of stopped means no start is wanted any more.
-  if (modeId === "running" && launchWaits(session)) await settleSessionLaunch(ctx, session);
-  else if (modeId === "stopped") cancelSessionLaunch(session);
+  // A pick of running or paused proves the session real: the deferred launch runs first, so
+  // the mode applies to the team it started. A pick of stopped means no start is wanted any more.
+  if (modeId === "stopped") cancelSessionLaunch(session);
+  else if (launchWaits(session)) await settleSessionLaunch(ctx, session);
   const commandCtx = commandContext(session);
   const applied = await applyAcpMode(modeId, commandCtx, ctx.controls);
   syncFromContext(session, commandCtx);
