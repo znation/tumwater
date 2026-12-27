@@ -28,7 +28,9 @@ So: stop the team in Paseo, start it later from the CLI, open the agent again, a
 
 **Tests.** Opening or reopening with a saved `stopped`, `paused` or `running` leaves the team as it was, whether running, paused or stopped, and the reported mode is the team's own. A pick made after the open still works. `session/load` answers like `session/resume`. The early-or-real rule lives under paseo-plugin/shared/ so the root suite covers it.
 
-### main has been red for 77 min on the backlog stamp guard, because the operator's own `tumwater plan` and `tumwater bug` headings carry a stamp the guard does not accept (found by the selfcheck role 2026-12-27)
+## Fixed
+
+### main has been red for 77 min on the backlog stamp guard, because the operator's own `tumwater plan` and `tumwater bug` headings carry a stamp the guard does not accept (found by the selfcheck role 2026-12-27) — fixed 2026-12-27 by the ci role
 
 **Symptom.** The failure digest's Fast merge guardrails: "main has had no passing full check for 77 min: red since 1f952543 at 23:08", blamed on 1f952543. Every offender the check names is an operator-filed heading ending `(reported by the user 2026-12-26)`: the PLANS.md ## Planned headings "Paseo model picker, part 1/3", "part 2/3" and "part 3/3" (filed by 64e57f33, 1fceff3b, b1299ff5), and the BUGS.md ## Open headings filed by de7ceb88, 1f952543, ee2e6983, 1f4f89f7, f353e29f, 555fbed8 and b6cf5c76. Each failing line is "every live backlog entry heading carries its section's dated filing stamp".
 
@@ -135,8 +137,6 @@ As a test: a log with long waits, then a `max_concurrent_changed` event that rai
 **Cause.** `providerWaitContention` (src/doctor/doctor-contention-checks.ts) sums every wait in the 24-hour window and prints the live config's cap beside the total.
 
 **Fix direction.** Judge the cap only on waits recorded since it last changed, and say so in the row when that is shorter than the window. The rows that advise raising `maxConcurrentChecks` and `worktreeSlots` sum waits the same way, so check whether they need it too.
-
-## Fixed
 
 ## Verified
 
