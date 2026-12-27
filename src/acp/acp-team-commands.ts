@@ -90,7 +90,7 @@ function lastMergesSection(root: string): string {
 
 /** A duration word parsed and capped exactly as the CLI's own windowed flags parse it —
  * parseDurationFlag's wording, then the shared PAUSE_FOR_MAX_MS ceiling — under the CLI
- * wording seam the handlers ride. Used by /pause's for, /stop's in and /wake's in. */
+ * wording seam the handlers ride. Used by /pause's for, /start's for, /stop's in and /wake's in. */
 async function parseCappedDurationMs(
   root: string,
   label: string,
