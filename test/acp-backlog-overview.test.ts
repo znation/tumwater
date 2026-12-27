@@ -102,6 +102,7 @@ test("the /backlog reply refuses each rival, read-only, with its sentence", asyn
     ["/backlog --done --ready", /--ready needs the active list \(finished entries carry no holds\)/],
     ["/backlog --done --held", /--held needs the active list \(finished entries carry no holds\)/],
     ["/backlog -n 2", /-n needs --done \(it limits the finished entries listed\)/],
+    ["/backlog --done -n", /-n needs a value/],
     ["/backlog --grep", /backlog --grep needs text \(usage: tumwater backlog --grep <text>\)/],
     ["/backlog --json", /--json answers a data document — the ACP backlog reply is one prose snapshot/],
     ["/backlog --follow", /-f\/--follow repaints a live view — the ACP backlog reply is one prose snapshot/],

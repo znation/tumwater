@@ -243,7 +243,9 @@ export function renderBacklogOverviewText(root: string, flags: readonly string[]
   const known = ["--ready", "--held", "--done", "--grep", "-n"];
   if (rest.some((word, i) => !known.includes(word) && rest[i - 1] !== "-n"))
     fail("/backlog takes --grep <text>, --ready, --held, or --done [-n <count>]");
-  if (done) return backlogDoneDocument(root, pattern, nRaw === null || nRaw === undefined ? null : parseCountFlag("-n", nRaw, BACKLOG_MAX_LISTED), false) as string;
+  // No flag gate runs ahead of this seam, so a valueless `-n` (undefined) reaches parseCountFlag
+  // and refuses with its "-n needs a value" sentence instead of silently listing the default.
+  if (done) return backlogDoneDocument(root, pattern, nRaw === null ? null : parseCountFlag("-n", nRaw, BACKLOG_MAX_LISTED), false) as string;
   return renderBacklogText(readBacklogView(root, pattern, ready, held), held);
 }
 
