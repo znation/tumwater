@@ -1,7 +1,7 @@
 /** The model picker's shell, part 2b/3 and part 2/3: fetch Paseo's model list for each tumwater
  * backend, hand the merged list to Paseo through an ACP transformer, and save a real pick through
  * `tumwater paseo set-model`. The pure mapping lives in ../shared/model-picker.ts and the
- * early-or-real rule in ../shared/configure-gate.ts. The lists come from the Paseo handle when a
+ * early-or-real rule in ../shared/early-config.ts. The lists come from the Paseo handle when a
  * hook or handler has supplied one, and from `paseo provider models <id> --json` before the first
  * one has. A provider that is disabled or fails to list adds nothing, and the picker still shows
  * the rest. A configure call before the session's first config hook is Paseo re-sending its saved
@@ -11,7 +11,7 @@
 import { execCommand } from "@getpaseo/plugin/server";
 import type { AcpConfigChange, AcpConfigureContext, AcpTransformer } from "@getpaseo/plugin/server/acp";
 import type { ProviderModel } from "@getpaseo/plugin/server/provider";
-import { createConfigureGate } from "../shared/configure-gate.js";
+import { createEarlyConfigGate } from "../shared/early-config.js";
 import {
   mergePickerModels,
   readPaseoModels,
@@ -195,7 +195,7 @@ export function createModelPickerTransformer(
   fetchListings: (getHandle: () => ModelListHandle | undefined) => Promise<PaseoModelListing[]> = fetchPickerListings,
 ): AcpTransformer {
   let listings: PaseoModelListing[] | undefined;
-  const gate = createConfigureGate(["model", "thinking"]);
+  const gate = createEarlyConfigGate();
   return {
     async discover(catalog) {
       listings = await fetchListings(getHandle);
@@ -213,9 +213,8 @@ export function createModelPickerTransformer(
       return { ...state, models: toProviderModels(models), thinkingOptions };
     },
     async configure(change, context) {
-      const decision = gate.classify(context.sessionId, change.target);
-      if (decision === "other") return "pass";
-      if (decision === "early") return "handled";
+      if (change.target !== "model" && change.target !== "thinking") return "pass";
+      if (gate.decide(context.sessionId) === "handled") return "handled";
       return configurePick(change, context, getHandle);
     },
   };
