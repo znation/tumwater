@@ -339,6 +339,15 @@ function historyText(rows: RunRow[], q: HistoryQuery, covered: boolean, filtered
   return body;
 }
 
+/** The one-shot non-JSON text `tumwater history` prints for `args`: parse the query, collect
+ * and filter the rows, and render through historyText. The ACP `/history` reply, which takes
+ * no `--json` or `-f`/`--follow` — the handler refuses those before calling this. */
+export function renderHistoryText(root: string, args: readonly string[]): string {
+  const q = parseHistoryQuery(root, [...args]);
+  const { rows, covered, filtering } = collectFilteredHistoryRows(root, q);
+  return historyText(rows, q, covered, filtering);
+}
+
 /** `tumwater history [--role <id>[,<id>...]] [-n N] [-f] [--since <duration>]
  * [--until <duration>] [--grep <text>] [--result <class>] [--model <selector>[,...]]`: print the
  * last N completed runs, newest first — or,

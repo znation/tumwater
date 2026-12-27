@@ -146,6 +146,7 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
       return "usage report";
     },
     doctorReport: async () => "doctor report",
+    historyReport: () => "history report",
     ...overrides,
   };
   return { deps, calls };
@@ -1117,6 +1118,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /^Commands:/);
   assert.ok(text.includes("/report [--days <n>] [--role <id>[,<id>...]] [--failures] — the usage report"), "/report lists its argument shape");
   assert.ok(text.includes("/doctor [<check>...] [--problems] — the health report"), "/doctor lists its argument shape");
+  assert.ok(text.includes("/history [--role <id>[,<id>...]] [-n <count>] [--since <duration> [--until <duration>]] [--grep <text>] [--result <class>[,<class>...]] [--model <selector>[,...]] [--summary] [--by role|model] — completed runs, newest first"), "/history lists its argument shape");
   assert.match(text, /\/stop \[in <duration> \| --cancel\] — stop the team now, or at a time, or drop the scheduled stop/);
   assert.match(text, /\/wake \[--list \| --cancel \[<n>\]\] \[--role <id>\[,\<id>\.\.\.\]\] \| <role…> \| all \[in <duration>\] — wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role/);
   assert.match(text, /\/inbox \[--grep <text>\] \[--role <id>\[,\<id\>\.\.\.\]\] \| cancel <role> <n> \| top <role> <n> \| bottom <role> <n> \| edit <role> <n> <text\.\.\.> — list the prompts queued for every role — narrowed by --grep or --role — or cancel one, or move one to the front or back, or edit one's text in place/);
@@ -2197,7 +2199,7 @@ test("session/new offers the initialized command list without /start while the t
     (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update");
   const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
     .map((c) => c.name);
-  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "backlog", "questions", "answer", "reviews", "report", "doctor"]);
+  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "inbox", "plan", "bug", "backlog", "questions", "answer", "reviews", "report", "doctor", "history"]);
 });
 
 test("the default copyMainConfig copies byte-identically and a mid-copy kill leaves no truncated config", async () => {

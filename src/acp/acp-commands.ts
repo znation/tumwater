@@ -95,7 +95,9 @@ import { answerHandler, questionsHandler } from "./acp-question-commands.js";
 import { reviewsHandler } from "./acp-review-commands.js";
 import { reportHandler } from "./acp-report-command.js";
 import { doctorHandler } from "./acp-doctor-command.js";
+import { historyHandler } from "./acp-history-command.js";
 import type { DoctorCheckName } from "../doctor/doctor-check-names.js";
+import { renderHistoryText } from "../history/history.js";
 import { collectReport } from "../report/report-data.js";
 import { renderReportMarkdown } from "../report/report-render.js";
 import { collectFailureReport } from "../failure/failure-data.js";
@@ -308,6 +310,10 @@ export interface TeamControlDeps {
    * `problems` is set, else renderDoctor — the calls runDoctorOnce makes. The reply `/doctor`
    * gives; a fail row is part of the text. */
   doctorReport: (root: string, only: readonly DoctorCheckName[] | undefined, problems: boolean) => Promise<string>;
+  /** The CLI's `tumwater history` one-shot non-JSON text for the same arguments: parse the
+   * query, collect and filter the rows, and render through historyText — renderHistoryText.
+   * The reply `/history` gives; `--json` and `-f`/`--follow` are refused before this runs. */
+  historyReport: (root: string, args: readonly string[]) => string;
 }
 
 /** The production cores: the product's own reads and marker writers. */
@@ -407,6 +413,7 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       const report = await runDoctor(root, undefined, undefined, only);
       return problems ? renderDoctorProblems(report) : renderDoctor(report);
     },
+    historyReport: renderHistoryText,
   };
 }
 
@@ -470,6 +477,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "reviews", inputHint: "[--show <n>] | --accept <n> [--expect-commit <sha>] | [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>]", description: "list the post-merge review queue — narrowed by --role, --status or --grep — show one entry in full, or accept one unreviewed" },
   { name: "report", inputHint: "[--days <n>] [--role <id>[,<id>...]] [--failures]", description: "the usage report — tokens, runs, cost and commits per day over the last 14 days or --days <n>, narrowed by --role, or the failure digest with --failures" },
   { name: "doctor", inputHint: "[<check>...] [--problems]", description: "the health report — every check, or only the named ones, with the routing table and verdict, or only the warn and fail rows with --problems" },
+  { name: "history", inputHint: "[--role <id>[,<id>...]] [-n <count>] [--since <duration> [--until <duration>]] [--grep <text>] [--result <class>[,<class>...]] [--model <selector>[,...]] [--summary] [--by role|model]", description: "completed runs, newest first — one row per run with outcome, tokens/cost and summary, narrowed by role, count, trailing window, text, result class or model, or a per-role or per-model tally with --summary" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -533,6 +541,7 @@ const HANDLERS: Record<string, CommandHandler> = {
   reviews: reviewsHandler,
   report: reportHandler,
   doctor: doctorHandler,
+  history: historyHandler,
 };
 
 /** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad
