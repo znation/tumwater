@@ -122,15 +122,12 @@ export async function fileAndAnnounce(
   titleOf: (positionals: string[]) => string,
   fileText: (text: string) => FiledEntry,
 ): Promise<void> {
-  const fileFlag = args.indexOf("--file");
-  if (fileFlag >= 0) {
-    const file = promptFileValue(args[fileFlag + 1]);
-    const rest = args.filter((_, i) => i !== fileFlag && i !== fileFlag + 1);
-    rejectRepeatFlag(rest.includes("--file"), "--file");
-    const { json, positionals } = scanProseFlags(rest, command);
+  const fromFile = takeFileFlag(args);
+  if (fromFile.path !== null) {
+    const { json, positionals } = scanProseFlags(fromFile.rest, command);
     rejectStrayWithFile(positionals[0]);
     await requireReadyRepo(root);
-    const text = readPromptFileArg(file);
+    const text = readPromptFileArg(fromFile.path);
     const wakeProblem = promptLengthProblem(wakeText(splitEntryFile(text).title), role);
     if (wakeProblem) fail(wakeProblem);
     await announceFiled(root, command, fileText(text), role, wakeText, json);
@@ -437,6 +434,19 @@ export async function editAndAnnounce(
   await announceEdited(root, command, position, json, edited);
 }
 
+/** Take `--file <path>` out of a prose command's args: `path` is the value (null when the flag
+ * is absent, `rest` then the args unchanged), `rest` the tokens without the flag and its value.
+ * A second `--file` among them is refused. Shared by fileAndAnnounce and parseEditArgs, the two
+ * prose shells that accept the flag. */
+function takeFileFlag(args: string[]): { path: string | null; rest: string[] } {
+  const fileFlag = args.indexOf("--file");
+  if (fileFlag < 0) return { path: null, rest: args };
+  const path = promptFileValue(args[fileFlag + 1]);
+  const rest = args.filter((_, i) => i !== fileFlag && i !== fileFlag + 1);
+  rejectRepeatFlag(rest.includes("--file"), "--file");
+  return { path, rest };
+}
+
 /** The flag vocabulary of the `--edit` shell: `--file <path>` is extracted and the repeat
  * of the flag refused; the remaining tokens go through scanProseFlags (the `--json` boolean
  * at most once, an `--edit <n>` position required here through scanProseFlags' one valued
@@ -446,10 +456,7 @@ function parseEditArgs(
   args: string[],
   command: "bug" | "plan",
 ): { path: string | null; json: boolean; positionals: string[]; position: number } {
-  const fileFlag = args.indexOf("--file");
-  const path = fileFlag >= 0 ? promptFileValue(args[fileFlag + 1]) : null;
-  const rest = path === null ? args : args.filter((_, i) => i !== fileFlag && i !== fileFlag + 1);
-  if (path !== null) rejectRepeatFlag(rest.includes("--file"), "--file");
+  const { path, rest } = takeFileFlag(args);
   const { json, positionals, position: scanned } = scanProseFlags(rest, command, {
     name: "--edit",
     example: "--edit 2",
