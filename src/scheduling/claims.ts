@@ -168,24 +168,31 @@ interface WithdrawnWork {
 
 /** Drop the work a runner still owes `entry`, whose claim was released as `withdrawn`: the
  * resume of a run that worked the claim (with its cause flags and the one-shot image reroute it
- * would hand off to) and the rejected change's revision. A resume that owns a re-queued user
- * request is the request's, not the claim's, and
+ * would hand off to) and the rejected change's revision, but only when `revisionIsEntry` says the
+ * rejected change is `entry`'s (the caller reads its commit's Claim trailer). A sibling's revision
+ * stays. A resume that owns a re-queued user request is the request's, not the claim's, and
  * stays. The next run then starts fresh, on whatever entry the poll assigns. Its fresh lease
  * salvages the kept slot's edits for the operator instead of resuming them, and the `withdrawn`
  * marker set here has it set aside whatever the interrupted run committed or pinned before
- * leftover recovery could queue it (runner-leftover.ts setAsideWithdrawnWork). Mutates
- * `state`; the caller deletes the revision's rejected ref and saves. */
-export function dropWithdrawnWork(state: RunnerState, entry: NonNullable<RunnerState["withdrawn"]>): WithdrawnWork {
+ * leftover recovery could queue it (runner-leftover.ts setAsideWithdrawnWork). The marker is set
+ * only when something was dropped. Mutates `state`; the caller deletes the revision's rejected
+ * ref when `revision` is dropped, and saves. */
+export function dropWithdrawnWork(
+  state: RunnerState,
+  entry: NonNullable<RunnerState["withdrawn"]>,
+  revisionIsEntry: boolean,
+): WithdrawnWork {
   const resume = state.resumePending === true && state.resumePromptFile === undefined;
-  const dropped = { resume, revision: state.revision !== undefined };
+  const revision = revisionIsEntry && state.revision !== undefined;
+  const dropped = { resume, revision };
   if (resume) {
     state.resumePending = false;
     state.resumeCause = undefined;
     state.resumeMissing = undefined;
     state.imageReroute = undefined;
   }
-  state.revision = undefined;
-  state.withdrawn = { file: entry.file, key: entry.key, title: entry.title };
+  if (revision) state.revision = undefined;
+  if (resume || revision) state.withdrawn = { file: entry.file, key: entry.key, title: entry.title };
   return dropped;
 }
 

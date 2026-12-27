@@ -1353,8 +1353,9 @@ comma", "ungroundedRefusalFinding flags a cross-series part named with comma and
 
 **Guarantee.** When a claimed `## Planned` / `## Open` entry leaves main while its runner owes it a
 resume or a revision, the scheduling poll releases the claim as `withdrawn`, drops that resume (its
-cause flags and image reroute) or revision (and its rejected ref), logs a warning naming the
-entry, and assigns the runner its next free entry in the same poll. A resume that owns a re-queued
+cause flags and image reroute) and, only when its rejected commit's `Claim:` trailer names this
+entry, the revision (and its rejected ref), logs a warning naming the entry, and assigns the runner
+its next free entry in the same poll. A sibling's revision stays. A resume that owns a re-queued
 user request is the request's and stays. The drop also leaves a `withdrawn` marker on the
 runner's state (amended 2026-11-02). The runner's next
 fresh run reads the marker before leftover recovery and sets aside the unmerged work the

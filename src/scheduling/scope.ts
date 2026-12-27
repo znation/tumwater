@@ -348,6 +348,18 @@ async function releaseClaims(
   return hold;
 }
 
+/** Whether a runner's pending revision is not `key`'s: its rejected commit (the role's rejected
+ * ref) is readable and its Claim trailer names another key, or none (a run that executed a user
+ * request). A missing or unreadable rejected commit leaves nothing to revise, so it is not
+ * another entry's and the revision drops with the claim as before. */
+async function rejectedChangeIsOther(root: string, role: string, key: string): Promise<boolean> {
+  const sha = await refSha(root, rejectedRefName(role)).catch(() => null);
+  if (!sha) return false;
+  const message = await commitMessage(root, sha).catch(() => null);
+  if (message === null) return false;
+  return claimOf(message)?.key !== key;
+}
+
 /** Land one claim release: clear the runner's claim, drop withdrawn work, persist the state so
  * a dead claim does not stay on disk for status/doctor or a restart, log the release, and warn
  * on a stale release. */
@@ -356,19 +368,27 @@ async function applyClaimRelease(root: string, r: RoleRunner, reason: ClaimRelea
   const title = claim?.title ?? "";
   const file = claim?.file ?? "PLANS.md";
   r.state.claim = undefined;
+  let released = reason;
   // The entry left main while this runner still owed it a resume or a revision: the operator
   // withdrew it (or another change took it). Drop that work with the claim, so the run that
   // resumes is never the withdrawn one, and let this same poll assign the runner its next
-  // free entry.
+  // free entry. A pending revision is dropped only when its rejected change is this entry's: a
+  // sibling's revision stays. A release that drops nothing is `left`, since there is no
+  // withdrawn work to warn about.
   if (reason === "withdrawn" && claim !== undefined) {
-    const dropped = dropWithdrawnWork(r.state, claim);
+    const revisionIsEntry = r.state.revision === undefined || !(await rejectedChangeIsOther(root, r.role, claim.key));
+    const dropped = dropWithdrawnWork(r.state, claim, revisionIsEntry);
     if (dropped.revision) await deleteRef(root, rejectedRefName(r.role));
-    warnEventBestEffort(root, r.role, withdrawnWorkWarning(title, file, dropped));
+    if (dropped.resume || dropped.revision) {
+      warnEventBestEffort(root, r.role, withdrawnWorkWarning(title, file, dropped));
+    } else {
+      released = "left";
+    }
   }
   // Persist the release: an idle extra instance gets no run to save its state, so the dead
   // claim would stay on disk for status/doctor to show and for a restart to release again.
   saveRunnerStateBestEffort(root, r.state);
-  logEventBestEffort(root, { source: r.role, type: "claim", action: "released", title, reason });
+  logEventBestEffort(root, { source: r.role, type: "claim", action: "released", title, reason: released });
   if (reason === "stale") {
     warnEventBestEffort(
       root,

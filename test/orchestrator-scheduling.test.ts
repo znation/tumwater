@@ -1620,8 +1620,9 @@ test("a claimed entry the operator deletes while its rejected change waits for r
   const feature2 = fakeRunner("feature-2", config);
   feature.state.claim = plannedClaim("Alpha");
   feature2.state.claim = plannedClaim("Beta");
-  feature2.state.revision = { sha: mainSha(root), round: 1, at: T0 };
-  await setRef(root, rejectedRefName("feature-2"), mainSha(root));
+  const rejected = commitWithClaim(root, "beta", "Beta (planned 2026-01-01 by operator)");
+  feature2.state.revision = { sha: rejected, round: 1, at: T0 };
+  await setRef(root, rejectedRefName("feature-2"), rejected);
   fs.writeFileSync(path.join(root, "PLANS.md"), withdrawnPlan("Beta"));
 
   await reasonsOf(
@@ -1634,6 +1635,39 @@ test("a claimed entry the operator deletes while its rejected change waits for r
   const warnings = eventsOfType(root, "warning").filter((e) => e.source === "feature-2").map((e) => String(e.message));
   assert.match(warnings.join("\n"), /^dropped the rejected change's revision on "Beta": /);
 });
+
+test("a withdrawn claim leaves a sibling's pending revision alone when its rejected commit names another entry", async () => {
+  // 2026-12-27: feature-2 held Beta's claim while a sibling's rejected change (Gamma's) waited to
+  // be revised. Beta's withdrawal dropped that revision, because the release never checked whose
+  // change the revision was. The rejected commit's own Claim trailer decides it.
+  const root = await initializedRepo();
+  const config = twoFeatureInstances();
+  const feature = fakeRunner("feature", config);
+  const feature2 = fakeRunner("feature-2", config);
+  feature.state.claim = plannedClaim("Alpha");
+  feature2.state.claim = plannedClaim("Beta");
+  const rejected = commitWithClaim(root, "gamma", "Gamma (planned 2026-01-01 by operator)");
+  feature2.state.revision = { sha: rejected, round: 1, at: T0 };
+  await setRef(root, rejectedRefName("feature-2"), rejected);
+  fs.writeFileSync(path.join(root, "PLANS.md"), withdrawnPlan("Beta"));
+
+  await reasonsOf(
+    schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
+  );
+
+  assert.deepEqual(feature2.state.revision, { sha: rejected, round: 1, at: T0 }, "the sibling's revision stays");
+  assert.equal(await refSha(root, rejectedRefName("feature-2")), rejected, "its rejected ref stays");
+  const released = eventsOfType(root, "claim").filter((e) => e.source === "feature-2" && e.action === "released");
+  assert.deepEqual(released.map((e) => e.reason), ["left"]);
+  assert.deepEqual(eventsOfType(root, "warning").filter((e) => e.source === "feature-2"), []);
+});
+
+/** A dangling commit on main's tree whose message carries `key`'s `Claim:` trailer, the way a
+ * run's staged change does — returns its sha. */
+function commitWithClaim(root: string, key: string, title: string): string {
+  const claim = JSON.stringify({ file: "PLANS.md", key, title });
+  return sh(root, "git", "commit-tree", "main^{tree}", "-m", `Rejected change\n\nClaim: ${claim}`);
+}
 
 test("a run in flight keeps its claim on a deleted entry, and a restart that cuts it short does not resume it", async () => {
   const root = await initializedRepo();

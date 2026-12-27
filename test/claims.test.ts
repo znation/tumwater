@@ -168,7 +168,7 @@ test("dropWithdrawnWork clears the resume, its cause flags, the image reroute an
     imageReroute: { tier: "strong", model: "m" },
     revision: { sha: "x", round: 1, at: 1 },
   });
-  assert.deepEqual(dropWithdrawnWork(s, claimA!), { resume: true, revision: true });
+  assert.deepEqual(dropWithdrawnWork(s, claimA!, true), { resume: true, revision: true });
   assert.equal(s.resumePending, false);
   assert.equal(s.resumeCause, undefined);
   assert.equal(s.resumeMissing, undefined);
@@ -177,16 +177,27 @@ test("dropWithdrawnWork clears the resume, its cause flags, the image reroute an
   // The marker the next fresh run reads to set aside committed or pinned work
   // (setAsideWithdrawnWork).
   assert.deepEqual(s.withdrawn, { file: "PLANS.md", key: "plan a", title: claimA!.title });
-  assert.deepEqual(dropWithdrawnWork(state(), claimA!), { resume: false, revision: false });
+  assert.deepEqual(dropWithdrawnWork(state(), claimA!, true), { resume: false, revision: false });
   // A revision owed beside a user request's resume: the revision goes, the request's resume stays.
   const request = state({ ...claimA }, {
     resumePending: true,
     resumePromptFile: "/q/1.md",
     revision: { sha: "x", round: 1, at: 1 },
   });
-  assert.deepEqual(dropWithdrawnWork(request, claimA!), { resume: false, revision: true });
+  assert.deepEqual(dropWithdrawnWork(request, claimA!, true), { resume: false, revision: true });
   assert.equal(request.resumePending, true);
   assert.equal(request.resumePromptFile, "/q/1.md");
+  // A revision whose rejected change names another entry stays, with the claim's resume dropped.
+  const sibling = state({ ...claimA }, { resumePending: true, revision: { sha: "x", round: 1, at: 1 } });
+  assert.deepEqual(dropWithdrawnWork(sibling, claimA!, false), { resume: true, revision: false });
+  assert.equal(sibling.resumePending, false);
+  assert.deepEqual(sibling.revision, { sha: "x", round: 1, at: 1 });
+  assert.deepEqual(sibling.withdrawn, { file: "PLANS.md", key: "plan a", title: claimA!.title }, "the resume dropped is marked");
+  // Without a resume, a sibling's revision alone drops nothing and sets no marker.
+  const onlySibling = state({ ...claimA }, { revision: { sha: "x", round: 1, at: 1 } });
+  assert.deepEqual(dropWithdrawnWork(onlySibling, claimA!, false), { resume: false, revision: false });
+  assert.equal(onlySibling.withdrawn, undefined);
+  assert.deepEqual(onlySibling.revision, { sha: "x", round: 1, at: 1 });
 });
 
 test("withdrawnWorkWarning names what was dropped, the stamp-free entry and its section", () => {

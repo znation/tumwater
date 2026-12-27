@@ -37,3 +37,21 @@ test("staleClaimEntries classifies gone before idle and omits a fresh claim", ()
     { id: "bugfix-2", file: "BUGS.md", title: "An open bug", kind: "idle", hours: 25 },
   ]);
 });
+
+test("staleClaimEntries omits a running instance's claim, which the scheduler keeps on purpose", () => {
+  const root = makeRepo();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: "### Alpha (planned 2026-10-01)\n\nBody." },
+    { heading: "## Done" },
+  ]);
+  const now = Date.now();
+  // feature-2 is mid-run on a claim whose entry the operator's merge already moved off `## Planned`
+  // (a queued prompt's own commit merged, then the run took the claim): the scheduler keeps it, so
+  // the doctor must not ask the operator about it.
+  saveRunnerState(root, {
+    ...freshRunnerState("feature-2"),
+    running: true,
+    claim: { file: "PLANS.md", key: "gone", title: "Gone", at: now - 40 * 3_600_000, source: "assigned" },
+  });
+  assert.deepEqual(staleClaimEntries(root, ["feature-2"], now), []);
+});

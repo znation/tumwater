@@ -5,6 +5,31 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A `withdrawn` claim release drops a sibling's unrelated pending revision, and doctor's `parallel instances` row asks the operator about a running instance's claim (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
+
+**Split 2026-12-27.** The missing Claim trailer on a queued prompt run's commit is fixed (see "A run started by a queued prompt that staged its own claim" under `## Fixed`). This entry keeps the two parts that remain.
+
+**Symptom.** Doctor's `parallel instances` row says feature's claimed plan "names an entry no longer listed". The plan had merged normally. When the claim was finally released, it took the pending revision of a different plan with it.
+
+**Reproduce.** From .tumwater/log/events.jsonl, 2026-12-27:
+
+- 00:17:54: feature run 3548 starts on a queued prompt.
+- 00:21:19: staging records a claim (`origin: staged`) on the ACP `/plan` and `/bug` `--done` plan, which the run finished.
+- 00:21:25: the change is queued. No `released … queued` claim event follows. Every other claim whose change was queued that night was released within two seconds.
+- 00:25:27: the change merges as 063c184f7. Its message has no `Claim:` line.
+- 00:30:13: feature run 3549 starts, also on a queued prompt, and still holds that claim.
+- 00:43:04: that run ends and the claim is released as `withdrawn`. The log warns "dropped the rejected change's revision on" the `--done` plan. The dropped revision was cd7b38d0f, whose own trailer names the ACP `/answer` plan. No work was lost this time, because feature-2 had already merged `/answer` as 43e12153b.
+
+As a test: a feature run on a queued prompt moves entry A to Done and its change is queued. Run the next poll with a sibling's pending revision in place, and check that the `withdrawn` release of A leaves that revision alone.
+
+**Cause.** The next prompt is admitted first, and `claimReleaseReason` (src/scheduling/claims.ts) never releases a running instance's claim. Once the run ends, `owesClaimedWork` sees a pending revision and assumes it belongs to the claim, so the release is `withdrawn` and `dropWithdrawnWork` clears the revision. The release is only `withdrawn` because the trailer was missing; with the trailer, the change's own claim is released as `queued` first.
+
+**Possible further effect, from reading the code and not seen in the logs.** `recordStagedClaims` compares the next run's moved entries with the leftover claim, with no check for a user prompt. A next run that correctly moves a different entry would get the "assigned one backlog entry but moved a different one" finding.
+
+**Fix direction.** A `withdrawn` release should drop a revision only when the rejected commit's own `Claim:` trailer names the withdrawn entry. Separately, `staleClaimEntries` (src/scheduling/claim-entries.ts) should not report a running instance's claim as needing the operator, because the scheduler keeps it on purpose and releases it when the run ends.
+
+**Validation gap:** none — the regression tests (orchestrator-scheduling: a sibling's revision survives a withdrawn release; claim-entries: a running claim is not reported) failed on the pre-fix source and pass with the fix.
+
 ### The backlog conflict resolver treats a moved `## ` heading as a deleted entry, so bugs filed just above `## Fixed` land inside it and read as fixed, with no conflict reported (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
 
 **Symptom.** On 2026-12-27 five bugs filed at 00:44:13 were under BUGS.md `## Fixed` at 00:45:01, with no fix and no closing stamp. The team saw them as fixed until 4ad90e874 put them back at 00:48:38. No merge conflict was reported. The post-merge review caught it.

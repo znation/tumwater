@@ -34,8 +34,11 @@ interface ClaimState {
 export function staleClaimEntries(root: string, ids: readonly string[], now = Date.now()): ClaimState[] {
   const out: ClaimState[] = [];
   for (const id of ids) {
-    const claim = loadRunnerState(root, id).claim;
-    if (!claim) continue;
+    const state = loadRunnerState(root, id);
+    const claim = state.claim;
+    // A running instance keeps its claim on purpose: its run settles the entry (the queued change
+    // records the claim, or the release happens when the run ends), so it is not the operator's.
+    if (!claim || state.running) continue;
     if (!listedKeys(root, id).has(claim.key)) {
       out.push({ id, file: claim.file, title: claim.title, kind: "gone", hours: 0 });
     } else if (now - claim.at > CLAIM_IDLE_MAX_MS) {

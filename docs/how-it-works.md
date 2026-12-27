@@ -227,9 +227,9 @@ never has to wait a parked check out.
   `tumwater doctor`'s `parallel instances` check warns on an assignment whose entry is gone or stale.
   When a project declares no check, the orchestrator queues the director one automatic request to
   declare one; the plan and feature roles are never asked to plan or build the declaration.
-  While a claim names an entry no longer listed, or has sat idle past `CLAIM_IDLE_MAX_MS`,
+  While an idle claim names an entry no longer listed, or has sat idle past `CLAIM_IDLE_MAX_MS`,
   `tumwater doctor`'s `parallel instances` row warns on it; it clears when the scheduler's
-  next poll releases the claim.
+  next poll releases the claim. A running instance's claim is not reported: its run settles it.
   The row's third warn — an enabled instance role running more than one instance while
   `worktreeSlots` sits below `maxConcurrent` — is the same row's pool clause.
   An idle instance that is paused on its own (by you, or by the repeated-failure pause) gives its
