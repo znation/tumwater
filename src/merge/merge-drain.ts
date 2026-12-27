@@ -741,6 +741,8 @@ async function countFixFailure(
  * - `changed`: the fix is on main (merge-core deleted the pin ref). Settle the entry `fixed`
  *   naming the sha that actually landed — the rebase may have rewritten the fix — and queue the
  *   fix for its own review, as the retired fix landing's merged settle did.
+ * - `changed` with no merged commit: the rebase dropped the fix as already on main, so nothing
+ *   landed. Settle the entry `fixed` by main's tip with no failure counted and no review queued.
  * - `rejected`, or `merge_blocked` the merged-tree check withheld as `rejected`: the fix may not
  *   land. Keep the entry OPEN and reviewable again with its finding and one counted failure
  *   (`lastFailure` names the gate's reason; `fixed` clears, the ref is gone), filing at
