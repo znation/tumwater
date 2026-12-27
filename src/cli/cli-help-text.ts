@@ -1319,6 +1319,9 @@ Usage:
                          Append one paseo_notify_test event to the checkout's events log — a
                          running \`paseo watch\` on it must print a notify line for the test —
                          and answer {contract, ok: true, ts}
+  tumwater paseo set-model --contract <n> --cwd <dir> --backend <id> --model <id> [--thinking <level>]
+                         Set the team's default model (model.default) to the pick and answer
+                         {contract, ok, message}; a refusal writes nothing and says why
   tumwater help [<command>]        Show all commands, or one command's usage
   tumwater help --grep <text>     Print the usage stanzas containing the text,
                                    case-insensitively

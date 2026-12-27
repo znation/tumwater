@@ -31,6 +31,10 @@ import {
 import { errorMessage } from "../text/text.js";
 import { searchItems } from "../paseo/paseo-search.js";
 import { copyTumwaterConfigToWorktree } from "../paseo/paseo-worktree.js";
+import {
+  setDefaultModelPick,
+  type DefaultModelPick,
+} from "../config/config-write-model-default.js";
 import { appendPaseoNotifyTest } from "../paseo/paseo-notify-test.js";
 import { runPaseoWatch } from "../paseo/paseo-watch.js";
 import { repoToplevel } from "../git/git.js";
@@ -450,6 +454,57 @@ function parseSearchArgs(
   if (query.trim() === "") return { ok: false, answer: usageAnswer("search needs --query <text>") };
   return { ok: true, contract: parsed.contract, query, cwds: parsed.repeated.get("--cwd") ?? [] };
 }
+/** Parse `tumwater paseo set-model`'s flags: `--contract`, exactly one `--cwd`, `--backend`,
+ * `--model` and the optional `--thinking`. Returns the parsed values, or the contract error
+ * document or a usage error document. */
+function parseSetModelArgs(
+  args: readonly string[],
+):
+  | { ok: true; contract: number; cwd: string; pick: DefaultModelPick }
+  | { ok: false; answer: PaseoAnswer } {
+  const parsed = parsePaseoSubcommandArgs(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", required: true },
+      { name: "--backend", required: true },
+      { name: "--model", required: true },
+      { name: "--thinking" },
+    ],
+    "set-model",
+  );
+  if (!parsed.ok) return parsed;
+  const cwd = parsed.single.get("--cwd") ?? null;
+  if (cwd === null) return { ok: false, answer: usageAnswer("set-model needs --cwd <dir>") };
+  const backend = parsed.single.get("--backend") ?? null;
+  if (backend === null) return { ok: false, answer: usageAnswer("set-model needs --backend <id>") };
+  const model = parsed.single.get("--model") ?? null;
+  if (model === null) return { ok: false, answer: usageAnswer("set-model needs --model <id>") };
+  const thinking = parsed.single.get("--thinking");
+  const pick: DefaultModelPick = thinking === undefined ? { backend, model } : { backend, model, thinking };
+  return { ok: true, contract: parsed.contract, cwd, pick };
+}
+
+/** Build the set-model answer: resolve `--cwd` to its checkout, write the pick as the team's
+ * default model, and answer `{ contract, ok, message }`. A refusal answers ok: false with the
+ * validator's message and leaves tumwater.json untouched. */
+async function setModelAnswer(parsed: {
+  contract: number;
+  cwd: string;
+  pick: DefaultModelPick;
+}): Promise<PaseoAnswer> {
+  const checkout = await resolveCheckout(parsed.cwd);
+  if (!checkout.ok) return checkout.answer;
+  const result = setDefaultModelPick(checkout.toplevel, parsed.pick);
+  if (!result.ok) return { contract: parsed.contract, ok: false, message: result.error };
+  const thinking = parsed.pick.thinking === undefined ? "" : `, thinking ${parsed.pick.thinking}`;
+  return {
+    contract: parsed.contract,
+    ok: true,
+    message: `default model set to ${parsed.pick.backend} ${parsed.pick.model}${thinking}`,
+  };
+}
+
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
  * in-process test harness sees the code as a return value like the `start --once` exit 3). */
@@ -491,6 +546,12 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
     const parsed = parseWatchArgs(rest);
     if (!parsed.ok) return usageFailure(parsed.answer);
     await watchAnswer(parsed);
+    return;
+  }
+  if (subcommand === "set-model") {
+    const parsed = parseSetModelArgs(rest);
+    if (!parsed.ok) return usageFailure(parsed.answer);
+    sayJsonLine(await setModelAnswer(parsed));
     return;
   }
   if (subcommand === "test-notify") {

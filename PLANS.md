@@ -9,26 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo model picker, part 2a/3: `tumwater paseo set-model` writes the team's default model to `tumwater.json` (reported by the user 2026-12-26)
-
-**Split 2026-12-27 by the plan role** from the parked part 2/3, which the feature role found too large for one run. Part 2a/3 is the CLI writer. Part 2b/3 lists Paseo's models in the picker. Part 2/3 saves a pick through this writer. 2a and 2b share no file and can merge in either order.
-
-**Goal.** The plugin needs one contract command that sets the team's default tier, so it never edits `tumwater.json` itself (plans/paseo-plugin.md P1).
-
-**Decisions (from the user, 2026-12-26).** A pick sets `model.default`. `small`, `strong` and per-role overrides keep their values (part 3/3 edits those).
-
-**Approach.**
-1. Add a `set-model` branch to `cmdPaseo` (src/cli/cli-paseo.ts): `tumwater paseo set-model --contract 1 --cwd <dir> --backend <id> --model <id> [--thinking <level>]`. Parse it with the shared paseo flag preamble, as the other subcommands do. It prints one JSON value, as every `tumwater paseo` subcommand does: success, or the refusal's message.
-2. The write goes through `writeConfigMutation` (src/config/config-write-core.ts), so it is under the config lock and `validateConfig` decides. It sets `model.default` to `{ backend, model, thinking? }`. If `model` is a string, it becomes a map first, the same way `config set model.<tier>` does it. Leaving out `--thinking` removes any `thinking` the old default entry had.
-3. A refusal writes nothing and reports the validator's message. Examples: an unknown backend, a thinking level outside `THINKING_LEVELS` (src/config/config-schema.ts), or a legacy top-level `provider`.
-4. Add the subcommand to the `tumwater paseo` help in src/cli/cli-help-text.ts, to its docs/cli.md row, and to the contract list in plans/paseo-plugin.md.
-
-**Acceptance.**
-- After a write, `configForRole` for a default-tier role gives the picked backend, model and thinking. This holds for each of `pi`, `claude`, `codex` and `opencode`, starting from a string `model`, from a map, and from no `model` at all. A `small` or `strong` entry that was there before is left as it was.
-- An unknown backend, a bad thinking level, a missing `--model`, and a config the validator rejects each print the refusal and leave `tumwater.json` byte-identical.
-- A wrong `--contract` is refused, as for the other subcommands.
-- Tests run offline in the root suite, with temp dirs from test/fixtures/repo-fixtures.ts.
-
 ### Paseo model picker, part 2b/3: the picker of a Tumwater agent lists the models Paseo knows for tumwater's backends (reported by the user 2026-12-26)
 
 **Split 2026-12-27 by the plan role** from the parked part 2/3. This part only shows the list. Picks are still not saved: `session/set_config_option` for `model` answers the current options and writes nothing (`handleSessionSetConfigOption` in src/acp/acp-server-handlers.ts, part 1/3's rule), so a pick snaps back until part 2/3 merges. No file is shared with part 2a/3.
