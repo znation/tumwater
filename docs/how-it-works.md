@@ -165,7 +165,8 @@ reads only the live merge pins.)
   waiting for a workspace can never deadlock behind the merge lock.
 - **Gate then merge.** The drain runs one gate-then-merge task at a time — the oldest eligible
   kept pin, by its commit's date — so nothing parks a pinned change between its gate and its
-  merge, and no role's change waits behind newer ones from roles listed before it.
+  merge, and no role's change waits behind newer ones from roles listed before it. While the
+  director's inbox holds a prompt, the director's own pin goes first.
   A kept merge pin — a crash between a run's commit and its pin, or a pin-only writer — is
   gated and merged by the same one task on the next poll, with the pin kept on a retriable
   outcome for the next poll; a file an older build left in the merge-queue directory starts no
@@ -300,6 +301,8 @@ never has to wait a parked check out.
   by default) and wakes as `woke (leftover)`; that run re-pins the change and authors nothing.
   While the director's own last change is still waiting to merge, a queued prompt waits for it:
   the director takes one change at a time and starts the next prompt once that merge settles.
+  While a prompt waits in its inbox, that change goes first in the merge drain, so the wait is
+  at most the merge task already in flight plus its own gate.
 - `tumwater prompt --role <id>` puts a prompt in one role's inbox for its next run instead of the
   director's, and wakes it. `--list` shows the inboxes grouped by role; per-role prompts
   wait behind a paused role like the director's wait behind a team pause.

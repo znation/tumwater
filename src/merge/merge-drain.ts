@@ -9,6 +9,8 @@ import { pinCommitDates, reviewFixPinDates } from "./merge-pins.js";
 import { errorMessage } from "../text/text.js";
 import { warnEventBestEffort, logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { saveRunnerState, saveRunnerStateBestEffort } from "../runner/runner-state.js";
+import { inboxSize } from "../inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../roles/roles.js";
 
 import { addPostReview, POST_REVIEW_FAILURE_LIMIT, readPostReviews, settlePostReview, type PostReview } from "../review/post-merge-review.js";
 import { fileDroppedReview } from "../review/post-merge-review-settle.js";
@@ -81,9 +83,10 @@ export async function drainMergeQueue(ctx: MergePipelineContext, p: MergePipelin
 }
 
 /** The merge drain — the queue's one whole stage: start ONE gate-then-merge task for the oldest
- * eligible kept pin (its commit's date; the list's order breaks ties) — the role's own authored
- * pin or a reviewer's fix listed from its review-fix ref (plans/review-as-run.md part 3), which
- * the drain orders by the fix commit's date beside the authored pins. A queue file in
+ * eligible kept pin (its commit's date; the list's order breaks ties; the director's own pin
+ * goes first while its inbox holds a prompt) — the role's own authored pin or a reviewer's fix
+ * listed from its review-fix ref (plans/review-as-run.md part 3), which the drain orders by the
+ * fix commit's date beside the authored pins. A queue file in
  * `.tumwater/merge-queue/` an older build left starts nothing: the drain reads only the live
  * merge pins. The stale/dangling-pin drops and `startHeld` — checks the verify stage used to
  * own — run here in the serial drain, so a pinned change is gated and merged by the one task
@@ -102,7 +105,8 @@ export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): P
   // concurrent drain that started first. Each start re-checks just before the assignment (single
   // flight: one gate-then-merge task at a time, BUGS.md 2026-11-09).
   if (p.merge !== null) return;
-  // Scan the pinned runners and the live reviewer-fix pins oldest pin first, and start the one
+  // Scan the pinned runners and the live reviewer-fix pins oldest pin first (the director's own
+  // pin first while its inbox holds a prompt), and start the one
   // task for the first kept pin the drain may retry itself (pinnedRetrySha allows for an authored
   // pin, the entry's own settle rule for a reviewer-fix pin). A queue file an older build left
   // starts nothing: the drain reads only the live merge pins. pinnedRetrySha deletes a dangling
@@ -167,22 +171,36 @@ interface PinCandidate {
 }
 
 /** Every drain candidate — the pinned runners' authored pins and the live reviewer-fix pins —
- * oldest pin first. One `for-each-ref` per prefix reads the commit dates (pinCommitDates,
- * reviewFixPinDates); a single candidate keeps its order without the date reads, as the drain's
- * runner order used to. Equal dates keep the list's order (a stable sort): authored pins first,
- * then review-fix pins in ref order. */
+ * oldest pin first, except that the director's authored pin leads while its inbox holds a
+ * prompt (directorFirstWhenPrompted). One `for-each-ref` per prefix reads the commit dates
+ * (pinCommitDates, reviewFixPinDates); a single candidate keeps its order without the date
+ * reads, as the drain's runner order used to. Equal dates keep the list's order (a stable
+ * sort): authored pins first, then review-fix pins in ref order. */
 async function pinCandidatesOrdered(ctx: MergePipelineContext): Promise<PinCandidate[]> {
   const authored: PinCandidate[] = pinCandidates(ctx).map((runner) => ({ runner, date: Number.POSITIVE_INFINITY }));
   const fixPins = await reviewFixCandidates(ctx);
   const all = [...authored, ...fixPins];
-  if (all.length < 2) return all;
+  if (all.length < 2) return directorFirstWhenPrompted(ctx.root, all);
   const dates = await pinCommitDates(ctx.root);
   const fixDates = await reviewFixPinDates(ctx.root);
   for (const c of authored) c.date = dates.get(c.runner.role) ?? Number.POSITIVE_INFINITY;
   for (const c of fixPins) {
     c.date = fixDates.get(c.reviewFix?.ref.slice(REVIEW_FIX_REF_PREFIX.length) ?? "") ?? Number.POSITIVE_INFINITY;
   }
-  return all.sort((a, b) => a.date - b.date);
+  return directorFirstWhenPrompted(ctx.root, all.sort((a, b) => a.date - b.date));
+}
+
+/** The director's own authored pin goes first while its inbox holds a deliverable prompt
+ * (inboxSize counts only prompts that are due now, so a deferred prompt does not count). The
+ * director's queued prompt is held by its own pin (skip.ts ownPinDraining), so its pin must
+ * not wait behind every older feature, bugfix and maintenance pin. A reviewer-fix pin is not
+ * the director's, and an empty inbox leaves the date order as it is. */
+function directorFirstWhenPrompted(root: string, candidates: PinCandidate[]): PinCandidate[] {
+  if (inboxSize(root, DIRECTOR_ROLE) === 0) return candidates;
+  const at = candidates.findIndex((c) => c.reviewFix === undefined && c.runner.role === DIRECTOR_ROLE);
+  const director = candidates[at];
+  if (director === undefined || at <= 0) return candidates;
+  return [director, ...candidates.slice(0, at), ...candidates.slice(at + 1)];
 }
 
 /** The live reviewer-fix pins (plans/review-as-run.md part 3): every ref under the review-fix

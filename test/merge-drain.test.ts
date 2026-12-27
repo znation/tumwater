@@ -11,6 +11,8 @@ import { readEvents } from "../src/events/event-read.js";
 import { readPostReviews, settlePostReview } from "../src/review/post-merge-review.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { abortRequestPath, mergeRefName, reviewFixRef } from "../src/paths.js";
+import { enqueueRolePrompt } from "../src/inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { refAbsentFromFiles, refSha, setRef } from "../src/git/git.js";
 import { APPROVE, allTasks, makePipeline, pinChanges, pinDrained, pinnedCommit, pump, pumpUntil, runnersFor } from "./fixtures/merge-fixtures.js";
 import { fakePi, withPi } from "./fakes/fake-pi.js";
@@ -148,6 +150,47 @@ test("the drain merges the oldest pin first, not the first role in runner order"
     shutdown.abort();
     await Promise.allSettled(mergeTasks(pipeline).map((t) => t.promise));
   }
+});
+
+/** One drain over `roles` (the runners' pins already seeded), returning the roles of the one
+ * task it starts. The task is aborted and awaited, as the oldest-first case does. */
+async function firstDrainedRoles(root: string, roles: string[]): Promise<string[] | undefined> {
+  const shutdown = new AbortController();
+  const { ctx, pipeline } = makePipeline(root, runnersFor(root, roles, shutdown.signal), { signal: shutdown.signal });
+  try {
+    await drainMergeQueue(ctx, pipeline);
+    return pipeline.merge?.roles;
+  } finally {
+    shutdown.abort();
+    await Promise.allSettled(mergeTasks(pipeline).map((t) => t.promise));
+  }
+}
+
+test("a queued director prompt puts the director's pin first in the drain", async () => {
+  // The director's queued prompt waits for its own pin (skip.ts ownPinDraining), so the pin
+  // leads the drain even when it is the newest of the pins.
+  const root = makeRepo();
+  await pinAged(root, "alpha", 1_700_000_000); // oldest pin
+  await pinAged(root, "director", 1_800_000_000); // newest pin
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "ship the fix");
+  assert.deepEqual(await firstDrainedRoles(root, ["alpha", DIRECTOR_ROLE]), [DIRECTOR_ROLE]);
+});
+
+test("an empty director inbox keeps the oldest pin first, the director's included", async () => {
+  const root = makeRepo();
+  await pinAged(root, "alpha", 1_700_000_000); // oldest pin
+  await pinAged(root, "director", 1_800_000_000); // newest pin
+  assert.deepEqual(await firstDrainedRoles(root, ["alpha", DIRECTOR_ROLE]), ["alpha"]);
+});
+
+test("a director prompt deferred past now does not move the director's pin ahead", async () => {
+  // inboxSize counts only prompts that are due, so a not-before marker in the future leaves
+  // the date order as it is.
+  const root = makeRepo();
+  await pinAged(root, "alpha", 1_700_000_000); // oldest pin
+  await pinAged(root, "director", 1_800_000_000); // newest pin
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "later", Date.now() + 90 * 60_000);
+  assert.deepEqual(await firstDrainedRoles(root, ["alpha", DIRECTOR_ROLE]), ["alpha"]);
 });
 
 test("every merged role queues a post-landing review, whatever its role", async () => {
