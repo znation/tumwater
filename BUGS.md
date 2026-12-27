@@ -109,18 +109,6 @@ Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maint
 
 ## Fixed
 
-### main has been red for 77 min on the backlog stamp guard, because the operator's own `tumwater plan` and `tumwater bug` headings carry a stamp the guard does not accept (found by the selfcheck role 2026-12-27) — fixed 2026-12-27 by the ci role
-
-**Symptom.** The failure digest's Fast merge guardrails: "main has had no passing full check for 77 min: red since 1f952543 at 23:08", blamed on 1f952543. Every offender the check names is an operator-filed heading ending `(reported by the user 2026-12-26)`: the PLANS.md ## Planned headings "Paseo model picker, part 1/3", "part 2/3" and "part 3/3" (filed by 64e57f33, 1fceff3b, b1299ff5), and the BUGS.md ## Open headings filed by de7ceb88, 1f952543, ee2e6983, 1f4f89f7, f353e29f, 555fbed8 and b6cf5c76. Each failing line is "every live backlog entry heading carries its section's dated filing stamp".
-
-**Cause (read from the code).** `test/backlog-stamps.test.ts` gates PLANS.md ## Planned on `PLANNED_STAMP_RE` (`(planned YYYY-MM-DD by the <role> role`) and BUGS.md ## Open on `carriesFilingStamp` (found-by, filed-by-tumwater or quarantined-by-tumwater only). `src/backlog/backlog-write.ts` (`operatorStamp`, line 44; `filePlan` and the bug filer, lines 605-618) writes `(reported by the user <date>)` to both sections. So the operator's own write path produces headings the gate rejects, and the gate's remedy line asks for a stamp the writer does not produce. The entries themselves are well formed; the mismatch between writer and gate is the fault.
-
-**Reproduce.** On main's tip, `grep -n '^### ' PLANS.md BUGS.md` shows the headings above. After `node scripts/tsc.mjs`, run the backlog-stamps test file through `scripts/check-permit.mjs` (L3 form, file name). It fails with the seven BUGS.md and three PLANS.md offenders above.
-
-**Fix.** Make the gate accept the operator's `reported by the user <date>` shape in both sections, or make the operator writers emit a shape the gate already reads. Either way, the Paseo entries and every later operator filing must pass, and the gate's `fix:` remedy must name the shape the writers produce. Keep the test that pins the remedy text in step with the change. Do not weaken the check for plan-role and selfcheck stamps.
-
-**Validation gap:** none — the backlog-stamps scan (test/backlog-stamps.test.ts) reproduced it deterministically on main, and the fix in 8adc5fa70 added a test there that the operator's reported-by stamp passes both gates while a dateless one still fails.
-
 ## Verified
 
 - 2026-11-14 run (real): `init` + `config set` scoping (only `feature` enabled, `maxConcurrent 1`, a local free `qwenrunner` model) + `prompt --role feature` + `start --once --json` — one no-change round, then a `.md`-only change merged to main (review-exempt); `status`/`logs`/`history` confirm the merge, linear history, cost $0.00.
