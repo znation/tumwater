@@ -142,10 +142,10 @@ export async function resolveCommitDescription(ctx: RunStageContext): Promise<St
  * policy and its wording, shared by the two fold sites — the authoring run (runner-run.ts) and
  * this module's follow-up turns — so they cannot drift. */
 export async function foldAgentCommitsSince(
-  ctx: { warn(msg: string): void },
+  ctx: { warn(msg: string): void; mainBranch?: string },
   wt: string,
   base: string,
 ): Promise<void> {
-  const folded = await foldCommitsSince(wt, base);
+  const folded = await foldCommitsSince(wt, base, ctx.mainBranch);
   if (folded > 0) ctx.warn(`agent made ${plural(folded, "commit")} during the run; folded into tumwater's commit`);
 }

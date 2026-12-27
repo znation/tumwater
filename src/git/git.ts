@@ -595,12 +595,26 @@ export async function patchId(wt: string, base: string, head: string): Promise<s
 /** Undo commits the agent made on top of `base` (INV-H1): a soft reset keeps their content as
  * staged edits, so the harness's own commitAll records it as one commit. Returns how many commits
  * were folded — 0 when HEAD never moved. A count of 0 from rev-list with HEAD moved means the agent
- * amended or reset away from `base`; that still folds, and counts as 1. */
-export async function foldCommitsSince(wt: string, base: string): Promise<number> {
-  if ((await headOf(wt, "HEAD")) === base) return 0;
-  const count = await countCommitsInRange(wt, `${base}..HEAD`);
-  await git(wt, "reset", "--soft", base);
+ * amended or reset away from `base`; that still folds, and counts as 1. When `mainBranch` is given
+ * and HEAD's merge-base with main is newer than `base` (the agent fast-forwarded or rebased onto
+ * main), the fold stops at that merge-base, so main's commits stay as history and only the agent's
+ * own commits are folded (BUGS.md, 2026-12-27). */
+export async function foldCommitsSince(wt: string, base: string, mainBranch?: string): Promise<number> {
+  const from = await foldBaseFor(wt, base, mainBranch);
+  if ((await headOf(wt, "HEAD")) === from) return 0;
+  const count = await countCommitsInRange(wt, `${from}..HEAD`);
+  await git(wt, "reset", "--soft", from);
   return count > 0 ? count : 1;
+}
+
+/** The commit a fold resets to: `base`, unless HEAD's merge-base with `mainBranch` is a commit
+ * newer than `base` (main holds `base`, so the worktree was behind main and the agent moved onto
+ * it). Without a main branch, or when the merge-base is absent or not newer, it is `base`. */
+async function foldBaseFor(wt: string, base: string, mainBranch?: string): Promise<string> {
+  if (!mainBranch) return base;
+  const mergeBase = await gitTry(wt, "merge-base", "HEAD", mainBranch);
+  if (mergeBase === null || mergeBase === base) return base;
+  return (await isMergedInto(wt, base, mergeBase)) ? mergeBase : base;
 }
 
 /** Stage and commit everything in the worktree. Returns the new commit hash. */

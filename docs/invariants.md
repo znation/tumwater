@@ -1074,7 +1074,8 @@ instances share their base's section".
 ### INV-H1: a run's authoring, SUMMARY follow-up, and stage-fix runs cannot add a commit of their own to the merged history
 
 **Guarantee.** Whatever commits an authoring, SUMMARY follow-up, or stage-fix run makes in its worktree are folded
-(`git reset --soft` to the pre-run HEAD) before the verdict is read, so they end up inside the
+(`git reset --soft` to the pre-run HEAD, or to HEAD's merge-base with main when that is newer, so
+commits main already holds stay as history) before the verdict is read, so they end up inside the
 run's single tumwater-stamped commit, and a clean tree after such a run is not `no_change`.
 
 **Binds.** `src/git/git.ts`, `src/runner/runner-run.ts`, `src/run/run-summary-recovery.ts` (`foldAgentCommitsSince`).

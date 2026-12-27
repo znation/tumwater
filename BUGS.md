@@ -77,25 +77,6 @@ As a test: a semaphore with capacity 1 and the floor `maintenanceFloorCount(1)` 
 
 **Needs review 2026-12-27 by bugfix: too large for one run.** The fix is two separate changes. (1) A cap-1 fairness rule in src/concurrency/semaphore.ts: `maintenanceFloorCount(1)` returns 0, and a floor of 1 would let back-to-back maintenance waiters starve work, so the bounded-share rule (for example, a work-runs-in-a-row counter) is a design choice for the plan role. (2) Surviving auto-restart: the queue and its park stamps live in one process, so persisting the wait start or the share count means new orchestrator state. The `ci parity` doctor row text is a small third piece. Split along these lines.
 
-### When an agent fast-forwards its worktree to main, tumwater folds main's commits into the run's own commit, so the change carries other roles' edits and the gate rejects it for them (reported by the user 2026-12-27)
-
-**Symptom.** On 2026-12-27 `ci` fixed the red main with a two-file change, and the gate rejected it at 00:33: "LESSONS.md is edited by the ci role". `ci` had not edited LESSONS.md. The steward had, in 3e5f1d509. A second attempt merged at 00:40, so main's fix and the auto-restart that waits on it were held up.
-
-**Reproduce.**
-
-- The resumed `ci` run's worktree was at c0b43296e, 75 commits behind main. The agent ran `git merge --ff-only main`, which brought it to ff1e49d0f.
-- 00:27:26: the event log warns "agent made 75 commits during the run; folded into tumwater's commit". All 75 were main's.
-- The queued commit 6e8cbe1cc has c0b43296e as its parent and changes 44 files. Against ff1e49d0f it changes two: BUGS.md and test/backlog-stamps.test.ts.
-- The self-check raised six findings on that diff. The run's reply puts them down to the worktree mismatch.
-
-The same sequence happened on 2026-12-01: `ci` had 71 commits folded in at 08:12, and 7b8a677cf was rejected at 08:23 for a PRINCIPLES.md edit. That edit was the steward's 3061d59a7.
-
-As a test: a worktree behind main, an agent that fast-forwards to main and then edits one file. The run's commit should have main's tip as its parent and change one file.
-
-**Cause.** `authorRun` (src/runner/runner-run.ts) records HEAD before the agent runs. `foldCommitsSince` (src/git/git.ts) then does `git reset --soft` to that commit, whatever the commits after it are. It does not separate commits the agent made from commits already on main.
-
-**Fix direction.** When HEAD has moved, fold back to the merge base of HEAD and main if that is newer than the recorded base. Commits already on main then stay as history, and only the agent's own work is folded. Count only the agent's commits in the warning. Cover a fast-forward, a real merge commit, and a rebase onto main. The follow-up turns in src/run/run-summary-recovery.ts share this fold.
-
 ## Fixed
 
 ### main has been red for 77 min on the backlog stamp guard, because the operator's own `tumwater plan` and `tumwater bug` headings carry a stamp the guard does not accept (found by the selfcheck role 2026-12-27) — fixed 2026-12-27 by the ci role

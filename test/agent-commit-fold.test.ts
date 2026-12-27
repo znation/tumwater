@@ -74,3 +74,56 @@ test("foldCommitsSince folds N commits and leaves their content staged", async (
   assert.equal(await headOf(repo, "HEAD"), base);
   assert.deepEqual(sh(repo, "git", "diff", "--cached", "--name-only").split("\n").sort(), ["one.txt", "two.txt"]);
 });
+
+test("foldCommitsSince with main after a fast-forward folds only the agent's commit", async () => {
+  const repo = await initializedRepo();
+  const base = sh(repo, "git", "rev-parse", "HEAD");
+  sh(repo, "git", "checkout", "-q", "-b", "agent");
+  sh(repo, "git", "checkout", "-q", "main");
+  fs.writeFileSync(path.join(repo, "main-only.txt"), "m");
+  commitIn(repo, "main moves");
+  const mainTip = sh(repo, "git", "rev-parse", "HEAD");
+  // The worktree's branch fast-forwards to main, then the agent commits on top.
+  sh(repo, "git", "checkout", "-q", "agent");
+  sh(repo, "git", "merge", "--ff-only", "-q", "main");
+  fs.writeFileSync(path.join(repo, "agent.txt"), "a");
+  commitIn(repo, "agent");
+  assert.equal(await foldCommitsSince(repo, base, "main"), 1);
+  assert.equal(await headOf(repo, "HEAD"), mainTip);
+  assert.deepEqual(sh(repo, "git", "diff", "--cached", "--name-only").split("\n"), ["agent.txt"]);
+});
+
+test("foldCommitsSince with main keeps main's commits when the agent merged main", async () => {
+  const repo = await initializedRepo();
+  const base = sh(repo, "git", "rev-parse", "HEAD");
+  sh(repo, "git", "checkout", "-q", "-b", "agent");
+  fs.writeFileSync(path.join(repo, "agent.txt"), "a");
+  commitIn(repo, "agent");
+  sh(repo, "git", "checkout", "-q", "main");
+  fs.writeFileSync(path.join(repo, "main-only.txt"), "m");
+  commitIn(repo, "main moves");
+  const mainTip = sh(repo, "git", "rev-parse", "HEAD");
+  sh(repo, "git", "checkout", "-q", "agent");
+  sh(repo, "git", "merge", "--no-edit", "-q", "main");
+  // The agent's commit and its merge commit fold; main's own commit stays as history.
+  assert.equal(await foldCommitsSince(repo, base, "main"), 2);
+  assert.equal(await headOf(repo, "HEAD"), mainTip);
+  assert.deepEqual(sh(repo, "git", "diff", "--cached", "--name-only").split("\n"), ["agent.txt"]);
+});
+
+test("foldCommitsSince with main keeps main's commits when the agent rebased onto main", async () => {
+  const repo = await initializedRepo();
+  const base = sh(repo, "git", "rev-parse", "HEAD");
+  sh(repo, "git", "checkout", "-q", "-b", "agent");
+  fs.writeFileSync(path.join(repo, "agent.txt"), "a");
+  commitIn(repo, "agent");
+  sh(repo, "git", "checkout", "-q", "main");
+  fs.writeFileSync(path.join(repo, "main-only.txt"), "m");
+  commitIn(repo, "main moves");
+  const mainTip = sh(repo, "git", "rev-parse", "HEAD");
+  sh(repo, "git", "checkout", "-q", "agent");
+  sh(repo, "git", "rebase", "-q", "main");
+  assert.equal(await foldCommitsSince(repo, base, "main"), 1);
+  assert.equal(await headOf(repo, "HEAD"), mainTip);
+  assert.deepEqual(sh(repo, "git", "diff", "--cached", "--name-only").split("\n"), ["agent.txt"]);
+});

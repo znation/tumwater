@@ -5,6 +5,27 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### When an agent fast-forwards its worktree to main, tumwater folds main's commits into the run's own commit, so the change carries other roles' edits and the gate rejects it for them (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
+
+**Symptom.** On 2026-12-27 `ci` fixed the red main with a two-file change, and the gate rejected it at 00:33: "LESSONS.md is edited by the ci role". `ci` had not edited LESSONS.md. The steward had, in 3e5f1d509. A second attempt merged at 00:40, so main's fix and the auto-restart that waits on it were held up.
+
+**Reproduce.**
+
+- The resumed `ci` run's worktree was at c0b43296e, 75 commits behind main. The agent ran `git merge --ff-only main`, which brought it to ff1e49d0f.
+- 00:27:26: the event log warns "agent made 75 commits during the run; folded into tumwater's commit". All 75 were main's.
+- The queued commit 6e8cbe1cc has c0b43296e as its parent and changes 44 files. Against ff1e49d0f it changes two: BUGS.md and test/backlog-stamps.test.ts.
+- The self-check raised six findings on that diff. The run's reply puts them down to the worktree mismatch.
+
+The same sequence happened on 2026-12-01: `ci` had 71 commits folded in at 08:12, and 7b8a677cf was rejected at 08:23 for a PRINCIPLES.md edit. That edit was the steward's 3061d59a7.
+
+As a test: a worktree behind main, an agent that fast-forwards to main and then edits one file. The run's commit should have main's tip as its parent and change one file.
+
+**Cause.** `authorRun` (src/runner/runner-run.ts) records HEAD before the agent runs. `foldCommitsSince` (src/git/git.ts) then does `git reset --soft` to that commit, whatever the commits after it are. It does not separate commits the agent made from commits already on main.
+
+**Fix direction.** When HEAD has moved, fold back to the merge base of HEAD and main if that is newer than the recorded base. Commits already on main then stay as history, and only the agent's own work is folded. Count only the agent's commits in the warning. Cover a fast-forward, a real merge commit, and a rebase onto main. The follow-up turns in src/run/run-summary-recovery.ts share this fold.
+
+**Validation gap:** none — the suite reproduced it: the three new foldCommitsSince-with-main tests in test/agent-commit-fold.test.ts (fast-forward, merge, rebase) fail with the fold reset to the recorded base (a mutant that ignores main) and pass with the merge-base fold.
+
 ### A `withdrawn` claim release drops a sibling's unrelated pending revision, and doctor's `parallel instances` row asks the operator about a running instance's claim (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
 
 **Split 2026-12-27.** The missing Claim trailer on a queued prompt run's commit is fixed (see "A run started by a queued prompt that staged its own claim" under `## Fixed`). This entry keeps the two parts that remain.
