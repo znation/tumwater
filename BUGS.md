@@ -91,6 +91,8 @@ As a test: a semaphore with capacity 1 and the floor `maintenanceFloorCount(1)` 
 
 **Fix direction.** Give maintenance a bounded share at cap 1, for example the next free slot after a set number of work runs in a row, and make the count or the wait's start survive a restart. Correct the `Waiter` doc comment. The `ci parity` row should also name waiting for a run slot as a possible cause, since "disabled, paused, or unable to record" was wrong here.
 
+**Needs review 2026-12-27 by bugfix: too large for one run.** The fix is two separate changes. (1) A cap-1 fairness rule in src/concurrency/semaphore.ts: `maintenanceFloorCount(1)` returns 0, and a floor of 1 would let back-to-back maintenance waiters starve work, so the bounded-share rule (for example, a work-runs-in-a-row counter) is a design choice for the plan role. (2) Surviving auto-restart: the queue and its park stamps live in one process, so persisting the wait start or the share count means new orchestrator state. The `ci parity` doctor row text is a small third piece. Split along these lines.
+
 ### When an agent fast-forwards its worktree to main, tumwater folds main's commits into the run's own commit, so the change carries other roles' edits and the gate rejects it for them (reported by the user 2026-12-27)
 
 **Symptom.** On 2026-12-27 `ci` fixed the red main with a two-file change, and the gate rejected it at 00:33: "LESSONS.md is edited by the ci role". `ci` had not edited LESSONS.md. The steward had, in 3e5f1d509. A second attempt merged at 00:40, so main's fix and the auto-restart that waits on it were held up.
