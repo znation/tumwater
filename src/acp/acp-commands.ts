@@ -114,8 +114,8 @@ export interface TeamControlDeps {
    * `tumwater stop --cancel`, the dashboard's Cancel badge and the TUI's Ctrl+Q); needs no
    * live team. */
   cancelScheduledStop: (root: string) => string;
-  /** pauseTeam with an optional deadline. */
-  pauseEveryone: (root: string, untilMs?: number) => boolean;
+  /** pauseTeam with an optional deadline and the optional one-line operator reason. */
+  pauseEveryone: (root: string, untilMs?: number, reason?: string) => boolean;
   /** pauseRole with an optional deadline. */
   pauseOneRole: (root: string, role: string, untilMs?: number) => boolean;
   /** resumeTeam. */
@@ -397,7 +397,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
   { name: "start", inputHint: "", description: "start the team when it is down" },
   { name: "stop", inputHint: "[in <duration> | --cancel]", description: "stop the team now, or at a time, or drop the scheduled stop" },
-  { name: "pause", inputHint: "[<role…>] [for <duration>]", description: "pause the team or the named roles" },
+  { name: "pause", inputHint: "[<role…>] [for <duration>] [--reason <text>]", description: "pause the team or the named roles, with --reason <text> stating why the whole team is paused" },
   { name: "resume", inputHint: "[<role…>]", description: "resume the team or the named roles" },
   { name: "wake", inputHint: "[--list | --cancel [<n>]] [--role <id>[,<id>...]] | <role…> | all [in <duration>]", description: "wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role" },
   { name: "abort", inputHint: "<role…> | all", description: "abort the named roles' runs, or every role's" },

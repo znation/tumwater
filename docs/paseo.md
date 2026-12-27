@@ -104,7 +104,7 @@ Paseo's composer:
 | `/init <brief> \| --adopt \| --copy` | initialize this checkout |
 | `/start` | start the team when it is down |
 | `/stop [in <duration> \| --cancel]` | stop the team now, or at a time, or drop the scheduled stop |
-| `/pause [<role…>] [for <duration>]` | pause the team or the named roles |
+| `/pause [<role…>] [for <duration>] [--reason <text>]` | pause the team or the named roles, with --reason <text> stating why the whole team is paused |
 | `/resume [<role…>]` | resume the team or the named roles |
 | `/wake [--list \| --cancel [<n>]] [--role <id>[,<id>...]] \| <role…> \| all [in <duration>]` | wake roles now, or at a time, or list the pending scheduled wakes or drop one or all, narrowed by role |
 | `/abort <role…> \| all` | abort the named roles' runs, or every role's |

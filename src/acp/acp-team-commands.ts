@@ -2,12 +2,21 @@
  * `/wake` and `/abort`, with their reply renderers and argument parsers. */
 
 import { readEvents } from "../events/event-read.js";
-import { failOverDurationCap, parseDurationFlag, parseRoleListFlag } from "../cli/cli-args.js";
+import {
+  failOverDurationCap,
+  parseDurationFlag,
+  parseRoleListFlag,
+  rejectFlagLookingValue,
+  rejectRepeatFlag,
+} from "../cli/cli-args.js";
+import { REASON_VALUE_ERROR } from "../cli/cli-flag-specs.js";
 import { PAUSE_FOR_MAX_MS } from "../operator/operator-intent.js";
+import { normalizePauseReason } from "../team/team-state.js";
 import { fail } from "../terminal.js";
 import { formatClock, humanUntil } from "../text/datetime.js";
 import { durationLabel } from "../text/duration.js";
 import { shortSha } from "../text/format.js";
+import { pauseReasonSuffix } from "../text/phrases.js";
 import { textOr } from "../text/text.js";
 import type { StatusSnapshot } from "../status/status-types.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
@@ -151,20 +160,92 @@ export const stopHandler: CommandHandler = async (rest, ctx, deps) => {
   throw new Error("stop takes `in <duration>` or `--cancel` on its own");
 };
 
-/** `/pause [<role…>] [for <duration>]` and `/resume [<role…>]`: the team or the named roles,
- * over the same marker cores the CLI writes. Every role word resolves before any marker write
- * (the wakeHandler Promise.all shape), so an unknown id writes nothing. Role words take the
- * CLI's pause reach — the instance-1 pause key included, resolvePauseRoleWord. */
-export const pauseHandler: CommandHandler = async (rest, ctx, deps) => {
-  const forIdx = rest.indexOf("for");
-  const roleWords = forIdx === -1 ? rest : rest.slice(0, forIdx);
-  if (forIdx !== -1 && (forIdx === rest.length - 1 || rest.length > forIdx + 2))
+/** The `--reason <text>` pair stripped from `/pause`'s words: a quoted value joins the words
+ * inside its quotes (a line continuation from bodyLines closes an open quote), an unquoted
+ * value is the one word after the flag. Repeat, missing/empty and flag-looking values refuse
+ * through the CLI's own wording before any marker write. */
+function scanPauseReason(rest: string[], bodyLines: string[]): { words: string[]; reason: string | undefined } {
+  const words: string[] = [];
+  let seen = false;
+  let reason: string | undefined;
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i] as string;
+    if (word !== "--reason") {
+      words.push(word);
+      continue;
+    }
+    rejectRepeatFlag(seen, "--reason");
+    seen = true;
+    const value = rest[i + 1];
+    if (value === undefined) fail(REASON_VALUE_ERROR);
+    const { raw, consumed } = pauseReasonValue(rest, i + 1, bodyLines);
+    rejectFlagLookingValue("pause --reason", raw);
+    if (raw.trim() === "") fail(REASON_VALUE_ERROR);
+    reason = normalizePauseReason(raw);
+    i += consumed;
+  }
+  return { words, reason };
+}
+
+/** The value a `--reason` at `start` claims: a quoted token continues across words until its
+ * closing quote (and into bodyLines when the quote stays open on the first line), while an
+ * unquoted value is the single following word. */
+function pauseReasonValue(
+  rest: string[],
+  start: number,
+  bodyLines: string[],
+): { raw: string; consumed: number } {
+  const first = rest[start] as string;
+  const quote = first[0];
+  if (quote !== '"' && quote !== "'") return { raw: first, consumed: 1 };
+  if (first.length >= 2 && first.endsWith(quote)) return { raw: first.slice(1, -1), consumed: 1 };
+  let consumed = 1;
+  const parts = [first.slice(1)];
+  let closed = false;
+  for (let j = start + 1; j < rest.length; j++) {
+    const token = rest[j] as string;
+    consumed++;
+    if (token.endsWith(quote)) {
+      parts.push(token.slice(0, -1));
+      closed = true;
+      break;
+    }
+    parts.push(token);
+  }
+  let raw = parts.join(" ");
+  if (!closed && bodyLines.length > 0) {
+    const body = bodyLines.join("\n");
+    const closeAt = body.indexOf(quote);
+    raw += closeAt < 0 ? ` ${body}` : ` ${body.slice(0, closeAt)}`;
+  }
+  return { raw, consumed };
+}
+
+/** `/pause [<role…>] [for <duration>] [--reason <text>]` and `/resume [<role…>]`: the team or
+ * the named roles, over the same marker cores the CLI writes. `--reason` is the operator's why
+ * for a whole-team pause only (a role word beside it refuses with the CLI's sentence before
+ * any role resolution), normalized to one capped line before the marker write and reply. Every
+ * role word resolves before any marker write (the wakeHandler Promise.all shape), so an unknown
+ * id writes nothing. Role words take the CLI's pause reach — the instance-1 pause key
+ * included, resolvePauseRoleWord. */
+export const pauseHandler: CommandHandler = async (rest, ctx, deps, bodyLines) => {
+  const { words, reason } = await withCliWording(ctx.root, () => scanPauseReason(rest, bodyLines));
+  const forIdx = words.indexOf("for");
+  const roleWords = forIdx === -1 ? words : words.slice(0, forIdx);
+  if (forIdx !== -1 && (forIdx === words.length - 1 || words.length > forIdx + 2))
     throw new Error("pause takes at most `for <duration>` after the role");
-  const timed = forIdx !== -1 ? await parseForDuration(ctx.root, rest[forIdx + 1]) : null;
+  if (reason !== undefined && roleWords.length > 0)
+    throw new Error(
+      "pause --reason states why the whole team is paused — a per-role pause carries no reason (drop --role, or run bare `tumwater pause --reason <text>`)",
+    );
+  const timed = forIdx !== -1 ? await parseForDuration(ctx.root, words[forIdx + 1]) : null;
   const forClause = timed === null ? "" : ` for ${durationLabel(timed.ms)} — it resumes automatically.`;
   if (roleWords.length === 0) {
-    const changed = deps.pauseEveryone(ctx.root, timed?.untilMs);
-    return changed ? `Paused the team.${forClause}` : "The team is already paused.";
+    const changed = deps.pauseEveryone(ctx.root, timed?.untilMs, reason);
+    const why = pauseReasonSuffix(reason);
+    const timedPhrase = timed === null ? "" : ` for ${durationLabel(timed.ms)}`;
+    const tail = timed === null ? "." : " — it resumes automatically.";
+    return changed ? `Paused the team${timedPhrase}${why}${tail}` : "The team is already paused.";
   }
   const roles = await Promise.all(roleWords.map((w) => resolvePauseRoleWord(ctx.root, w, deps)));
   return roles

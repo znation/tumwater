@@ -26,9 +26,10 @@ import {
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { requestAbortAll } from "../src/operator/operator-intent.js";
-import { scheduleStop, scheduledStopAt } from "../src/team/team-state.js";
+import { scheduleStop, scheduledStopAt, PAUSE_REASON_MAX } from "../src/team/team-state.js";
+import { snapshotForStatus } from "../src/status/status-data.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
-import { scheduledWakeDir, configPath, roleInboxDir, pausedRolesPath, postReviewPath } from "../src/paths.js";
+import { scheduledWakeDir, configPath, roleInboxDir, pausedPath, pausedRolesPath, postReviewPath } from "../src/paths.js";
 import { enqueueRolePrompt, queuedFiles } from "../src/inbox/inbox.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
@@ -57,8 +58,9 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     stopNow: () => { calls.push("stopNow"); return "signalled"; },
     scheduleStop: (_root, ms) => { calls.push(`scheduleStop:${ms}`); return { ok: true, message: "scheduled" }; },
     cancelScheduledStop: (root) => { calls.push(`cancelScheduledStop:${root}`); return "scheduled stop cancelled"; },
-    pauseEveryone: (_root, untilMs) => {
-      calls.push(untilMs === undefined ? "pauseEveryone" : `pauseEveryone:${untilMs}`);
+    pauseEveryone: (_root, untilMs, reason) => {
+      const base = untilMs === undefined ? "pauseEveryone" : `pauseEveryone:${untilMs}`;
+      calls.push(reason === undefined ? base : `${base}:${reason}`);
       return true;
     },
     pauseOneRole: (_root, role, untilMs) => {
@@ -420,17 +422,168 @@ test("/stop and /pause refuse malformed argument shapes with their usage sentenc
 });
 
 test("/pause pauses the team, one role, or both timed", async () => {
-  const { deps } = fakeDeps();
+  const { deps, calls } = fakeDeps();
   assert.equal(await runAcpCommand("/pause", ctx(), deps), "Paused the team.");
+  assert.deepEqual(calls, ["pauseEveryone"]);
   const role = fakeDeps();
   assert.equal(await runAcpCommand("/pause director", ctx(), role.deps), "Paused director — it starts no new runs.");
   assert.deepEqual(role.calls, ["pauseOneRole:director"]);
   const timed = fakeDeps();
   const before = Date.now();
-  await runAcpCommand("/pause for 10m", ctx(), timed.deps);
+  assert.equal(await runAcpCommand("/pause for 10m", ctx(), timed.deps), "Paused the team for 10m — it resumes automatically.");
   const until = Number(timed.calls[0]!.slice("pauseEveryone:".length));
   assert.ok(until >= before + 10 * 60_000 && until <= Date.now() + 10 * 60_000 + 1_000, "deadline ~now+10m");
+  assert.equal(timed.calls[0], `pauseEveryone:${until}`, "reasonless timed pause passes no reason");
   assert.match(await runAcpCommand("/pause", ctx(), fakeDeps({ pauseEveryone: () => false }).deps), /already paused/);
+});
+
+test("/pause --reason passes the normalized reason to pauseEveryone and quotes it in the reply", async () => {
+  const bare = fakeDeps();
+  assert.equal(
+    await runAcpCommand('/pause --reason "deploy freeze"', ctx(), bare.deps),
+    'Paused the team — "deploy freeze".',
+  );
+  assert.deepEqual(bare.calls, ["pauseEveryone:deploy freeze"]);
+
+  for (const text of [
+    '/pause for 10m --reason "deploy freeze"',
+    '/pause --reason "deploy freeze" for 10m',
+  ]) {
+    const timed = fakeDeps();
+    const before = Date.now();
+    const reply = await runAcpCommand(text, ctx(), timed.deps);
+    assert.equal(reply, 'Paused the team for 10m — "deploy freeze" — it resumes automatically.', text);
+    const match = /^pauseEveryone:(\d+):deploy freeze$/.exec(timed.calls[0]!);
+    assert.ok(match, `reason and deadline recorded: ${timed.calls[0]}`);
+    const until = Number(match[1]);
+    assert.ok(until >= before + 10 * 60_000 && until <= Date.now() + 10 * 60_000 + 1_000, "deadline ~now+10m");
+  }
+
+  const calls: string[] = [];
+  const paused = fakeDeps({
+    pauseEveryone: (_root, untilMs, reason) => { calls.push(`${untilMs}:${reason}`); return false; },
+  });
+  assert.equal(
+    await runAcpCommand('/pause --reason "new"', ctx(), paused.deps),
+    "The team is already paused.",
+  );
+  assert.deepEqual(calls, ["undefined:new"], "the reason reaches the already-paused no-op call");
+});
+
+test("/pause --reason refuses bad shapes before any dep call", async () => {
+  const cases: [string, RegExp][] = [
+    ["/pause --reason", /pause --reason needs a reason/],
+    ['/pause --reason ""', /pause --reason needs a reason/],
+    ['/pause --reason "   "', /pause --reason needs a reason/],
+    ["/pause --reason --json", /pause --reason needs a value \(the next token "--json" is a flag, not a value\)/],
+    ["/pause --reason a --reason b", /--reason may only be given once/],
+    [
+      "/pause feature --reason x",
+      /pause --reason states why the whole team is paused — a per-role pause carries no reason \(drop --role, or run bare `tumwater pause --reason <text>`\)/,
+    ],
+    [
+      "/pause feature for 10m --reason x",
+      /pause --reason states why the whole team is paused — a per-role pause carries no reason \(drop --role, or run bare `tumwater pause --reason <text>`\)/,
+    ],
+  ];
+  for (const [text, expected] of cases) {
+    const { deps, calls } = fakeDeps();
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), expected, text);
+    assert.deepEqual(calls, [], `${text} called no dep`);
+  }
+});
+
+test("/pause --reason over the default core stores the folded, capped reason and the deadline", async () => {
+  const root = makeRepo();
+  await initProject(root, "acp pause reason test");
+  const deps = defaultTeamControlDeps();
+  assert.equal(
+    await runAcpCommand('/pause --reason "deploy freeze"', ctx({ root }), deps),
+    'Paused the team — "deploy freeze".',
+  );
+  const marker = readJson<{ at: number; reason?: string }>(pausedPath(root));
+  assert.equal(marker.reason, "deploy freeze");
+  assert.equal(typeof marker.at, "number");
+  assert.equal(snapshotForStatus(root).pauseReason, "deploy freeze");
+});
+
+test("/pause timed --reason over the default core stores the deadline and reason in either word order", async () => {
+  for (const text of [
+    '/pause for 10m --reason "deploy freeze"',
+    '/pause --reason "deploy freeze" for 10m',
+  ]) {
+    const root = makeRepo();
+    await initProject(root, "acp timed pause reason test");
+    const before = Date.now();
+    const reply = await runAcpCommand(text, ctx({ root }), defaultTeamControlDeps());
+    assert.equal(reply, 'Paused the team for 10m — "deploy freeze" — it resumes automatically.', text);
+    const marker = readJson<{ until?: number; reason?: string }>(pausedPath(root));
+    assert.equal(marker.reason, "deploy freeze");
+    assert.ok(
+      marker.until !== undefined && marker.until >= before + 10 * 60_000 && marker.until <= Date.now() + 10 * 60_000 + 1_000,
+      "deadline ~now+10m",
+    );
+  }
+});
+
+test("/pause --reason folds whitespace and caps the reply and marker to the same line", async () => {
+  const root = makeRepo();
+  await initProject(root, "acp pause reason fold test");
+  const deps = defaultTeamControlDeps();
+  assert.equal(
+    await runAcpCommand('/pause --reason "  deploy\n\tfreeze  "', ctx({ root }), deps),
+    'Paused the team — "deploy freeze".',
+  );
+  assert.equal(readJson<{ reason?: string }>(pausedPath(root)).reason, "deploy freeze");
+  assert.equal(await runAcpCommand("/resume", ctx({ root }), deps), "The team runs again.");
+  const long = "x".repeat(PAUSE_REASON_MAX + 50);
+  const reply = await runAcpCommand(`/pause --reason "${long}"`, ctx({ root }), deps);
+  const stored = readJson<{ reason?: string }>(pausedPath(root)).reason;
+  assert.equal(stored?.length, PAUSE_REASON_MAX);
+  assert.ok(stored?.endsWith("…"), "the cap is marked with an ellipsis");
+  assert.equal(reply, `Paused the team — "${stored}".`);
+  assert.ok(!reply.includes(long), "the reply quotes the capped line, not the over-cap input");
+});
+
+test("/pause --reason on a standing pause keeps its reason; a timed pause overwrites both", async () => {
+  const root = makeRepo();
+  await initProject(root, "acp pause reason standing test");
+  const deps = defaultTeamControlDeps();
+  await runAcpCommand('/pause --reason "old"', ctx({ root }), deps);
+  assert.equal(
+    await runAcpCommand('/pause --reason "new"', ctx({ root }), deps),
+    "The team is already paused.",
+  );
+  assert.equal(readJson<{ reason?: string }>(pausedPath(root)).reason, "old", "bare no-op keeps the standing reason");
+  const before = Date.now();
+  assert.equal(
+    await runAcpCommand('/pause for 10m --reason "new"', ctx({ root }), deps),
+    'Paused the team for 10m — "new" — it resumes automatically.',
+  );
+  const marker = readJson<{ until?: number; reason?: string }>(pausedPath(root));
+  assert.equal(marker.reason, "new");
+  assert.ok(
+    marker.until !== undefined && marker.until >= before + 10 * 60_000 && marker.until <= Date.now() + 10 * 60_000 + 1_000,
+    "deadline ~now+10m",
+  );
+});
+
+test("/pause --reason refusals over the default core write no pause marker", async () => {
+  const root = makeRepo();
+  await initProject(root, "acp pause reason refusal test");
+  const deps = defaultTeamControlDeps();
+  for (const text of [
+    "/pause --reason",
+    '/pause --reason ""',
+    '/pause --reason "   "',
+    "/pause --reason --json",
+    "/pause --reason a --reason b",
+    "/pause feature --reason x",
+    "/pause feature for 10m --reason x",
+  ]) {
+    await assert.rejects(() => runAcpCommand(text, ctx({ root }), deps), Error, text);
+    assert.equal(fs.existsSync(pausedPath(root)), false, `${text} wrote no team pause marker`);
+  }
 });
 
 test("/pause with an unknown role answers the CLI's wording and pauses nothing", async () => {
@@ -807,6 +960,7 @@ test("/help lists the offered commands with their argument shapes", async () => 
   assert.match(text, /\/reviews \[--show <n>\] \| --accept <n> \[--expect-commit <sha>\] — list the post-merge review queue, show one entry in full, or accept one unreviewed/);
   assert.match(text, /\/plan \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a plan under PLANS\.md ## Planned, or --list the queue, or --show one in full, or --retire one as closed without being built, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
   assert.match(text, /\/bug \[--list \[--grep <text> \| --ready \| --held \| --older-than <days>\] \| --show <n> \| --retire <n> \[--reason <text>\] \| --release <n> \| --cancel <n> \| --top <n> \| --bottom <n> \| --edit <n> <title>\] \| <title> \+ body lines — file a bug under BUGS\.md ## Open, or --list the queue, or --show one in full, or --retire one as closed without being fixed, or release a held one, or --cancel one as deleted with no record kept, or move one to the top or bottom of its section, or --edit one in place/);
+  assert.match(text, /\/pause \[<role…>\] \[for <duration>\] \[--reason <text>\] — pause the team or the named roles, with --reason <text> stating why the whole team is paused/);
   assert.match(text, /\/status — team liveness, roles, spend, inbox, open questions, merge queue, scheduled wakes, stops, last merges/);
   assert.ok(!text.includes("/init"), "an initialized session offers no /init");
 });
