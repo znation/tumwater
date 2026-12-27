@@ -21,7 +21,7 @@ import type { PiRunKind } from "./pi-event-line.js";
  * every compaction, and is loaded last so it sees the messages after context-shake and
  * strip-thinking have run. Notes ride
  * the `tumwater-notes` command on
- * every backend from part 2/4 on, so the role-notes extension is no longer bundled. */
+ * every backend, so the role-notes extension is no longer bundled. */
 export function bundledExtensionPaths(): string[] {
   return [
     "bounded-output.js",

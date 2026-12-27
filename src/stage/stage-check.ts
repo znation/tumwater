@@ -1,7 +1,7 @@
 /** The merge gate's checks that still refuse a change, plus staging-only heuristics for what a
  * reviewer tends to reject, run BEFORE a changed run commits.
  *
- * Since part 3m/3 the gate refuses only a brief-block edit, a protected edit and a leaked
+ * The gate refuses only a brief-block edit, a protected edit and a leaked
  * credential — the findings a later commit cannot repair. This module runs those same checks
  * over the run's uncommitted edits while the authoring session can still be continued for one
  * fix-up turn (a finding that reaches merge costs a queue slot, a verification, and a rejection

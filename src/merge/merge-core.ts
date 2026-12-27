@@ -590,7 +590,7 @@ async function mergeApprovedChangeIn(ctx: MergerContext, req: MergeRequest): Pro
   if (result === "withdrawn") return result;
   // merge_conflict / merge_blocked: keep the ref — the next run's recovery re-merges it.
   // (The deterministic cross-check blocks — fix-claim and backlog structure — no longer come
-  // through here: since part 3m/3 they are repairable and land for the main watch.)
+  // through here: they are repairable and land for the main watch.)
   // A rejected recheck already wrote its own lastError and deleted its ref — leave it.
   if (result !== "rejected") ctx.state.lastError = `merge failed: ${result}`;
   return result;

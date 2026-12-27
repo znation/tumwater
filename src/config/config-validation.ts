@@ -338,7 +338,7 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
       checkString(o, "check.", "gateCommand");
       // mergeCommand likewise: an absent key falls back to the gate command (Fast merge
       // "Defaults"), and a blank string makes the legacy merge-command reading undefined. No
-      // in-lock build check runs since parts 4l/3 and 4m/3.
+      // in-lock build check runs.
       checkString(o, "check.", "mergeCommand");
       // rerunCommand likewise: blank is off, and its callers fall back to the full check.
       checkString(o, "check.", "rerunCommand");

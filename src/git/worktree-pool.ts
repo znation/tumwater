@@ -3,7 +3,7 @@
  * place, instead of keeping one `_land-<role>` checkout per role. The persisted layout and its
  * cross-process lock live in slots-state.ts, which other processes (`tumwater diff`, `retire`) also
  * read; this module owns choosing a slot, holding it through the disk-floor registry, and handing
- * it back. Since part 4/5 landed, a role's run (runner-run.ts) acquires one through leaseSlot;
+ * it back. A role's run (runner-run.ts) acquires one through leaseSlot;
  * the merge gate's pooled check slot takes one directly through review.ts's leaseCheckSlot.
  *
  * The lease decision is synchronous: `updateSlotsState` writes slots.json under the slots lock, and

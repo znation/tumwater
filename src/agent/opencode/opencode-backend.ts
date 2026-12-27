@@ -225,7 +225,7 @@ export const opencodeBackend: AgentBackend = {
       toolOutput: { maxLines: Math.round(maxBytes / 40), maxBytes },
     });
     // The notes path rides beside the run marker, as the pi and claude adapters' envs do
-    // (withNotesPath); from part 2/4 the run saves its note through the `tumwater-notes` command
+    // (withNotesPath); the run saves its note through the `tumwater-notes` command
     // on PATH, so OpenCode configures no tumwater MCP server for notes.
     const base = backendRunEnv(run);
     const env = opencodeEnv(base, { dbPath, configContent });

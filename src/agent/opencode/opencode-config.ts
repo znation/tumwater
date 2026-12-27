@@ -8,7 +8,7 @@
  * worktree. No tool is disabled beyond the six gate-safe denials — denying `read` trips the
  * free-tier gate (finding 11). Part 5/7 wires this string into the run's environment.
  *
- * From part 3/4 tumwater no longer adds an MCP server of its own: run notes ride the
+ * Tumwater adds no MCP server of its own: run notes ride the
  * `tumwater-notes` command on PATH, so every operator MCP server is disabled alike — an
  * operator server named `tumwater` is disabled like any other (a later config replaces a
  * server object whole, design decision 8 and plans/opencode-backend.md "The invocation"). No
@@ -80,7 +80,7 @@ function shouldInjectClaudeMd(cwd: string): boolean {
   return fs.existsSync(path.join(cwd, "CLAUDE.md")) && !fs.existsSync(path.join(cwd, "AGENTS.md"));
 }
 
-/** One `mcp.servers` entry: a disabled operator server. From part 3/4 tumwater adds no MCP
+/** One `mcp.servers` entry: a disabled operator server. Tumwater adds no MCP
  * server of its own (notes ride the `tumwater-notes` command), so every entry is a disable. */
 interface McpServer {
   disabled: boolean;
@@ -137,7 +137,7 @@ export function opencodeConfigContent(opts: OpencodeConfigOptions): string {
   const servers: Record<string, McpServer> = {};
   for (const name of opts.operatorMcpNames) {
     // Every operator server is disabled alike: an operator server named `tumwater` gets no
-    // special treatment now that tumwater ships no MCP server of its own (part 3/4).
+    // special treatment now that tumwater ships no MCP server of its own.
     servers[name] = { disabled: true };
   }
   if (Object.keys(servers).length > 0) config.mcp = { servers };

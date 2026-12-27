@@ -437,8 +437,8 @@ export function cachedBaselineVerdict(sha: string): "green" | "red" | undefined 
 
 /** The main watch's newest verdict for `sha` (default: `wt`'s HEAD) or its nearest first-parent
  * ancestor the cache holds one for — looking at most INHERIT_WALK_MAX commits down — WITHOUT
- * running anything; null when there is none. No merge seeds the cache since parts 4l/3 and 4m/3
- * removed the in-lock and batch checks, so every verdict in it is a full check the watch
+ * running anything; null when there is none. No merge seeds the cache: the in-lock and batch
+ * checks are gone, so every verdict in it is a full check the watch
  * (main-watch.ts) or another consumer ran, or a doc-only inheritance of one, and the red-main
  * reads (main-red.ts) answer from here
  * rather than start a full check. Never throws: a git failure reads as no verdict. */

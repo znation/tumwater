@@ -2,7 +2,7 @@
  * this exact failure already passed on a re-run?" question lives on its own and can be unit-tested
  * over synthetic events. The gate re-runs a failed check once (BUGS.md 2026-09-23) and logs `gate
  * check failed then passed on retry — flaky: <headline>` when it passes; the in-lock merge check
- * logged the same with a `merge check` prefix until parts 4l/3 and 4m/3 removed it. A later repeat
+ * logged the same with a `merge check` prefix until that check was removed. A later repeat
  * of that same headline is the flake firing again, not a verdict about whichever change happened to
  * hit it (BUGS.md 2026-10-06). The flake is matched by the shared failure-cluster normalization so
  * a duration, path, SHA, timestamp, or bare integer difference does not hide the repeat. Only the

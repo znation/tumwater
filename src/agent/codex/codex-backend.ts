@@ -155,7 +155,7 @@ export const codexBackend: AgentBackend = {
 
   invocation(run: AgentRunSpec): AgentInvocation {
     // The notes path rides beside the run marker, as the pi and claude adapters' envs do
-    // (withNotesPath); from part 2/4 the run saves its note through the `tumwater-notes`
+    // (withNotesPath); the run saves its note through the `tumwater-notes`
     // command on PATH, so codex configures no MCP server for notes.
     const base = backendRunEnv(run);
     // A team home of its own (`CODEX_HOME`) keeps team sessions and trust entries out of the

@@ -198,7 +198,7 @@ export const claudeBackend: AgentBackend = {
     });
     // backendBaseEnv applies the run marker and the macOS preload (shared with the pi adapter);
     // claudeEnv layers the backend's own scrub-and-set on top. The notes path rides beside
-    // the marker the same way pi's adapter carries it (withNotesPath); from part 2/4 the run
+    // the marker the same way pi's adapter carries it (withNotesPath); the run
     // saves its note through the `tumwater-notes` command on PATH, so no MCP server reaches the
     // run and `--strict-mcp-config` (always in claude-args.ts) keeps it that way.
     const base = backendRunEnv(run);
