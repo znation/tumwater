@@ -225,13 +225,22 @@ export async function queuedMergeClaimKeys(
   // carries that change's Claim trailer. The rejection moved the runner's claim only when no run
   // was in flight, so a runner still working a newer entry keeps that claim and this hold keeps
   // the rejected entry out of a sibling's hands until the revision runs.
-  for (const r of runners) {
-    if (r.state.revision === undefined) continue;
-    const sha = await refSha(root, rejectedRefName(r.role)).catch(() => null);
-    if (!sha) continue;
-    const message = await commitMessage(root, sha).catch(() => null);
-    const claim = message === null ? undefined : claimOf(message);
-    if (claim !== undefined) add(r.role, claim.key);
+  // Each revision runner's rejected-ref read is independent: run them concurrently instead of
+  // serializing one ref read + commit read per runner, as with the pin reads above. The results
+  // feed `add` in order, so the sets end up identical to the serial loop.
+  const revisions = await Promise.all(
+    runners
+      .filter((r) => r.state.revision !== undefined)
+      .map(async (r) => {
+        const sha = await refSha(root, rejectedRefName(r.role)).catch(() => null);
+        if (!sha) return null;
+        const message = await commitMessage(root, sha).catch(() => null);
+        const claim = message === null ? undefined : claimOf(message);
+        return claim === undefined ? null : { role: r.role, key: claim.key };
+      }),
+  );
+  for (const hit of revisions) {
+    if (hit !== null) add(hit.role, hit.key);
   }
   return byBase;
 }
