@@ -1,7 +1,7 @@
 /** The four tools the Paseo plugin hands agents opened on a team's repository by another
  * provider (plans/paseo-plugin.md "Other agents in the same repository", part 10/13): read the
  * team's state and questions, file a bug or a plan for it. The cores are the ones the CLI and
- * the dashboard use — `snapshotForStatus`, `openQuestionEntries`, `readEvents` and
+ * the dashboard use — `snapshotForStatus`, `openQuestionEntries`, `lastMergesLines` and
  * `fileBacklogEntry` — so a tool's answer or filed entry is exactly what the human's own
  * command would have produced. */
 
@@ -10,11 +10,10 @@ import { openQuestionEntries } from "../backlog/backlog.js";
 import { fileBacklogEntry } from "../backlog/backlog-file-entry.js";
 import { OPERATOR_FILE_KINDS } from "../backlog/backlog-write.js";
 import { filingWakeFailureClause } from "../operator/operator-intent.js";
-import { readEvents } from "../events/event-read.js";
+import { lastMergesLines } from "../events/event-read.js";
 import { currentBranch, repoToplevel } from "../git/git.js";
 import { snapshotForStatus } from "../status/status-data.js";
-import { shortSha, usd } from "../text/format.js";
-import { textOr } from "../text/text.js";
+import { usd } from "../text/format.js";
 import { rolledBackSentence } from "../terminal.js";
 
 /** The tool names, in the order the plugin registers them. `PASEO_AGENT_TOOLS` is the one list
@@ -76,22 +75,7 @@ async function statusText(root: string): Promise<string> {
     `Open questions: ${snap.questions}.`,
     `Today's spend: ${usd(snap.budget.spentUsd)}${cap}.`,
   ];
-  // The merged-owner lookup's 2000-event tail (event-read.ts's mergingRoleOf; its
-  // MERGED_EVENT_TAIL is module-private) — the family's precedent for finding recent merged
-  // events. The reverse makes the list newest-first; for equal stamps the later-appended
-  // leads (the log's order reversed), as the lookup's does.
-  const merges = readEvents(root, 2000)
-    .reverse()
-    .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")
-    .slice(0, 3);
-  if (merges.length === 0) lines.push("Last merges: none yet.");
-  else {
-    lines.push("Last merges:");
-    // The Failures view's merged-row shape: the 8-character abbreviation, then the summary —
-    // textOr, the event feed's one home for a torn or hand-edited field: a missing summary is read
-    // as "?", never String(undefined), in the agent-facing text.
-    for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${textOr(ev.summary)}`);
-  }
+  lines.push(...lastMergesLines(root));
   return lines.join("\n");
 }
 

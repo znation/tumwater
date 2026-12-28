@@ -1,7 +1,7 @@
 /** The team-control ACP commands: `/status`, `/init`, `/start`, `/stop`, `/pause`, `/resume`,
  * `/wake` and `/abort`, with their reply renderers and argument parsers. */
 
-import { readEvents } from "../events/event-read.js";
+import { lastMergesLines } from "../events/event-read.js";
 import {
   failOverDurationCap,
   parseDurationFlag,
@@ -17,9 +17,7 @@ import { normalizePauseReason } from "../team/team-state.js";
 import { fail } from "../terminal.js";
 import { formatClock, humanUntil } from "../text/datetime.js";
 import { durationLabel } from "../text/duration.js";
-import { shortSha } from "../text/format.js";
 import { pauseReasonSuffix } from "../text/phrases.js";
-import { textOr } from "../text/text.js";
 import type { StatusSnapshot } from "../status/status-types.js";
 import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
 import type { CommandContext, TeamControlDeps } from "./acp-commands.js";
@@ -68,28 +66,6 @@ export function statusText(s: StatusSnapshot, roleStates: readonly string[] = []
   return lines.join("\n");
 }
 
-/** The `Last merges:` section `/status` appends after the snapshot lines: the newest three
- * `merged` events newest-first as `<shortSha> — <summary>` lines, or the one line that says
- * none are logged. A pure read over the event log — a missing or unreadable log reads as
- * none, and the handler calls it directly: the read rides no deps seam. */
-function lastMergesSection(root: string): string {
-  // The merged-owner lookup's 2000-event tail (event-read.ts's mergingRoleOf; its
-  // MERGED_EVENT_TAIL is module-private) — the family's precedent for finding recent merged
-  // events, and the same read the tumwater_status tool's status text applies. The reverse
-  // makes the list newest-first; for equal stamps the later-appended leads (the log's
-  // order reversed), as the lookup's and the tool's do.
-  const merges = readEvents(root, 2000)
-    .reverse()
-    .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")
-    .slice(0, 3);
-  if (merges.length === 0) return "Last merges: none yet.";
-  const lines = ["Last merges:"];
-  // The Failures view's merged-row shape: the 8-character abbreviation, then the summary —
-  // textOr, the event feed's one home for a torn or hand-edited field: a missing summary is read
-  // as "?", never String(undefined), on this operator-facing line, as the tool's merged rows do.
-  for (const ev of merges) lines.push(`${shortSha(ev.commit)} — ${textOr(ev.summary)}`);
-  return lines.join("\n");
-}
 
 /** A duration word parsed and capped exactly as the CLI's own windowed flags parse it —
  * parseDurationFlag's wording, then the shared PAUSE_FOR_MAX_MS ceiling — under the CLI
@@ -162,12 +138,12 @@ async function statusRoleScope(rest: readonly string[], ctx: CommandContext, dep
 export const statusHandler: CommandHandler = async (rest, ctx, deps) => {
   const roles = await statusRoleScope(rest, ctx, deps);
   const full = await deps.readStatus(ctx.root);
-  if (roles === null) return statusText(full) + "\n" + lastMergesSection(ctx.root);
+  if (roles === null) return statusText(full) + "\n" + lastMergesLines(ctx.root).join("\n");
   const shown = scopeSnapshotToRoles(full, roles);
   const states = shown.roles.length === 0
     ? [`  none of the listed roles is enabled (${roles.join(", ")}).`]
     : shown.roles.map((row) => `  ${row.role}: ${roleStateLabel(full, row)}`);
-  return statusText(shown, states) + "\n" + lastMergesSection(ctx.root);
+  return statusText(shown, states) + "\n" + lastMergesLines(ctx.root).join("\n");
 };
 
 /** A role row's state word from fields the snapshot already carries: `running` while the

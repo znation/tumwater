@@ -1,5 +1,6 @@
 import { dayKey, isDateInstant } from "../text/datetime.js";
-import { isNonEmptyString, nonEmptyLines } from "../text/text.js";
+import { shortSha } from "../text/format.js";
+import { isNonEmptyString, nonEmptyLines, textOr } from "../text/text.js";
 import { finiteNumber, nonNegativeNumber, parseJsonObject } from "../files/json-object.js";
 import { eventsLogPath } from "../paths.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
@@ -248,6 +249,23 @@ export function mergingRoleOf(root: string, commit: string): string | undefined 
   return readEvents(root, MERGED_EVENT_TAIL)
     .reverse()
     .find((ev) => ev.type === "merged" && ev.commit === commit)?.source;
+}
+
+/** How many recent `merged` events the `Last merges:` lines show. */
+const LAST_MERGES_COUNT = 3;
+
+/** The `Last merges:` lines shared by ACP `/status` and the Paseo `tumwater_status` tool: the
+ * newest three `merged` events with a string commit, newest-first (for equal stamps the
+ * later-appended leads, the log's order reversed), each as `<shortSha> — <summary>` with a
+ * missing summary read as "?" via textOr; or the one line saying none are logged. A missing or
+ * unreadable log reads as none. */
+export function lastMergesLines(root: string): string[] {
+  const merges = readEvents(root, MERGED_EVENT_TAIL)
+    .reverse()
+    .filter((ev) => ev.type === "merged" && typeof ev.commit === "string")
+    .slice(0, LAST_MERGES_COUNT);
+  if (merges.length === 0) return ["Last merges: none yet."];
+  return ["Last merges:", ...merges.map((ev) => `${shortSha(ev.commit)} — ${textOr(ev.summary)}`)];
 }
 
 /** The event-tail size readEvents falls back to when a caller omits `limit` — a working
