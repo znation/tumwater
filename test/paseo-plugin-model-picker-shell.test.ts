@@ -23,7 +23,7 @@ interface ConfigState {
 }
 interface Transformer {
   discover(catalog: Catalog): Promise<Catalog>;
-  config(state: ConfigState): ConfigState;
+  config(state: ConfigState, context: { sessionId: string }): ConfigState;
 }
 interface LoadedModelLists {
   createModelPickerTransformer(
@@ -118,12 +118,15 @@ test("discover reads the handle's list and config keeps the session's unlisted c
   assert.deepEqual(discovered?.models, [
     { id: "claude:c1", label: "Claude · C One", thinkingOptions: [{ id: "high", label: "High" }] },
   ]);
-  const config = transformer?.config({
-    model: "claude:custom",
-    models: [{ id: "claude:c1", label: "Claude · C One" }],
-    modes: [],
-    thinkingOptions: [],
-  });
+  const config = transformer?.config(
+    {
+      model: "claude:custom",
+      models: [{ id: "claude:c1", label: "Claude · C One" }],
+      modes: [],
+      thinkingOptions: [],
+    },
+    { sessionId: "s1" },
+  );
   assert.deepEqual(config?.models, [
     { id: "claude:c1", label: "Claude · C One", thinkingOptions: [{ id: "high", label: "High" }] },
     { id: "claude:custom", label: "Claude · custom", thinkingOptions: [] },
