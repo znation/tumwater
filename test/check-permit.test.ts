@@ -194,6 +194,34 @@ test("a merge-tier waiter is granted ahead of an earlier other-tier waiter", asy
   assert.deepEqual(granted, ["holder", "merge", "other"]);
 });
 
+test("at a cap of 1 a parked gate check does not overtake a queued merge-tier check after a merge grant", { timeout: 10_000 }, async () => {
+  // A merge-tier grant advances the semaphore's cap-1 work-run count while a gate check is
+  // parked. The maintenance share must stay off in the check pool: a tier-1 gate check is not
+  // maintenance, and CHECK_TIER promises the merge tier leads every queued gate/baseline check.
+  const one = { maxConcurrentChecks: 1 };
+  const order: string[] = [];
+  let releaseHolder!: () => void;
+  let releaseMerge1!: () => void;
+  const holderGate = new Promise<void>((r) => (releaseHolder = r));
+  const merge1Gate = new Promise<void>((r) => (releaseMerge1 = r));
+  const holder = withCheckPermit(one, CHECK_TIER.other, () => holderGate);
+  await flushImmediate(); // holder owns the only permit
+  const gate = withCheckPermit(one, CHECK_TIER.other, async () => void order.push("gate"));
+  await flushImmediate(); // gate parks at tier 1
+  const merge1 = withCheckPermit(one, CHECK_TIER.merge, async () => {
+    await merge1Gate;
+    order.push("merge1");
+  });
+  await flushImmediate(); // merge1 parks ahead of gate
+  releaseHolder();
+  await flushImmediate(); // merge1 holds the permit, advancing the work-run count
+  const merge2 = withCheckPermit(one, CHECK_TIER.merge, async () => void order.push("merge2"));
+  await flushImmediate(); // merge2 parks ahead of gate
+  releaseMerge1();
+  await Promise.all([holder, gate, merge1, merge2]);
+  assert.deepEqual(order, ["merge1", "merge2", "gate"]);
+});
+
 // ── Process-wide check cap: every full suite takes one permit from a single semaphore sized by
 // config.maxConcurrentChecks, so a burst of merges cannot stack suites on the host. The cap lives
 // in src/concurrency/check-permit.ts; these tests drive it through runScopedBuildCheck (the checks'
