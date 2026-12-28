@@ -90,7 +90,7 @@ test("initialize answers protocol version 1 with the capabilities the parts adve
   };
   assert.equal(result.protocolVersion, PROTOCOL_VERSION);
   assert.deepEqual(result.agentCapabilities, {
-    loadSession: false,
+    loadSession: true,
     sessionCapabilities: { resume: {} },
     promptCapabilities: { image: true, audio: false, embeddedContext: false },
   });

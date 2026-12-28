@@ -74,14 +74,15 @@ export function agentInfo(): { name: string; version: string } {
   return { name: "tumwater", version: version ?? "0.0.0" };
 }
 
-/** The capabilities the agent advertises in its `initialize` result: no session loading, the
- * `session.resume` capability (plans/paseo-acp.md part 9, fact 10 — what lets Paseo reconnect a
- * recycled process with `session/resume` instead of opening a new session), and image prompt
- * attachments (part 8: ACP `image` blocks ride the prompt into the inbox's image pipeline);
- * audio and embedded context stay out. */
+/** The capabilities the agent advertises in its `initialize` result: `loadSession` (what Paseo
+ * requires to reopen a closed agent through `session/load`), the `session.resume` capability
+ * (plans/paseo-acp.md part 9, fact 10 — what lets other clients reconnect a recycled process with
+ * `session/resume` instead of opening a new session), and image prompt attachments (part 8: ACP
+ * `image` blocks ride the prompt into the inbox's image pipeline); audio and embedded context stay
+ * out. */
 export function agentCapabilities(): Record<string, unknown> {
   return {
-    loadSession: false,
+    loadSession: true,
     sessionCapabilities: { resume: {} },
     promptCapabilities: { image: true, audio: false, embeddedContext: false },
   };
@@ -499,14 +500,19 @@ async function handleSessionNew(ctx: AcpServerCtx, args: Record<string, unknown>
   };
 }
 
-/** `session/resume` (part 9): Paseo recycles an idle process and the next open resumes the
- * same session — the saved state answers, the liveness read re-runs (the elsewhere refusal
+/** `session/load` and `session/resume` (part 9): Paseo reopens a closed agent through
+ * `session/load` (it requires `loadSession`), other clients reconnect a recycled process through
+ * `session/resume` — the saved state answers, the liveness read re-runs (the elsewhere refusal
  * included), and one catch-up message covers the gap. Never starts a team. */
-async function handleSessionResume(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
+async function handleSessionResume(
+  ctx: AcpServerCtx,
+  args: Record<string, unknown>,
+  method: string,
+): Promise<unknown> {
   const sessionId = args.sessionId;
   const cwd = args.cwd;
   if (typeof sessionId !== "string" || typeof cwd !== "string" || cwd === "") {
-    throw new RpcError(INVALID_PARAMS_CODE, "session/resume needs a session id and a cwd directory");
+    throw new RpcError(INVALID_PARAMS_CODE, `${method} needs a session id and a cwd directory`);
   }
   if (!isAcpSessionId(sessionId)) throw unknownSessionStateError(sessionId);
   const toplevel = await ctx.resolveToplevel(cwd);
@@ -699,7 +705,8 @@ export async function handleRequest(ctx: AcpServerCtx, method: string, params: u
     case "session/new":
       return handleSessionNew(ctx, args);
     case "session/resume":
-      return handleSessionResume(ctx, args);
+    case "session/load":
+      return handleSessionResume(ctx, args, method);
     case "session/set_config_option":
       return handleSessionSetConfigOption(ctx, args);
     case "session/set_mode":

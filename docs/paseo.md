@@ -175,10 +175,11 @@ per 10 seconds folds into one "N more events — /status" message.
 
 Paseo releases an idle agent runtime after one hour with no foreground turn, queued message or
 client terminal. The tumwater team does not stop when that happens — the supervisor and the roles
-keep working, detached from Paseo. The next prompt reconnects the session and opens with one
-catch-up message: what ran, merged, went wrong and got asked while the agent was closed, plus the
-outcome of any prompt that was still pending. If nothing happened, the message says "While the
-agent was closed, nothing changed in the team."
+keep working, detached from Paseo. A closed agent reopens through `session/load` (the agent
+advertises `loadSession`; other ACP clients can reconnect with `session/resume`), and the reopened
+session opens with one catch-up message: what ran, merged, went wrong and got asked while the
+agent was closed, plus the outcome of any prompt that was still pending. If nothing happened, the
+message says "While the agent was closed, nothing changed in the team."
 
 To keep the runtime warm instead — at the cost of a resident process per agent for as long as the
 workspace lives — set `agents.idleRuntimeCleanup: false` in Paseo's host settings. It turns

@@ -6,16 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### A closed Tumwater agent cannot be reopened in Paseo: tumwater does not advertise `loadSession`, so Paseo refuses with `Provider does not support session.persistence` (reported by the user 2026-12-26)
-
-Split 2026-12-27 by the plan role from the parked "mode and reopen" bug. Fix this after the previous entry, "Opening a Tumwater agent in Paseo applies the mode Paseo remembered": once reopening works, every reopen sends the saved mode again, so this fix alone would let a reopen stop or pause a running team. The open `configId` bug that also blocked reopening is already fixed (BUGS-FIXED.md).
-
-**Symptom.** With the plugin, `paseo agent reload <id>` and `paseo send <id> …` on a closed Tumwater agent both fail with `Provider does not support session.persistence` (seen with Paseo 0.22.4, tumwater 0.22.0, plugin 0.1.2). Paseo's plugin adapter only offers that when the agent advertises `loadSession`, and it reopens with `session/load`. `agentCapabilities()` in src/acp/acp-server-handlers.ts advertises `loadSession: false` and `sessionCapabilities.resume`, which that adapter never uses (v0.18.2 and v0.22.4). docs/paseo.md "Idle cleanup and catching up" promises a reconnect that does not happen.
-
-**Fix.** Advertise `loadSession: true` in `agentCapabilities()`. In `handleRequest`, send `session/load` to the same handler as `session/resume` (`handleSessionResume`). Keep `session/resume` for other clients. A refusal for missing arguments names the method it was sent (`session/load` or `session/resume`). A patched copy that did exactly this, plus the `configId` fix, reopened in Paseo. Update the capability doc comment on `agentCapabilities()` and the "Idle cleanup and catching up" section of docs/paseo.md to describe reopening through `session/load`.
-
-**Tests.** `initialize` advertises `loadSession: true` and still advertises `sessionCapabilities.resume` (test/acp-reattach.test.ts asserts `false` today). `session/load` on a saved session answers like `session/resume`: the same config options and mode, one catch-up message, and no team started. `session/load` with an unknown session id or a missing cwd gets the same refusal `session/resume` gives.
-
 ### A recurring stage self-check finding is deduped by its quoted entry title, so a revert for each new entry files a new bug (reported by the user 2026-12-27)
 
 Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bug` is worked twice" bug, which the bugfix role found too large for one run. This is the revert-ledger half; the other half is "A queued filing prompt starts a `bugfix` or `feature` run for an entry already claimed or closed".

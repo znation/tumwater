@@ -65,10 +65,10 @@ async function openSession(client: AcpClient, dir: string): Promise<string> {
 
 const waitMs = (ms = 60): Promise<void> => sleep(ms);
 
-test("initialize advertises the session.resume capability", () => {
+test("initialize advertises loadSession and the session.resume capability", () => {
   const caps = agentCapabilities();
   assert.deepEqual(caps.sessionCapabilities, { resume: {} });
-  assert.equal(caps.loadSession, false);
+  assert.equal(caps.loadSession, true);
 });
 
 test("resume counts the gap across a rotation, reports nothing else, and the feed continues clean", async () => {
@@ -227,6 +227,46 @@ test("resume reports a team down in the gap and never starts one", async () => {
   assert.equal(second.launches.length, 0, "resume never starts a team");
   first.client.close();
   second.client.close();
+});
+
+test("session/load reopens a saved session like resume, with one catch-up and no team started", async () => {
+  const dir = acpRepo();
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  const sessionId = await openSession(first.client, dir);
+  first.client.close();
+  await waitMs();
+  logEvent(dir, { source: "feature", type: "merged", commit: "abc1234def5678", summary: "the fix" });
+
+  const second = serverRig({ states: [{ state: "running", pid: 202 }] });
+  const result = await second.client.request("session/load", { sessionId, cwd: dir }) as ResumeResult;
+  assert.equal(result.sessionId, sessionId, "the loaded session keeps its id");
+  assert.equal(result.modes?.currentModeId, "running");
+  assert.deepEqual(result.configOptions?.map((o) => o.id), ["feed", "send_to"]);
+  const notes = await sessionUpdates(second.client, 1);
+  const [catchUp] = texts(notes);
+  assert.match(catchUp!, /While the agent was closed: 1 merge\./);
+  assert.equal(second.launches.length, 0, "load never starts a team");
+  first.client.close();
+  second.client.close();
+});
+
+test("session/load with an unknown session id or missing cwd answers like resume", async () => {
+  const dir = acpRepo();
+  const rig = serverRig({ states: [{ state: "running", pid: 101 }] });
+  await assert.rejects(
+    rig.client.request("session/load", { sessionId: "tw-0123456789abcdef", cwd: dir }),
+    /open a new agent/,
+  );
+  await assert.rejects(rig.client.request("session/load", { sessionId: "tw-aabbccdd" }));
+  const missingCwd = await rig.client.nextError();
+  assert.equal(missingCwd.code, INVALID_PARAMS_CODE);
+  assert.equal(missingCwd.message, "session/load needs a session id and a cwd directory");
+  await assert.rejects(rig.client.request("session/resume", { sessionId: "tw-aabbccdd" }));
+  const resumeMissing = await rig.client.nextError();
+  assert.equal(resumeMissing.code, INVALID_PARAMS_CODE);
+  assert.equal(resumeMissing.message, "session/resume needs a session id and a cwd directory");
+  assert.equal(rig.launches.length, 0);
+  rig.client.close();
 });
 
 test("resume with an unknown session id asks for a new agent", async () => {
