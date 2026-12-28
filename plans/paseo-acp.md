@@ -116,8 +116,11 @@ All read from Paseo 0.18.2's source unless marked.
     client method is `agent.unstable_resumeSession`, which sends the wire method
     `session/resume` (`schema.AGENT_METHODS.session_resume`) with params `{sessionId, cwd,
     mcpServers?}`; the capability it checks is `agentCapabilities.sessionCapabilities.resume`, and
-    the response is read like `session/new`'s (`modes`, `configOptions`, `models`). `loadSession`
-    stays false: the agent keeps no replayable history ("No history replay", part 9).
+    the response is read like `session/new`'s (`modes`, `configOptions`, `models`). Tumwater also
+    advertises `loadSession` and accepts `session/load` (same handler and response shape as
+    `session/resume`), because Paseo's plugin adapter (v0.18.2 and v0.22.4) reopens a closed agent
+    through `session/load` and refuses when `loadSession` is false. Neither method replays history:
+    the agent keeps no replayable history ("No history replay", part 9).
 
 ## Facts about tumwater the design rests on
 
@@ -296,8 +299,10 @@ modes until init succeeds.
 ### Reattach after idle cleanup (part 9)
 
 The acp process keeps `state/acp/<sessionId>.json`: `cwd`, the events cursor (byte offset and last
-`ts`), the feed level, and pending prompt ids. It advertises the reconnect capability Paseo 0.18.2
-uses (fact 10). On reconnect it reloads that file, sends one catch-up message for the gap ("while
+`ts`), the feed level, and pending prompt ids. It advertises the reconnect capabilities Paseo uses
+(`loadSession` and `sessionCapabilities.resume`, fact 10). On reconnect — `session/load` from
+Paseo's plugin adapter, or `session/resume` from other clients — it reloads that file, sends one
+catch-up message for the gap ("while
 Paseo was away: 41 runs, 9 merges, 2 failed runs, 1 new question; your prompt '…' was read by
 director run 812: done"), and resumes the feed. While Paseo has the runtime collected, the feed
 does not flow; an operator who wants it always live sets `agents.idleRuntimeCleanup: false` on

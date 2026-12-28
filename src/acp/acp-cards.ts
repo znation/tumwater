@@ -1,5 +1,5 @@
 /** The structured cards a card-asking ACP client receives (plans/paseo-plugin.md "Cards",
- * Paseo plugin part 6/13): when `session/new` or `session/resume` carries
+ * Paseo plugin part 6/13): when `session/new`, `session/load` or `session/resume` carries
  * `_meta["tumwater.cards"] === 1`, the session sends each card-eligible item as the ACP
  * extension notification `_tumwater/card` with params `{ sessionId, card }`, in place of the
  * generic `tool_call` / `tool_call_update` it would otherwise send for that item (ACP requires

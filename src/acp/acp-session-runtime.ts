@@ -190,13 +190,13 @@ export function cancelSession(ctx: AcpServerCtx, sessionId: unknown): void {
   ctx.sessions.get(sessionId)?.turn?.cancel();
 }
 
-/** The AcpSession record both session openers — `session/new` and `session/resume` — start
- * from: the project name (the resolved toplevel's basename, falling back to `cwd` when the
- * toplevel carries no name of its own) and the branch (null when no toplevel resolves),
- * derived from the cwd's resolved toplevel; the cards request read from the opener's `_meta`;
- * and the director as the default send-to. One home so the two openers cannot drift on the
- * derived names or the record shape; `session/new` reads the derived pair back off the record
- * for the team-open call. */
+/** The AcpSession record the session openers — `session/new`, `session/load` and
+ * `session/resume` — start from: the project name (the resolved toplevel's basename, falling
+ * back to `cwd` when the toplevel carries no name of its own) and the branch (null when no
+ * toplevel resolves), derived from the cwd's resolved toplevel; the cards request read from
+ * the opener's `_meta`; and the director as the default send-to. One home so the openers
+ * cannot drift on the derived names or the record shape; `session/new` reads the derived
+ * pair back off the record for the team-open call. */
 export async function openSessionRecord(
   ctx: AcpServerCtx,
   args: Record<string, unknown>,

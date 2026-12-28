@@ -14,10 +14,11 @@
  * Plain text in an initialized session opens the prompt turn (part 5a, src/acp/acp-turn.ts):
  * the `send to` role's queue takes it (the director's until the session picks another), the
  * turn follows the event log, and a `session/cancel` withdraws the prompt before the take or
- * reports the live run after. An advertising `session.resume` capability: after Paseo recycles
- * an idle process, `session/resume` reloads the saved state (src/acp/acp-session-state.ts) and
- * opens with one catch-up message for the gap (src/acp/acp-catch-up.ts) without ever starting
- * a team. Part 8: `/prompt <role> <text>` opens the same turn against that role's queue, and
+ * reports the live run after. Advertising `loadSession` and the `session.resume` capability:
+ * after Paseo closes or recycles an idle process, `session/load` (or `session/resume` from other
+ * clients) reloads the saved state (src/acp/acp-session-state.ts) and opens with one catch-up
+ * message for the gap (src/acp/acp-catch-up.ts) without ever starting a team. Part 8:
+ * `/prompt <role> <text>` opens the same turn against that role's queue, and
  * `image` blocks (src/acp/acp-images.ts) ride a plain message to the director or a `/prompt`
  * to its role — other commands refuse them. */
 
