@@ -1595,7 +1595,8 @@ counted by the tier a lease asked for and stays exact across pause and resume. F
 the ordering above as it was above cap 1; at cap 1 it adds a bounded share: once work has taken one
 permit in a row while a maintenance waiter is parked, the longest-parked maintenance waiter takes
 the next free permit ahead of work, then the count resets so back-to-back maintenance waiters
-cannot starve work.
+cannot starve work. A negative-tier (verify/merge) grant is neither work nor maintenance and
+leaves the work-run count unchanged.
 
 **Binds.** `src/concurrency/semaphore.ts` (`acquire`, `acquireLease`, `setFloor`,
 `maintenanceFloorCount`), `src/orchestrator/orchestrator-poll.ts` (`pollReserveAndExit`).
@@ -1612,8 +1613,9 @@ count and resume restores it, exactly", "a filled floor leaves the reserve in fo
 maintenance waiter", "the floor gives the next permit to the maintenance waiter that parked first,
 not the queue head", "floor 0 keeps the old order: a fresh
 work arrival still jumps ahead of a young maintenance waiter", "at cap 1 a parked tier-1 waiter is
-granted after a bounded run of work grants", and "at cap 1 back-to-back maintenance waiters do not
-starve tier-0 work";
+granted after a bounded run of work grants", "at cap 1 back-to-back maintenance waiters do not
+starve tier-0 work", and "at cap 1 a negative-tier grant does not advance the bounded maintenance
+share";
 `test/orchestrator-permits.e2e.test.ts` — "the director's run waits for the busy team's
 permit, then runs ahead of the next role run".
 

@@ -837,6 +837,44 @@ test("at cap 1 back-to-back maintenance waiters do not starve tier-0 work", asyn
   assert.equal(sem.snapshot().inUse, 0, "no permit leaked");
 });
 
+test("at cap 1 a negative-tier grant does not advance the bounded maintenance share", async () => {
+  // A verify/merge grant is neither work nor maintenance: it must not count as the one work run
+  // that lets the parked maintenance waiter lead the next free permit.
+  const sem = new Semaphore(1);
+  const order: string[] = [];
+  const holder = await sem.acquireLease(0);
+  const maint = sem.acquireLease(1).then((lease) => {
+    order.push("maint");
+    return lease;
+  });
+  await flushImmediate();
+  const work = sem.acquireLease(0).then((lease) => {
+    order.push("work");
+    return lease;
+  });
+  await flushImmediate();
+  const verify = sem.acquireLease(-1).then((lease) => {
+    order.push("verify");
+    return lease;
+  });
+  await flushImmediate();
+  holder.release();
+  await flushImmediate();
+  assert.deepEqual([...order], ["verify"], "the negative-tier waiter leads the free permit");
+  (await verify).release();
+  await flushImmediate();
+  assert.deepEqual([...order], ["verify", "work"], "the verify grant did not advance the share");
+  (await work).release();
+  await flushImmediate();
+  assert.deepEqual(
+    [...order],
+    ["verify", "work", "maint"],
+    "the maintenance waiter follows after one real work run",
+  );
+  (await maint).release();
+  assert.equal(sem.snapshot().inUse, 0, "every lease gave its permit back");
+});
+
 test("raising the floor admits a parked maintenance waiter without a release", async () => {
   // setFloor re-runs the hand-off like setReserve: raising it re-runs drive, lowering it never
   // preempts a maintenance run already holding a permit.

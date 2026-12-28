@@ -148,12 +148,14 @@ export class Semaphore {
 
   /** Track the cap-1 work-run share: a maintenance grant resets the run count, a work grant
    * while maintenance is parked advances it, and a work grant with no maintenance parked
-   * clears it so a later maintenance arrival starts from zero. */
+   * clears it so a later maintenance arrival starts from zero. A negative-tier (verify/merge)
+   * grant is neither work nor maintenance and leaves the count alone. */
   private recordGrant(tier: number): void {
     if (tier >= 1) {
       this.workRunsWhileMaintenanceParked = 0;
       return;
     }
+    if (tier < 0) return;
     if (this.waiters.some((w) => w.tier >= 1)) {
       this.workRunsWhileMaintenanceParked += 1;
     } else {
