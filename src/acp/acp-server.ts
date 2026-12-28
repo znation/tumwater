@@ -3,11 +3,12 @@
  * (plans/paseo-acp.md part 1, session opening in part 4a, the slash commands and the mode
  * picker's wiring in part 6) are handled per method in src/acp/acp-server-handlers.ts, which
  * this module imports — never the reverse — over an `AcpServerCtx` of resolved dependencies,
- * mutable session state, and the send path. The server takes injected streams plus the repo
- * resolver, branch reader, config probe, id generator and version, so tests drive it
- * in-process without a git repo, a filesystem or a clock. An uninitialized checkout opens with
- * the `/init` offer and no modes (D10); an initialized one attaches to the checkout's team,
- * starts one, or refuses when the repository's team runs elsewhere
+ * mutable session state, and the send path; the session runtime (record, deferred launch, feed
+ * attach, turn start/cancel) lives in src/acp/acp-session-runtime.ts. The server takes injected
+ * streams plus the repo resolver, branch reader, config probe, id generator and version, so
+ * tests drive it in-process without a git repo, a filesystem or a clock. An uninitialized
+ * checkout opens with the `/init` offer and no modes (D10); an initialized one attaches to the
+ * checkout's team, starts one, or refuses when the repository's team runs elsewhere
  * (src/acp/acp-session-open.ts), answers the mode picker, the two session config options —
  * `feed` and `send to`, both built in src/acp/acp-config-options.ts — and the command table.
  * Plain text in an initialized session opens the prompt turn (part 5a, src/acp/acp-turn.ts):
@@ -27,14 +28,12 @@ import { currentBranch, repoToplevel } from "../git/git.js";
 import { startRpcServer, type RpcServer } from "./acp-rpc.js";
 import { defaultSessionOpenDeps, LAUNCH_GRACE_MS, type SessionOpenDeps } from "./acp-session-open.js";
 import { defaultTeamControlDeps, type TeamControlDeps } from "./acp-commands.js";
+import { agentInfo, handleNotify, handleRequest } from "./acp-server-handlers.js";
 import {
-  agentInfo,
   cancelSessionLaunch,
-  handleNotify,
-  handleRequest,
   type AcpServerCtx,
   type AcpSession,
-} from "./acp-server-handlers.js";
+} from "./acp-session-runtime.js";
 
 // The initialize identity and the method handlers' exported pieces live in
 // acp-server-handlers.ts (so the two modules never cycle); this module re-exports the pieces

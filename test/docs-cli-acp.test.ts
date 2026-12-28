@@ -51,6 +51,7 @@ import { eventsLogPath } from "../src/paths.js";
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const CLI_TS = `${ROOT}/src/cli.ts`;
 const HANDLERS_TS = `${ROOT}/src/acp/acp-server-handlers.ts`;
+const RUNTIME_TS = `${ROOT}/src/acp/acp-session-runtime.ts`;
 const COMMAND_TS = `${ROOT}/src/acp/acp-command.ts`;
 const FEED_TS = `${ROOT}/src/acp/acp-feed.ts`;
 
@@ -345,7 +346,7 @@ test("docs-cli-acp: the row's send-to claim matches the option's default and the
     "a plain message must follow the session's send-to pick",
   );
   assert.match(
-    handlers,
+    readSource(RUNTIME_TS),
     /sendTo: DIRECTOR_ROLE/,
     "a session's pick must default to the director",
   );

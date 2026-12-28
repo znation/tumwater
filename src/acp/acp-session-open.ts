@@ -224,7 +224,7 @@ export interface OpenedSession {
   /** The session_info_update (title) and the one agent message, in send order. */
   updates: { sessionUpdate: string; [key: string]: unknown }[];
   /** True when a deferred open left a stopped team unlaunched: the server launches it once
-   * the session proves real (src/acp/acp-server-handlers.ts). */
+   * the session proves real (src/acp/acp-session-runtime.ts). */
   pendingLaunch?: boolean;
 }
 
