@@ -119,14 +119,19 @@ function claimGroupAdmission(
       // A filing wake is tied to its entry: a free one gives this run that exact claim,
       // while reconcileFilingPrompts has already dropped prompts for closed or held entries.
       const key = headFilingKey(scope, runner);
-      const pick =
-        key !== null && !claimGroup.hold
-          ? claimGroup.eligible.find((e) => e.key === key && !claimGroup.held.has(e.key))
-          : undefined;
-      if (pick) {
-        recordAssignedClaim(scope, runner, pick, claimGroup.held);
-        runner.state.heldElsewhere = undefined;
-        return "admitted";
+      if (key !== null) {
+        if (claimGroup.hold) {
+          // Keep the filing prompt queued and wait out the group hold; starting the run
+          // unassigned could hand it an entry an unclaimed mid-entry sibling is working.
+          noteSkip(scope.root, runner, "claim-hold");
+          return "skipped";
+        }
+        const pick = claimGroup.eligible.find((e) => e.key === key && !claimGroup.held.has(e.key));
+        if (pick) {
+          recordAssignedClaim(scope, runner, pick, claimGroup.held);
+          runner.state.heldElsewhere = undefined;
+          return "admitted";
+        }
       }
     } else if (reason !== "resume") {
       // The group holds an unclaimed mid-entry sibling: assign nothing this poll, or a

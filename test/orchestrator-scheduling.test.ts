@@ -1278,6 +1278,27 @@ test("a plan filing prompt for a closed plan is dropped from feature's inbox", a
   assert.equal(eventsOfType(root, "prompt_cancelled").length, 1);
 });
 
+test("a filing prompt for a free entry waits out a group claim hold instead of being dropped", async () => {
+  const root = tmpdir("tumwater-scheduling-filing-hold-");
+  fs.writeFileSync(path.join(root, "BUGS.md"), bugsFile(OPEN_BUG));
+  const config = twoBugfixInstances();
+  const primary = inboxOnlyRunner(config, "bugfix");
+  const second = inboxOnlyRunner(config, "bugfix-2");
+  // The primary is a busy unclaimed runner (mid-entry, no claim), so the group holds assignment.
+  primary.state.running = true;
+  enqueueRolePrompt(root, "bugfix-2", bugWakeText("Live bug"));
+  const roles = new Map([["bugfix", undefined], ["bugfix-2", undefined]]);
+  const held = await reasonsOf(schedulingCtx(root, [primary, second], roles));
+  assert.equal(held.has(second), false, "the held group starts no run for the free entry");
+  assert.equal(second.state.skipReason, "claim-hold");
+  assert.equal(fs.readdirSync(roleInboxDir(root, "bugfix-2")).length, 1, "the free prompt stays queued");
+  assert.equal(eventsOfType(root, "prompt_cancelled").length, 0, "no prompt is dropped by the hold");
+  primary.state.running = false;
+  const clear = await reasonsOf(schedulingCtx(root, [primary, second], roles));
+  assert.equal(clear.get(second), "inbox", "once the hold clears the prompt starts its run");
+  assert.equal(second.state.claim?.key, "live bug", "and the run claims the prompt's own entry");
+});
+
 test("a stale held-entries list is cleared once the role has no claim group", async () => {
   const root = tmpdir("tumwater-scheduling-held-stale-");
   fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);

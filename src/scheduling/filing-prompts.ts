@@ -57,8 +57,7 @@ export function reconcileFilingPrompts(scope: SchedulingScope, runner: RoleRunne
     const free =
       listed.has(key) &&
       (own ||
-        (group?.hold !== true &&
-          eligibleKeys.has(key) &&
+        (eligibleKeys.has(key) &&
           !(group?.held.has(key) ?? false)));
     if (!free) cancelQueuedFile(scope.root, runner.role, rec.file);
   }
