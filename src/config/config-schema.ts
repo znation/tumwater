@@ -323,9 +323,10 @@ export interface TumwaterConfig {
    * silently override the harness; validateConfig rejects the collision. */
   piArgs: string[];
   /** Per-agent-backend overrides (plans/agent-backends.md "Config"): the binary and extra
-   * argv each backend runs, keyed by the reserved agent id (`pi`, `claude`). Both backends
-   * resolve their binary through resolveBackendBin (backend-bin.ts), which reads this entry's `bin`
-   * via config-views.ts; the claude adapter reads `.args` through that same view. The pi entry
+   * argv each backend runs, keyed by the reserved agent id (`pi`, `claude`, `opencode`,
+   * `codex`). Every backend resolves its binary through resolveBackendBin (backend-bin.ts),
+   * which reads this entry's `bin` via config-views.ts; the claude, opencode and codex
+   * adapters read `.args` through that same view. The pi entry
    * resolves the legacy `agentBin`/`piArgs` as its `bin`/`args` when the new form leaves a
    * field absent, and a file may not set both spellings of one field. `defaultConfig()` seeds
    * an empty map. */
@@ -567,10 +568,10 @@ export const TOP_LEVEL_KEYS = [
 export const BACKOFF_KEYS = ["initialSeconds", "factor", "maxSeconds"];
 
 /** One agent backend's tumwater.json entry (plans/agent-backends.md "Config"): the binary
- * to spawn, the extra argv appended after the harness's own flags, and (claude only) the config
- * directory to force. Every field is optional, so an entry may override only one of them.
- * `configDir` becomes `CLAUDE_CONFIG_DIR` for every claude process tumwater spawns; only the
- * claude adapter reads it (plans/notes-command.md "Keeping funes out of team runs"). */
+ * to spawn, the extra argv appended after the harness's own flags, and (claude and codex) the
+ * config directory to force. Every field is optional, so an entry may override only one of
+ * them. `configDir` becomes `CLAUDE_CONFIG_DIR` for claude processes and `CODEX_HOME` for
+ * codex processes (plans/notes-command.md "Keeping funes out of team runs"). */
 export interface BackendConfig {
   /** The backend binary; absent leaves the backend's own default. */
   bin?: string;
@@ -590,8 +591,8 @@ export interface BackendConfig {
  * so it is not silently inert on pi/opencode. */
 export const BACKEND_KEYS = ["bin", "args"];
 
-/** The keys a claude `backends.claude` entry may hold — the shared agent keys plus `configDir`,
- * the per-backend field only the claude adapter reads. */
+/** The keys a claude `backends.claude` entry may hold — the shared agent keys plus `configDir`
+ * (claude and codex are the two backends whose adapter reads it). */
 export const CLAUDE_AGENT_KEYS = [...BACKEND_KEYS, "configDir"];
 
 /** The keys a codex `backends.codex` entry may hold — the same as claude's: the shared agent keys

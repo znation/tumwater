@@ -19,9 +19,8 @@ import { starvedDeadlineMs, diffScaledMs } from "../build/build-check-events.js"
 /** A config whose model seam has been RESOLVED — the view functions' return type: `model`
  * is the concrete selector id piArgs consumes (the tier map, if any, has been resolved to
  * the seam's tier), so consumers of a role/reviewer/fallback view never see a map. `agent`
- * names the agent backend the selector routes to (plans/agent-backends.md); a provider naming
- * a registered agent id wins, any other provider routes to pi, a bare id or no model routes to
- * the top-level `backend`. */
+ * names the agent backend the selector routes to (plans/agent-backends.md): the seam's
+ * explicit `backend`, else the top-level `backend`, else pi — a model id never names one. */
 export type ResolvedModelConfig = Omit<TumwaterConfig, "model"> & {
   model?: string;
   /** The routed backend id; typed as a string so a test can register a fake backend under an
@@ -45,8 +44,8 @@ export function unansweredStallSecondsFor(config: TumwaterConfig, target: string
  * `bin`/`args` when the new form leaves a field absent. Pure — it never writes those legacy
  * values back into `config.backends`, so a config write that re-serializes the merged config
  * cannot leak a second spelling into the file (which validateConfig would then reject).
- * pi-backend.ts and claude-backend.ts read `.bin` through resolveBackendBin (backend-bin.ts);
- * claude-backend.ts reads `.args` for passthrough argv. */
+ * Every adapter reads `.bin` through resolveBackendBin (backend-bin.ts); claude-backend.ts,
+ * opencode-backend.ts and codex-backend.ts read `.args` through this view. */
 export function resolvedBackendConfig(
   config: { backends?: Record<string, BackendConfig>; agentBin?: string; piArgs?: string[] },
   id: string,

@@ -184,7 +184,7 @@ export function defaultConfig(): ResolvedModelConfig {
   };
 }
 
-/** Clone each `backends.<id>` entry so the result owns its data — the two backends clone sites
+/** Clone each `backends.<id>` entry so the result owns its data — the two backend-clone sites
  * (overlayDefaults merges onto base, cloneConfig deep-clones a loaded config) each spelled the
  * same per-entry `{ ...a, ...(a.args ? { args: [...a.args] } : {}) }` by hand, so the args-array
  * copy rule could not drift between them. Absent stays absent. */

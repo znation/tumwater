@@ -1,8 +1,9 @@
 /** The no-pattern-kill rule, shared by every backend's tool layer: pi's kill-guard extension
- * (src/pi-extension/kill-guard.ts) and claude's Bash PreToolUse hook
- * (src/agent/claude/claude-kill-guard.ts) both ask `patternKillRefusal` for one command's
- * refusal. The rule alone — no pi or claude types — the same staging as the write guard's rule
- * (src/agent/write-guard.ts) reaching pi, claude and codex from one home.
+ * (src/pi-extension/kill-guard.ts), claude's Bash PreToolUse hook
+ * (src/agent/claude/claude-kill-guard.ts) and codex's Bash PreToolUse hook
+ * (src/agent/codex/codex-kill-guard.ts) all ask `patternKillRefusal` for one command's
+ * refusal. The rule alone — no backend types — the same staging as the write guard's rule
+ * (src/agent/write-guard.ts) reaching pi, claude, codex and opencode from one home.
  *
  * The run prompt already forbids pattern kills (KILL_BY_PID_RULE, src/prompt/prompt-rules.ts):
  * "Never kill processes by name or pattern; stop only a process you started, by its PID

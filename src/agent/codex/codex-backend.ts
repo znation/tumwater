@@ -15,7 +15,7 @@
  * Registration lives in src/agent/agent-run.ts beside the pi, claude and opencode adapters; a
  * test selects codex by setting `config.agent = "codex"` on a run. A run carrying a note gets
  * the notes path in its environment (the `tumwater-notes` command on PATH reads it), as the
- * pi and claude adapters do. */
+ * other adapters do. */
 
 import { loadConfigSafe } from "../../config/config.js";
 import { resolvedBackendConfig } from "../../config/config-views.js";
@@ -154,7 +154,7 @@ export const codexBackend: AgentBackend = {
   },
 
   invocation(run: AgentRunSpec): AgentInvocation {
-    // The notes path rides beside the run marker, as the pi and claude adapters' envs do
+    // The notes path rides beside the run marker, as the other adapters' envs do
     // (withNotesPath); the run saves its note through the `tumwater-notes`
     // command on PATH, so codex configures no MCP server for notes.
     const base = backendRunEnv(run);

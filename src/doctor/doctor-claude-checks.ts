@@ -58,7 +58,7 @@ function claudeProbe(
   // The configured team config dir must reach the probe's env the way a real run's does, or
   // the auth/version rows would look in claude's default dir (usually ~/.claude) while a run
   // with backends.claude.configDir writes and reads elsewhere — the very mismatch doctor exists
-  // to surface. Mirror backends.run's expansion: only claude accepts configDir, and unset leaves
+  // to surface. Mirror backends.run's expansion: claude accepts configDir, and unset leaves
   // today's env byte-identical.
   const configDir = resolvedBackendConfig(config, "claude").configDir;
   const expandedConfigDir =

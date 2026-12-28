@@ -8,11 +8,11 @@
  * post-run settlement — the group-kill and marker sweeps on exit, the spawn-error result and
  * the close-time reconcile/classify that builds the `PiRunResult` — lives in
  * src/agent/agent-settle.ts. A backend registered here supplies the rest. src/agent/agent-run.ts
- * registers the pi and claude adapters here.
+ * registers the pi, claude, opencode and codex adapters here.
  *
  * The registry is keyed by id and fed by explicit registration (src/agent/agent-run.ts
- * registers both adapters at load), so a test can register a fake backend without importing a
- * real one. */
+ * registers all four adapters at load), so a test can register a fake backend without importing
+ * a real one. */
 
 import type { BackendConfig } from "../config/config-schema.js";
 import type { ResolvedModelConfig } from "../config/config-views.js";

@@ -13,10 +13,10 @@
  * the only thing that stops a follow-up running against an empty session. Anything else mints a
  * fresh id (design §4).
  *
- * Registration lives in src/agent/agent-run.ts beside the pi and claude adapters; a test selects
- * opencode by setting `config.agent = "opencode"` on a run. A run carrying a note gets the
- * notes path in its environment (the `tumwater-notes` command on PATH reads it), as the pi and
- * claude adapters do. */
+ * Registration lives in src/agent/agent-run.ts beside the pi, claude and codex adapters; a test
+ * selects opencode by setting `config.agent = "opencode"` on a run. A run carrying a note gets
+ * the notes path in its environment (the `tumwater-notes` command on PATH reads it), as the
+ * other adapters do. */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import os from "node:os";
@@ -224,7 +224,7 @@ export const opencodeBackend: AgentBackend = {
       operatorMcpNames: operatorMcpNames(process.env, os.homedir()),
       toolOutput: { maxLines: Math.round(maxBytes / 40), maxBytes },
     });
-    // The notes path rides beside the run marker, as the pi and claude adapters' envs do
+    // The notes path rides beside the run marker, as the other adapters' envs do
     // (withNotesPath); the run saves its note through the `tumwater-notes` command
     // on PATH, so OpenCode configures no tumwater MCP server for notes.
     const base = backendRunEnv(run);

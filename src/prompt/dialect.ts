@@ -1,15 +1,15 @@
 /**
  * The only backend-specific prompt text (plans/agent-backends.md "What the pi extensions did,
  * per backend"). Everything else in the prompts already speaks in shell commands and "tool
- * calls"; what differs between pi and claude is the name of the notes tool and how each
- * backend's oversized tool output reaches the model, so those live behind a `PromptDialect`:
- * prompt.ts's builders take one as an optional argument, and prompt-followup.ts resolves the
- * agent's via `dialectFor`.
+ * calls"; what differs between backends is the name of the notes tool and how each backend's
+ * oversized tool output reaches the model, so those live behind a `PromptDialect`: prompt.ts's
+ * builders take one as an optional argument, and prompt-followup.ts resolves the agent's via
+ * `dialectFor`.
  *
  * pi is the default dialect, and its text is byte-identical to the prompts before this module
- * existed: the pi dialect reuses the exact rule fragments, while claude's wording differs only
- * where its own tool surface does. Adding a backend means adding one dialect here, not editing
- * every prompt builder.
+ * existed: the pi dialect reuses the exact rule fragments, while each other backend's wording
+ * differs only where its own tool surface does. Adding a backend means adding one dialect here,
+ * not editing every prompt builder.
  */
 
 import { CONTEXT_THRESHOLDS } from "../pi-extension/context-budget.js";
@@ -105,9 +105,9 @@ export const CODEX_DIALECT: PromptDialect = {
   ],
 };
 
-/** The dialect table keyed by backend id: every backend but claude speaks pi's dialect (and
- * an unknown id falls back to pi because agent-run.ts routes an unregistered id to the pi
- * backend). Adding a backend means one row here, not another branch. */
+/** The dialect table keyed by backend id: each registered backend has its own row, and an
+ * unknown id falls back to pi because agent-run.ts routes an unregistered id to the pi
+ * backend. Adding a backend means one row here, not another branch. */
 const DIALECTS: Record<string, PromptDialect> = {
   pi: PI_DIALECT,
   claude: CLAUDE_DIALECT,

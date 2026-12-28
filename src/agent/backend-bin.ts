@@ -164,9 +164,9 @@ export function resolveBackendBin(
 
 /** The shared body of a backend's `resolveBin` adapter: resolve this backend's binary through
  * resolveBackendBin above using the backend's own id, binEnv and defaultBin — never pi's, so a
- * claude failure names TUMWATER_CLAUDE_BIN/the claude default. The two registered backends
- * (pi-backend.ts, claude-backend.ts) each expose a one-line `resolveBin` delegating here, so
- * the call convention lives in one place and cannot drift between them. */
+ * claude failure names TUMWATER_CLAUDE_BIN/the claude default. Each registered backend
+ * (pi-backend.ts, claude-backend.ts, opencode-backend.ts, codex-backend.ts) exposes a one-line
+ * `resolveBin` delegating here, so the call convention lives in one place and cannot drift. */
 export function resolveBinForBackend(
   config: Parameters<typeof resolvedBackendConfig>[0],
   backend: { id: string; binEnv: string; defaultBin: string },

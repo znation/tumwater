@@ -319,8 +319,8 @@ export function gateRoleConfig(
  * subscription claude seam being free money, so the free-ness predicates never move it to a
  * fallback and accept a subscription claude pair as a budget fallback — one read per poll, an
  * absent file reading as "no subscription". The free-ness predicates judge a seam by its own
- * backend's subscription account (part 2a/9): today only claude asks, and this lookup
- * returns claude's account for "claude" and null otherwise. The cached opencode models
+ * backend's subscription account (part 2a/9): this lookup returns that backend's account file,
+ * and null when it is absent or unreadable. The cached opencode models
  * catalog (part 6b/7) is seeded at the startup gate and read once per poll so every free-ness
  * verdict prices opencode seams against the same snapshot; absent (no cache yet), an opencode
  * seam reads NOT free — the safe direction until the startup seed fills the file in. */
@@ -357,9 +357,9 @@ function budgetPollInputs(
   // predicates below never move it to a fallback and accept a subscription claude pair as a
   // budget fallback. One read per poll; an absent file reads as "no subscription".
   // The free-ness predicates judge a seam by its own backend's subscription account (part
-  // 2a/9): today only claude asks, and this lookup returns claude's account for "claude" and
-  // null otherwise. The used-up-window and overage logic below reads it per backend, so a
-  // second backend's window and overage are judged from its own account.
+  // 2a/9): this lookup returns that backend's account file, and null when it is absent or
+  // unreadable. The used-up-window and overage logic below reads it per backend, so each
+  // backend's window and overage are judged from its own account.
   const accounts = (backend: string) => readAccount(root, backend);
   // The cached opencode models catalog (part 6b/7), seeded at the startup gate and read once
   // per poll so every free-ness verdict below prices opencode seams against the same snapshot.

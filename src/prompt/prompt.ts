@@ -42,8 +42,8 @@ import { KILL_BY_PID_RULE, SYNTHETIC_LOAD_RULE, TEST_ORACLE_RULE, TEST_RUNNER_RU
  * (readPrinciples, with its injection cap). */
 
 /** Render a dialect's `backendRules` as one bullet each, or nothing when the dialect has none
- * (pi and claude) — so a backend's extra shell/reasoning guidance rides the reading-budget
- * section right after the oversized-output rule. */
+ * (claude) — so a backend's extra shell/reasoning guidance rides the reading-budget section
+ * right after the oversized-output rule. */
 function backendRuleLines(rules: readonly string[] | undefined): string {
   if (!rules || rules.length === 0) return "";
   return "\n" + rules.map((rule) => `- ${rule}`).join("\n");

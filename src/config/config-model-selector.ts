@@ -94,12 +94,12 @@ const BACKEND_DEFAULT_MODELS: Record<BackendId, Partial<Record<ModelTier, string
 /** The backend and concrete model a resolved seam's provider/model pair routes to
  * (plans/agent-backends.md "Config"). The backend is the `explicitBackend` (a tier entry's,
  * role's or review's `backend` key), else the config's `backend`, else pi — a model id never
- * names one. pi keeps the parsed provider (the caller's); claude and opencode take the whole
- * `provider/model` id with no provider, verbatim; codex takes the bare model as written (there
- * is no `codex/<id>` spelling — a model id never names a backend, and a whole `codex/<id>`
- * parses to provider `codex` which codex, like pi, drops, leaving the model half). When no
- * model id survives the resolution, the
- * backend's tier default fills in (pi and opencode supply none). */
+ * names one. pi returns the model id half (the caller keeps the provider beside it); claude
+ * and opencode take the whole `provider/model` id with no provider, verbatim; codex takes the
+ * bare model as written (there is no `codex/<id>` spelling — a model id never names a backend,
+ * and a whole `codex/<id>` parses to provider `codex` which codex, like pi, drops, leaving the
+ * model half). When no model id survives the resolution, the backend's tier default fills in
+ * (pi and opencode supply none). */
 export function routeModel(
   provider: string | undefined,
   model: string | undefined,
