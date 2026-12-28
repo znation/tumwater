@@ -16,10 +16,12 @@ jobs:
           git config --global user.name "tumwater ci"
           git config --global user.email "ci@tumwater.local"
       - run: npm ci
-      - run: npm test
-      - run: npm run test:e2e
+      # Before npm test: this installs paseo-plugin/'s dependencies, and the suite's plugin tests
+      # skip without them (test/helpers/plugin-schema-source.ts `pluginSchemaSkip`).
       - name: Paseo plugin check (own typecheck and client audit)
         run: npm run paseo-plugin:check
+      - run: npm test
+      - run: npm run test:e2e
 
   package:
     # Only main pushes carry downloadable packages, tumwater's and the Paseo plugin's (npm

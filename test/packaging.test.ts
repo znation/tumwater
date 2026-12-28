@@ -55,9 +55,12 @@ test("CI workflow carries the stable triggers", () => {
   }
 });
 
-test("CI workflow runs the Paseo plugin check", () => {
+test("CI workflow runs the Paseo plugin check, before the suite", () => {
   const yml = fs.readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.ok(yml.includes("paseo-plugin:check"), "ci.yml's test job must run npm run paseo-plugin:check");
+  const check = yml.indexOf("run: npm run paseo-plugin:check");
+  assert.ok(check !== -1, "ci.yml's test job must run npm run paseo-plugin:check");
+  // The check installs paseo-plugin/'s dependencies; the suite's plugin tests skip without them.
+  assert.ok(check < yml.indexOf("- run: npm test\n"), "the plugin check must come before npm test, or its tests skip");
 });
 
 test("main pushes pack both packages on the release's Node and upload each tarball by name", () => {
