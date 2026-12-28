@@ -23,7 +23,8 @@ and hands the team's repository to every other agent Paseo opens on it.
   into the agent's timeline.
 - Its model picker lists the models Paseo knows for tumwater's pi, Claude, Codex and OpenCode
   backends, with tumwater's thinking levels; picking a model or thinking level sets the team's
-  default tier in `tumwater.json` and changes the whole team.
+  default tier in `tumwater.json` and changes the whole team. Saving a pick needs tumwater 0.24.0
+  or later.
 - Shows each team's state on its workspace row — `team running`, `team paused`, `team down`, or
   `N open questions` — and in a Usage card that reports the team's spend.
 - Adds a panel to the dashboard that pauses, resumes, wakes and stops the team — and aborts
