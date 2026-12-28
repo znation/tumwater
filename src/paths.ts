@@ -182,6 +182,12 @@ export function orchestratorStatePath(root: string): string {
   return path.join(stateDir(root), "orchestrator.json");
 }
 
+/** The cap-1 maintenance share state kept across an orchestrator restart
+ * (concurrency/semaphore-state.ts): the work-run count and a parked maintenance wait's stamp. */
+export function semaphoreSharePath(root: string): string {
+  return path.join(stateDir(root), "semaphore-share.json");
+}
+
 /** The repository-wide team lease (`tumwater-team.json`), in the repository's SHARED git dir so
  * every checkout of it reads the same one (team/team-liveness.ts; plans/paseo-acp.md D9 — any
  * checkout may run the team, one team per repository). Undefined when the git dir cannot be

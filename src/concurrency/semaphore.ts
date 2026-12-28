@@ -58,6 +58,14 @@ export function maintenanceFloorCount(maxConcurrent: number): number {
  * waiters arrive back to back. */
 const CAP_ONE_WORK_RUNS_IN_A_ROW = 1;
 
+/** The cap-1 bounded-share state that survives an orchestrator restart: the work-run count and,
+ * when a maintenance waiter was parked, the oldest park stamp. The orchestrator persists this
+ * under .tumwater/state/ and hands it to the next process's `new Semaphore`. */
+export interface SemaphoreShareState {
+  workRunsWhileMaintenanceParked: number;
+  maintenanceWaitSince?: number;
+}
+
 /** The in-process counting semaphore: admitted runs take a team permit here (see the module
  * doc above) and release it on completion. The orchestrator, the check permit pool and the
  * merge pipeline all share this class. */
@@ -88,6 +96,10 @@ export class Semaphore {
    * `CAP_ONE_WORK_RUNS_IN_A_ROW`, the longest-parked maintenance waiter takes the next free
    * permit ahead of work, then the count resets so maintenance cannot starve work either. */
   private workRunsWhileMaintenanceParked = 0;
+  /** The oldest maintenance wait carried from before a restart (or returned when a grant was
+   * turned away at the start gate), until a tier ≥ 1 waiter parks and adopts its stamp. It
+   * counts as maintenance parked for the share while it waits to be adopted. */
+  private carriedMaintenanceSince: number | undefined;
   /** Whether a cap-1 semaphore applies that maintenance share. The team semaphore does; the
    * check-permit pool opts out because its tier 1 is other checks, not maintenance, and its
    * merge tier must still lead every queued gate/baseline check. */
@@ -95,10 +107,24 @@ export class Semaphore {
 
   constructor(
     private capacity: number,
-    options: { now?: () => number; capOneShare?: boolean } = {},
+    options: {
+      now?: () => number;
+      capOneShare?: boolean;
+      /** The persisted cap-1 share state a restarted team resumes from. */
+      shareState?: SemaphoreShareState;
+    } = {},
   ) {
     this.now = options.now ?? Date.now;
     this.capOneShare = options.capOneShare ?? true;
+    const saved = options.shareState;
+    if (saved !== undefined) {
+      const count = saved.workRunsWhileMaintenanceParked;
+      if (Number.isFinite(count) && count >= 0) {
+        this.workRunsWhileMaintenanceParked = Math.floor(count);
+      }
+      const since = saved.maintenanceWaitSince;
+      if (since !== undefined && Number.isFinite(since)) this.carriedMaintenanceSince = since;
+    }
   }
 
   /** The current cap — the live `maxConcurrent`, for callers that size work against it. */
@@ -146,21 +172,46 @@ export class Semaphore {
     this.recordGrant(tier);
   }
 
-  /** Track the cap-1 work-run share: a maintenance grant resets the run count, a work grant
-   * while maintenance is parked advances it, and a work grant with no maintenance parked
-   * clears it so a later maintenance arrival starts from zero. A negative-tier (verify/merge)
-   * grant is neither work nor maintenance and leaves the count alone. */
+  /** Track the cap-1 work-run share: a maintenance grant resets the run count and consumes any
+   * carried wait, a work grant while maintenance is parked (or carried from before a restart)
+   * advances it, and a work grant with no maintenance parked clears it so a later maintenance
+   * arrival starts from zero. A negative-tier (verify/merge) grant is neither work nor
+   * maintenance and leaves the count alone. */
   private recordGrant(tier: number): void {
     if (tier >= 1) {
       this.workRunsWhileMaintenanceParked = 0;
+      this.carriedMaintenanceSince = undefined;
       return;
     }
     if (tier < 0) return;
-    if (this.waiters.some((w) => w.tier >= 1)) {
+    if (this.carriedMaintenanceSince !== undefined || this.waiters.some((w) => w.tier >= 1)) {
       this.workRunsWhileMaintenanceParked += 1;
     } else {
       this.workRunsWhileMaintenanceParked = 0;
     }
+  }
+
+  /** The share state the orchestrator persists across restarts. */
+  shareState(): SemaphoreShareState {
+    const since = this.longestParkedMaintenance()?.since ?? this.carriedMaintenanceSince;
+    const state: SemaphoreShareState = {
+      workRunsWhileMaintenanceParked: this.workRunsWhileMaintenanceParked,
+    };
+    if (since !== undefined) state.maintenanceWaitSince = since;
+    return state;
+  }
+
+  /** Return a parked maintenance waiter's place after its grant was turned away at the start
+   * gate (a restart hold), so a restart or a later poll does not reset its bounded share. */
+  restoreMaintenanceWait(since: number): void {
+    if (!this.capOneShare || this.capacity !== 1 || this.floor > 0) return;
+    if (!Number.isFinite(since)) return;
+    const prior = this.carriedMaintenanceSince;
+    this.carriedMaintenanceSince = prior === undefined ? since : Math.min(prior, since);
+    this.workRunsWhileMaintenanceParked = Math.max(
+      this.workRunsWhileMaintenanceParked,
+      CAP_ONE_WORK_RUNS_IN_A_ROW,
+    );
   }
 
   /** Give one team permit back for a tier ≥ 1 lease holder, never taking the maintenance count
@@ -254,6 +305,10 @@ export class Semaphore {
    * `since` is stamped here, at the moment the waiter parks. */
   private enqueue(waiter: Waiter): void {
     waiter.since = this.now(); // stamp the park time for the floor's longest-parked pick
+    if (waiter.tier >= 1 && this.carriedMaintenanceSince !== undefined) {
+      waiter.since = Math.min(waiter.since, this.carriedMaintenanceSince);
+      this.carriedMaintenanceSince = undefined;
+    }
     let i = this.waiters.length;
     while (i > 0) {
       const prev = this.waiters[i - 1];

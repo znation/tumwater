@@ -5,6 +5,20 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A parked maintenance waiter's place is discarded on auto-restart (reported by the user 2026-12-27) — fixed 2026-12-27 by the bugfix role
+
+**Validation gap:** none — the new cap-1 semaphore tests fail without the persisted share state and the turned-away place restore, and pass with them.
+
+Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. Fix this after "With `maxConcurrent` 1, maintenance roles starve behind work runs", whose share rule this persists across restarts.
+
+**Symptom.** Every `provider_wait` of `ci` from 12-26 02:07 to 12-27 00:19 (45, 253, 256, 248, 259 and 260 minutes) ended at an auto-restart, not at a run. The wait queue and its park stamps live in one process (`Semaphore`, src/concurrency/semaphore.ts), and auto-restarts come about every four hours, so each restart discarded the waiter's place.
+
+**Fix direction.** Make the wait's start or the cap-1 bounded-share count survive an auto-restart (new orchestrator state; `new Semaphore` is constructed in src/orchestrator/orchestrator.ts), so a restart does not reset a maintenance waiter's place.
+
+**Tests.** A parked maintenance waiter (or the share count) recorded before a restart is still honored after it and is granted within the bounded share.
+
+**Fix.** `Semaphore` now takes the persisted cap-1 share state (`shareState`: the work-run count and the oldest parked maintenance wait's stamp) and exposes `shareState()`; `src/concurrency/semaphore-state.ts` reads and writes it at `.tumwater/state/semaphore-share.json`, wired into `new Semaphore` in src/orchestrator/orchestrator.ts and persisted by `pollReserveAndExit` only when it changes. A parked maintenance waiter whose grant is turned away at the start gate hands its place back (`restoreMaintenanceWait` from `launchOneRun`), so a restart hold does not reset it either.
+
 ### A closed Tumwater agent cannot be reopened in Paseo: tumwater does not advertise `loadSession`, so Paseo refuses with `Provider does not support session.persistence` (reported by the user 2026-12-26) — fixed 2026-12-27 by the bugfix role
 
 Split 2026-12-27 by the plan role from the parked "mode and reopen" bug. Fix this after the previous entry, "Opening a Tumwater agent in Paseo applies the mode Paseo remembered": once reopening works, every reopen sends the saved mode again, so this fix alone would let a reopen stop or pause a running team. The open `configId` bug that also blocked reopening is already fixed (BUGS-FIXED.md).

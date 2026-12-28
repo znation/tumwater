@@ -33,6 +33,7 @@ import {
 import { checkPermitSnapshot } from "../concurrency/check-permit.js";
 import { slotPoolSnapshot } from "../git/worktree-pool.js";
 import { maintenanceFloorCount } from "../concurrency/semaphore.js";
+import { writeSemaphoreShareStateBestEffort } from "../concurrency/semaphore-state.js";
 import type { Semaphore } from "../concurrency/semaphore.js";
 import type { createMainWatch } from "../baseline/main-watch.js";
 import { watchVerifiesMain } from "../baseline/main-baseline.js";
@@ -122,6 +123,8 @@ export interface PollState {
   /** The maintenance permits withheld for work roles that have work to take (part 7/7), so the
    * event logs only the crossings into and out of a reserved state. */
   lastReserve: number;
+  /** The last share state written to disk, serialized, so an unchanged poll writes nothing. */
+  lastShareState?: string;
   /** The last poll at which the orphan reap ran (src/doctor/doctor-orphans.ts's
    * reapAttributableOrphans), 0 before the first reap so the first poll reaps immediately. */
   lastOrphanReapAt: number;
@@ -693,6 +696,14 @@ export async function pollReserveAndExit(ctx: PollContext, state: PollState, { l
   // the same third of the team cap the reserve is capped at, so neither side claims more than a
   // third — 2 at the default 6, 1 at 4, 0 at cap 1 where a floor would be the whole team.
   semaphore.setFloor(maintenanceFloorCount(liveConfig.maxConcurrent));
+  // Persist the cap-1 share state so an auto-restart resumes a parked maintenance waiter's
+  // place: written only when the state changed, and never after a restart's drain.
+  const share = semaphore.shareState();
+  const shareKey = JSON.stringify(share);
+  if (state.lastShareState !== shareKey) {
+    writeSemaphoreShareStateBestEffort(root, share);
+    state.lastShareState = shareKey;
+  }
   if ((state.lastReserve === 0) !== (reserve === 0)) {
     ctx.emit({ source: TUMWATER_SOURCE, type: "permit_reserve", reserve });
   }

@@ -18,16 +18,6 @@ Split 2026-12-27 by the plan role from the parked "A bug filed with `tumwater bu
 
 **Tests.** Two reverts of `heldMovedFinding` findings quoting different entry titles file one bug, and a third reuses it; two different finding kinds do not count as one recurrence.
 
-### A parked maintenance waiter's place is discarded on auto-restart (reported by the user 2026-12-27)
-
-Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. Fix this after "With `maxConcurrent` 1, maintenance roles starve behind work runs", whose share rule this persists across restarts.
-
-**Symptom.** Every `provider_wait` of `ci` from 12-26 02:07 to 12-27 00:19 (45, 253, 256, 248, 259 and 260 minutes) ended at an auto-restart, not at a run. The wait queue and its park stamps live in one process (`Semaphore`, src/concurrency/semaphore.ts), and auto-restarts come about every four hours, so each restart discarded the waiter's place.
-
-**Fix direction.** Make the wait's start or the cap-1 bounded-share count survive an auto-restart (new orchestrator state; `new Semaphore` is constructed in src/orchestrator/orchestrator.ts), so a restart does not reset a maintenance waiter's place.
-
-**Tests.** A parked maintenance waiter (or the share count) recorded before a restart is still honored after it and is granted within the bounded share.
-
 ### The `ci parity` doctor row does not name waiting for a run slot as a possible stall cause (reported by the user 2026-12-27)
 
 Split 2026-12-27 by the plan role from the parked "With `maxConcurrent` 1, maintenance roles can wait indefinitely behind work runs" bug, which the bugfix role found too large for one run. Independent of its siblings.

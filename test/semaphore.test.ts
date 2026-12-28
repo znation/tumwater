@@ -875,6 +875,89 @@ test("at cap 1 a negative-tier grant does not advance the bounded maintenance sh
   assert.equal(sem.snapshot().inUse, 0, "every lease gave its permit back");
 });
 
+test("a cap-1 maintenance waiter's share survives an auto-restart", async () => {
+  // The first generation parks a maintenance waiter behind a work holder; its share state is
+  // persisted while parked. A restarted semaphore seeded from that state must still grant the
+  // re-parked maintenance waiter ahead of fresh work after one work grant.
+  const before = new Semaphore(1);
+  const holder = await before.acquireLease(0);
+  const parked = before.acquireLease(1);
+  await flushImmediate();
+  const saved = before.shareState();
+  assert.equal(saved.workRunsWhileMaintenanceParked, 0);
+  assert.equal(typeof saved.maintenanceWaitSince, "number");
+  holder.release();
+  const parkedLease = await parked;
+  parkedLease.release();
+
+  const after = new Semaphore(1, { shareState: saved });
+  const order: string[] = [];
+  const work0 = await after.acquireLease(0); // the restarted generation's first work run
+  const maint = after.acquireLease(1).then((lease) => {
+    order.push("maint");
+    return lease;
+  });
+  await flushImmediate();
+  const work1 = after.acquireLease(0).then((lease) => {
+    order.push("work1");
+    return lease;
+  });
+  await flushImmediate();
+  work0.release(); // the restored share is due: maintenance leads the fresh work arrival
+  await flushImmediate();
+  assert.deepEqual(order, ["maint"], "the parked maintenance waiter keeps its place across a restart");
+  (await maint).release();
+  await flushImmediate();
+  assert.deepEqual(order, ["maint", "work1"]);
+  (await work1).release();
+});
+
+test("a maintenance waiter turned away at the start gate keeps its place", async () => {
+  // The orchestrator hands a parked maintenance waiter's place back when a restart hold turns
+  // its grant away at the permit; the returned place still leads the share after one work grant.
+  const sem = new Semaphore(1);
+  const order: string[] = [];
+  const holder = await sem.acquireLease(0);
+  const maint = sem.acquireLease(1).then((lease) => {
+    order.push("maint");
+    return lease;
+  });
+  await flushImmediate();
+  const work1 = sem.acquireLease(0).then((lease) => {
+    order.push("work1");
+    return lease;
+  });
+  await flushImmediate();
+  holder.release();
+  await flushImmediate();
+  assert.deepEqual(order, ["work1"]);
+  (await work1).release();
+  const turnedAway = await maint;
+  await flushImmediate();
+  assert.deepEqual(order, ["work1", "maint"]);
+  turnedAway.release();
+  sem.restoreMaintenanceWait(1_000_000);
+
+  const holder2 = await sem.acquireLease(0);
+  const maint2 = sem.acquireLease(1).then((lease) => {
+    order.push("maint2");
+    return lease;
+  });
+  await flushImmediate();
+  const work2 = sem.acquireLease(0).then((lease) => {
+    order.push("work2");
+    return lease;
+  });
+  await flushImmediate();
+  holder2.release();
+  await flushImmediate();
+  assert.deepEqual(order, ["work1", "maint", "maint2"], "the returned place still leads the share");
+  (await maint2).release();
+  await flushImmediate();
+  assert.deepEqual(order, ["work1", "maint", "maint2", "work2"]);
+  (await work2).release();
+});
+
 test("raising the floor admits a parked maintenance waiter without a release", async () => {
   // setFloor re-runs the hand-off like setReserve: raising it re-runs drive, lowering it never
   // preempts a maintenance run already holding a permit.

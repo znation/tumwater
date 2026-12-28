@@ -1596,10 +1596,16 @@ the ordering above as it was above cap 1; at cap 1 it adds a bounded share: once
 permit in a row while a maintenance waiter is parked, the longest-parked maintenance waiter takes
 the next free permit ahead of work, then the count resets so back-to-back maintenance waiters
 cannot starve work. A negative-tier (verify/merge) grant is neither work nor maintenance and
-leaves the work-run count unchanged.
+leaves the work-run count unchanged. That cap-1 share state (the work-run count and the oldest
+parked maintenance wait's stamp) survives an auto-restart through the orchestrator's persisted
+state, and a parked maintenance waiter whose grant is turned away at the start gate hands its
+place back, so a restarted team still grants it within the share.
 
 **Binds.** `src/concurrency/semaphore.ts` (`acquire`, `acquireLease`, `setFloor`,
-`maintenanceFloorCount`), `src/orchestrator/orchestrator-poll.ts` (`pollReserveAndExit`).
+`maintenanceFloorCount`, `shareState`, `restoreMaintenanceWait`),
+`src/concurrency/semaphore-state.ts`, `src/orchestrator/orchestrator.ts` (`new Semaphore`),
+`src/orchestrator/orchestrator-launch.ts` (`launchOneRun`),
+`src/orchestrator/orchestrator-poll.ts` (`pollReserveAndExit`).
 
 **Pinned by.** `test/semaphore.test.ts` — "a lower-tier arrival jumps ahead of parked higher-tier
 waiters, FIFO within a tier", "tier ordering never starves a higher tier: once no lower-tier waiter
@@ -1614,8 +1620,9 @@ maintenance waiter", "the floor gives the next permit to the maintenance waiter 
 not the queue head", "floor 0 keeps the old order: a fresh
 work arrival still jumps ahead of a young maintenance waiter", "at cap 1 a parked tier-1 waiter is
 granted after a bounded run of work grants", "at cap 1 back-to-back maintenance waiters do not
-starve tier-0 work", and "at cap 1 a negative-tier grant does not advance the bounded maintenance
-share";
+starve tier-0 work", "at cap 1 a negative-tier grant does not advance the bounded maintenance
+share", "a cap-1 maintenance waiter's share survives an auto-restart", and "a maintenance waiter
+turned away at the start gate keeps its place";
 `test/orchestrator-permits.e2e.test.ts` — "the director's run waits for the busy team's
 permit, then runs ahead of the next role run".
 

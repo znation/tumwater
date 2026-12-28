@@ -251,7 +251,9 @@ never has to wait a parked check out.
   the longest-parked maintenance run takes the next free permit ahead of every work run, the
   reserve not withstanding; nothing already running is preempted. At cap 1, where the floor is
   0, a parked maintenance run still takes the next free permit after one work run in a row, and
-  the count resets after its grant so back-to-back maintenance waiters cannot starve work.
+  the count resets after its grant so back-to-back maintenance waiters cannot starve work. That
+  share state and a parked maintenance waiter's place survive an auto-restart, so the restarted
+  team honors the wait instead of starting it over.
 - **No merge interlock.** A role with a queued or in-flight change still authors on the next
   poll: the merge queue is not a scheduling gate, so landing never holds authoring. A fresh run
   resets the role's branch to main, and a second commit by a role with a waiting pin stays on its

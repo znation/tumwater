@@ -28,6 +28,7 @@ import { OnceRound } from "../scheduling/once-round.js";
 import { newNotifier } from "../events/event-notify.js";
 import { piModelsPath } from "../pi/pi-models.js";
 import { Semaphore } from "../concurrency/semaphore.js";
+import { readSemaphoreShareState } from "../concurrency/semaphore-state.js";
 import { orchestratorStatePath } from "../paths.js";
 import { createMainWatch } from "../baseline/main-watch.js";
 import { queueCulpritHeal } from "../baseline/main-red.js";
@@ -337,7 +338,9 @@ function buildOrchestratorRuntime(setup: OrchestratorSetup, opts: RunOptions): O
   // The shared concurrency cap: role runs and the merges (each verify, and the merge's conflict
   // resolver — merge-drain.ts) all hold a permit; see its MergePipelineContext for why a
   // merge is not exempt.
-  const semaphore = new Semaphore(Math.max(1, config.maxConcurrent));
+  const semaphore = new Semaphore(Math.max(1, config.maxConcurrent), {
+    shareState: readSemaphoreShareState(root),
+  });
 
   // In-flight tasks, one set for every run — the director's included (plans/director-counts.md
   // part 1/6; the restart drain splits the permit holders by `resumes` instead: it caps

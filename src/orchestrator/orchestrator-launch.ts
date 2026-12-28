@@ -267,6 +267,11 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
     logEventBestEffort(root, { source: runner.role, type: "wake", reason });
   }
   reserveAndPark(runner);
+  // The tier this run admits at, captured before the wait so a turned-away grant can hand a
+  // maintenance waiter's place back (see restoreMaintenanceWait below).
+  const tier = runTier(runner);
+  const waitSince = runner.state.parkedSince ?? Date.now();
+  const parkedForPermit = !semaphore.canLeaseAtOnce(tier);
   // The run's own duration (null when it never started, was cut off, or ended without
   // work): the drain-window sample is taken only for a work-bearing run that finished
   // on its own (runTimedRoleRun; BUGS.md 2026-09-30).
@@ -285,7 +290,7 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
         // per-provider key or cap any more. Which cap holds the run is always the team
         // total.
         const admittedAt = Date.now();
-        lease = await semaphore.acquireLease(runTier(runner));
+        lease = await semaphore.acquireLease(tier);
         // A wait of PROVIDER_WAIT_EVENT_MS or more for the team slot is
         // contention worth surfacing: name it so `tumwater doctor`'s provider
         // contention row can sum it and the operator can size maxConcurrent from real
@@ -328,8 +333,12 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
     // once the hold lifts (or on the new build) instead of sitting `running` forever with
     // nothing in flight. Memory only, on purpose: nothing started, so no state write and
     // no run_start/run_end — the persisted state still reads exactly as the last real
-    // run left it, and the next generation schedules the role from that.
-    if (!started) runner.state.running = false;
+    // run left it, and the next generation schedules the role from that. A parked maintenance
+    // waiter turned away at the start gate gets its place back, so the hold does not reset it.
+    if (!started) {
+      runner.state.running = false;
+      if (tier >= 1 && parkedForPermit) semaphore.restoreMaintenanceWait(waitSince);
+    }
     // A probe turned away the same way answered nothing: hand its claim back (see
     // abandonFallbackProbeAt) so the next poll can admit a probe that actually runs.
     if (!started && probe && probePair !== null)
